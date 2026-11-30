@@ -1319,3 +1319,35 @@ async fn label_branch_keeps_whole_name_hits_ahead_of_newer_partial_ones() {
     assert_eq!(hits[0].entry_id, exact);
     assert_eq!(hits[0].label_match, TextMatch::Exact);
 }
+
+#[tokio::test]
+async fn label_branch_drives_from_entry_labels_not_the_whole_history() {
+    // The label scan must stay as small as the set of named entries. If the
+    // planner walks `entries` first it probes `entry_labels` once per live
+    // entry, a full-history scan per keystroke even with no names at all.
+    use super::super::search::label_candidates_sql;
+
+    let store = SqliteStore::open_memory().unwrap();
+    for i in 0..50 {
+        insert_text(&store, &format!("body {i}")).await;
+    }
+    let conn = store.conn().unwrap();
+    let sql = format!("EXPLAIN QUERY PLAN {}", label_candidates_sql(""));
+    let mut stmt = conn.prepare(&sql).unwrap();
+    let unbound = std::iter::repeat_n(rusqlite::types::Null, stmt.parameter_count());
+    let details: Vec<String> = stmt
+        .query_map(rusqlite::params_from_iter(unbound), |row| {
+            row.get::<_, String>(3)
+        })
+        .unwrap()
+        .map(|row| row.unwrap())
+        .collect();
+    let outer = details
+        .iter()
+        .find(|detail| detail.starts_with("SCAN") || detail.starts_with("SEARCH"))
+        .expect("plan has a loop");
+    assert!(
+        outer.starts_with("SCAN l"),
+        "label branch must loop over entry_labels first, got plan {details:?}",
+    );
+}

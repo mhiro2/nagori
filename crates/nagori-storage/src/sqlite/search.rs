@@ -679,22 +679,7 @@ impl SearchCandidateProvider for SqliteStore {
         let max_count = usize::try_from(limit_i64).unwrap_or(0);
         let max_bytes = budget.max_bytes();
         self.run_search_blocking(cancel, move |conn| {
-            // Strongest name relationship first, so a whole-name hit is never
-            // cut by the `LIMIT` behind newer partial ones.
-            let columns = candidate_columns_with_label(TEXT_MATCH_SQL, LABEL_MATCH_SQL);
-            let sql = format!(
-                "SELECT {columns}
-                 FROM entry_labels l
-                 JOIN entries e ON e.id = l.entry_id
-                 LEFT JOIN search_documents d ON d.entry_id = e.id
-                 WHERE e.deleted_at IS NULL
-                   AND e.sensitivity != 'blocked'
-                   AND instr(l.search_text, ?) > 0
-                   {extra}
-                 ORDER BY label_match DESC, e.pinned DESC, e.created_at DESC
-                 LIMIT ?",
-                extra = filter.sql,
-            );
+            let sql = label_candidates_sql(&filter.sql);
             let mut stmt = conn.prepare_cached(&sql).map_err(storage_err)?;
             let mut bound: Vec<&dyn ToSql> = vec![
                 &normalized as &dyn ToSql,
@@ -856,6 +841,34 @@ impl SearchCandidateProvider for SqliteStore {
         })
         .await
     }
+}
+
+/// SQL for the label branch, with the caller's filter fragment appended.
+///
+/// Strongest name relationship first, so a whole-name hit is never cut by the
+/// `LIMIT` behind newer partial ones.
+///
+/// `CROSS JOIN` pins `entry_labels` as the outer loop. Only the entries a user
+/// named have a label row, so the scan stays as small as the set of names.
+/// With a plain `JOIN` the planner can't see that (the `instr` predicate is
+/// opaque to it) and walks every live entry through the
+/// `idx_entries_representation_set_hash` partial index, probing
+/// `entry_labels` once per entry. That costs a full-history scan on every
+/// keystroke, even when the user has named nothing.
+pub(super) fn label_candidates_sql(filter_sql: &str) -> String {
+    let columns = candidate_columns_with_label(TEXT_MATCH_SQL, LABEL_MATCH_SQL);
+    format!(
+        "SELECT {columns}
+         FROM entry_labels l
+         CROSS JOIN entries e ON e.id = l.entry_id
+         LEFT JOIN search_documents d ON d.entry_id = e.id
+         WHERE e.deleted_at IS NULL
+           AND e.sensitivity != 'blocked'
+           AND instr(l.search_text, ?) > 0
+           {filter_sql}
+         ORDER BY label_match DESC, e.pinned DESC, e.created_at DESC
+         LIMIT ?"
+    )
 }
 
 /// Postings a gram needs before the newest-first walk is worth trying. Below
