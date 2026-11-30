@@ -1571,3 +1571,40 @@ async fn trigram_index_follows_document_rewrites_and_deletes() {
         .unwrap();
     assert_eq!(indexed, 0);
 }
+
+#[tokio::test]
+async fn trigram_probe_caps_documents_holding_scattered_trigrams() {
+    // Every row holds each trigram of `abcdef` but never the substring. The
+    // probe must count those documents, not the (zero) substring matches, so
+    // a common-trigram query can't make it read the whole history.
+    use super::super::search::{trigram_hits_within, trigram_match_query};
+
+    let store = SqliteStore::open_memory().unwrap();
+    for i in 0..5 {
+        insert_text(&store, &format!("abc bcd cde def {i}")).await;
+    }
+    let query = trigram_match_query("abcdef").unwrap();
+    let conn = store.conn().unwrap();
+    assert!(!trigram_hits_within(&conn, &query, 3).unwrap());
+    assert!(trigram_hits_within(&conn, &query, 5).unwrap());
+    drop(conn);
+    assert!(
+        trigram_substring_ids(&store, "abcdef", true, 10)
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn trigram_substring_matches_quotes_and_fts_operators_literally() {
+    use super::super::search::trigram_match_query;
+
+    assert!(trigram_match_query("ab").is_none());
+    let store = SqliteStore::open_memory().unwrap();
+    let quoted = insert_text(&store, r#"say "hi" AND NEAR(x) now"#).await;
+    insert_text(&store, "say hi and near x now").await;
+    assert_eq!(
+        trigram_substring_ids(&store, r#""hi" and near("#, true, 10).await,
+        vec![quoted]
+    );
+}

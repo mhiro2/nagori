@@ -501,18 +501,24 @@ impl SearchCandidateProvider for SqliteStore {
         let max_count = usize::try_from(limit_i64).unwrap_or(0);
         let max_bytes = budget.max_bytes();
         let scan_window = SUBSTRING_SCAN_WINDOW;
-        let trigram_pattern = trigram_like_pattern(&normalized);
+        let trigram_query = trigram_match_query(&normalized);
         let sparse_cap = TRIGRAM_SPARSE_HITS;
         let hit_limit = TRIGRAM_SPARSE_HITS + 1;
         self.run_search_blocking(cancel, move |conn| {
+            // The count probe and the candidate query must read one snapshot:
+            // a capture landing between them could otherwise push the hits
+            // past the `LIMIT` the probe sized, and the newest match is the
+            // one that would be cut. Read-only, so dropping it rolls back
+            // nothing.
+            let tx = conn.unchecked_transaction().map_err(storage_err)?;
             // A query the trigram index can serve, and that only a bounded
-            // number of documents contain, is read straight from the index
-            // over the whole history. Anything else (one or two characters,
-            // no three-character run between LIKE wildcards, or more hits
-            // than `TRIGRAM_SPARSE_HITS`) takes the recency-ordered scan,
-            // which stops early exactly when matches are dense.
-            let via_trigram = match &trigram_pattern {
-                Some(pattern) => trigram_hits_within(conn, pattern, sparse_cap)?,
+            // number of documents could contain, is read straight from the
+            // index over the whole history. Anything else (one or two
+            // characters, or more than `TRIGRAM_SPARSE_HITS` documents holding
+            // every query trigram) takes the recency-ordered scan, which stops
+            // early exactly when matches are dense.
+            let via_trigram = match &trigram_query {
+                Some(query) => trigram_hits_within(&tx, query, sparse_cap)?,
                 None => false,
             };
             let sql = if via_trigram {
@@ -520,11 +526,11 @@ impl SearchCandidateProvider for SqliteStore {
             } else {
                 substring_candidates_sql(bounded, &filter.sql)
             };
-            let mut stmt = conn.prepare_cached(&sql).map_err(storage_err)?;
+            let mut stmt = tx.prepare_cached(&sql).map_err(storage_err)?;
             let mut bound: Vec<&dyn ToSql> = Vec::new();
             if via_trigram {
-                if let Some(pattern) = &trigram_pattern {
-                    bound.push(pattern);
+                if let Some(query) = &trigram_query {
+                    bound.push(query);
                 }
                 bound.push(&hit_limit);
             } else if bounded {
@@ -819,54 +825,77 @@ impl SearchCandidateProvider for SqliteStore {
     }
 }
 
-/// Most documents a substring query may match for the trigram path to serve
-/// it. Up to this many hits, joining and sorting them by recency is cheaper
-/// than any scan and covers the whole history. Past it the query is dense, so
-/// the recency-ordered scan finds its page within the first rows it reads; the
-/// count probe that decides this stops at the cap, so its cost stays bounded
-/// however common the query is.
+/// Most documents that may hold every trigram of a substring query for the
+/// trigram path to serve it. Up to this many hits, re-checking, joining and
+/// sorting them by recency is cheaper than any scan and covers the whole
+/// history. Past it the query is dense, so the recency-ordered scan finds its
+/// page within the first rows it reads.
 const TRIGRAM_SPARSE_HITS: i64 = 2048;
 
-/// `LIKE` pattern for probing `search_trigram`, or `None` when the trigram
-/// index can't narrow the query.
+/// Most distinct trigrams a query contributes to its `search_trigram` probe.
+/// Any subset of a substring's trigrams still selects a superset of the
+/// documents containing it, and the candidate query re-checks each hit, so a
+/// long pasted query only probes this many instead of one term per character.
+const MAX_TRIGRAM_QUERY_TERMS: usize = 32;
+
+/// FTS5 `MATCH` expression selecting the documents that contain every trigram
+/// of `normalized`, or `None` when it is shorter than one trigram.
 ///
-/// The FTS5 trigram tokenizer accelerates `LIKE` only without an `ESCAPE`
-/// clause and only through runs of at least three characters between
-/// wildcards; with no such run it falls back to reading every row. The
-/// pattern is therefore the raw query, where a literal `%` or `_` acts as a
-/// wildcard. That only widens the hit set: the candidate query re-checks every
-/// hit against the escaped pattern, so the result is exactly the substring
-/// matches.
-fn trigram_like_pattern(normalized: &str) -> Option<String> {
-    let mut run = 0usize;
-    let mut longest = 0usize;
-    for ch in normalized.chars() {
-        if matches!(ch, '%' | '_') {
-            run = 0;
-        } else {
-            run += 1;
-            longest = longest.max(run);
+/// Each trigram is a quoted term (`"` doubled inside), so the query text is
+/// matched literally and the tokenizer folds the term the same way it folded
+/// the indexed text. The index stores no positions (`detail = 'none'`), so the
+/// terms are `AND`ed rather than matched as a phrase: a document can hold all
+/// of them without the substring itself. The candidate query re-checks every
+/// hit against the substring, and the count probe caps this superset, so the
+/// cost of that re-check is bounded too.
+pub(super) fn trigram_match_query(normalized: &str) -> Option<String> {
+    let chars: Vec<char> = normalized.chars().collect();
+    let mut terms: Vec<String> = Vec::new();
+    for window in chars.windows(3) {
+        let term: String = window.iter().collect();
+        if !terms.contains(&term) {
+            terms.push(term);
+        }
+        if terms.len() == MAX_TRIGRAM_QUERY_TERMS {
+            break;
         }
     }
-    (longest >= 3).then(|| format!("%{normalized}%"))
+    if terms.is_empty() {
+        return None;
+    }
+    let quoted: Vec<String> = terms
+        .iter()
+        .map(|term| format!("\"{}\"", term.replace('"', "\"\"")))
+        .collect();
+    Some(quoted.join(" AND "))
 }
 
-/// Whether `pattern` matches at most `cap` documents in `search_trigram`.
+/// Whether at most `cap` documents hold every trigram of the query.
 ///
-/// Reads at most `cap + 1` hits, so a dense query costs no more than the cap
-/// before it falls back to the recency-ordered scan.
-fn trigram_hits_within(conn: &Connection, pattern: &str, cap: i64) -> Result<bool> {
+/// Counts the index hits before any re-check against the substring and stops
+/// at `cap + 1`, so documents that hold the trigrams without the substring
+/// still count toward the cap and never reach the re-check unbounded.
+///
+/// The `LIMIT` stops the probe once enough documents hold *every* trigram. It
+/// can't stop FTS5 from merging the terms' postings while looking for them:
+/// when each trigram is common but they rarely share a document, the probe
+/// walks those postings to the end. That merge runs inside FTS5 (the
+/// connection's progress handler doesn't fire during it) and costs time
+/// linear in the postings, about 0.25 ms per 10k documents holding them (2.3
+/// ms at 100k), which is no more than the 5,000-row window scan it replaces
+/// costs on every such query.
+pub(super) fn trigram_hits_within(conn: &Connection, query: &str, cap: i64) -> Result<bool> {
     let probe = cap.saturating_add(1);
     let hits: i64 = conn
         .prepare_cached(
             "SELECT COUNT(*) FROM (
                  SELECT 1 FROM search_trigram
-                 WHERE search_trigram.normalized_text LIKE ?
+                 WHERE search_trigram MATCH ?
                  LIMIT ?
              )",
         )
         .map_err(storage_err)?
-        .query_row(params![pattern, probe], |row| row.get(0))
+        .query_row(params![query, probe], |row| row.get(0))
         .map_err(storage_err)?;
     Ok(hits <= cap)
 }
@@ -874,18 +903,17 @@ fn trigram_hits_within(conn: &Connection, pattern: &str, cap: i64) -> Result<boo
 /// SQL for a substring query served from `search_trigram` over the whole
 /// history, with the caller's filter fragment appended.
 ///
-/// The trigram hits (at most `TRIGRAM_SPARSE_HITS + 1`, bounded again here so
-/// a capture landing after the count probe can't grow the set) drive the
-/// join, then each hit is re-checked against the escaped pattern the scan
-/// path uses. The trigram probe treats a literal `%` or `_` as a wildcard, so
-/// the re-check is what keeps the result to exact substring matches, in the
-/// same recency order the scan returns.
+/// The documents holding every query trigram (at most
+/// `TRIGRAM_SPARSE_HITS`, as the count probe in the same snapshot showed)
+/// drive the join, then each hit is re-checked against the escaped `LIKE`
+/// pattern the scan path uses, which keeps the result to exact substring
+/// matches in the same recency order the scan returns.
 pub(super) fn trigram_substring_candidates_sql(filter_sql: &str) -> String {
     let columns = candidate_columns(TEXT_MATCH_SQL);
     format!(
         "WITH hits AS (
              SELECT rowid AS doc_id FROM search_trigram
-             WHERE search_trigram.normalized_text LIKE ?
+             WHERE search_trigram MATCH ?
              LIMIT ?
          )
          SELECT {columns}

@@ -647,9 +647,9 @@ CREATE TABLE IF NOT EXISTS entry_text_recognition (
 /// same stable rowid `search_fts` uses), kept in sync by its own triggers.
 /// `detail = 'none'` and `columnsize = 0` drop the position and size data
 /// that only phrase queries and `bm25` need: the substring branch probes it
-/// with `LIKE` alone, which FTS5 answers from the trigram postings and then
-/// re-checks against the stored text. That keeps the index to roughly half
-/// the size of the text it covers. `secure-delete` is on for the same reason
+/// with an `AND` of the query's trigrams and re-checks the hits against the
+/// stored text itself. That keeps the index to roughly half the size of the
+/// text it covers. `secure-delete` is on for the same reason
 /// as on `search_fts`: a hard delete must remove the deleted text's trigrams
 /// from the index storage, not just append a delete marker. The `rebuild`
 /// indexes the documents that already exist.

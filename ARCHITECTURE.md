@@ -637,7 +637,7 @@ are forward-only; downgrades are not supported.
 | `entry_labels` | User-given name and aliases per entry (`EntryLabel`), keyed by `entry_id` with `ON DELETE CASCADE`. `search_text` holds the newline-delimited normalized name and aliases (with a leading and trailing newline), which the label search branch scans to classify a whole-term, prefix, or substring hit. Only the entries a user named have a row, so the scan needs no index. |
 | `search_documents` | Title, preview, normalized text per entry — the source of truth for what FTS / trigram / ngrams index. Carries an explicit `doc_id INTEGER PRIMARY KEY` so the rowid is stable across `VACUUM` and the FTS5 external-content pointer remains valid. `ngram_index_version` records which gram-generator revision built the row's grams so an upgrade can rebuild stale rows in the background. |
 | `search_fts` | FTS5 external-content virtual table (`content = 'search_documents'`, `content_rowid = 'doc_id'`) over `title` / `preview` / `normalized_text` (`unicode61`). Kept in sync by `AFTER INSERT/DELETE/UPDATE` triggers on `search_documents`; application code never writes to it directly. FTS5's `secure-delete` option is on (persisted in `search_fts_config`), so a delete rewrites the segment holding the removed tokens instead of only appending a delete marker that leaves them readable in `search_fts_data`. |
-| `search_trigram` | FTS5 external-content `trigram` table (`content = 'search_documents'`, `content_rowid = 'doc_id'`) over `normalized_text`, with `detail = 'none'` and `columnsize = 0` because it only answers `LIKE` probes. Kept in sync by its own `AFTER INSERT/DELETE/UPDATE OF normalized_text` triggers on `search_documents`, with `secure-delete` on like `search_fts`. Serves the substring branch for queries of three or more characters (see [section 8](#8-search)). |
+| `search_trigram` | FTS5 external-content `trigram` table (`content = 'search_documents'`, `content_rowid = 'doc_id'`) over `normalized_text`, with `detail = 'none'` and `columnsize = 0` because it only answers trigram-term `MATCH` probes. Kept in sync by its own `AFTER INSERT/DELETE/UPDATE OF normalized_text` triggers on `search_documents`, with `secure-delete` on like `search_fts`. Serves the substring branch for queries of three or more characters (see [section 8](#8-search)). |
 | `ngrams` | `(gram, entry_id, position)` triples for CJK partial-match lookup, capped at `MAX_NGRAM_INPUT_CHARS` (4096) characters per entry. `entry_id` FK to `entries(id)` with `ON DELETE CASCADE` so hard-deletes don't leak posting rows. |
 | `entry_embeddings` | On-device semantic-search vectors (`semantic-index` feature). One row per entry: a little-endian float32 `vector` BLOB ranked by `sqlite-vec`'s `vec_distance_cosine`, the runtime `dimension`, and the source `content_hash`. `entry_id` FK with `ON DELETE CASCADE`. A per-entry delete is *soft* (the vector stays in the file, filtered out at query time), while retention sweeps and clear-on-quit *hard-delete* the entry, so the cascade drops its vector in the same transaction. *Clear history* tombstones first and the deferred purge it kicks drops the vector moments later. |
 | `semantic_index_meta` | Singleton row recording the embedding model (`model_identifier` / `revision` / `dimension` / `max_sequence_length` / `index_version`) and the privacy-policy fingerprint (`policy_hash`, from `AppSettings::semantic_policy_hash`) the stored vectors were produced with, so a model *or policy* change clears the index and triggers a rebuild instead of mixing incompatible spaces or serving vectors the current policy forbids. |
@@ -972,12 +972,21 @@ build pipeline.
 index. `search_trigram` is an FTS5 `trigram` table over each search
 document's normalized text, built with `detail = 'none'` and
 `columnsize = 0`, so it stays at about half the size of the text it covers.
-A query with a run of three or more characters between LIKE wildcards is
-probed against it with a raw `LIKE` (FTS5 accelerates `LIKE` only without an
-`ESCAPE` clause), counting at most `TRIGRAM_SPARSE_HITS` (2048) + 1 hits.
-When the count stays within the cap, the hits are joined, re-checked against
-the escaped pattern (so a literal `%` or `_` in the query cannot widen the
-match), and ordered by pin and recency over the whole history. That covers
+A query of three or more characters is probed with an FTS5 `MATCH` that
+`AND`s its quoted trigrams (up to 32), counting at most
+`TRIGRAM_SPARSE_HITS` (2048) + 1 documents that hold all of them. Without
+positions that is a superset of the substring matches, so the count caps the
+documents the next step re-checks, not just the final matches. The `LIMIT`
+cannot stop FTS5 from merging the terms' postings, though: trigrams that are
+each common but rarely share a document make the probe walk those postings
+to the end, inside FTS5 where the progress handler does not fire. That costs
+time linear in the postings (about 2.3 ms at 100k documents), no more than
+the window scan below costs on every such query. When the
+count stays within the cap, the hits are joined, re-checked against the
+escaped `LIKE` pattern the scan uses, and ordered by pin and recency over the
+whole history. The probe and the candidate query share one read transaction,
+so a capture landing between them cannot push the hits past the probe's
+`LIMIT` and cut the newest match. That covers
 every plan that runs the substring branch, so Auto finds a rare fragment
 anywhere in the history and `Exact` gets the same rows without scanning.
 
