@@ -291,3 +291,54 @@ async fn upgrade_purges_tokens_left_by_earlier_deletes() {
         .unwrap();
     assert_eq!(hits, 2);
 }
+
+/// Whether any `search_trigram_data` block still holds `needle`'s bytes.
+fn trigram_index_contains(store: &SqliteStore, needle: &str) -> bool {
+    let conn = store.conn().unwrap();
+    let mut stmt = conn
+        .prepare("SELECT block FROM search_trigram_data")
+        .unwrap();
+    let blocks = stmt
+        .query_map([], |row| row.get::<_, Option<Vec<u8>>>(0))
+        .unwrap()
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .unwrap();
+    blocks.into_iter().flatten().any(|block| {
+        block
+            .windows(needle.len())
+            .any(|window| window == needle.as_bytes())
+    })
+}
+
+#[tokio::test]
+async fn hard_delete_removes_trigrams_from_the_trigram_index() {
+    let temp = tempfile::tempdir().unwrap();
+    let db_path = temp.path().join("nagori.sqlite");
+    let store = SqliteStore::open(&db_path).unwrap();
+    // No other indexed term starts with `q`, so the segment stores `qxz` in
+    // full rather than as a suffix of a shared prefix.
+    insert_text(&store, "first ordinary clipboard note").await;
+    let target = insert_text(&store, "secret qxzj value").await;
+    insert_text(&store, "third ordinary clipboard note").await;
+    assert!(
+        trigram_index_contains(&store, "qxz"),
+        "the trigram must be indexed for the delete assertion to mean anything"
+    );
+
+    store.hard_delete_entry(target).await.unwrap();
+
+    assert!(
+        !trigram_index_contains(&store, "qxz"),
+        "a hard delete must not leave the trigram in search_trigram_data"
+    );
+    let secure_delete: i64 = store
+        .conn()
+        .unwrap()
+        .query_row(
+            "SELECT v FROM search_trigram_config WHERE k = 'secure-delete'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(secure_delete, 1);
+}

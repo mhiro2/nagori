@@ -635,8 +635,9 @@ are forward-only; downgrades are not supported.
 | `entry_thumbnails` | Derived 512px raster previews for `Image`-kind entries (and file lists that carried an accompanying image render) (JPEG for opaque sources, PNG for sources carrying alpha so transparent pixels survive into the inline preview), keyed by `entry_id` with `ON DELETE CASCADE`. Strictly a cache: rows are generated lazily on the first preview request, are regenerable from the primary representation, and an LRU sweep keyed on `last_accessed_at` (touched on every `get_thumbnail` hit) enforces `AppSettings::max_thumbnail_total_bytes` (default 64 MiB). Kept in a dedicated table (rather than in `entry_representations`) so a paste / copy-back can never accidentally hand a downscaled raster to the host clipboard. |
 | `entry_text_recognition` | Text recognized in image entries, keyed by `entry_id` with `ON DELETE CASCADE`. `content_hash` pins a row to the image bytes it was read from, `status` records an image that could not be read (`failed`) so the background indexer does not retry it, and `text` / `lines_json` hold the recognized text already shaped by the privacy policy. The same text is written into the image's `search_documents.normalized_text`, which is how an image is found by what it shows. |
 | `entry_labels` | User-given name and aliases per entry (`EntryLabel`), keyed by `entry_id` with `ON DELETE CASCADE`. `search_text` holds the newline-delimited normalized name and aliases (with a leading and trailing newline), which the label search branch scans to classify a whole-term, prefix, or substring hit. Only the entries a user named have a row, so the scan needs no index. |
-| `search_documents` | Title, preview, normalized text per entry — the source of truth for what FTS / ngrams index. Carries an explicit `doc_id INTEGER PRIMARY KEY` so the rowid is stable across `VACUUM` and the FTS5 external-content pointer remains valid. `ngram_index_version` records which gram-generator revision built the row's grams so an upgrade can rebuild stale rows in the background. |
+| `search_documents` | Title, preview, normalized text per entry — the source of truth for what FTS / trigram / ngrams index. Carries an explicit `doc_id INTEGER PRIMARY KEY` so the rowid is stable across `VACUUM` and the FTS5 external-content pointer remains valid. `ngram_index_version` records which gram-generator revision built the row's grams so an upgrade can rebuild stale rows in the background. |
 | `search_fts` | FTS5 external-content virtual table (`content = 'search_documents'`, `content_rowid = 'doc_id'`) over `title` / `preview` / `normalized_text` (`unicode61`). Kept in sync by `AFTER INSERT/DELETE/UPDATE` triggers on `search_documents`; application code never writes to it directly. FTS5's `secure-delete` option is on (persisted in `search_fts_config`), so a delete rewrites the segment holding the removed tokens instead of only appending a delete marker that leaves them readable in `search_fts_data`. |
+| `search_trigram` | FTS5 external-content `trigram` table (`content = 'search_documents'`, `content_rowid = 'doc_id'`) over `normalized_text`, with `detail = 'none'` and `columnsize = 0` because it only answers `LIKE` probes. Kept in sync by its own `AFTER INSERT/DELETE/UPDATE OF normalized_text` triggers on `search_documents`, with `secure-delete` on like `search_fts`. Serves the substring branch for queries of three or more characters (see [section 8](#8-search)). |
 | `ngrams` | `(gram, entry_id, position)` triples for CJK partial-match lookup, capped at `MAX_NGRAM_INPUT_CHARS` (4096) characters per entry. `entry_id` FK to `entries(id)` with `ON DELETE CASCADE` so hard-deletes don't leak posting rows. |
 | `entry_embeddings` | On-device semantic-search vectors (`semantic-index` feature). One row per entry: a little-endian float32 `vector` BLOB ranked by `sqlite-vec`'s `vec_distance_cosine`, the runtime `dimension`, and the source `content_hash`. `entry_id` FK with `ON DELETE CASCADE`. A per-entry delete is *soft* (the vector stays in the file, filtered out at query time), while retention sweeps and clear-on-quit *hard-delete* the entry, so the cascade drops its vector in the same transaction. *Clear history* tombstones first and the deferred purge it kicks drops the vector moments later. |
 | `semantic_index_meta` | Singleton row recording the embedding model (`model_identifier` / `revision` / `dimension` / `max_sequence_length` / `index_version`) and the privacy-policy fingerprint (`policy_hash`, from `AppSettings::semantic_policy_hash`) the stored vectors were produced with, so a model *or policy* change clears the index and triggers a rebuild instead of mixing incompatible spaces or serving vectors the current policy forbids. |
@@ -935,9 +936,11 @@ posting-list problem in the ngram index, where their `gram IN (...)` union
 explodes on large histories. Filtering to CJK grams preserves CJK and mixed-
 script recall while shedding that cost; a pure-ASCII Auto query skips ngram
 entirely. Auto therefore retains full-history ASCII token-prefix recall from
-three characters onward. One- and two-character ASCII prefixes, accented
-Latin or Cyrillic prefixes, arbitrary infixes, and typos are limited to the
-bounded substring window unless they are complete FTS tokens; explicit
+three characters onward, and the trigram path of the substring branch (see
+*Substring scan window* below) adds full-history recall for any substring of
+three or more characters that is not dense. One- and two-character ASCII
+fragments and typos are limited to the bounded substring window unless they
+are complete FTS tokens; explicit
 `SearchMode::Fuzzy` remains the full-corpus option and runs the full gram set
 (`NgramQueryMode::Full`; the provider still skips ngram for non-CJK queries
 longer than eight characters, which substring already covers). Explicit
@@ -965,25 +968,38 @@ store/test caller with no embedder gets an empty result set rather than an
 error. See [section 14](#14-quick-actions-and-ai-actions) for the index
 build pipeline.
 
-**Substring scan window.** Hybrid plans bound their substring branch to
-the most recent `SUBSTRING_SCAN_WINDOW` (5000) live entries via a CTE,
-so tail latency for typical typing-driven searches stays roughly
+**Substring scan window.** The substring branch first tries the trigram
+index. `search_trigram` is an FTS5 `trigram` table over each search
+document's normalized text, built with `detail = 'none'` and
+`columnsize = 0`, so it stays at about half the size of the text it covers.
+A query with a run of three or more characters between LIKE wildcards is
+probed against it with a raw `LIKE` (FTS5 accelerates `LIKE` only without an
+`ESCAPE` clause), counting at most `TRIGRAM_SPARSE_HITS` (2048) + 1 hits.
+When the count stays within the cap, the hits are joined, re-checked against
+the escaped pattern (so a literal `%` or `_` in the query cannot widen the
+match), and ordered by pin and recency over the whole history. That covers
+every plan that runs the substring branch, so Auto finds a rare fragment
+anywhere in the history and `Exact` gets the same rows without scanning.
+
+A query the index can't narrow (one or two characters), or one with more
+hits than the cap, takes the recency-ordered scan. Hybrid plans bound that
+scan to the most recent `SUBSTRING_SCAN_WINDOW` (5000) live entries via a
+CTE, so tail latency for typical typing-driven searches stays roughly
 constant as the history grows. The window is the outer loop and the
 result is ordered by the window's own columns, so `SQLite` reads it in
-recency order without a sort and stops at `LIMIT`: a dense one- or
-two-character query touches only as many window rows as it returns
-instead of projecting and sorting every match. `SearchMode::Exact` and
-`SearchMode::Fuzzy` deliberately scan the full corpus — they exist for
-explicit lookups where completeness beats latency.
-`exact_search_recalls_old_entries_that_auto_misses` pins what the window
-costs for entries older than it: Auto still recalls whole identifiers,
-`::` paths, whole URL path segments, `?q=` fragments and multi-character
-CJK, but misses the tail of a `snake_case` identifier (`order_tot`), the
-middle of a camelCase one (`UserProfile`), a cut-off URL path
-(`github.com/acme/wid`) and a single kana, all of which `Exact` recalls.
-The palette therefore offers a full-history `Exact` search, both when Auto
-comes back empty and below a non-empty Auto result list (see the
-full-history bullet in [section 12](#12-tauri-boundary-and-frontend)).
+recency order without a sort and stops at `LIMIT`: a dense query touches
+only as many window rows as it returns instead of projecting and sorting
+every match. `SearchMode::Exact` and `SearchMode::Fuzzy` scan the full
+corpus instead — they exist for explicit lookups where completeness beats
+latency. `exact_search_recalls_old_entries_that_auto_misses` pins what the
+window still costs for entries older than it: Auto recalls whole
+identifiers, `::` paths, URL fragments, `snake_case` tails (`order_tot`),
+camelCase middles (`UserProfile`) and multi-character CJK, but misses a
+two-character ASCII infix (`rt`) and a single kana, both of which `Exact`
+recalls. Dense queries also stay window-bounded in Auto. The palette
+therefore offers a full-history `Exact` search, both when Auto comes back
+empty and below a non-empty Auto result list (see the full-history bullet
+in [section 12](#12-tauri-boundary-and-frontend)).
 
 **Recent-search cache.** A bounded LRU
 (`nagori-daemon::search_cache::RecentSearchCache`, default capacity 32)

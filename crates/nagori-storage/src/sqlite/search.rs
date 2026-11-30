@@ -501,11 +501,33 @@ impl SearchCandidateProvider for SqliteStore {
         let max_count = usize::try_from(limit_i64).unwrap_or(0);
         let max_bytes = budget.max_bytes();
         let scan_window = SUBSTRING_SCAN_WINDOW;
+        let trigram_pattern = trigram_like_pattern(&normalized);
+        let sparse_cap = TRIGRAM_SPARSE_HITS;
+        let hit_limit = TRIGRAM_SPARSE_HITS + 1;
         self.run_search_blocking(cancel, move |conn| {
-            let sql = substring_candidates_sql(bounded, &filter.sql);
+            // A query the trigram index can serve, and that only a bounded
+            // number of documents contain, is read straight from the index
+            // over the whole history. Anything else (one or two characters,
+            // no three-character run between LIKE wildcards, or more hits
+            // than `TRIGRAM_SPARSE_HITS`) takes the recency-ordered scan,
+            // which stops early exactly when matches are dense.
+            let via_trigram = match &trigram_pattern {
+                Some(pattern) => trigram_hits_within(conn, pattern, sparse_cap)?,
+                None => false,
+            };
+            let sql = if via_trigram {
+                trigram_substring_candidates_sql(&filter.sql)
+            } else {
+                substring_candidates_sql(bounded, &filter.sql)
+            };
             let mut stmt = conn.prepare_cached(&sql).map_err(storage_err)?;
             let mut bound: Vec<&dyn ToSql> = Vec::new();
-            if bounded {
+            if via_trigram {
+                if let Some(pattern) = &trigram_pattern {
+                    bound.push(pattern);
+                }
+                bound.push(&hit_limit);
+            } else if bounded {
                 bound.push(&scan_window);
             }
             bound.extend([
@@ -795,6 +817,88 @@ impl SearchCandidateProvider for SqliteStore {
         })
         .await
     }
+}
+
+/// Most documents a substring query may match for the trigram path to serve
+/// it. Up to this many hits, joining and sorting them by recency is cheaper
+/// than any scan and covers the whole history. Past it the query is dense, so
+/// the recency-ordered scan finds its page within the first rows it reads; the
+/// count probe that decides this stops at the cap, so its cost stays bounded
+/// however common the query is.
+const TRIGRAM_SPARSE_HITS: i64 = 2048;
+
+/// `LIKE` pattern for probing `search_trigram`, or `None` when the trigram
+/// index can't narrow the query.
+///
+/// The FTS5 trigram tokenizer accelerates `LIKE` only without an `ESCAPE`
+/// clause and only through runs of at least three characters between
+/// wildcards; with no such run it falls back to reading every row. The
+/// pattern is therefore the raw query, where a literal `%` or `_` acts as a
+/// wildcard. That only widens the hit set: the candidate query re-checks every
+/// hit against the escaped pattern, so the result is exactly the substring
+/// matches.
+fn trigram_like_pattern(normalized: &str) -> Option<String> {
+    let mut run = 0usize;
+    let mut longest = 0usize;
+    for ch in normalized.chars() {
+        if matches!(ch, '%' | '_') {
+            run = 0;
+        } else {
+            run += 1;
+            longest = longest.max(run);
+        }
+    }
+    (longest >= 3).then(|| format!("%{normalized}%"))
+}
+
+/// Whether `pattern` matches at most `cap` documents in `search_trigram`.
+///
+/// Reads at most `cap + 1` hits, so a dense query costs no more than the cap
+/// before it falls back to the recency-ordered scan.
+fn trigram_hits_within(conn: &Connection, pattern: &str, cap: i64) -> Result<bool> {
+    let probe = cap.saturating_add(1);
+    let hits: i64 = conn
+        .prepare_cached(
+            "SELECT COUNT(*) FROM (
+                 SELECT 1 FROM search_trigram
+                 WHERE search_trigram.normalized_text LIKE ?
+                 LIMIT ?
+             )",
+        )
+        .map_err(storage_err)?
+        .query_row(params![pattern, probe], |row| row.get(0))
+        .map_err(storage_err)?;
+    Ok(hits <= cap)
+}
+
+/// SQL for a substring query served from `search_trigram` over the whole
+/// history, with the caller's filter fragment appended.
+///
+/// The trigram hits (at most `TRIGRAM_SPARSE_HITS + 1`, bounded again here so
+/// a capture landing after the count probe can't grow the set) drive the
+/// join, then each hit is re-checked against the escaped pattern the scan
+/// path uses. The trigram probe treats a literal `%` or `_` as a wildcard, so
+/// the re-check is what keeps the result to exact substring matches, in the
+/// same recency order the scan returns.
+pub(super) fn trigram_substring_candidates_sql(filter_sql: &str) -> String {
+    let columns = candidate_columns(TEXT_MATCH_SQL);
+    format!(
+        "WITH hits AS (
+             SELECT rowid AS doc_id FROM search_trigram
+             WHERE search_trigram.normalized_text LIKE ?
+             LIMIT ?
+         )
+         SELECT {columns}
+         FROM hits h
+         CROSS JOIN search_documents d ON d.doc_id = h.doc_id
+         JOIN entries e ON e.id = d.entry_id
+         WHERE e.deleted_at IS NULL
+           AND e.sensitivity != 'blocked'
+           AND d.normalized_text LIKE ? ESCAPE '\\'
+           {filter_sql}
+         ORDER BY e.pinned DESC, e.created_at DESC
+         LIMIT ?"
+    )
 }
 
 /// SQL for the substring branch, with the caller's filter fragment appended.
@@ -1246,11 +1350,12 @@ fn escape_like(input: &str) -> String {
 const MAX_CANDIDATE_LIMIT: i64 = 10_000;
 
 /// Recent-entry window the substring (LIKE) candidate scanner is restricted
-/// to. The substring path can't hit a secondary index for `%term%`, so we
-/// trade unbounded recall on very old rows for predictable per-keystroke
-/// latency: FTS and ngram still see the entire corpus, this branch only
-/// backstops them on the recent window where exact substring matches are
-/// most useful.
+/// to when the trigram index can't serve the query (one or two characters, or
+/// more than [`TRIGRAM_SPARSE_HITS`] matches). The scan can't hit a secondary
+/// index for `%term%`, so it trades unbounded recall on very old rows for
+/// predictable per-keystroke latency: FTS and ngram still see the entire
+/// corpus, this branch only backstops them on the recent window where exact
+/// substring matches are most useful.
 const SUBSTRING_SCAN_WINDOW: i64 = 5_000;
 
 /// Clamp a `usize` candidate limit down to a safe `i64` for `SQLite`'s

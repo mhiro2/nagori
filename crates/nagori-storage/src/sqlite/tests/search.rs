@@ -440,35 +440,34 @@ async fn auto_ascii_prefix_recalls_entry_older_than_substring_window() {
 
     fill_substring_window(&store);
 
-    let bounded = store
-        .substring_candidates(
-            "clip",
-            &SearchFilters::default(),
-            SearchCandidateBudget::new(10, MAX_SEARCH_CANDIDATE_BYTES),
-            true,
-            &CancellationToken::new(),
-        )
-        .await
-        .unwrap();
+    let substring = |query: &'static str, bounded: bool| {
+        let store = store.clone();
+        async move {
+            store
+                .substring_candidates(
+                    query,
+                    &SearchFilters::default(),
+                    SearchCandidateBudget::new(10, MAX_SEARCH_CANDIDATE_BYTES),
+                    bounded,
+                    &CancellationToken::new(),
+                )
+                .await
+                .unwrap()
+                .iter()
+                .any(|candidate| candidate.entry_id == oldest)
+        }
+    };
     assert!(
-        bounded.iter().all(|candidate| candidate.entry_id != oldest),
-        "the oldest row must sit beyond the 5,000-entry LIKE window",
+        !substring("cl", true).await,
+        "a two-character scan must stay inside the 5,000-entry LIKE window",
     );
-    let unbounded = store
-        .substring_candidates(
-            "clip",
-            &SearchFilters::default(),
-            SearchCandidateBudget::new(10, MAX_SEARCH_CANDIDATE_BYTES),
-            false,
-            &CancellationToken::new(),
-        )
-        .await
-        .unwrap();
     assert!(
-        unbounded
-            .iter()
-            .any(|candidate| candidate.entry_id == oldest),
+        substring("cl", false).await,
         "the same direct substring must match when the window is disabled",
+    );
+    assert!(
+        substring("clip", true).await,
+        "the trigram index must recall a three-character substring beyond the window",
     );
 
     let auto = store
@@ -831,12 +830,14 @@ fn fill_substring_window(store: &SqliteStore) {
 }
 
 /// Recall of entries older than the bounded substring window, for the query
-/// shapes people type to find old snippets. `Auto` misses fragments that are
-/// neither a whole FTS token, an ASCII token prefix, nor a CJK n-gram — the
-/// tail of a `snake_case` identifier, the middle of a camelCase one, a cut-off
-/// URL path, a single kana — and the palette offers a full-history `Exact`
-/// search when `Auto` comes back empty. Pinning both columns keeps that
-/// fallback honest: every case must be recalled by `Exact`.
+/// shapes people type to find old snippets. The trigram index lets `Auto`
+/// recall any fragment of three or more characters across the whole history —
+/// the tail of a `snake_case` identifier, the middle of a camelCase one, a
+/// cut-off URL path. What it still misses is a one- or two-character fragment
+/// that is neither a whole FTS token nor a CJK n-gram (a single kana, a short
+/// ASCII infix), and the palette offers a full-history `Exact` search for
+/// those. Pinning both columns keeps that fallback honest: every case must be
+/// recalled by `Exact`.
 #[tokio::test]
 async fn exact_search_recalls_old_entries_that_auto_misses() {
     // (stored text, query, recalled by Auto)
@@ -846,9 +847,10 @@ async fn exact_search_recalls_old_entries_that_auto_misses() {
             "compute_order_total",
             true,
         ),
-        ("let total = compute_order_total(cart);", "order_tot", false),
+        ("let total = compute_order_total(cart);", "order_tot", true),
+        ("let total = compute_order_total(cart);", "rt", false),
         ("const name = fetchUserProfileName();", "fetchUser", true),
-        ("const name = fetchUserProfileName();", "UserProfile", false),
+        ("const name = fetchUserProfileName();", "UserProfile", true),
         (
             "use nagori_core::search::ranker;",
             "nagori_core::search",
@@ -863,7 +865,7 @@ async fn exact_search_recalls_old_entries_that_auto_misses() {
         (
             "https://github.com/acme/widgets/pull/180",
             "github.com/acme/wid",
-            false,
+            true,
         ),
         (
             "https://example.com/search?q=sqlite&lang=ja",
@@ -1419,4 +1421,153 @@ async fn bounded_substring_returns_newest_matches_first_within_the_limit() {
     let got: Vec<EntryId> = hits.iter().map(|hit| hit.entry_id).collect();
     let expected = vec![pinned, ids[29], ids[28], ids[27], ids[26]];
     assert_eq!(got, expected);
+}
+
+async fn trigram_substring_ids(
+    store: &SqliteStore,
+    query: &str,
+    bounded: bool,
+    limit: usize,
+) -> Vec<EntryId> {
+    use nagori_core::SearchCandidateProvider;
+
+    store
+        .substring_candidates(
+            query,
+            &SearchFilters::default(),
+            SearchCandidateBudget::new(limit, MAX_SEARCH_CANDIDATE_BYTES),
+            bounded,
+            &tokio_util::sync::CancellationToken::new(),
+        )
+        .await
+        .unwrap()
+        .iter()
+        .map(|candidate| candidate.entry_id)
+        .collect()
+}
+
+#[tokio::test]
+async fn trigram_substring_treats_like_wildcards_in_the_query_literally() {
+    // The trigram probe runs the raw query as a LIKE pattern, so `_` and `%`
+    // act as wildcards there. The re-check must cut the hits back to the
+    // literal substring.
+    let store = SqliteStore::open_memory().unwrap();
+    let snake = insert_text(&store, "compute_order_total(cart)").await;
+    insert_text(&store, "compute orderXtotal(cart)").await;
+    let percent = insert_text(&store, "save 50%off today").await;
+    insert_text(&store, "save 50 big off today").await;
+
+    assert_eq!(
+        trigram_substring_ids(&store, "order_tot", true, 10).await,
+        vec![snake]
+    );
+    assert_eq!(
+        trigram_substring_ids(&store, "50%off", true, 10).await,
+        vec![percent]
+    );
+}
+
+#[tokio::test]
+async fn trigram_substring_orders_whole_history_hits_by_pin_then_recency() {
+    let store = SqliteStore::open_memory().unwrap();
+    let oldest = insert_text(&store, "archived needle oldest").await;
+    backdate_entry(
+        &store,
+        oldest,
+        OffsetDateTime::from_unix_timestamp(0).unwrap(),
+    );
+    let older = insert_text(&store, "archived needle older").await;
+    backdate_entry(
+        &store,
+        older,
+        OffsetDateTime::from_unix_timestamp(1_000).unwrap(),
+    );
+    let pinned = insert_text(&store, "archived needle pinned").await;
+    backdate_entry(
+        &store,
+        pinned,
+        OffsetDateTime::from_unix_timestamp(500).unwrap(),
+    );
+    store.set_pinned(pinned, true).await.unwrap();
+    fill_substring_window(&store);
+
+    assert_eq!(
+        trigram_substring_ids(&store, "needle", true, 10).await,
+        vec![pinned, older, oldest]
+    );
+    assert_eq!(
+        trigram_substring_ids(&store, "needle", true, 2).await,
+        vec![pinned, older]
+    );
+}
+
+#[tokio::test]
+async fn dense_substring_falls_back_to_the_recency_scan() {
+    // More hits than `TRIGRAM_SPARSE_HITS`: the query is served by the
+    // recency-ordered scan, so the window bounds it again and a match beyond
+    // the window is left to FTS and `Exact`.
+    let store = SqliteStore::open_memory().unwrap();
+    let oldest = insert_text(&store, "unrelated filler sentinel").await;
+    backdate_entry(
+        &store,
+        oldest,
+        OffsetDateTime::from_unix_timestamp(0).unwrap(),
+    );
+    fill_substring_window(&store);
+
+    let bounded = trigram_substring_ids(&store, "filler", true, 10).await;
+    assert_eq!(bounded.len(), 10);
+    assert!(!bounded.contains(&oldest));
+    assert!(
+        trigram_substring_ids(&store, "filler sentinel", true, 10)
+            .await
+            .contains(&oldest),
+        "a sparse query still reaches beyond the window",
+    );
+}
+
+#[tokio::test]
+async fn trigram_index_follows_document_rewrites_and_deletes() {
+    let store = SqliteStore::open_memory().unwrap();
+    let id = insert_text(&store, "first wording of the note").await;
+    assert_eq!(
+        trigram_substring_ids(&store, "wording", true, 10).await,
+        vec![id]
+    );
+
+    store
+        .conn()
+        .unwrap()
+        .execute(
+            "UPDATE search_documents SET normalized_text = 'second phrasing of the note'
+             WHERE entry_id = ?1",
+            rusqlite::params![id.to_string()],
+        )
+        .unwrap();
+    assert!(
+        trigram_substring_ids(&store, "wording", true, 10)
+            .await
+            .is_empty()
+    );
+    assert_eq!(
+        trigram_substring_ids(&store, "phrasing", true, 10).await,
+        vec![id]
+    );
+
+    store.hard_delete_entry(id).await.unwrap();
+    assert!(
+        trigram_substring_ids(&store, "phrasing", true, 10)
+            .await
+            .is_empty()
+    );
+    let indexed: i64 = store
+        .conn()
+        .unwrap()
+        .query_row(
+            "SELECT COUNT(*) FROM search_trigram WHERE search_trigram.normalized_text LIKE '%phrasing%'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(indexed, 0);
 }
