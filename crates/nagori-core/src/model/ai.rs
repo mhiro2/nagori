@@ -145,11 +145,6 @@ pub struct AiInputPolicy {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AiOutputPolicy {
-    pub may_create_entry: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AiOutput {
     pub text: String,
     pub created_entry: Option<EntryId>,

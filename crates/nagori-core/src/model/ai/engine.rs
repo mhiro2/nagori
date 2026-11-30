@@ -198,12 +198,6 @@ impl AiError {
             remediation: None,
         }
     }
-
-    #[must_use]
-    pub fn with_remediation(mut self, remediation: Remediation) -> Self {
-        self.remediation = Some(remediation);
-        self
-    }
 }
 
 impl std::fmt::Display for AiError {
