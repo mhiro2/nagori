@@ -501,57 +501,39 @@ impl SearchCandidateProvider for SqliteStore {
         let max_count = usize::try_from(limit_i64).unwrap_or(0);
         let max_bytes = budget.max_bytes();
         let scan_window = SUBSTRING_SCAN_WINDOW;
+        let trigram_query = trigram_match_query(&normalized);
+        let sparse_cap = TRIGRAM_SPARSE_HITS;
+        let hit_limit = TRIGRAM_SPARSE_HITS + 1;
         self.run_search_blocking(cancel, move |conn| {
-            // LIKE can't hit a secondary index for `%term%`, so for the hybrid
-            // path we cap the candidate set to the most recent
-            // `SUBSTRING_SCAN_WINDOW` live entries via a CTE. The composite
-            // `idx_entries_recent_live(pinned DESC, created_at DESC)` lets
-            // the planner walk that inner subquery as an index range scan
-            // and stop after the limit, so per-keystroke tail latency stays
-            // bounded as history grows. FTS / ngram cover older rows in the
-            // hybrid plan, so the window doesn't drop reachable matches.
-            //
-            // For an explicit `Exact` query (`bounded == false`) substring
-            // is the only branch, so we walk the full live corpus to avoid
-            // silently hiding old matches outside the window.
-            let columns = candidate_columns(TEXT_MATCH_SQL);
-            let sql = if bounded {
-                format!(
-                    "WITH recent_live AS (
-                         SELECT id FROM entries
-                         WHERE deleted_at IS NULL AND sensitivity != 'blocked'
-                         ORDER BY pinned DESC, created_at DESC
-                         LIMIT ?
-                     )
-                     SELECT DISTINCT {columns}
-                     FROM entries e
-                     JOIN search_documents d ON d.entry_id = e.id
-                     JOIN recent_live r ON r.id = e.id
-                     WHERE e.deleted_at IS NULL
-                       AND e.sensitivity != 'blocked'
-                       AND d.normalized_text LIKE ? ESCAPE '\\'
-                       {extra}
-                     ORDER BY e.pinned DESC, e.created_at DESC
-                     LIMIT ?",
-                    extra = filter.sql,
-                )
-            } else {
-                format!(
-                    "SELECT {columns}
-                     FROM entries e
-                     JOIN search_documents d ON d.entry_id = e.id
-                     WHERE e.deleted_at IS NULL
-                       AND e.sensitivity != 'blocked'
-                       AND d.normalized_text LIKE ? ESCAPE '\\'
-                       {extra}
-                     ORDER BY e.pinned DESC, e.created_at DESC
-                     LIMIT ?",
-                    extra = filter.sql,
-                )
+            // The count probe and the candidate query must read one snapshot:
+            // a capture landing between them could otherwise push the hits
+            // past the `LIMIT` the probe sized, and the newest match is the
+            // one that would be cut. Read-only, so dropping it rolls back
+            // nothing.
+            let tx = conn.unchecked_transaction().map_err(storage_err)?;
+            // A query the trigram index can serve, and that only a bounded
+            // number of documents could contain, is read straight from the
+            // index over the whole history. Anything else (one or two
+            // characters, or more than `TRIGRAM_SPARSE_HITS` documents holding
+            // every query trigram) takes the recency-ordered scan, which stops
+            // early exactly when matches are dense.
+            let via_trigram = match &trigram_query {
+                Some(query) => trigram_hits_within(&tx, query, sparse_cap)?,
+                None => false,
             };
-            let mut stmt = conn.prepare_cached(&sql).map_err(storage_err)?;
+            let sql = if via_trigram {
+                trigram_substring_candidates_sql(&filter.sql)
+            } else {
+                substring_candidates_sql(bounded, &filter.sql)
+            };
+            let mut stmt = tx.prepare_cached(&sql).map_err(storage_err)?;
             let mut bound: Vec<&dyn ToSql> = Vec::new();
-            if bounded {
+            if via_trigram {
+                if let Some(query) = &trigram_query {
+                    bound.push(query);
+                }
+                bound.push(&hit_limit);
+            } else if bounded {
                 bound.push(&scan_window);
             }
             bound.extend([
@@ -679,22 +661,7 @@ impl SearchCandidateProvider for SqliteStore {
         let max_count = usize::try_from(limit_i64).unwrap_or(0);
         let max_bytes = budget.max_bytes();
         self.run_search_blocking(cancel, move |conn| {
-            // Strongest name relationship first, so a whole-name hit is never
-            // cut by the `LIMIT` behind newer partial ones.
-            let columns = candidate_columns_with_label(TEXT_MATCH_SQL, LABEL_MATCH_SQL);
-            let sql = format!(
-                "SELECT {columns}
-                 FROM entry_labels l
-                 JOIN entries e ON e.id = l.entry_id
-                 LEFT JOIN search_documents d ON d.entry_id = e.id
-                 WHERE e.deleted_at IS NULL
-                   AND e.sensitivity != 'blocked'
-                   AND instr(l.search_text, ?) > 0
-                   {extra}
-                 ORDER BY label_match DESC, e.pinned DESC, e.created_at DESC
-                 LIMIT ?",
-                extra = filter.sql,
-            );
+            let sql = label_candidates_sql(&filter.sql);
             let mut stmt = conn.prepare_cached(&sql).map_err(storage_err)?;
             let mut bound: Vec<&dyn ToSql> = vec![
                 &normalized as &dyn ToSql,
@@ -856,6 +823,194 @@ impl SearchCandidateProvider for SqliteStore {
         })
         .await
     }
+}
+
+/// Most documents that may hold every trigram of a substring query for the
+/// trigram path to serve it. Up to this many hits, re-checking, joining and
+/// sorting them by recency is cheaper than any scan and covers the whole
+/// history. Past it the query is dense, so the recency-ordered scan finds its
+/// page within the first rows it reads.
+const TRIGRAM_SPARSE_HITS: i64 = 2048;
+
+/// Most distinct trigrams a query contributes to its `search_trigram` probe.
+/// Any subset of a substring's trigrams still selects a superset of the
+/// documents containing it, and the candidate query re-checks each hit, so a
+/// long pasted query only probes this many instead of one term per character.
+const MAX_TRIGRAM_QUERY_TERMS: usize = 32;
+
+/// FTS5 `MATCH` expression selecting the documents that contain every trigram
+/// of `normalized`, or `None` when it is shorter than one trigram.
+///
+/// Each trigram is a quoted term (`"` doubled inside), so the query text is
+/// matched literally and the tokenizer folds the term the same way it folded
+/// the indexed text. The index stores no positions (`detail = 'none'`), so the
+/// terms are `AND`ed rather than matched as a phrase: a document can hold all
+/// of them without the substring itself. The candidate query re-checks every
+/// hit against the substring, and the count probe caps this superset, so the
+/// cost of that re-check is bounded too.
+pub(super) fn trigram_match_query(normalized: &str) -> Option<String> {
+    let chars: Vec<char> = normalized.chars().collect();
+    let mut terms: Vec<String> = Vec::new();
+    for window in chars.windows(3) {
+        let term: String = window.iter().collect();
+        if !terms.contains(&term) {
+            terms.push(term);
+        }
+        if terms.len() == MAX_TRIGRAM_QUERY_TERMS {
+            break;
+        }
+    }
+    if terms.is_empty() {
+        return None;
+    }
+    let quoted: Vec<String> = terms
+        .iter()
+        .map(|term| format!("\"{}\"", term.replace('"', "\"\"")))
+        .collect();
+    Some(quoted.join(" AND "))
+}
+
+/// Whether at most `cap` documents hold every trigram of the query.
+///
+/// Counts the index hits before any re-check against the substring and stops
+/// at `cap + 1`, so documents that hold the trigrams without the substring
+/// still count toward the cap and never reach the re-check unbounded.
+///
+/// The `LIMIT` stops the probe once enough documents hold *every* trigram. It
+/// can't stop FTS5 from merging the terms' postings while looking for them:
+/// when each trigram is common but they rarely share a document, the probe
+/// walks those postings to the end. That merge runs inside FTS5 (the
+/// connection's progress handler doesn't fire during it) and costs time
+/// linear in the postings, about 0.25 ms per 10k documents holding them (2.3
+/// ms at 100k), which is no more than the 5,000-row window scan it replaces
+/// costs on every such query.
+pub(super) fn trigram_hits_within(conn: &Connection, query: &str, cap: i64) -> Result<bool> {
+    let probe = cap.saturating_add(1);
+    let hits: i64 = conn
+        .prepare_cached(
+            "SELECT COUNT(*) FROM (
+                 SELECT 1 FROM search_trigram
+                 WHERE search_trigram MATCH ?
+                 LIMIT ?
+             )",
+        )
+        .map_err(storage_err)?
+        .query_row(params![query, probe], |row| row.get(0))
+        .map_err(storage_err)?;
+    Ok(hits <= cap)
+}
+
+/// SQL for a substring query served from `search_trigram` over the whole
+/// history, with the caller's filter fragment appended.
+///
+/// The documents holding every query trigram (at most
+/// `TRIGRAM_SPARSE_HITS`, as the count probe in the same snapshot showed)
+/// drive the join, then each hit is re-checked against the escaped `LIKE`
+/// pattern the scan path uses, which keeps the result to exact substring
+/// matches in the same recency order the scan returns.
+pub(super) fn trigram_substring_candidates_sql(filter_sql: &str) -> String {
+    let columns = candidate_columns(TEXT_MATCH_SQL);
+    format!(
+        "WITH hits AS (
+             SELECT rowid AS doc_id FROM search_trigram
+             WHERE search_trigram MATCH ?
+             LIMIT ?
+         )
+         SELECT {columns}
+         FROM hits h
+         CROSS JOIN search_documents d ON d.doc_id = h.doc_id
+         JOIN entries e ON e.id = d.entry_id
+         WHERE e.deleted_at IS NULL
+           AND e.sensitivity != 'blocked'
+           AND d.normalized_text LIKE ? ESCAPE '\\'
+           {filter_sql}
+         ORDER BY e.pinned DESC, e.created_at DESC
+         LIMIT ?"
+    )
+}
+
+/// SQL for the substring branch, with the caller's filter fragment appended.
+///
+/// LIKE can't use a secondary index for `%term%`, so the hybrid path
+/// (`bounded`) caps the scan to the most recent `SUBSTRING_SCAN_WINDOW` live
+/// entries. The window CTE walks `idx_entries_recent_live(pinned DESC,
+/// created_at DESC)` as a co-routine, so per-keystroke tail latency stays
+/// bounded as history grows. FTS / ngram cover older rows in the hybrid plan,
+/// so the window doesn't drop reachable matches.
+///
+/// The window is pinned as the outer loop (`CROSS JOIN`) and the result is
+/// ordered by the window's own columns. The co-routine already yields rows in
+/// that order, so the planner drops the sort and stops after `LIMIT` matches.
+/// A dense query (one or two characters matching most rows) then reads only
+/// as many window rows as it needs. Joining the window as an inner table and
+/// ordering by `entries` columns instead made `SQLite` project and sort every
+/// matching window row before applying the `LIMIT`. The window ids are unique
+/// and both joins are on unique keys, so no row repeats and no `DISTINCT` is
+/// needed.
+///
+/// For an explicit `Exact` query (`bounded == false`) substring is the only
+/// branch, so it walks the full live corpus to avoid silently hiding old
+/// matches outside the window.
+pub(super) fn substring_candidates_sql(bounded: bool, filter_sql: &str) -> String {
+    let columns = candidate_columns(TEXT_MATCH_SQL);
+    if bounded {
+        format!(
+            "WITH recent_live AS (
+                 SELECT id, pinned, created_at FROM entries
+                 WHERE deleted_at IS NULL AND sensitivity != 'blocked'
+                 ORDER BY pinned DESC, created_at DESC
+                 LIMIT ?
+             )
+             SELECT {columns}
+             FROM recent_live r
+             CROSS JOIN entries e ON e.id = r.id
+             JOIN search_documents d ON d.entry_id = e.id
+             WHERE d.normalized_text LIKE ? ESCAPE '\\'
+               {filter_sql}
+             ORDER BY r.pinned DESC, r.created_at DESC
+             LIMIT ?"
+        )
+    } else {
+        format!(
+            "SELECT {columns}
+             FROM entries e
+             JOIN search_documents d ON d.entry_id = e.id
+             WHERE e.deleted_at IS NULL
+               AND e.sensitivity != 'blocked'
+               AND d.normalized_text LIKE ? ESCAPE '\\'
+               {filter_sql}
+             ORDER BY e.pinned DESC, e.created_at DESC
+             LIMIT ?"
+        )
+    }
+}
+
+/// SQL for the label branch, with the caller's filter fragment appended.
+///
+/// Strongest name relationship first, so a whole-name hit is never cut by the
+/// `LIMIT` behind newer partial ones.
+///
+/// `CROSS JOIN` pins `entry_labels` as the outer loop. Only the entries a user
+/// named have a label row, so the scan stays as small as the set of names.
+/// With a plain `JOIN` the planner can't see that (the `instr` predicate is
+/// opaque to it) and walks every live entry through the
+/// `idx_entries_representation_set_hash` partial index, probing
+/// `entry_labels` once per entry. That costs a full-history scan on every
+/// keystroke, even when the user has named nothing.
+pub(super) fn label_candidates_sql(filter_sql: &str) -> String {
+    let columns = candidate_columns_with_label(TEXT_MATCH_SQL, LABEL_MATCH_SQL);
+    format!(
+        "SELECT {columns}
+         FROM entry_labels l
+         CROSS JOIN entries e ON e.id = l.entry_id
+         LEFT JOIN search_documents d ON d.entry_id = e.id
+         WHERE e.deleted_at IS NULL
+           AND e.sensitivity != 'blocked'
+           AND instr(l.search_text, ?) > 0
+           {filter_sql}
+         ORDER BY label_match DESC, e.pinned DESC, e.created_at DESC
+         LIMIT ?"
+    )
 }
 
 /// Postings a gram needs before the newest-first walk is worth trying. Below
@@ -1223,11 +1378,12 @@ fn escape_like(input: &str) -> String {
 const MAX_CANDIDATE_LIMIT: i64 = 10_000;
 
 /// Recent-entry window the substring (LIKE) candidate scanner is restricted
-/// to. The substring path can't hit a secondary index for `%term%`, so we
-/// trade unbounded recall on very old rows for predictable per-keystroke
-/// latency: FTS and ngram still see the entire corpus, this branch only
-/// backstops them on the recent window where exact substring matches are
-/// most useful.
+/// to when the trigram index can't serve the query (one or two characters, or
+/// more than [`TRIGRAM_SPARSE_HITS`] matches). The scan can't hit a secondary
+/// index for `%term%`, so it trades unbounded recall on very old rows for
+/// predictable per-keystroke latency: FTS and ngram still see the entire
+/// corpus, this branch only backstops them on the recent window where exact
+/// substring matches are most useful.
 const SUBSTRING_SCAN_WINDOW: i64 = 5_000;
 
 /// Clamp a `usize` candidate limit down to a safe `i64` for `SQLite`'s

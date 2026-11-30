@@ -30,6 +30,7 @@ pub(crate) const MIGRATIONS: &[(i64, &str)] = &[
     (106, ENABLE_FTS_SECURE_DELETE),
     (107, ADD_ENTRY_LABELS),
     (108, ADD_ENTRY_TEXT_RECOGNITION),
+    (109, ADD_SEARCH_TRIGRAM),
 ];
 
 /// Highest schema version supported by this binary. [`apply_migrations`]
@@ -636,4 +637,55 @@ CREATE TABLE IF NOT EXISTS entry_text_recognition (
     lines_json TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL
 );
+";
+
+/// Trigram index over each search document's normalized text, so a substring
+/// query of three or more characters finds matches anywhere in the history
+/// instead of only inside the recent scan window.
+///
+/// External content over `search_documents` (`content_rowid = 'doc_id'`, the
+/// same stable rowid `search_fts` uses), kept in sync by its own triggers.
+/// `detail = 'none'` and `columnsize = 0` drop the position and size data
+/// that only phrase queries and `bm25` need: the substring branch probes it
+/// with an `AND` of the query's trigrams and re-checks the hits against the
+/// stored text itself. That keeps the index to roughly half the size of the
+/// text it covers. `secure-delete` is on for the same reason
+/// as on `search_fts`: a hard delete must remove the deleted text's trigrams
+/// from the index storage, not just append a delete marker. The `rebuild`
+/// indexes the documents that already exist.
+const ADD_SEARCH_TRIGRAM: &str = r"
+CREATE VIRTUAL TABLE IF NOT EXISTS search_trigram USING fts5(
+    normalized_text,
+    content = 'search_documents',
+    content_rowid = 'doc_id',
+    tokenize = 'trigram',
+    detail = 'none',
+    columnsize = 0
+);
+INSERT INTO search_trigram(search_trigram, rank) VALUES ('secure-delete', 1);
+
+CREATE TRIGGER IF NOT EXISTS search_documents_ai_trigram
+AFTER INSERT ON search_documents
+BEGIN
+    INSERT INTO search_trigram(rowid, normalized_text)
+    VALUES (NEW.doc_id, NEW.normalized_text);
+END;
+
+CREATE TRIGGER IF NOT EXISTS search_documents_ad_trigram
+AFTER DELETE ON search_documents
+BEGIN
+    INSERT INTO search_trigram(search_trigram, rowid, normalized_text)
+    VALUES ('delete', OLD.doc_id, OLD.normalized_text);
+END;
+
+CREATE TRIGGER IF NOT EXISTS search_documents_au_trigram
+AFTER UPDATE OF normalized_text ON search_documents
+BEGIN
+    INSERT INTO search_trigram(search_trigram, rowid, normalized_text)
+    VALUES ('delete', OLD.doc_id, OLD.normalized_text);
+    INSERT INTO search_trigram(rowid, normalized_text)
+    VALUES (NEW.doc_id, NEW.normalized_text);
+END;
+
+INSERT INTO search_trigram(search_trigram) VALUES ('rebuild');
 ";

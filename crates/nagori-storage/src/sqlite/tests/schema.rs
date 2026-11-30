@@ -339,3 +339,57 @@ fn fresh_db_has_consolidated_shape() {
         assert!(!present, "entry_representations.{column} should be absent");
     }
 }
+
+#[tokio::test]
+async fn upgrade_indexes_existing_documents_for_trigram_search() {
+    use nagori_core::{SearchCandidateBudget, SearchCandidateProvider, SearchFilters};
+
+    let temp = tempfile::tempdir().unwrap();
+    let db_path = temp.path().join("nagori.sqlite");
+    let existing = {
+        let store = SqliteStore::open(&db_path).unwrap();
+        // Recreate the pre-upgrade shape: no trigram index or triggers.
+        store
+            .conn()
+            .unwrap()
+            .execute_batch(
+                "DROP TRIGGER search_documents_ai_trigram;
+                 DROP TRIGGER search_documents_ad_trigram;
+                 DROP TRIGGER search_documents_au_trigram;
+                 DROP TABLE search_trigram;
+                 PRAGMA user_version = 108;",
+            )
+            .unwrap();
+        super::insert_text(&store, "captured before the trigram index").await
+    };
+
+    let store = SqliteStore::open(&db_path).unwrap();
+    let hits = store
+        .substring_candidates(
+            "before the trig",
+            &SearchFilters::default(),
+            SearchCandidateBudget::new(10, nagori_core::MAX_SEARCH_CANDIDATE_BYTES),
+            true,
+            &tokio_util::sync::CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        hits.iter().map(|hit| hit.entry_id).collect::<Vec<_>>(),
+        vec![existing]
+    );
+    let indexed: i64 = store
+        .conn()
+        .unwrap()
+        .query_row(
+            "SELECT COUNT(*) FROM search_trigram
+             WHERE search_trigram.normalized_text LIKE '%before the trig%'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        indexed, 1,
+        "the upgrade must index documents that already exist"
+    );
+}
