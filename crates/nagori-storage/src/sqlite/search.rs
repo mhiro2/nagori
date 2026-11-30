@@ -502,53 +502,7 @@ impl SearchCandidateProvider for SqliteStore {
         let max_bytes = budget.max_bytes();
         let scan_window = SUBSTRING_SCAN_WINDOW;
         self.run_search_blocking(cancel, move |conn| {
-            // LIKE can't hit a secondary index for `%term%`, so for the hybrid
-            // path we cap the candidate set to the most recent
-            // `SUBSTRING_SCAN_WINDOW` live entries via a CTE. The composite
-            // `idx_entries_recent_live(pinned DESC, created_at DESC)` lets
-            // the planner walk that inner subquery as an index range scan
-            // and stop after the limit, so per-keystroke tail latency stays
-            // bounded as history grows. FTS / ngram cover older rows in the
-            // hybrid plan, so the window doesn't drop reachable matches.
-            //
-            // For an explicit `Exact` query (`bounded == false`) substring
-            // is the only branch, so we walk the full live corpus to avoid
-            // silently hiding old matches outside the window.
-            let columns = candidate_columns(TEXT_MATCH_SQL);
-            let sql = if bounded {
-                format!(
-                    "WITH recent_live AS (
-                         SELECT id FROM entries
-                         WHERE deleted_at IS NULL AND sensitivity != 'blocked'
-                         ORDER BY pinned DESC, created_at DESC
-                         LIMIT ?
-                     )
-                     SELECT DISTINCT {columns}
-                     FROM entries e
-                     JOIN search_documents d ON d.entry_id = e.id
-                     JOIN recent_live r ON r.id = e.id
-                     WHERE e.deleted_at IS NULL
-                       AND e.sensitivity != 'blocked'
-                       AND d.normalized_text LIKE ? ESCAPE '\\'
-                       {extra}
-                     ORDER BY e.pinned DESC, e.created_at DESC
-                     LIMIT ?",
-                    extra = filter.sql,
-                )
-            } else {
-                format!(
-                    "SELECT {columns}
-                     FROM entries e
-                     JOIN search_documents d ON d.entry_id = e.id
-                     WHERE e.deleted_at IS NULL
-                       AND e.sensitivity != 'blocked'
-                       AND d.normalized_text LIKE ? ESCAPE '\\'
-                       {extra}
-                     ORDER BY e.pinned DESC, e.created_at DESC
-                     LIMIT ?",
-                    extra = filter.sql,
-                )
-            };
+            let sql = substring_candidates_sql(bounded, &filter.sql);
             let mut stmt = conn.prepare_cached(&sql).map_err(storage_err)?;
             let mut bound: Vec<&dyn ToSql> = Vec::new();
             if bounded {
@@ -840,6 +794,62 @@ impl SearchCandidateProvider for SqliteStore {
             ranked_ngram_candidates(conn, &query)
         })
         .await
+    }
+}
+
+/// SQL for the substring branch, with the caller's filter fragment appended.
+///
+/// LIKE can't use a secondary index for `%term%`, so the hybrid path
+/// (`bounded`) caps the scan to the most recent `SUBSTRING_SCAN_WINDOW` live
+/// entries. The window CTE walks `idx_entries_recent_live(pinned DESC,
+/// created_at DESC)` as a co-routine, so per-keystroke tail latency stays
+/// bounded as history grows. FTS / ngram cover older rows in the hybrid plan,
+/// so the window doesn't drop reachable matches.
+///
+/// The window is pinned as the outer loop (`CROSS JOIN`) and the result is
+/// ordered by the window's own columns. The co-routine already yields rows in
+/// that order, so the planner drops the sort and stops after `LIMIT` matches.
+/// A dense query (one or two characters matching most rows) then reads only
+/// as many window rows as it needs. Joining the window as an inner table and
+/// ordering by `entries` columns instead made `SQLite` project and sort every
+/// matching window row before applying the `LIMIT`. The window ids are unique
+/// and both joins are on unique keys, so no row repeats and no `DISTINCT` is
+/// needed.
+///
+/// For an explicit `Exact` query (`bounded == false`) substring is the only
+/// branch, so it walks the full live corpus to avoid silently hiding old
+/// matches outside the window.
+pub(super) fn substring_candidates_sql(bounded: bool, filter_sql: &str) -> String {
+    let columns = candidate_columns(TEXT_MATCH_SQL);
+    if bounded {
+        format!(
+            "WITH recent_live AS (
+                 SELECT id, pinned, created_at FROM entries
+                 WHERE deleted_at IS NULL AND sensitivity != 'blocked'
+                 ORDER BY pinned DESC, created_at DESC
+                 LIMIT ?
+             )
+             SELECT {columns}
+             FROM recent_live r
+             CROSS JOIN entries e ON e.id = r.id
+             JOIN search_documents d ON d.entry_id = e.id
+             WHERE d.normalized_text LIKE ? ESCAPE '\\'
+               {filter_sql}
+             ORDER BY r.pinned DESC, r.created_at DESC
+             LIMIT ?"
+        )
+    } else {
+        format!(
+            "SELECT {columns}
+             FROM entries e
+             JOIN search_documents d ON d.entry_id = e.id
+             WHERE e.deleted_at IS NULL
+               AND e.sensitivity != 'blocked'
+               AND d.normalized_text LIKE ? ESCAPE '\\'
+               {filter_sql}
+             ORDER BY e.pinned DESC, e.created_at DESC
+             LIMIT ?"
+        )
     }
 }
 

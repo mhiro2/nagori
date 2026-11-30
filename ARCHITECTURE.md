@@ -968,7 +968,11 @@ build pipeline.
 **Substring scan window.** Hybrid plans bound their substring branch to
 the most recent `SUBSTRING_SCAN_WINDOW` (5000) live entries via a CTE,
 so tail latency for typical typing-driven searches stays roughly
-constant as the history grows. `SearchMode::Exact` and
+constant as the history grows. The window is the outer loop and the
+result is ordered by the window's own columns, so `SQLite` reads it in
+recency order without a sort and stops at `LIMIT`: a dense one- or
+two-character query touches only as many window rows as it returns
+instead of projecting and sorting every match. `SearchMode::Exact` and
 `SearchMode::Fuzzy` deliberately scan the full corpus — they exist for
 explicit lookups where completeness beats latency.
 `exact_search_recalls_old_entries_that_auto_misses` pins what the window

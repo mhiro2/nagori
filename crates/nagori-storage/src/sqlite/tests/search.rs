@@ -1351,3 +1351,72 @@ async fn label_branch_drives_from_entry_labels_not_the_whole_history() {
         "label branch must loop over entry_labels first, got plan {details:?}",
     );
 }
+
+#[tokio::test]
+async fn bounded_substring_walks_the_window_in_order_without_sorting() {
+    // A dense one- or two-character query matches most of the window. The
+    // planner must read the window co-routine in order and stop at `LIMIT`;
+    // a temp B-tree here means it projects and sorts every match first.
+    use super::super::search::substring_candidates_sql;
+
+    let store = SqliteStore::open_memory().unwrap();
+    for i in 0..50 {
+        insert_text(&store, &format!("body {i}")).await;
+    }
+    let conn = store.conn().unwrap();
+    let sql = format!("EXPLAIN QUERY PLAN {}", substring_candidates_sql(true, ""));
+    let mut stmt = conn.prepare(&sql).unwrap();
+    let unbound = std::iter::repeat_n(rusqlite::types::Null, stmt.parameter_count());
+    let details: Vec<String> = stmt
+        .query_map(rusqlite::params_from_iter(unbound), |row| {
+            row.get::<_, String>(3)
+        })
+        .unwrap()
+        .map(|row| row.unwrap())
+        .collect();
+    assert!(
+        details.iter().all(|detail| !detail.contains("TEMP B-TREE")),
+        "bounded substring scan must not sort, got plan {details:?}",
+    );
+    let outer = details
+        .iter()
+        .find(|detail| detail.starts_with("SCAN") || detail.starts_with("SEARCH"))
+        .expect("plan has a loop");
+    assert!(
+        outer.contains("idx_entries_recent_live"),
+        "window must walk the recency index, got plan {details:?}",
+    );
+}
+
+#[tokio::test]
+async fn bounded_substring_returns_newest_matches_first_within_the_limit() {
+    use nagori_core::SearchCandidateProvider;
+
+    let store = SqliteStore::open_memory().unwrap();
+    let mut ids = Vec::new();
+    for i in 0..30 {
+        let id = insert_text(&store, &format!("needle row {i}")).await;
+        backdate_entry(
+            &store,
+            id,
+            OffsetDateTime::now_utc() - time::Duration::minutes(60 - i),
+        );
+        ids.push(id);
+    }
+    let pinned = ids[3];
+    store.set_pinned(pinned, true).await.unwrap();
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let hits = store
+        .substring_candidates(
+            "needle",
+            &SearchFilters::default(),
+            SearchCandidateBudget::new(5, MAX_SEARCH_CANDIDATE_BYTES),
+            true,
+            &cancel,
+        )
+        .await
+        .unwrap();
+    let got: Vec<EntryId> = hits.iter().map(|hit| hit.entry_id).collect();
+    let expected = vec![pinned, ids[29], ids[28], ids[27], ids[26]];
+    assert_eq!(got, expected);
+}
