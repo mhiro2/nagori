@@ -10,7 +10,6 @@ rust-version.workspace = true
 async-trait.workspace = true
 nagori-core = { path = "../nagori-core" }
 nagori-search = { path = "../nagori-search" }
-regex.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true
 # `sqlite-vec` registers its `vec_distance_*` scalar functions as a SQLite

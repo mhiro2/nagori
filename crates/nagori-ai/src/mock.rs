@@ -230,16 +230,6 @@ impl MockEmbedder {
         }
     }
 
-    /// An available embedder stamped with `revision` (for rebuild-on-change
-    /// tests).
-    #[must_use]
-    pub fn with_revision(revision: u32) -> Self {
-        Self {
-            revision,
-            ..Self::default()
-        }
-    }
-
     /// An embedder that reports the given unavailable `reason`.
     #[must_use]
     pub const fn unavailable(reason: BackendUnavailableReason) -> Self {

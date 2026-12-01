@@ -98,17 +98,6 @@ impl ReadBudget {
         }
     }
 
-    /// Budget that applies to a representation, chosen by whether it is an
-    /// image payload.
-    #[must_use]
-    pub const fn for_kind(self, is_image: bool) -> usize {
-        if is_image {
-            self.image_bytes
-        } else {
-            self.text_bytes
-        }
-    }
-
     /// The largest a single payload may grow regardless of kind. Adapters that
     /// can only bound one cumulative read at the raw-byte boundary use this and
     /// defer the per-kind decision to the content-aware checks downstream.
