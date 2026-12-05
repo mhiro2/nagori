@@ -106,7 +106,9 @@ export const validateUserRegex = (pattern: string, index: number): UserRegexErro
     return null;
   }
   try {
-    void new RegExp(pattern);
+    // Constructed only for its SyntaxError; the instance is discarded.
+    // oxlint-disable-next-line no-new
+    new RegExp(pattern);
   } catch (err) {
     return {
       kind: 'invalid_syntax',

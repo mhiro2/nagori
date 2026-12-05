@@ -1196,7 +1196,3 @@ describe('Palette', () => {
     expect(clearHistory).not.toHaveBeenCalled();
   });
 });
-
-// `dispatch` is currently unused but kept here as a convenience for future
-// tests that need to bypass `fireEvent` and own KeyboardEvent construction.
-void dispatch;
