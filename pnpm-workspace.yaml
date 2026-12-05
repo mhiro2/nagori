@@ -1,12 +1,6 @@
 packages:
   - "apps/*"
 
-overrides:
-  chokidar: 5.0.0
-  # svelte-check still relies on the TypeScript JS API, which 7.x no longer ships.
-  # Keep it on 6.x until upstream supports 7.x; `tsc` itself runs on 7.x.
-  svelte-check>typescript: 6.0.3
-
 catalogs:
   frontend:
     "@sveltejs/vite-plugin-svelte": 7.3.2
@@ -31,8 +25,11 @@ catalogs:
     oxlint-tsgolint: 7.0.2007
     typescript: 7.0.2
 
-# Keep the root TypeScript 7 devDependency from satisfying peer ranges in
-# apps/*, so the svelte-check override above stays in effect.
+# svelte-check still relies on the TypeScript JS API, which 7.x no longer
+# ships, and declares `typescript: ^5 || ^6` as a peer. Keep the root
+# TypeScript 7 devDependency from satisfying peer ranges in apps/*, so
+# autoInstallPeers resolves a 6.x copy for svelte-check while `tsc` itself
+# runs on 7.x.
 resolvePeersFromWorkspaceRoot: false
 # pnpm 12 otherwise prepends an environment document (packageManagerDependencies)
 # to pnpm-lock.yaml, and GitHub's dependency graph reads only that first
@@ -44,8 +41,14 @@ resolvePeersFromWorkspaceRoot: false
 pmOnFail: ignore
 blockExoticSubdeps: true
 minimumReleaseAge: 10080
+# Fail instead of skipping the age check when the registry omits publish times
+minimumReleaseAgeIgnoreMissingTime: false
 strictDepBuilds: true
 trustPolicy: no-downgrade
+
+# Do not link agent skills shipped by dependencies into agent skill directories
+skills:
+  dirs: []
 
 allowBuilds:
   esbuild: true
