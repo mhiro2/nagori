@@ -118,7 +118,12 @@ fn concurrent_migrations_do_not_double_apply() {
                 // The IMMEDIATE lock is the serialisation point; without a
                 // busy_timeout the loser would get SQLITE_BUSY instead of
                 // waiting, exactly as `configure_connection` sets in prod.
-                conn.execute_batch("PRAGMA busy_timeout = 5000;").unwrap();
+                // The budget is far above prod's 5s: the winner re-takes the
+                // lock for every migration back to back, so the loser waits
+                // out the whole chain, and a slow CI disk (Windows runners)
+                // can push that past 5s. The test checks the skip-on-reread
+                // logic, not lock latency.
+                conn.execute_batch("PRAGMA busy_timeout = 30000;").unwrap();
                 barrier.wait();
                 run_migrations(&mut conn)
             })
