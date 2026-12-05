@@ -73,7 +73,7 @@ importers:
   .:
     devDependencies:
       node:
-        specifier: runtime:^24.20.0
+        specifier: runtime:^24.23.0
         version: runtime:24.23.0
       typescript:
         specifier: catalog:tooling
