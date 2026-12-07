@@ -9,6 +9,7 @@ mod permissions;
 mod representations;
 mod schema;
 mod search;
+mod search_properties;
 mod settings;
 mod text_recognition;
 mod thumbnails;

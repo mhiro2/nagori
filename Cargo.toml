@@ -42,6 +42,9 @@ idna = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "tiff"] }
 parking_lot = "0.13"
 png = "0.18"
+# Property-based tests (dev-only). Default features off: `fork`/`timeout`
+# pull in `rusty-fork`, which the generated cases here never need.
+proptest = { version = "1", default-features = false, features = ["std"] }
 regex = "1"
 # Parses user `regex_denylist` patterns to measure their group nesting; the
 # same crate `regex` already builds on, without its Unicode tables.
