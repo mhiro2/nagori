@@ -17,7 +17,7 @@ mod thumbnails;
 use nagori_core::{EntryFactory, EntryId, EntryRepository};
 use nagori_search::normalize_text;
 use rusqlite::params;
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use time::OffsetDateTime;
 
 use super::*;
 
@@ -31,7 +31,7 @@ async fn insert_text(store: &SqliteStore, text: &str) -> EntryId {
 /// windows (`clear_older_than`) and `enforce_retention_count` ordering
 /// can be tested deterministically without sleeping.
 fn backdate_entry(store: &SqliteStore, id: EntryId, when: OffsetDateTime) {
-    let formatted = when.format(&Rfc3339).expect("rfc3339 format");
+    let formatted = super::convert::format_time(when).expect("format timestamp");
     let conn = store.conn().expect("lock conn");
     conn.execute(
         "UPDATE entries SET created_at = ?1 WHERE id = ?2",

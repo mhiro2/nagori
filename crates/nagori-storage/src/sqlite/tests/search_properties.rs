@@ -82,21 +82,14 @@ fn text(max_len: usize) -> impl Strategy<Value = String> {
     prop::collection::vec(text_char(), 1..max_len).prop_map(|chars| chars.into_iter().collect())
 }
 
-/// Every generated instant keeps a non-zero last nanosecond digit: the base
-/// sits at `…1` ns and every gap and bound offset is a multiple of 10 ns. The
-/// RFC 3339 rendering then always carries all nine fractional digits, and the
-/// text order of the `created_at` column matches instant order.
-const TIME_STEP_NS: i64 = 10;
-
 fn gap_ns() -> impl Strategy<Value = i64> {
     prop_oneof![
-        1i64..100,
-        100i64..100_000,
-        100_000i64..100_000_000,
-        Just(100_000_000i64),
-        Just(6_000_000_000i64),
+        1i64..1_000,
+        1_000i64..1_000_000,
+        1_000_000i64..1_000_000_000,
+        Just(1_000_000_000i64),
+        Just(60_000_000_000i64),
     ]
-    .prop_map(|steps| steps * TIME_STEP_NS)
 }
 
 fn row_state() -> impl Strategy<Value = RowState> {
@@ -150,12 +143,13 @@ fn bound() -> impl Strategy<Value = Option<BoundSpec>> {
         0.3,
         (
             any::<Index>(),
-            prop_oneof![Just(0i64), -100i64..100, -200_000_000i64..200_000_000],
+            prop_oneof![
+                Just(0i64),
+                -1_000i64..1_000,
+                -2_000_000_000i64..2_000_000_000,
+            ],
         )
-            .prop_map(|(row, steps)| BoundSpec {
-                row,
-                offset_ns: steps * TIME_STEP_NS,
-            }),
+            .prop_map(|(row, offset_ns)| BoundSpec { row, offset_ns }),
     )
 }
 
@@ -172,7 +166,9 @@ fn raw_query(spec: &QuerySpec, rows: &[RowSpec]) -> String {
     }
 }
 
-/// Base instant with a random sub-second offset, see [`TIME_STEP_NS`].
+/// Base instant with a random sub-second offset. A zero offset lands rows on a
+/// whole second, the layout the trimmed RFC 3339 rendering used to sort
+/// wrongly.
 fn base_time(subsec_ns: i64) -> OffsetDateTime {
     OffsetDateTime::from_unix_timestamp(1_767_225_600).expect("2026-01-01T00:00:00Z")
         + Duration::nanoseconds(subsec_ns)
@@ -205,7 +201,7 @@ fn case() -> impl Strategy<Value = Case> {
     (
         rows(),
         query(),
-        (0i64..100_000_000).prop_map(|steps| steps * TIME_STEP_NS + 1),
+        prop_oneof![Just(0i64), 0i64..1_000_000_000],
         prop::bool::weighted(0.2),
         bound(),
         bound(),
