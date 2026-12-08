@@ -42,6 +42,7 @@ semantic-index = ["dep:sqlite-vec"]
 libc = "0.2"
 
 [dev-dependencies]
+proptest.workspace = true
 tempfile.workspace = true
 
 [[bench]]

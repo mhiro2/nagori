@@ -1,6 +1,6 @@
 use nagori_core::AuditLog;
 use rusqlite::params;
-use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
+use time::{Duration, OffsetDateTime};
 
 use super::super::*;
 
@@ -24,7 +24,10 @@ async fn purge_audit_events_older_than_drops_stale_rows_and_keeps_recent_ones() 
         conn.execute(
             "INSERT INTO audit_events (id, event_kind, entry_id, message, created_at)
              VALUES (?1, 'retention_count', NULL, 'old', ?2)",
-            params!["stale-event", stale_at.format(&Rfc3339).unwrap()],
+            params![
+                "stale-event",
+                super::super::convert::format_time(stale_at).unwrap()
+            ],
         )
         .unwrap();
     }

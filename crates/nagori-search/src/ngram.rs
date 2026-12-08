@@ -257,3 +257,169 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod properties {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    /// Hiragana / Katakana counterparts, spelled out here rather than derived
+    /// from [`fold_kana`] so the script-invariance and recall checks do not
+    /// trust the mapping they verify. Covers the plain offset, small kana, and
+    /// the iteration marks.
+    const KANA_PAIRS: &[(char, char)] = &[
+        ('あ', 'ア'),
+        ('い', 'イ'),
+        ('ゕ', 'ヵ'),
+        ('ゖ', 'ヶ'),
+        ('ゝ', 'ヽ'),
+        ('ゞ', 'ヾ'),
+    ];
+
+    /// Whitespace, ASCII, both kana scripts (plus `ー` and `ヷ`, which have no
+    /// Hiragana form), Han (BMP, compatibility, astral), Hangul, and an astral
+    /// emoji, so window grams straddle every class boundary.
+    fn gram_char() -> impl Strategy<Value = char> {
+        let kana: Vec<char> = KANA_PAIRS
+            .iter()
+            .flat_map(|&pair| <[char; 2]>::from(pair))
+            .chain(['ー', 'ヷ'])
+            .collect();
+        prop_oneof![
+            2 => prop::sample::select(vec![' ', '\n', '\t', '\u{3000}']),
+            3 => prop::sample::select(vec!['a', 'b', 'Z', '%']),
+            3 => prop::sample::select(kana),
+            3 => prop::sample::select(vec!['検', '索', '\u{20000}', '\u{f900}']),
+            1 => prop::sample::select(vec!['한', '🎉']),
+        ]
+    }
+
+    fn text(max_len: usize) -> impl Strategy<Value = String> {
+        prop::collection::vec(gram_char(), 0..max_len).prop_map(|chars| chars.into_iter().collect())
+    }
+
+    fn to_hiragana(ch: char) -> char {
+        KANA_PAIRS
+            .iter()
+            .find(|&&(_, kata)| kata == ch)
+            .map_or(ch, |&(hira, _)| hira)
+    }
+
+    /// Swap each kana in [`KANA_PAIRS`] to its other script where `flip` says.
+    fn flip_kana(input: &str, flip: &[bool]) -> String {
+        input
+            .chars()
+            .zip(flip.iter().copied().cycle())
+            .map(|(ch, flip)| {
+                if !flip {
+                    return ch;
+                }
+                KANA_PAIRS
+                    .iter()
+                    .find_map(|&(hira, kata)| match ch {
+                        _ if ch == hira => Some(kata),
+                        _ if ch == kata => Some(hira),
+                        _ => None,
+                    })
+                    .unwrap_or(ch)
+            })
+            .collect()
+    }
+
+    proptest! {
+        /// A query of two or more non-whitespace characters probes every
+        /// (kana-folded) two-character window it contains, and a document that
+        /// contains the query (within the gram cap) indexed every gram the
+        /// query probes, so the ngram branch can recall it.
+        #[test]
+        fn substring_query_grams_are_indexed_by_the_document(
+            doc in text(48),
+            start in any::<prop::sample::Index>(),
+            len in 0usize..12,
+        ) {
+            let chars: Vec<char> = doc.chars().collect();
+            let start = if chars.is_empty() { 0 } else { start.index(chars.len()) };
+            let query: String = chars[start..(start + len).min(chars.len())].iter().collect();
+            let query_grams = generate_query_ngrams(&query);
+
+            let folded: Vec<char> = query
+                .chars()
+                .filter(|ch| !ch.is_whitespace())
+                .map(to_hiragana)
+                .collect();
+            for pair in folded.windows(2) {
+                let pair: String = pair.iter().collect();
+                prop_assert!(query_grams.contains(&pair), "{pair:?} not probed for {query:?}");
+            }
+
+            let doc_grams = generate_document_ngrams(&doc);
+            for gram in &query_grams {
+                prop_assert!(doc_grams.contains(gram), "{gram:?} from {query:?} missing in {doc:?}");
+            }
+        }
+
+        /// Katakana and Hiragana spellings of the same text index and probe
+        /// identical grams.
+        #[test]
+        fn grams_are_invariant_under_kana_script(
+            input in text(32),
+            flip in prop::collection::vec(any::<bool>(), 1..8),
+        ) {
+            let flipped = flip_kana(&input, &flip);
+            prop_assert_eq!(generate_document_ngrams(&input), generate_document_ngrams(&flipped));
+            prop_assert_eq!(generate_query_ngrams(&input), generate_query_ngrams(&flipped));
+        }
+
+        /// Grams are sorted, unique, whitespace-free, two or three characters
+        /// long, or a single Han ideograph.
+        #[test]
+        fn grams_are_well_formed(input in text(48)) {
+            for grams in [generate_document_ngrams(&input), generate_query_ngrams(&input)] {
+                prop_assert!(grams.windows(2).all(|pair| pair[0] < pair[1]), "{grams:?}");
+                for gram in &grams {
+                    let chars: Vec<char> = gram.chars().collect();
+                    prop_assert!(!chars.iter().any(|ch| ch.is_whitespace()), "{gram:?}");
+                    match chars.as_slice() {
+                        [single] => prop_assert!(is_han_unigram_char(*single), "{gram:?}"),
+                        [_, _] | [_, _, _] => {}
+                        _ => prop_assert!(false, "unexpected gram length: {gram:?}"),
+                    }
+                }
+            }
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(32))]
+
+        /// The last character inside the cap is indexed and the first one past
+        /// it is not, wherever whitespace falls, and the truncation detector
+        /// agrees with the count.
+        #[test]
+        fn cap_keeps_exactly_the_leading_window(
+            extra in 0usize..4,
+            spaced in prop::collection::vec(any::<bool>(), 1..64),
+            fill in prop::sample::select(vec!['a', 'ア', '検']),
+        ) {
+            // `X` and `Y` appear nowhere else, so a gram holding one of them
+            // was cut from exactly that position.
+            let non_ws = MAX_NGRAM_INPUT_CHARS + extra;
+            let mut input = String::new();
+            for (index, space) in (0..non_ws).zip(spaced.iter().copied().cycle()) {
+                if space {
+                    input.push(' ');
+                }
+                input.push(match index {
+                    i if i == MAX_NGRAM_INPUT_CHARS - 1 => 'X',
+                    i if i == MAX_NGRAM_INPUT_CHARS => 'Y',
+                    _ => fill,
+                });
+            }
+            let grams = generate_document_ngrams(&input);
+            prop_assert!(grams.iter().any(|gram| gram.contains('X')));
+            prop_assert!(!grams.iter().any(|gram| gram.contains('Y')));
+            prop_assert_eq!(ngram_input_was_truncated(&input), extra > 0);
+        }
+    }
+}

@@ -626,6 +626,16 @@ the repository trait impls and a `SearchCandidateProvider` for
 `MIGRATIONS: &[(i64, &str)]` table inside `nagori-storage`. Migrations
 are forward-only; downgrades are not supported.
 
+**Timestamps:** every `*_at` column is written only through `format_time`,
+as fixed-width UTC RFC 3339 text (`YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ`, always
+nine fractional digits). Retention sweeps, period filters, and recency / LRU
+ordering compare these columns as text, which matches instant order only
+because every value shares one offset and one width. The compared columns
+(`entries.created_at` / `updated_at` / `last_used_at`,
+`entry_thumbnails.last_accessed_at`, `audit_events.created_at`) were
+rewritten to that width on upgrade; the rest are only parsed back and may
+still hold the older trimmed layout.
+
 **Tables:**
 
 | Table | Purpose |

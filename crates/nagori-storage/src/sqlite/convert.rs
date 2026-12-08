@@ -289,24 +289,43 @@ pub(crate) fn fts_query(query: &str, mode: nagori_core::FtsQueryMode) -> String 
         .join(" ")
 }
 
-/// Renders a timestamp as a UTC RFC 3339 string for storage.
+/// Renders a timestamp as a fixed-width UTC RFC 3339 string for storage:
+/// `YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ`, always nine fractional digits.
 ///
-/// The value is pinned to UTC *before* formatting so the column never holds an
-/// offset-bearing form (e.g. `+09:00`). Every timestamp comparison in storage
-/// — retention sweeps (`created_at < cutoff`), period filters (`created_at >=
-/// after`), recency ordering (`ORDER BY created_at DESC`) — is a lexicographic
-/// string comparison, and that is only sound when all values share one offset.
-/// A mix of `Z` and `+09:00` renderings would sort by wall-clock text rather
-/// than instant, so an offset bound from the UI could drop or reorder rows.
-/// Normalising to UTC here keeps the column monotonic as text whatever offset
-/// the caller's `OffsetDateTime` carries, and matches the form every existing
-/// row already uses (all writes have always gone through `now_utc()`), so no
-/// data migration is needed.
+/// Every timestamp comparison in storage — retention sweeps (`created_at <
+/// cutoff`), period filters (`created_at >= after`), recency ordering (`ORDER
+/// BY created_at DESC`) — is a lexicographic string comparison, which is only
+/// sound when every value has the same layout:
+///
+/// - The value is pinned to UTC before formatting. A mix of `Z` and `+09:00`
+///   renderings would sort by wall-clock text rather than instant.
+/// - The fractional part is never trimmed. The well-known `Rfc3339` format
+///   drops trailing zeros, so `…:01Z` (a whole second) sorted after
+///   `…:01.5Z` because `Z` follows `.` in ASCII, and `…:01.5Z` after
+///   `…:01.500001Z` because `Z` follows `0`.
+///
+/// The columns storage compares were rewritten to this layout by the
+/// `NORMALIZE_TIMESTAMP_WIDTH` migration. Reading still goes through the
+/// `Rfc3339` parser, which accepts both layouts.
+///
+/// Fails, like the `Rfc3339` formatter, for a year outside `0000..=9999`.
 pub(crate) fn format_time(value: OffsetDateTime) -> Result<String> {
-    value
-        .to_offset(UtcOffset::UTC)
-        .format(&Rfc3339)
-        .map_err(|err| AppError::storage_with(err.to_string(), err))
+    let utc = value.to_offset(UtcOffset::UTC);
+    let year = utc.year();
+    if !(0..=9999).contains(&year) {
+        return Err(AppError::storage(format!(
+            "timestamp year {year} is outside the storable range 0000..=9999"
+        )));
+    }
+    Ok(format!(
+        "{year:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:09}Z",
+        u8::from(utc.month()),
+        utc.day(),
+        utc.hour(),
+        utc.minute(),
+        utc.second(),
+        utc.nanosecond(),
+    ))
 }
 
 pub(crate) fn format_opt_time(value: Option<OffsetDateTime>) -> Result<Option<String>> {
@@ -373,6 +392,52 @@ mod tests {
         let earlier = tokyo(1_780_000_000);
         let later = utc(1_780_003_600); // one hour later
         assert!(format_time(earlier).unwrap() < format_time(later).unwrap());
+    }
+
+    #[test]
+    fn format_time_keeps_every_fractional_digit() {
+        assert_eq!(
+            format_time(utc(1_780_000_000)).unwrap(),
+            "2026-05-28T20:26:40.000000000Z"
+        );
+        let half = OffsetDateTime::from_unix_timestamp_nanos(1_780_000_000_500_000_000).unwrap();
+        assert_eq!(format_time(half).unwrap(), "2026-05-28T20:26:40.500000000Z");
+    }
+
+    #[test]
+    fn format_time_rejects_years_before_zero() {
+        let year_zero = OffsetDateTime::from_unix_timestamp(-62_167_219_200).unwrap();
+        assert_eq!(
+            format_time(year_zero).unwrap(),
+            "0000-01-01T00:00:00.000000000Z"
+        );
+        let before_year_zero = OffsetDateTime::from_unix_timestamp(-62_167_219_201).unwrap();
+        assert!(format_time(before_year_zero).is_err());
+    }
+
+    proptest::proptest! {
+        /// Text order of stored timestamps is instant order, whatever their
+        /// sub-second parts or offsets, and every value parses back exactly.
+        #[test]
+        fn format_time_text_order_is_instant_order(
+            // 1900-01-01 .. 2200-01-01, clear of the year limits even after
+            // the offset and near-pair shifts below.
+            a in -2_208_988_800_000_000_000i128..7_258_118_400_000_000_000,
+            b in -2_208_988_800_000_000_000i128..7_258_118_400_000_000_000,
+            near in proptest::prelude::any::<bool>(),
+            offset_hours in -12i8..=14,
+        ) {
+            // Half the pairs land within a second of each other, where
+            // sub-second layout decides the order.
+            let b = if near { a + b.rem_euclid(1_000_000_000) } else { b };
+            let a = OffsetDateTime::from_unix_timestamp_nanos(a).unwrap();
+            let b = OffsetDateTime::from_unix_timestamp_nanos(b)
+                .unwrap()
+                .to_offset(UtcOffset::from_hms(offset_hours, 0, 0).unwrap());
+            let (text_a, text_b) = (format_time(a).unwrap(), format_time(b).unwrap());
+            proptest::prop_assert_eq!(text_a.cmp(&text_b), a.cmp(&b), "{} vs {}", text_a, text_b);
+            proptest::prop_assert_eq!(parse_time(&text_a).unwrap(), a);
+        }
     }
 
     #[test]

@@ -31,6 +31,7 @@ pub(crate) const MIGRATIONS: &[(i64, &str)] = &[
     (107, ADD_ENTRY_LABELS),
     (108, ADD_ENTRY_TEXT_RECOGNITION),
     (109, ADD_SEARCH_TRIGRAM),
+    (110, NORMALIZE_TIMESTAMP_WIDTH),
 ];
 
 /// Highest schema version supported by this binary. [`apply_migrations`]
@@ -689,3 +690,95 @@ END;
 
 INSERT INTO search_trigram(search_trigram) VALUES ('rebuild');
 ";
+
+/// SQL expression giving `$column` in the fixed-width layout `format_time`
+/// writes (`YYYY-MM-DDTHH:MM:SS.nnnnnnnnnZ`).
+///
+/// Earlier builds wrote the well-known RFC 3339 layout, which trims trailing
+/// fractional zeros (`…:01Z`, `…:01.5Z`), so text comparison of the column
+/// disagreed with instant order within a second. A whole-second value gains
+/// `.000000000`, and a shorter fraction is right-padded with zeros. Values
+/// already nine digits wide, `NULL`, and anything not shaped like a UTC
+/// timestamp come back unchanged.
+macro_rules! fixed_width_timestamp {
+    ($column:literal) => {
+        concat!(
+            "CASE WHEN ",
+            trimmed_timestamp!($column),
+            " THEN CASE WHEN length(",
+            $column,
+            ") = 20",
+            " THEN substr(",
+            $column,
+            ", 1, 19) || '.000000000Z'",
+            " ELSE substr(",
+            $column,
+            ", 1, 20)",
+            " || substr(substr(",
+            $column,
+            ", 21, length(",
+            $column,
+            ") - 21) || '000000000', 1, 9)",
+            " || 'Z' END ELSE ",
+            $column,
+            " END",
+        )
+    };
+}
+
+/// SQL predicate: `$column` holds a UTC timestamp in the trimmed layout that
+/// [`fixed_width_timestamp`] rewrites.
+macro_rules! trimmed_timestamp {
+    ($column:literal) => {
+        concat!(
+            "(",
+            $column,
+            " GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]*Z'",
+            " AND (length(",
+            $column,
+            ") = 20",
+            " OR (substr(",
+            $column,
+            ", 20, 1) = '.' AND length(",
+            $column,
+            ") BETWEEN 22 AND 29)))",
+        )
+    };
+}
+
+/// Rewrite the timestamps storage compares as text (retention cutoffs,
+/// period filters, recency and LRU order) to the fixed-width layout, so text
+/// order is instant order for rows written before `format_time` stopped
+/// trimming fractional zeros. See [`fixed_width_timestamp`].
+///
+/// Columns that are only ever parsed back (`expires_at`, `deleted_at`, and
+/// the per-table `created_at` / `updated_at` stamps outside `entries`) keep
+/// whatever layout they were written in: rewriting them would buy nothing,
+/// and `entry_representations` rows carry image payloads that an `UPDATE`
+/// would copy through the WAL. `entries` is rewritten in one statement so
+/// each row is written once.
+const NORMALIZE_TIMESTAMP_WIDTH: &str = concat!(
+    "UPDATE entries SET created_at = ",
+    fixed_width_timestamp!("created_at"),
+    ", updated_at = ",
+    fixed_width_timestamp!("updated_at"),
+    ", last_used_at = ",
+    fixed_width_timestamp!("last_used_at"),
+    " WHERE ",
+    trimmed_timestamp!("created_at"),
+    " OR ",
+    trimmed_timestamp!("updated_at"),
+    " OR ",
+    trimmed_timestamp!("last_used_at"),
+    ";\n",
+    "UPDATE entry_thumbnails SET last_accessed_at = ",
+    fixed_width_timestamp!("last_accessed_at"),
+    " WHERE ",
+    trimmed_timestamp!("last_accessed_at"),
+    ";\n",
+    "UPDATE audit_events SET created_at = ",
+    fixed_width_timestamp!("created_at"),
+    " WHERE ",
+    trimmed_timestamp!("created_at"),
+    ";\n",
+);

@@ -398,3 +398,104 @@ async fn upgrade_indexes_existing_documents_for_trigram_search() {
         "the upgrade must index documents that already exist"
     );
 }
+
+#[tokio::test]
+async fn upgrade_rewrites_timestamps_to_fixed_width() {
+    let temp = tempfile::tempdir().unwrap();
+    let db_path = temp.path().join("nagori.sqlite");
+    let (whole, half, finer) = {
+        let store = SqliteStore::open(&db_path).unwrap();
+        let whole = super::insert_text(&store, "whole second").await;
+        let half = super::insert_text(&store, "half second").await;
+        let finer = super::insert_text(&store, "a little later").await;
+        // Recreate rows written by earlier builds, whose RFC 3339 rendering
+        // trimmed trailing fractional zeros. In text order `…:01Z` sorts after
+        // both of the later instants.
+        let conn = store.conn().unwrap();
+        for (id, created_at, last_used_at) in [
+            (whole, "2026-01-01T00:00:01Z", None),
+            (
+                half,
+                "2026-01-01T00:00:01.5Z",
+                Some("2026-01-02T00:00:00.123Z"),
+            ),
+            (finer, "2026-01-01T00:00:01.500001Z", None),
+        ] {
+            conn.execute(
+                "UPDATE entries SET created_at = ?1, last_used_at = ?2 WHERE id = ?3",
+                rusqlite::params![created_at, last_used_at, id.to_string()],
+            )
+            .unwrap();
+        }
+        conn.execute_batch(
+            "INSERT INTO audit_events (id, event_kind, entry_id, message, created_at)
+             VALUES ('old-event', 'retention_count', NULL, NULL, '2026-01-01T00:00:00Z'),
+                    ('odd-event', 'retention_count', NULL, NULL, 'not a timestamp');
+             PRAGMA user_version = 109;",
+        )
+        .unwrap();
+        (whole, half, finer)
+    };
+
+    let store = SqliteStore::open(&db_path).unwrap();
+    let conn = store.conn().unwrap();
+    let column = |sql: &str, id: &str| -> Option<String> {
+        conn.query_row(sql, [id], |row| row.get(0)).unwrap()
+    };
+    let created = "SELECT created_at FROM entries WHERE id = ?1";
+    let last_used = "SELECT last_used_at FROM entries WHERE id = ?1";
+    let audit = "SELECT created_at FROM audit_events WHERE id = ?1";
+    assert_eq!(
+        column(created, &whole.to_string()).as_deref(),
+        Some("2026-01-01T00:00:01.000000000Z")
+    );
+    assert_eq!(
+        column(created, &half.to_string()).as_deref(),
+        Some("2026-01-01T00:00:01.500000000Z")
+    );
+    assert_eq!(
+        column(created, &finer.to_string()).as_deref(),
+        Some("2026-01-01T00:00:01.500001000Z")
+    );
+    assert_eq!(
+        column(last_used, &half.to_string()).as_deref(),
+        Some("2026-01-02T00:00:00.123000000Z")
+    );
+    assert_eq!(
+        column(last_used, &whole.to_string()),
+        None,
+        "NULL stays NULL"
+    );
+    assert_eq!(
+        column(audit, "old-event").as_deref(),
+        Some("2026-01-01T00:00:00.000000000Z")
+    );
+    assert_eq!(
+        column(audit, "odd-event").as_deref(),
+        Some("not a timestamp"),
+        "values not shaped like a UTC timestamp are left alone"
+    );
+
+    let mut stmt = conn
+        .prepare("SELECT id FROM entries ORDER BY created_at DESC")
+        .unwrap();
+    let newest_first: Vec<String> = stmt
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        newest_first,
+        [finer, half, whole].map(|id| id.to_string()),
+        "text order is instant order once widths match"
+    );
+    drop(stmt);
+    drop(conn);
+    assert!(
+        nagori_core::EntryRepository::get(&store, whole)
+            .await
+            .unwrap()
+            .is_some(),
+        "rewritten rows still parse"
+    );
+}
