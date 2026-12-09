@@ -221,42 +221,93 @@ describe('scheduleQuery + cancelPendingQuery', () => {
     expect(searchState.query).toBe('he');
   });
 
-  it('runs the query once after the debounce window elapses', async () => {
+  it('searches the first keystroke at once', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(response());
+    scheduleQuery('h');
+    expect(searchClipboard).toHaveBeenCalledTimes(1);
+    expect(searchClipboard).toHaveBeenCalledWith({
+      query: 'h',
+      mode: 'Auto',
+      limit: 50,
+      requestId: expect.any(Number),
+    });
+  });
+
+  it('collapses keystrokes inside the interval into one trailing search for the latest text', async () => {
     vi.mocked(searchClipboard).mockResolvedValue(response());
     scheduleQuery('hel');
     scheduleQuery('hell');
     scheduleQuery('hello');
-    expect(searchClipboard).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(120);
     expect(searchClipboard).toHaveBeenCalledTimes(1);
-    expect(searchClipboard).toHaveBeenCalledWith({
+    await vi.advanceTimersByTimeAsync(49);
+    expect(searchClipboard).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(searchClipboard).toHaveBeenCalledTimes(2);
+    expect(searchClipboard).toHaveBeenLastCalledWith({
       query: 'hello',
       mode: 'Auto',
       limit: 50,
       requestId: expect.any(Number),
     });
+    // Nothing was typed after the trailing search, so the interval it opened
+    // ends without another one.
+    await vi.advanceTimersByTimeAsync(200);
+    expect(searchClipboard).toHaveBeenCalledTimes(2);
   });
 
-  it('cancelPendingQuery prevents a scheduled run from firing', async () => {
+  it('paces a continuous burst to about one search per interval', async () => {
     vi.mocked(searchClipboard).mockResolvedValue(response());
+    // A held key repeating every 20 ms for 200 ms.
+    for (let i = 1; i <= 10; i += 1) {
+      setTimeout(() => scheduleQuery('x'.repeat(i)), (i - 1) * 20);
+    }
+    await vi.advanceTimersByTimeAsync(400);
+    const queries = vi.mocked(searchClipboard).mock.calls.map(([request]) => request.query);
+    // The list keeps up during the burst instead of waiting for it to end,
+    // without a search per keystroke.
+    expect(queries.length).toBeGreaterThan(1);
+    expect(queries.length).toBeLessThanOrEqual(5);
+    expect(queries.at(-1)).toBe('x'.repeat(10));
+  });
+
+  it('searches at once again once a quiet interval has passed', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(response());
+    scheduleQuery('a');
+    await vi.advanceTimersByTimeAsync(200);
+    scheduleQuery('ab');
+    expect(searchClipboard).toHaveBeenCalledTimes(2);
+    expect(searchClipboard).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'ab' }));
+  });
+
+  it('cancelPendingQuery prevents a parked run from firing', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(response());
+    scheduleQuery('dro');
     scheduleQuery('drop');
     cancelPendingQuery();
     await vi.advanceTimersByTimeAsync(200);
-    expect(searchClipboard).not.toHaveBeenCalled();
+    expect(searchClipboard).toHaveBeenCalledTimes(1);
+    expect(searchClipboard).toHaveBeenCalledWith(expect.objectContaining({ query: 'dro' }));
   });
 
-  it('runQuery preempts a scheduled debounced run', async () => {
+  it('cancelPendingQuery closes the interval so the next keystroke searches at once', async () => {
     vi.mocked(searchClipboard).mockResolvedValue(response());
-    scheduleQuery('debounced');
+    scheduleQuery('a');
+    // Let the first search settle without letting the interval run out.
+    await vi.advanceTimersByTimeAsync(0);
+    cancelPendingQuery();
+    scheduleQuery('b');
+    expect(searchClipboard).toHaveBeenCalledTimes(2);
+    expect(searchClipboard).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'b' }));
+  });
+
+  it('runQuery preempts a parked throttled run', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(response());
+    scheduleQuery('throttle');
+    scheduleQuery('throttled');
     await runQuery('explicit');
     await vi.advanceTimersByTimeAsync(200);
-    expect(searchClipboard).toHaveBeenCalledTimes(1);
-    expect(searchClipboard).toHaveBeenCalledWith({
-      query: 'explicit',
-      mode: 'Auto',
-      limit: 50,
-      requestId: expect.any(Number),
-    });
+    const queries = vi.mocked(searchClipboard).mock.calls.map(([request]) => request.query);
+    expect(queries).toEqual(['throttle', 'explicit']);
   });
 });
 

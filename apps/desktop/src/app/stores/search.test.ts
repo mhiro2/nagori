@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../lib/tauri', async () => (await import('../test-helpers/moduleMocks')).tauriMock());
 
@@ -76,21 +76,46 @@ beforeEach(() => {
   resetState();
 });
 
+// The search box searches a keystroke typed after a quiet spell at once and
+// parks the ones typed inside the throttle interval that follows. Type `first`,
+// let its search land, then type `raw` inside the interval so it stays parked:
+// the box shows `raw` while the list still belongs to `first`. Needs fake
+// timers so the interval cannot elapse while the first search settles.
+const typeInsideThrottle = async (first: string, raw: string): Promise<void> => {
+  scheduleQuery(first);
+  await vi.advanceTimersByTimeAsync(0);
+  scheduleQuery(raw);
+};
+
 describe('flushPendingQuery', () => {
-  it('runs a pending debounced query, applies results, and reports ready', async () => {
-    vi.mocked(searchClipboard).mockResolvedValue({
-      results: [sampleEntry('fresh')].map(toResult),
-      totalCandidates: 1,
-      searchElapsedMs: 1,
-      summaryElapsedMs: 0,
-      totalElapsedMs: 1,
-    });
-    // The list still belongs to the previous query while the debounce is armed.
-    searchState.results = [sampleEntry('stale')].map(toResult);
-    searchState.appliedQuery = 'old';
-    scheduleQuery('needle');
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('runs a parked throttled query, applies results, and reports ready', async () => {
+    vi.mocked(searchClipboard)
+      .mockResolvedValueOnce({
+        results: [sampleEntry('stale')].map(toResult),
+        totalCandidates: 1,
+        searchElapsedMs: 1,
+        summaryElapsedMs: 0,
+        totalElapsedMs: 1,
+      })
+      .mockResolvedValue({
+        results: [sampleEntry('fresh')].map(toResult),
+        totalCandidates: 1,
+        searchElapsedMs: 1,
+        summaryElapsedMs: 0,
+        totalElapsedMs: 1,
+      });
+    // The list still belongs to the previous keystroke while the latest one is
+    // parked by the throttle.
+    await typeInsideThrottle('needl', 'needle');
     expect(searchState.query).toBe('needle');
-    expect(searchState.appliedQuery).toBe('old');
+    expect(searchState.appliedQuery).toBe('needl');
 
     const ready = await flushPendingQuery();
 
@@ -115,7 +140,7 @@ describe('flushPendingQuery', () => {
     });
     searchState.results = [sampleEntry('stale')].map(toResult);
     searchState.appliedQuery = 'old';
-    scheduleQuery('needle');
+    await typeInsideThrottle('needl', 'needle');
 
     const ready = await flushPendingQuery();
 
@@ -146,12 +171,12 @@ describe('flushPendingQuery', () => {
 
   it('retries the search on a later flush after an earlier failure', async () => {
     // First flush: the search fails, leaving the displayed list stale.
-    vi.mocked(searchClipboard).mockRejectedValueOnce({
+    vi.mocked(searchClipboard).mockRejectedValue({
       code: 'storage_error',
       message: 'boom',
       recoverable: true,
     });
-    scheduleQuery('needle');
+    await typeInsideThrottle('needl', 'needle');
     expect(await flushPendingQuery()).toBe(false);
 
     // A failure must not permanently wedge actions: the next flush re-issues
@@ -178,7 +203,7 @@ describe('flushPendingQuery', () => {
     searchState.results = [sampleEntry('stale')].map(toResult);
     searchState.selectedIndex = 0;
     searchState.appliedQuery = 'old';
-    scheduleQuery('needle');
+    await typeInsideThrottle('needl', 'needle');
 
     await confirmSelection();
 
@@ -197,19 +222,25 @@ const searchReturning = (id: string) =>
     totalElapsedMs: 1,
   });
 
-// The palette was showing `old`'s results, the user typed `new`, and the
-// palette hid (Escape / blur) inside the debounce window: the debounce is
-// cancelled but the typed query stays in the box.
-const hideMidDebounce = async (): Promise<void> => {
+// The palette was showing `old`'s results, the user typed `new` inside the
+// throttle interval, and the palette hid (Escape / blur) before it ended: the
+// parked search is cancelled but the typed query stays in the box.
+const hideMidThrottle = async (): Promise<void> => {
   searchReturning('old-hit');
-  await runQuery('old');
-  scheduleQuery('new');
+  await typeInsideThrottle('old', 'new');
   cancelPendingQuery();
 };
 
 describe('typing right before the palette hides', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('does not report the previous query results as ready', async () => {
-    await hideMidDebounce();
+    await hideMidThrottle();
     expect(searchState.query).toBe('new');
     expect(searchState.appliedQuery).toBe('old');
     searchReturning('new-hit');
@@ -223,14 +254,14 @@ describe('typing right before the palette hides', () => {
   });
 
   it('confirmSelection and deleteSelection act on the typed query, not the stale list', async () => {
-    await hideMidDebounce();
+    await hideMidThrottle();
     searchReturning('new-hit');
 
     await confirmSelection();
     expect(pasteEntryCmd).toHaveBeenCalledTimes(1);
     expect(pasteEntryCmd).toHaveBeenCalledWith('new-hit', undefined);
 
-    await hideMidDebounce();
+    await hideMidThrottle();
     searchReturning('new-hit');
     await deleteSelection();
     expect(deleteEntryCmd).toHaveBeenCalledTimes(1);
@@ -239,7 +270,7 @@ describe('typing right before the palette hides', () => {
   });
 
   it('a failed re-search keeps actions blocked', async () => {
-    await hideMidDebounce();
+    await hideMidThrottle();
     vi.mocked(searchClipboard).mockRejectedValue({
       code: 'storage_error',
       message: 'boom',
@@ -252,7 +283,7 @@ describe('typing right before the palette hides', () => {
   });
 
   it('resuming the palette searches the query left in the box', async () => {
-    await hideMidDebounce();
+    await hideMidThrottle();
     searchReturning('new-hit');
 
     await resumePendingQuery();
@@ -263,8 +294,8 @@ describe('typing right before the palette hides', () => {
 
   it('resuming supersedes an older search still in flight', async () => {
     // `A` is on screen, a search for `B` starts, the box goes back to `A`,
-    // and the palette hides inside the debounce and reopens before `B`
-    // returns: `B` must not land under the `A` in the box.
+    // and the palette hides inside the throttle interval and reopens before
+    // `B` returns: `B` must not land under the `A` in the box.
     searchReturning('a-hit');
     await runQuery('A');
     let resolveB: ((value: Awaited<ReturnType<typeof searchClipboard>>) => void) | undefined;
@@ -273,7 +304,7 @@ describe('typing right before the palette hides', () => {
         resolveB = resolve;
       }),
     );
-    const searchB = runQuery('B');
+    scheduleQuery('B');
     scheduleQuery('A');
     cancelPendingQuery();
     searchReturning('a-again');
@@ -286,7 +317,7 @@ describe('typing right before the palette hides', () => {
       summaryElapsedMs: 0,
       totalElapsedMs: 1,
     });
-    await Promise.all([searchB, resumed]);
+    await resumed;
 
     expect(searchState.query).toBe('A');
     expect(searchState.appliedQuery).toBe('A');

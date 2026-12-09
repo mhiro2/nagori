@@ -634,7 +634,7 @@
         else if (isTauri()) {
           // The palette's own Escape path preempts App.svelte's window
           // listener (matched actions call `preventDefault`), so we must
-          // drop the debounced search here too — otherwise a keystroke
+          // drop the throttled search here too — otherwise a keystroke
           // typed milliseconds before Escape lands a `runQuery` against
           // the now-hidden window. For the same reason it ends the session
           // here, so an action still waiting on its search gives up.
