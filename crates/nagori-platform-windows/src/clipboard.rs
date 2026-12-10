@@ -8,15 +8,15 @@ use async_trait::async_trait;
 use image::ImageFormat;
 use nagori_core::{
     AppError, Bytes, ClipboardContent, ClipboardData, ClipboardEntry, ClipboardRepresentation,
-    ClipboardSequence, ClipboardSnapshot, MAX_DECODED_IMAGE_PIXELS, ReadBudget, Result,
-    StoredClipboardRepresentation,
+    ClipboardSequence, ClipboardSnapshot, MAX_DECODED_IMAGE_PIXELS, ReadBudget,
+    RepresentationDataRef, RepresentationRole, Result, Sensitivity, StoredClipboardRepresentation,
 };
 use nagori_platform::{
     CLIPBOARD_OP_TIMEOUT, CapturedSnapshot, ClipboardExclusionKind, ClipboardReader,
     ClipboardWriter, PreparedClipboardWrite, SNAPSHOT_CAPTURE_MAX_RETRIES, SelfWriteTracker,
     SelfWriteTracking, SingleFlightGate, clipboard_blocking, clipboard_write_blocking,
-    decode_rgba_with_pixel_cap, has_publishable_representation, lock_clipboard_for_write,
-    lock_clipboard_recovering, platform_err,
+    conceals_copy_back, decode_rgba_with_pixel_cap, has_publishable_representation,
+    lock_clipboard_for_write, lock_clipboard_recovering, platform_err,
 };
 use time::OffsetDateTime;
 
@@ -183,7 +183,7 @@ impl ClipboardWriter for WindowsClipboard {
     }
 
     async fn write_plain(&self, entry: &ClipboardEntry) -> Result<()> {
-        self.prepare_plain_write(entry)?.publish().await
+        self.prepare_plain_write(entry).await?.publish().await
     }
 
     async fn write_text(&self, text: &str) -> Result<()> {
@@ -204,8 +204,9 @@ impl ClipboardWriter for WindowsClipboard {
     async fn write_representation_exact(
         &self,
         representation: &StoredClipboardRepresentation,
+        sensitivity: Sensitivity,
     ) -> Result<()> {
-        self.prepare_representation_exact_write(representation.clone())
+        self.prepare_representation_exact_write(representation.clone(), sensitivity)
             .await?
             .publish()
             .await
@@ -222,7 +223,7 @@ impl ClipboardWriter for WindowsClipboard {
         self: Arc<Self>,
         entry: ClipboardEntry,
     ) -> Result<PreparedClipboardWrite> {
-        self.prepare_plain_write(&entry)
+        self.prepare_plain_write(&entry).await
     }
 
     async fn prepare_representations(
@@ -237,36 +238,123 @@ impl ClipboardWriter for WindowsClipboard {
     async fn prepare_representation_exact(
         self: Arc<Self>,
         representation: StoredClipboardRepresentation,
+        sensitivity: Sensitivity,
     ) -> Result<PreparedClipboardWrite> {
-        self.prepare_representation_exact_write(representation)
+        self.prepare_representation_exact_write(representation, sensitivity)
             .await
     }
 }
 
 impl WindowsClipboard {
     async fn prepare_entry_write(&self, entry: ClipboardEntry) -> Result<PreparedClipboardWrite> {
+        let conceal = conceals_copy_back(entry.sensitivity);
         if let ClipboardContent::Image(image) = &entry.content {
             let bytes = image.pending_bytes.clone().ok_or_else(|| {
                 AppError::Platform(
                     "image payload bytes were not loaded before clipboard write".to_owned(),
                 )
             })?;
+            if conceal {
+                let mime = image
+                    .mime_type
+                    .clone()
+                    .unwrap_or_else(|| "image/png".to_owned());
+                return self
+                    .prepare_concealed_write(
+                        "write_image_bytes",
+                        mime,
+                        RepresentationDataRef::DatabaseBlob(bytes),
+                    )
+                    .await;
+            }
             return self.prepare_image_write(bytes).await;
         }
         if let ClipboardContent::FileList(files) = &entry.content {
-            return self.prepare_files_write(files.paths.clone());
+            return self.prepare_files_write(files.paths.clone(), conceal);
         }
         let text = entry.plain_text().ok_or_else(|| {
             AppError::Unsupported("clipboard entry has no representable payload".to_owned())
         })?;
+        if conceal {
+            return self.prepare_concealed_text_write(text.to_owned()).await;
+        }
         Ok(self.prepare_text_write(text.to_owned()))
     }
 
-    fn prepare_plain_write(&self, entry: &ClipboardEntry) -> Result<PreparedClipboardWrite> {
+    async fn prepare_plain_write(&self, entry: &ClipboardEntry) -> Result<PreparedClipboardWrite> {
         let text = entry.plain_text().ok_or_else(|| {
             AppError::Unsupported("clipboard entry has no plain-text payload".to_owned())
         })?;
+        if conceals_copy_back(entry.sensitivity) {
+            return self.prepare_concealed_text_write(text.to_owned()).await;
+        }
         Ok(self.prepare_text_write(text.to_owned()))
+    }
+
+    async fn prepare_concealed_text_write(&self, text: String) -> Result<PreparedClipboardWrite> {
+        self.prepare_concealed_write(
+            "write_text",
+            "text/plain".to_owned(),
+            RepresentationDataRef::InlineText(text),
+        )
+        .await
+    }
+
+    /// Publish one payload as a concealed copy-back (see
+    /// [`conceals_copy_back`]) through our own clipboard transaction rather
+    /// than arboard's: the opt-out formats are set *before* the payload while
+    /// the clipboard is open, so a failed marker stops the write before the
+    /// sensitive body is published. arboard adds its opt-outs after the
+    /// payload and, if one fails, has already closed the clipboard with the
+    /// body unmarked.
+    async fn prepare_concealed_write(
+        &self,
+        operation: &'static str,
+        mime_type: String,
+        data: RepresentationDataRef,
+    ) -> Result<PreparedClipboardWrite> {
+        let representation = StoredClipboardRepresentation {
+            role: RepresentationRole::Primary,
+            mime_type,
+            ordinal: 0,
+            data,
+        };
+        if !has_publishable_representation(std::slice::from_ref(&representation)) {
+            return Err(AppError::Unsupported(
+                "representation cannot be published to the Windows clipboard".to_owned(),
+            ));
+        }
+        self.prepare_native_write(operation, vec![representation], true)
+            .await
+    }
+
+    /// Render any image companions off the publish path, then return the
+    /// single Win32 transaction that publishes `representations`.
+    #[cfg_attr(not(windows), allow(clippy::unused_async))]
+    async fn prepare_native_write(
+        &self,
+        operation: &'static str,
+        representations: Vec<StoredClipboardRepresentation>,
+        conceal: bool,
+    ) -> Result<PreparedClipboardWrite> {
+        #[cfg(windows)]
+        {
+            let (representations, dibv5) =
+                tokio::task::spawn_blocking(move || -> Result<PreparedRepresentations> {
+                    let dibv5 = win::render_dibv5_payloads(&representations)?;
+                    Ok((representations, dibv5))
+                })
+                .await
+                .map_err(|err| AppError::Platform(err.to_string()))??;
+            Ok(self.prepare_multi_write(operation, representations, dibv5, conceal))
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (operation, representations, conceal);
+            Err(AppError::Unsupported(
+                "Windows multi-representation writes are Windows-only".to_owned(),
+            ))
+        }
     }
 
     fn prepare_text_write(&self, text: String) -> PreparedClipboardWrite {
@@ -286,7 +374,11 @@ impl WindowsClipboard {
         })
     }
 
-    fn prepare_files_write(&self, paths: Vec<String>) -> Result<PreparedClipboardWrite> {
+    fn prepare_files_write(
+        &self,
+        paths: Vec<String>,
+        conceal: bool,
+    ) -> Result<PreparedClipboardWrite> {
         if paths.is_empty() {
             return Err(AppError::Unsupported(
                 "file-list clipboard entry has no paths".to_owned(),
@@ -302,13 +394,13 @@ impl WindowsClipboard {
                 let _guard = lock_clipboard_for_write(&clipboard, "write_files")?;
                 #[cfg(windows)]
                 {
-                    win::write_file_list(&paths)?;
+                    win::write_file_list(&paths, conceal)?;
                     record_self_write(&self_write);
                     Ok(())
                 }
                 #[cfg(not(windows))]
                 {
-                    let _ = (paths, &self_write);
+                    let _ = (paths, conceal, &self_write);
                     Err(AppError::Unsupported(
                         "Windows file-list writes are Windows-only".to_owned(),
                     ))
@@ -383,6 +475,7 @@ impl WindowsClipboard {
         if representations.is_empty() || !has_publishable_representation(&representations) {
             return self.prepare_entry_write(entry).await;
         }
+        let conceal = conceals_copy_back(entry.sensitivity);
         #[cfg(windows)]
         {
             // Decode image formats while the request still owns this future.
@@ -394,11 +487,11 @@ impl WindowsClipboard {
                 })
                 .await
                 .map_err(|err| AppError::Platform(err.to_string()))??;
-            Ok(self.prepare_multi_write("write_representations", representations, dibv5))
+            Ok(self.prepare_multi_write("write_representations", representations, dibv5, conceal))
         }
         #[cfg(not(windows))]
         {
-            let _ = representations;
+            let _ = (representations, conceal);
             Err(AppError::Unsupported(
                 "Windows multi-representation writes are Windows-only".to_owned(),
             ))
@@ -409,7 +502,9 @@ impl WindowsClipboard {
     async fn prepare_representation_exact_write(
         &self,
         representation: StoredClipboardRepresentation,
+        sensitivity: Sensitivity,
     ) -> Result<PreparedClipboardWrite> {
+        let conceal = conceals_copy_back(sensitivity);
         if !has_publishable_representation(std::slice::from_ref(&representation)) {
             return Err(AppError::Unsupported(
                 "representation cannot be published to the Windows clipboard".to_owned(),
@@ -425,11 +520,16 @@ impl WindowsClipboard {
                 })
                 .await
                 .map_err(|err| AppError::Platform(err.to_string()))??;
-            Ok(self.prepare_multi_write("write_representation_exact", representations, dibv5))
+            Ok(self.prepare_multi_write(
+                "write_representation_exact",
+                representations,
+                dibv5,
+                conceal,
+            ))
         }
         #[cfg(not(windows))]
         {
-            let _ = representation;
+            let _ = (representation, conceal);
             Err(AppError::Unsupported(
                 "Windows multi-representation writes are Windows-only".to_owned(),
             ))
@@ -442,6 +542,7 @@ impl WindowsClipboard {
         operation: &'static str,
         representations: Vec<StoredClipboardRepresentation>,
         dibv5: Vec<Option<Vec<u8>>>,
+        conceal: bool,
     ) -> PreparedClipboardWrite {
         let clipboard = self.clipboard.clone();
         let self_write = self.self_write.clone();
@@ -450,7 +551,7 @@ impl WindowsClipboard {
                 // Keep one adapter lock across EmptyClipboard and the complete
                 // SetClipboardData batch so no writer sees a partial offer.
                 let _guard = lock_clipboard_for_write(&clipboard, operation)?;
-                win::write_multi_rep(&representations, &dibv5)?;
+                win::write_multi_rep(&representations, &dibv5, conceal)?;
                 record_self_write(&self_write);
                 Ok(())
             })
@@ -1689,9 +1790,51 @@ mod win {
     /// from there the OS takes ownership and we must NOT free it. On
     /// any earlier failure we explicitly `GlobalFree` so a partial path
     /// publish does not leak the allocation.
-    pub(super) fn write_file_list(paths: &[String]) -> Result<()> {
-        let handle = prepare_cf_hdrop(paths)?;
-        publish_handles(&[(u32::from(CF_HDROP), handle)])
+    pub(super) fn write_file_list(paths: &[String], conceal: bool) -> Result<()> {
+        let payload = vec![(u32::from(CF_HDROP), prepare_cf_hdrop(paths)?)];
+        publish_handles(&with_concealment(payload, conceal)?)
+    }
+
+    /// Formats a concealed copy-back publishes next to its payload, each
+    /// with a `DWORD` `0`: Microsoft's monitoring opt-out, and the history
+    /// and cloud-clipboard opt-outs. The same set arboard writes for the
+    /// text and image paths, and the set password managers publish.
+    const CONCEALMENT_FORMAT_NAMES: [&str; 3] = [
+        "ExcludeClipboardContentFromMonitorProcessing",
+        "CanIncludeInClipboardHistory",
+        "CanUploadToCloudClipboard",
+    ];
+
+    /// `payload` with the [`CONCEALMENT_FORMAT_NAMES`] handles placed
+    /// *before* it when `conceal` is set, so `publish_handles` sets every
+    /// marker before any payload format: if a marker's `SetClipboardData`
+    /// fails, the transaction stops before the sensitive body is published.
+    /// A marker format that cannot be registered or allocated is an error,
+    /// and on any error every handle (none has reached the OS yet) is freed.
+    fn with_concealment(payload: Vec<(u32, HANDLE)>, conceal: bool) -> Result<Vec<(u32, HANDLE)>> {
+        if !conceal {
+            return Ok(payload);
+        }
+        let mut handles = Vec::with_capacity(CONCEALMENT_FORMAT_NAMES.len() + payload.len());
+        let result = (|| -> Result<()> {
+            for name in CONCEALMENT_FORMAT_NAMES {
+                let format = register_format(name).ok_or_else(|| {
+                    AppError::Platform(format!("could not register the {name} clipboard format"))
+                })?;
+                handles.push((format, prepare_byte_buffer(&0u32.to_le_bytes())?));
+            }
+            Ok(())
+        })();
+        if let Err(err) = result {
+            for (_, handle) in handles.iter().chain(&payload) {
+                // SAFETY: every handle came from `GlobalAlloc` and none has
+                // been passed to `SetClipboardData`.
+                unsafe { GlobalFree(*handle) };
+            }
+            return Err(err);
+        }
+        handles.extend(payload);
+        Ok(handles)
     }
 
     /// Publish multiple stored representations atomically.
@@ -1730,6 +1873,7 @@ mod win {
     pub(super) fn write_multi_rep(
         reps: &[StoredClipboardRepresentation],
         dibv5: &[Option<Vec<u8>>],
+        conceal: bool,
     ) -> Result<()> {
         let handles = prepare_handles_for_reps(reps, dibv5)?;
         if handles.is_empty() {
@@ -1742,7 +1886,7 @@ mod win {
                 "no representable bytes for Windows multi-rep publish".to_owned(),
             ));
         }
-        publish_handles(&handles)
+        publish_handles(&with_concealment(handles, conceal)?)
     }
 
     /// Allocate every `(format, HGLOBAL)` pair for the rep batch.

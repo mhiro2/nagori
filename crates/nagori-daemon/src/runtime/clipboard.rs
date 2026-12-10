@@ -121,8 +121,13 @@ enum PreparedPublish {
     /// `PlainText` copy-back: the plain fallback the capture pipeline normalised
     /// on insert.
     Plain(ClipboardEntry),
-    /// Exactly one chosen representation, for the "paste as <format>" picker.
-    Exact(StoredClipboardRepresentation),
+    /// Exactly one chosen representation, for the "paste as <format>" picker,
+    /// with the owning entry's sensitivity so the adapter can mark a
+    /// sensitive publish as concealed.
+    Exact {
+        representation: StoredClipboardRepresentation,
+        sensitivity: Sensitivity,
+    },
 }
 
 /// Process-wide serialiser for clipboard publishes. Cheap to clone — every
@@ -618,7 +623,10 @@ impl NagoriRuntime {
                 "the requested clipboard format is not available for this entry".to_owned(),
             )
         })?;
-        Ok(PreparedPublish::Exact(representation.clone()))
+        Ok(PreparedPublish::Exact {
+            representation: representation.clone(),
+            sensitivity: entry.sensitivity,
+        })
     }
 
     /// Complete adapter-specific, non-OS preparation for one publish.
@@ -644,9 +652,12 @@ impl NagoriRuntime {
                 }
             }
             PreparedPublish::Plain(entry) => Arc::clone(&self.clipboard).prepare_plain(entry).await,
-            PreparedPublish::Exact(representation) => {
+            PreparedPublish::Exact {
+                representation,
+                sensitivity,
+            } => {
                 Arc::clone(&self.clipboard)
-                    .prepare_representation_exact(representation)
+                    .prepare_representation_exact(representation, sensitivity)
                     .await
             }
         }
