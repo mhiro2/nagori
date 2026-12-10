@@ -198,7 +198,8 @@ where
     match tokio::task::spawn_blocking(f).await {
         Ok(value) => Ok(value),
         Err(join_err) => {
-            tracing::error!(op, error = %join_err, "platform_blocking_op_panicked");
+            let panic = nagori_core::panic_report::describe_join_error(&join_err);
+            tracing::error!(op, panic = %panic, "platform_blocking_op_panicked");
             Err(BlockingError::Panicked { op })
         }
     }
@@ -371,7 +372,8 @@ where
     match tokio::time::timeout(limit, tokio::task::spawn_blocking(f)).await {
         Ok(Ok(value)) => Ok(value),
         Ok(Err(join_err)) => {
-            tracing::error!(op, error = %join_err, "platform_blocking_op_panicked");
+            let panic = nagori_core::panic_report::describe_join_error(&join_err);
+            tracing::error!(op, panic = %panic, "platform_blocking_op_panicked");
             Err(BlockingError::Panicked { op })
         }
         Err(_elapsed) => {

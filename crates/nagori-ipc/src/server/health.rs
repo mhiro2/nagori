@@ -511,13 +511,13 @@ pub(super) fn observe_handler_outcome(
     match result {
         Ok(()) => {}
         Err(err) if err.is_panic() => {
-            // Redact once and reuse for both the structured log line and
-            // the health surface. The `warn!` lands in `tracing`'s output,
-            // which downstream pipelines may forward to log dashboards
-            // outside the daemon's trust boundary; emitting the verbatim
-            // join-error message there would defeat the redactor that
-            // `record_panic` already applies on the health-report path.
-            let redacted = redact_panic_message(&err.to_string());
+            // Record where the handler panicked, never its message: a panic
+            // message can quote clipboard content, and this string reaches
+            // both `tracing` (which pipelines may forward outside the
+            // daemon's trust boundary) and `nagori doctor`. The redactor
+            // still runs over the summary as a backstop for home paths.
+            let redacted =
+                redact_panic_message(&nagori_core::panic_report::summarize_join_panic(&err));
             warn!(error = %redacted, "ipc_handler_panicked");
             health.record_redacted_panic(redacted);
         }

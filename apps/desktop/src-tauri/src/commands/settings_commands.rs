@@ -241,7 +241,12 @@ pub async fn request_accessibility(
                 .status()
         })
         .await
-        .map_err(|err| CommandError::internal(format!("the open task did not complete: {err}")))?
+        .map_err(|err| {
+            CommandError::internal(format!(
+                "the open task did not complete: {}",
+                crate::error::describe_task_error(&err)
+            ))
+        })?
         .map_err(|err| {
             CommandError::internal(format!("failed to open the Accessibility pane: {err}"))
         })?;
@@ -377,7 +382,12 @@ fn validate_external_open(
 pub(crate) async fn open_external_url(url: String) -> CommandResult<()> {
     tauri::async_runtime::spawn_blocking(move || open_external_url_blocking(&url))
         .await
-        .map_err(|err| CommandError::internal(format!("the open task did not complete: {err}")))?
+        .map_err(|err| {
+            CommandError::internal(format!(
+                "the open task did not complete: {}",
+                crate::error::describe_task_error(&err)
+            ))
+        })?
 }
 
 fn open_external_url_blocking(url: &str) -> CommandResult<()> {

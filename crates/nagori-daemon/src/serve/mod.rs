@@ -31,7 +31,10 @@ const POST_ABORT_JOIN_TIMEOUT: Duration = Duration::from_secs(2);
 async fn drain_one(name: &'static str, mut handle: tokio::task::JoinHandle<()>, grace: Duration) {
     match tokio::time::timeout(grace, &mut handle).await {
         Ok(Ok(())) => {}
-        Ok(Err(err)) => warn!(error = %err, worker = name, "drain_join_failed"),
+        Ok(Err(err)) => {
+            let error = nagori_core::panic_report::describe_join_error(&err);
+            warn!(error = %error, worker = name, "drain_join_failed");
+        }
         Err(_) => {
             warn!(worker = name, "drain_timeout_aborting");
             handle.abort();
@@ -42,7 +45,10 @@ async fn drain_one(name: &'static str, mut handle: tokio::task::JoinHandle<()>, 
             match tokio::time::timeout(POST_ABORT_JOIN_TIMEOUT, handle).await {
                 Ok(Ok(())) => {}
                 Ok(Err(err)) if err.is_cancelled() => {}
-                Ok(Err(err)) => warn!(error = %err, worker = name, "drain_abort_join_failed"),
+                Ok(Err(err)) => {
+                    let error = nagori_core::panic_report::describe_join_error(&err);
+                    warn!(error = %error, worker = name, "drain_abort_join_failed");
+                }
                 Err(_) => warn!(worker = name, "worker_drain_timeout"),
             }
         }

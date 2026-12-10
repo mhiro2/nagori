@@ -210,6 +210,7 @@ fn parse_ipc_max_connections(raw: &str) -> Result<NonZeroUsize, String> {
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    nagori_core::panic_report::install_hook();
     let cli = Cli::parse();
     match dispatch(cli).await {
         Ok(()) => ExitCode::SUCCESS,

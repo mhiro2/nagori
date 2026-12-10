@@ -716,10 +716,12 @@ mod tests {
             ordinal: 1,
             data: RepresentationDataRef::DatabaseBlob(vec![0x89, 0x50].into()),
         };
-        assert!(clipboard
-            .write_representation_exact(&image, Sensitivity::Public)
-            .await
-            .is_err());
+        assert!(
+            clipboard
+                .write_representation_exact(&image, Sensitivity::Public)
+                .await
+                .is_err()
+        );
         // The refused write left the prior contents untouched.
         assert_eq!(clipboard.current_text().as_deref(), Some("<p>just me</p>"));
     }

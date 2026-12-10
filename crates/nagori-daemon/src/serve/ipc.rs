@@ -16,6 +16,7 @@ use std::{
 #[cfg(not(any(unix, windows)))]
 use nagori_core::AppError;
 use nagori_core::Result;
+use nagori_core::panic_report::summarize_join_panic;
 use nagori_ipc::IpcServerConfig;
 #[cfg(windows)]
 use nagori_ipc::{AuthToken, accept_loop_pipe_with_shutdown, bind_pipe, write_token_file};
@@ -544,6 +545,7 @@ async fn ipc_stop_requested(stop_rx: &mut watch::Receiver<bool>) {
     }
 }
 
+#[allow(clippy::too_many_lines)]
 async fn supervise_ipc_server(
     runtime: NagoriRuntime,
     config: CliIpcConfig,
@@ -670,7 +672,10 @@ async fn supervise_ipc_server(
                     Err(err) if err.is_cancelled() => {
                         info!("ipc_server_task_aborted_after_wedge");
                     }
-                    Err(err) if err.is_panic() => warn!(error = %err, "ipc_server_task_panicked"),
+                    Err(err) if err.is_panic() => {
+                        let panic = summarize_join_panic(&err);
+                        warn!(panic = %panic, "ipc_server_task_panicked");
+                    }
                     Err(err) => warn!(error = %err, "ipc_server_task_join_failed"),
                 }
                 drop(dead);

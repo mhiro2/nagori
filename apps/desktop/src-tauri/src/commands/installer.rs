@@ -284,7 +284,12 @@ fn cli_install_status_blocking() -> CliInstallStatusDto {
 pub async fn install_cli() -> CommandResult<CliInstallResultDto> {
     tauri::async_runtime::spawn_blocking(install_cli_blocking)
         .await
-        .map_err(|err| CommandError::internal(format!("CLI install task failed: {err}")))?
+        .map_err(|err| {
+            CommandError::internal(format!(
+                "CLI install task failed: {}",
+                crate::error::describe_task_error(&err)
+            ))
+        })?
 }
 
 #[cfg(unix)]
