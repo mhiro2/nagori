@@ -10,7 +10,7 @@ use objc2_app_kit::{
 #[cfg(target_os = "macos")]
 use objc2_foundation::{NSArray, NSString, NSURL};
 
-use super::{MARKER_CONCEALED, MARKER_TRANSIENT, MAX_FILE_URL_ITEMS};
+use super::{CONCEALED_MARKERS, MAX_FILE_URL_ITEMS, TRANSIENT_MARKERS};
 
 #[cfg(target_os = "macos")]
 pub(super) enum FileUrlPaths {
@@ -96,25 +96,30 @@ pub(super) fn pasteboard_exclusion() -> Option<ClipboardExclusionKind> {
 /// rather than clobbering the shared general pasteboard.
 ///
 /// `availableTypeFromArray` returns the first candidate the receiver offers,
-/// so listing `Concealed` before `Transient` makes a concealed secret win
-/// when an owner sets both. It is a presence test on the receiver's declared
-/// types and is unrelated to the `NSPasteboard` Filter Services that convert
-/// between known UTIs, so it never spuriously reports an opaque marker type.
+/// so listing every [`CONCEALED_MARKERS`] type before the
+/// [`TRANSIENT_MARKERS`] makes a concealed secret win when an owner sets
+/// both. It is a presence test on the receiver's declared types and is
+/// unrelated to the `NSPasteboard` Filter Services that convert between known
+/// UTIs, so it never spuriously reports an opaque marker type.
 #[cfg(target_os = "macos")]
 pub(super) fn exclusion_for(pb: &NSPasteboard) -> Option<ClipboardExclusionKind> {
-    let candidates = NSArray::from_retained_slice(&[
-        NSString::from_str(MARKER_CONCEALED),
-        NSString::from_str(MARKER_TRANSIENT),
-    ]);
-    let present = pb.availableTypeFromArray(&candidates)?;
-    let ty = present.to_string();
-    if ty == MARKER_TRANSIENT {
-        Some(ClipboardExclusionKind::Transient)
+    let candidates: Vec<_> = CONCEALED_MARKERS
+        .iter()
+        .chain(TRANSIENT_MARKERS)
+        .map(|ty| NSString::from_str(ty))
+        .collect();
+    let present = pb.availableTypeFromArray(&NSArray::from_retained_slice(&candidates))?;
+    Some(exclusion_kind_for_marker(&present.to_string()))
+}
+
+/// Kind of a marker type `availableTypeFromArray` returned. It only returns
+/// a type we listed, so anything outside [`CONCEALED_MARKERS`] is transient.
+#[cfg(target_os = "macos")]
+fn exclusion_kind_for_marker(ty: &str) -> ClipboardExclusionKind {
+    if CONCEALED_MARKERS.contains(&ty) {
+        ClipboardExclusionKind::Concealed
     } else {
-        // `availableTypeFromArray` only returns a type we listed, and the
-        // array lists `Concealed` first, so anything that is not the
-        // transient marker is the concealed one.
-        Some(ClipboardExclusionKind::Concealed)
+        ClipboardExclusionKind::Transient
     }
 }
 
