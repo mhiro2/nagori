@@ -6,6 +6,20 @@ use time::OffsetDateTime;
 use super::SqliteStore;
 use super::convert::{format_time, json_err, storage_err};
 
+/// The stored settings row, read leniently: it is only the baseline that
+/// [`AppSettings::validate_for_save`] compares a save against, so a row this
+/// build cannot fully parse counts as absent (every value is then judged as
+/// new) rather than failing the save.
+fn stored_settings(tx: &rusqlite::Transaction<'_>) -> Result<Option<AppSettings>> {
+    let value: Option<String> = tx
+        .query_row("SELECT value FROM settings WHERE key = 'app'", [], |row| {
+            row.get(0)
+        })
+        .optional()
+        .map_err(storage_err)?;
+    Ok(value.and_then(|value| serde_json::from_str(&value).ok()))
+}
+
 #[async_trait]
 impl SettingsRepository for SqliteStore {
     async fn get_settings(&self) -> Result<AppSettings> {
@@ -44,6 +58,7 @@ impl SettingsRepository for SqliteStore {
             let tx = conn
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
                 .map_err(storage_err)?;
+            settings.validate_for_save(stored_settings(&tx)?.as_ref())?;
             let purged = invalidate_semantic_index_on_policy_change(&tx, &settings)?;
             // Every persisted write advances `revision` (the optimistic-
             // concurrency token): 1 on the first insert, +1 on each update.
@@ -193,6 +208,7 @@ impl SqliteStore {
                     "settings changed concurrently (expected revision {expected_revision}, found {current})"
                 )));
             }
+            settings.validate_for_save(stored_settings(&tx)?.as_ref())?;
             let purged = invalidate_semantic_index_on_policy_change(&tx, &settings)?;
             let next = current.saturating_add(1);
             let next_i64 = i64::try_from(next).map_err(|err| {
