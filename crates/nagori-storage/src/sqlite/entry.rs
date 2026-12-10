@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use nagori_core::{
     AppError, AuditLog, ClipboardContent, ClipboardEntry, EntryId, EntryMetadata, EntryRepository,
     RecentOrder, RepresentationDataRef, RepresentationRole, RepresentationSummary, Result,
-    Sensitivity, StoredClipboardRepresentation,
+    Sensitivity, StoredClipboardRepresentation, is_text_safe_for_default_output,
 };
 use nagori_search::{MAX_NGRAM_INPUT_CHARS, ngram_input_was_truncated};
 use rusqlite::{OptionalExtension, ToSql, TransactionBehavior, params};
@@ -618,6 +618,46 @@ fn decode_representation_payload(
     }
 }
 
+/// Delete the data derived from an entry's body that `sensitivity` no longer
+/// allows to exist, after its sensitivity was raised to that level.
+///
+/// The derived rows were made while the entry was less protected, and the
+/// read paths that withhold them for the new level only guard against
+/// showing them, not against keeping them on disk:
+/// - thumbnails are only generated for `Public` / `Unknown` entries, so
+///   anything stricter drops them;
+/// - semantic embeddings are only built for entries below `Secret`, so a
+///   `Secret` or `Blocked` entry drops its vector.
+///
+/// Runs in the caller's transaction, so the raise and the purge commit
+/// together. Returns how many rows it deleted: once the transaction commits,
+/// the caller passes that to `checkpoint_truncate_after_purge` so the deleted
+/// bytes do not linger in the WAL.
+pub(super) fn purge_derived_data_withheld_at(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    sensitivity: Sensitivity,
+) -> Result<usize> {
+    let mut deleted = 0;
+    if !is_text_safe_for_default_output(sensitivity) {
+        deleted += tx
+            .execute(
+                "DELETE FROM entry_thumbnails WHERE entry_id = ?1",
+                params![id],
+            )
+            .map_err(storage_err)?;
+    }
+    if matches!(sensitivity, Sensitivity::Secret | Sensitivity::Blocked) {
+        deleted += tx
+            .execute(
+                "DELETE FROM entry_embeddings WHERE entry_id = ?1",
+                params![id],
+            )
+            .map_err(storage_err)?;
+    }
+    Ok(deleted)
+}
+
 #[allow(clippy::too_many_lines)]
 fn insert_entry_blocking(store: &SqliteStore, entry: &ClipboardEntry) -> Result<EntryId> {
     let requested_id = entry.id;
@@ -672,6 +712,7 @@ fn insert_entry_blocking(store: &SqliteStore, entry: &ClipboardEntry) -> Result<
         .optional()
         .map_err(storage_err)?;
     let mut skip_document_upsert = false;
+    let mut purged = 0;
     let stored_id_str = if let Some((existing, existing_sensitivity)) = existing {
         // Identical `representation_set_hash` implies the rep set is
         // byte-for-byte identical, so the reps don't need to be replaced.
@@ -748,6 +789,9 @@ fn insert_entry_blocking(store: &SqliteStore, entry: &ClipboardEntry) -> Result<
             ],
         )
         .map_err(storage_err)?;
+        if entry_rank > existing_rank {
+            purged = purge_derived_data_withheld_at(&tx, &existing, merged_sensitivity)?;
+        }
         existing
     } else {
         tx.execute(
@@ -826,6 +870,7 @@ fn insert_entry_blocking(store: &SqliteStore, entry: &ClipboardEntry) -> Result<
         upsert_document_blocking(&tx, &doc)?;
     }
     tx.commit().map_err(storage_err)?;
+    checkpoint_truncate_after_purge(&conn, purged);
     Ok(stored_id)
 }
 

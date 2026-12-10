@@ -9,6 +9,7 @@ use super::convert::{
     format_time, json_err, parse_sensitivity_strict, sensitivity_rank, sensitivity_to_str,
     storage_err,
 };
+use super::entry::purge_derived_data_withheld_at;
 use super::maintenance::checkpoint_truncate_after_purge;
 use super::search::upsert_document_blocking;
 
@@ -214,10 +215,14 @@ impl SqliteStore {
                 language,
             };
             upsert_document_blocking(&tx, &doc)?;
-            if let Some(raised) = raise_to {
-                raise_sensitivity_blocking(&tx, &id, sensitivity, raised)?;
-            }
+            let purged = match raise_to {
+                Some(raised) => {
+                    raise_sensitivity_blocking(&tx, &id, sensitivity, raised)?.unwrap_or(0)
+                }
+                None => 0,
+            };
             tx.commit().map_err(storage_err)?;
+            checkpoint_truncate_after_purge(&conn, purged);
             Ok(true)
         })
         .await
@@ -250,9 +255,10 @@ impl SqliteStore {
             let Some(sensitivity) = current else {
                 return Ok(false);
             };
-            let changed = raise_sensitivity_blocking(&tx, &id, sensitivity, raised)?;
+            let raised = raise_sensitivity_blocking(&tx, &id, sensitivity, raised)?;
             tx.commit().map_err(storage_err)?;
-            Ok(changed)
+            checkpoint_truncate_after_purge(&conn, raised.unwrap_or(0));
+            Ok(raised.is_some())
         })
         .await
     }
@@ -364,26 +370,24 @@ impl SqliteStore {
     }
 }
 
+/// Lift `id` to `raised` when that is stricter than `current`, purging the
+/// derived rows the new level withholds. `None` when nothing changed,
+/// otherwise how many derived rows were deleted.
 fn raise_sensitivity_blocking(
     tx: &rusqlite::Transaction<'_>,
     id: &str,
     current: Sensitivity,
     raised: Sensitivity,
-) -> Result<bool> {
+) -> Result<Option<usize>> {
     if sensitivity_rank(raised) <= sensitivity_rank(current) {
-        return Ok(false);
+        return Ok(None);
     }
     tx.execute(
         "UPDATE entries SET sensitivity = ?1 WHERE id = ?2",
         params![sensitivity_to_str(raised), id],
     )
     .map_err(storage_err)?;
-    tx.execute(
-        "DELETE FROM entry_thumbnails WHERE entry_id = ?1",
-        params![id],
-    )
-    .map_err(storage_err)?;
-    Ok(true)
+    Ok(Some(purge_derived_data_withheld_at(tx, id, raised)?))
 }
 
 fn parse_id(id: &str) -> Result<EntryId> {
