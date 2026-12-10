@@ -225,14 +225,17 @@ Other platforms have analogous conventions, and nagori honours them on the
 same always-on skip path:
 
 - **Windows** — the `Clipboard Viewer Ignore` format (the long-standing
-  convention password managers like KeePass set) and Microsoft's
-  `ExcludeClipboardContentFromMonitorProcessing` format.
+  convention password managers like KeePass set), Microsoft's
+  `ExcludeClipboardContentFromMonitorProcessing` format, and
+  `CanIncludeInClipboardHistory` set to `0`. If the clipboard stays locked
+  while nagori checks for these markers, the clip is not stored on that poll
+  and is checked again on the next one.
 - **Linux (Wayland)** — KDE's `x-kde-passwordManagerHint` offer, set by
   KeePassXC / KWallet and other Plasma-aware apps.
 
-These are presence-only secret markers (there is no transient analogue), so
-they are treated like `ConcealedType`: the marked clip is skipped without its
-body being read. The skip is audited the same way (`capture_skipped` with
+These are secret markers (there is no transient analogue), so they are
+treated like `ConcealedType`: the marked clip is skipped without its body
+being read. The skip is audited the same way (`capture_skipped` with
 `concealed_marker`).
 
 ## Pausing capture

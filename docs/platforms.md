@@ -39,15 +39,15 @@ WebView test — that work is tracked separately for tauri-driver.
 Owner "do not record" exclusion markers are honoured on every platform
 (always on, no setting), each via the host convention:
 
-| Platform       | Markers honoured                                                              |
-| -------------- | ---------------------------------------------------------------------------- |
-| macOS          | `org.nspasteboard.ConcealedType`, `org.nspasteboard.TransientType`           |
-| Windows        | `Clipboard Viewer Ignore`, `ExcludeClipboardContentFromMonitorProcessing`    |
-| Linux Wayland  | `x-kde-passwordManagerHint` (KDE)                                            |
+| Platform      | Markers honoured                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------- |
+| macOS         | `org.nspasteboard.ConcealedType`, `org.nspasteboard.TransientType`                                            |
+| Windows       | `Clipboard Viewer Ignore`, `ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory` = 0 |
+| Linux Wayland | `x-kde-passwordManagerHint` (KDE)                                                                             |
 
 A marked clip is skipped without its body being read. The Windows /
-Linux conventions are presence-only secret markers (no transient
-analogue), so they map to the same `Concealed` skip path; see
+Linux conventions are secret markers (no transient analogue), so they map
+to the same `Concealed` skip path; see
 [`docs/privacy.md`](./privacy.md#owner-exclusion-markers-all-platforms-always-on).
 
 Auto-paste is verified before the keystroke fires: the daemon re-reads the OS
