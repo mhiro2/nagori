@@ -349,14 +349,22 @@ Notes (`crates/nagori-daemon/src/capture_loop.rs`,
   adapter carries an analogue onto the same skip path:
   - **Windows** probes the `Clipboard Viewer Ignore` and
     `ExcludeClipboardContentFromMonitorProcessing` formats with
-    `IsClipboardFormatAvailable` before `get_text` (each its own short
-    clipboard session, no handle ever locked).
+    `IsClipboardFormatAvailable` before `get_text`, and treats
+    `CanIncludeInClipboardHistory` set to `0` as the same marker (only that
+    format's own `DWORD` is read; an offered but unreadable value counts as
+    `0`). Each probe is its own short clipboard session that retries
+    `OpenClipboard` briefly. A probe that still cannot open the clipboard
+    retries the capture attempt, and on the final attempt the capture fails
+    closed: it returns an error without anchoring the sequence, so the next
+    tick re-reads the clip rather than storing a body that was never
+    screened.
+
   - **Linux (Wayland)** treats KDE's `x-kde-passwordManagerHint` offer in
     the selection offer's MIME set as the marker, short-circuiting before
     any body is requested.
 
-  Both non-macOS conventions are presence-only secret markers with no
-  transient analogue, so they surface as `Concealed`; like macOS they are
+  The non-macOS conventions are secret markers with no transient
+  analogue, so they surface as `Concealed`; like macOS they are
   detected without reading the marked body, and the daemon-side skip /
   audit / dedup-anchor path is identical across platforms.
 - `EntryRepository::insert` upserts `entries`, `search_documents`, and

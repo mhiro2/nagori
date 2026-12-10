@@ -48,11 +48,12 @@ pub enum SelfWriteTracking {
 /// platform-neutrally rather than `PasteboardMarker` because the same
 /// "owner-declared exclusion" contract has analogues every desktop adapter
 /// now honours: the Windows adapter maps the `Clipboard Viewer Ignore` and
-/// `ExcludeClipboardContentFromMonitorProcessing` formats, and the Linux
-/// (Wayland) adapter maps KDE's `x-kde-passwordManagerHint` offer, onto this
-/// same skip path — each meaning "refuse third-party history storage". Both
-/// non-macOS conventions are presence-only secret markers with no transient
-/// analogue, so they surface as [`Self::Concealed`].
+/// `ExcludeClipboardContentFromMonitorProcessing` formats (and
+/// `CanIncludeInClipboardHistory` set to `0`), and the Linux (Wayland)
+/// adapter maps KDE's `x-kde-passwordManagerHint` offer, onto this same skip
+/// path — each meaning "refuse third-party history storage". The non-macOS
+/// conventions have no transient analogue, so they surface as
+/// [`Self::Concealed`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClipboardExclusionKind {
     /// Concealed secret (e.g. a password). The strongest signal — when an

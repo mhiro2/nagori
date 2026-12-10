@@ -12,11 +12,11 @@ use nagori_core::{
     StoredClipboardRepresentation,
 };
 use nagori_platform::{
-    CLIPBOARD_OP_TIMEOUT, CapturedSnapshot, ClipboardReader, ClipboardWriter,
-    PreparedClipboardWrite, SNAPSHOT_CAPTURE_MAX_RETRIES, SelfWriteTracker, SelfWriteTracking,
-    SingleFlightGate, clipboard_blocking, clipboard_write_blocking, decode_rgba_with_pixel_cap,
-    has_publishable_representation, lock_clipboard_for_write, lock_clipboard_recovering,
-    platform_err,
+    CLIPBOARD_OP_TIMEOUT, CapturedSnapshot, ClipboardExclusionKind, ClipboardReader,
+    ClipboardWriter, PreparedClipboardWrite, SNAPSHOT_CAPTURE_MAX_RETRIES, SelfWriteTracker,
+    SelfWriteTracking, SingleFlightGate, clipboard_blocking, clipboard_write_blocking,
+    decode_rgba_with_pixel_cap, has_publishable_representation, lock_clipboard_for_write,
+    lock_clipboard_recovering, platform_err,
 };
 use time::OffsetDateTime;
 
@@ -549,50 +549,115 @@ fn png_pixel_count_from_ihdr(bytes: &[u8]) -> Option<u64> {
 /// expansion and the deflate-heavy PNG encode are what made a large-but-valid
 /// screenshot trip the 3s read timeout permanently and pinned the detached
 /// thread's mutex against later writes.
+/// Outcome of an owner-exclusion presence probe (see `win::owner_exclusion`).
+///
+/// `Unavailable` is kept distinct from `Absent` because the probe opens its
+/// own clipboard session: a clipboard that stays locked (another app
+/// mid-publish, Win+V or `rdpclip` holding it) returns `Unavailable`, which
+/// the caller must treat as inconclusive — *not* "no marker" — so a marked
+/// secret published behind a lock is never read as if it were unmarked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+enum MarkerProbe {
+    Present(ClipboardExclusionKind),
+    Absent,
+    Unavailable,
+}
+
 /// Outcome of the per-attempt owner-exclusion probe in [`capture_snapshot`].
-#[cfg(windows)]
+#[derive(Debug, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
 enum OwnerExclusionProbe {
     /// No marker present — proceed to the body read.
     Absent,
     /// Marker present and the sequence settled (stable or final retry):
-    /// return this `Excluded` snapshot.
-    Settled(CapturedSnapshot),
-    /// Marker present but the sequence drifted with retries left — discard
-    /// and re-read rather than anchoring a torn observation.
+    /// return an `Excluded` snapshot anchored at `sequence`.
+    Settled {
+        kind: ClipboardExclusionKind,
+        sequence: u32,
+    },
+    /// Marker present but the sequence drifted, or the probe could not open
+    /// the clipboard, with retries left — discard and re-read rather than
+    /// anchoring a torn or unscreened observation.
     Retry,
+    /// The probe still could not open the clipboard on the final attempt.
+    /// The capture fails closed: it returns an error without anchoring the
+    /// sequence, so the next tick re-reads the clip instead of storing a body
+    /// that was never screened for a marker.
+    Unverified,
 }
 
-/// Probe for an owner exclusion marker at one point of a capture attempt
-/// (used both before and after the body read).
+/// Turn one [`MarkerProbe`] into the capture attempt's next step.
 ///
 /// Applies the same settle-or-retry decision the oversized path uses: the
 /// presence probe runs in its own clipboard session, so a marker found on a
 /// sequence that drifted from `before` is retried (up to
-/// [`SNAPSHOT_CAPTURE_MAX_RETRIES`]) with the final attempt accepted. An
-/// `Unavailable` probe (the clipboard was momentarily locked, e.g. while an
-/// owner publishes a marked secret) is inconclusive, so it too retries rather
-/// than falling through to a body read; only once retries are exhausted does it
-/// give up and let the read proceed. The marker is detected without reading any
-/// handle's bytes, so a marked secret never enters our address space.
-#[cfg(windows)]
-fn owner_exclusion_probe(before: u32, attempt: usize) -> OwnerExclusionProbe {
-    match win::owner_exclusion() {
-        win::MarkerProbe::Present(kind) => {
-            let after = native_sequence_number();
-            if before == after || attempt >= SNAPSHOT_CAPTURE_MAX_RETRIES {
-                OwnerExclusionProbe::Settled(CapturedSnapshot::Excluded {
-                    sequence: ClipboardSequence::native(i64::from(after)),
+/// [`SNAPSHOT_CAPTURE_MAX_RETRIES`]) with the final attempt accepted.
+/// `sequence_after` is sampled only when a marker is present. An
+/// `Unavailable` probe retries too, and on the final attempt it is
+/// [`OwnerExclusionProbe::Unverified`] — never `Absent` — so a clipboard
+/// locked across every attempt cannot let a marked secret through.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn decide_owner_exclusion(
+    probe: MarkerProbe,
+    before: u32,
+    sequence_after: impl FnOnce() -> u32,
+    attempt: usize,
+) -> OwnerExclusionProbe {
+    let retries_left = attempt < SNAPSHOT_CAPTURE_MAX_RETRIES;
+    match probe {
+        MarkerProbe::Absent => OwnerExclusionProbe::Absent,
+        MarkerProbe::Present(kind) => {
+            let after = sequence_after();
+            if before == after || !retries_left {
+                OwnerExclusionProbe::Settled {
                     kind,
-                })
+                    sequence: after,
+                }
             } else {
                 OwnerExclusionProbe::Retry
             }
         }
-        win::MarkerProbe::Unavailable if attempt < SNAPSHOT_CAPTURE_MAX_RETRIES => {
-            OwnerExclusionProbe::Retry
-        }
-        win::MarkerProbe::Unavailable | win::MarkerProbe::Absent => OwnerExclusionProbe::Absent,
+        MarkerProbe::Unavailable if retries_left => OwnerExclusionProbe::Retry,
+        MarkerProbe::Unavailable => OwnerExclusionProbe::Unverified,
     }
+}
+
+/// Decide `CanIncludeInClipboardHistory` from the bytes copied out of its
+/// handle: `true` (opt out of history) for a little-endian `0`, and also for
+/// a payload too short to hold a `DWORD` or one that could not be read, so an
+/// offered-but-unreadable opt-out fails closed.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn history_opt_out_from_bytes(bytes: Option<&[u8]>) -> bool {
+    match bytes.and_then(|bytes| bytes.get(..4)) {
+        Some(prefix) => u32::from_le_bytes([prefix[0], prefix[1], prefix[2], prefix[3]]) == 0,
+        None => true,
+    }
+}
+
+/// Probe for an owner exclusion marker at one point of a capture attempt
+/// (used both before and after the body read). The marker is detected
+/// without reading the marked body, so a marked secret never enters our
+/// address space.
+#[cfg(windows)]
+fn owner_exclusion_probe(before: u32, attempt: usize) -> OwnerExclusionProbe {
+    decide_owner_exclusion(
+        win::owner_exclusion(),
+        before,
+        native_sequence_number,
+        attempt,
+    )
+}
+
+/// Error a capture attempt returns when [`OwnerExclusionProbe::Unverified`]:
+/// the clipboard stayed locked, so no marker could be ruled out.
+#[cfg(windows)]
+fn exclusion_unverified_error() -> AppError {
+    AppError::Platform(
+        "clipboard stayed locked while checking for a do-not-record marker; \
+         the clip is left for the next poll"
+            .to_owned(),
+    )
 }
 
 /// Build the file-list and text representations for a capture attempt and
@@ -621,6 +686,15 @@ fn assemble_text_and_files(plain: Option<String>) -> (Vec<ClipboardRepresentatio
     (representations, image_index)
 }
 
+/// `Excluded` snapshot for a settled owner-exclusion marker.
+#[cfg(windows)]
+fn excluded_snapshot(kind: ClipboardExclusionKind, sequence: u32) -> CapturedSnapshot {
+    CapturedSnapshot::Excluded {
+        sequence: ClipboardSequence::native(i64::from(sequence)),
+        kind,
+    }
+}
+
 fn capture_snapshot(
     clipboard: &Mutex<Clipboard>,
     budget: Option<ReadBudget>,
@@ -642,8 +716,11 @@ fn capture_snapshot(
         // space. `owner_exclusion_probe` owns the settle/retry handling.
         #[cfg(windows)]
         match owner_exclusion_probe(before, attempt) {
-            OwnerExclusionProbe::Settled(snapshot) => return Ok((snapshot, None)),
+            OwnerExclusionProbe::Settled { kind, sequence } => {
+                return Ok((excluded_snapshot(kind, sequence), None));
+            }
             OwnerExclusionProbe::Retry => continue,
+            OwnerExclusionProbe::Unverified => return Err(exclusion_unverified_error()),
             OwnerExclusionProbe::Absent => {}
         }
         if let Some(budget) = budget {
@@ -744,11 +821,15 @@ fn capture_snapshot(
         // post-read re-check — the just-read `representations`, including any
         // secret body, are dropped unreturned. Reusing `owner_exclusion_probe`
         // gives the same settle/retry handling, so an inconclusive probe retries
-        // rather than committing a body it could not screen.
+        // and, once retries run out, fails the capture rather than committing a
+        // body it could not screen.
         #[cfg(windows)]
         match owner_exclusion_probe(before, attempt) {
-            OwnerExclusionProbe::Settled(snapshot) => return Ok((snapshot, None)),
+            OwnerExclusionProbe::Settled { kind, sequence } => {
+                return Ok((excluded_snapshot(kind, sequence), None));
+            }
             OwnerExclusionProbe::Retry => continue,
+            OwnerExclusionProbe::Unverified => return Err(exclusion_unverified_error()),
             OwnerExclusionProbe::Absent => {}
         }
 
@@ -1043,6 +1124,8 @@ mod win {
     };
     use nagori_platform::ClipboardExclusionKind;
 
+    use super::MarkerProbe;
+
     /// Sentinel value documented for `DragQueryFileW`: when `iFile == 0xFFFFFFFF`,
     /// the function returns the file count instead of writing a path.
     const DRAG_QUERY_COUNT: u32 = 0xFFFF_FFFF;
@@ -1292,6 +1375,32 @@ mod win {
         "ExcludeClipboardContentFromMonitorProcessing",
     ];
 
+    /// Microsoft's documented `DWORD` format for opting a clip out of
+    /// clipboard history: a value of `0` means "do not keep this in history",
+    /// which is exactly the storage Nagori provides, so it maps onto the same
+    /// [`ClipboardExclusionKind::Concealed`] skip. Password managers set it
+    /// next to `ExcludeClipboardContentFromMonitorProcessing`. Its sibling
+    /// `CanUploadToCloudClipboard` only governs cloud sync, which Nagori never
+    /// does, so it is not consulted.
+    ///
+    /// Unlike the presence-only names above, this one carries a value. Reading
+    /// it copies the format's own four bytes, never the clip's body. A format
+    /// that is offered but cannot be read as a `DWORD` counts as `0`: the
+    /// owner opted into the history decision, and failing closed keeps an
+    /// unreadable opt-out from becoming a stored secret.
+    const HISTORY_OPT_OUT_FORMAT_NAME: &str = "CanIncludeInClipboardHistory";
+
+    /// How many times [`owner_exclusion`] tries `OpenClipboard` before
+    /// reporting [`MarkerProbe::Unavailable`], and the pause between tries.
+    ///
+    /// The body read goes through arboard, which retries `OpenClipboard` on
+    /// its own; a probe that gave up after one failed open could see a lock
+    /// the body read then outlasts. Retrying here for up to ~20 ms per probe
+    /// lets a short-lived holder (Win+V, `rdpclip`, an owner mid-publish)
+    /// release the clipboard first.
+    const OPEN_CLIPBOARD_ATTEMPTS: u32 = 5;
+    const OPEN_CLIPBOARD_RETRY_PAUSE: std::time::Duration = std::time::Duration::from_millis(4);
+
     /// Register a clipboard format *name* and return its session-stable id.
     ///
     /// Generalises [`png_format_id`] to an arbitrary UTF-8 name by widening it
@@ -1304,39 +1413,29 @@ mod win {
         (id != 0).then_some(id)
     }
 
-    /// Outcome of an owner-exclusion presence probe.
-    ///
-    /// `Unavailable` is kept distinct from `Absent` because the probe opens its
-    /// own clipboard session: a momentarily-locked clipboard (another app
-    /// mid-publish) returns `Unavailable`, which the caller must treat as
-    /// inconclusive — *not* "no marker" — so a marked secret published behind a
-    /// transient lock is never read as if it were unmarked.
-    pub(super) enum MarkerProbe {
-        Present(ClipboardExclusionKind),
-        Absent,
-        Unavailable,
-    }
-
     /// Probe the clipboard for an owner-declared exclusion marker, reporting
-    /// `Present` when one of the [`EXCLUSION_FORMAT_NAMES`] is offered.
+    /// `Present` when one of the [`EXCLUSION_FORMAT_NAMES`] is offered or
+    /// [`HISTORY_OPT_OUT_FORMAT_NAME`] holds `0`.
     ///
     /// Opens its own short clipboard session (like [`oversized_payload`] /
-    /// [`unicode_text_over_ceiling`]) and only calls `IsClipboardFormatAvailable`
-    /// — it never reads any handle's bytes, so a marked secret is skipped before
-    /// `get_text` ever copies it. A failed `OpenClipboard` is `Unavailable`
-    /// (inconclusive), not `Absent`, so the caller retries rather than reading
-    /// a body it could not screen. Runs before *and after* the body read in
-    /// [`capture_snapshot`], matching the macOS adapter's pre/post exclusion
-    /// checks.
+    /// [`unicode_text_over_ceiling`]). The presence-only names are checked with
+    /// `IsClipboardFormatAvailable`, and the history opt-out reads only its own
+    /// `DWORD`, so a marked secret is skipped before `get_text` ever copies
+    /// it. `OpenClipboard` is retried briefly; if it still fails the probe is
+    /// `Unavailable` (inconclusive), not `Absent`, so the caller retries and
+    /// finally fails the capture rather than reading a body it could not
+    /// screen. Runs before *and after* the body read in [`capture_snapshot`],
+    /// matching the macOS adapter's pre/post exclusion checks.
     pub(super) fn owner_exclusion() -> MarkerProbe {
-        // SAFETY: the `OpenClipboard` is paired with the `ClipboardGuard`
-        // drop, and we only call `IsClipboardFormatAvailable` (a pure
-        // presence query) while the clipboard is open — no handle is locked.
+        if !open_clipboard_with_retry() {
+            return MarkerProbe::Unavailable;
+        }
+        let _guard = ClipboardGuard;
+        // SAFETY: the clipboard is open for this thread (paired with the
+        // `ClipboardGuard` drop). `IsClipboardFormatAvailable` is a pure
+        // presence query, and `history_opt_out` only copies four bytes out of
+        // the opt-out format's own handle under `GlobalLock`.
         unsafe {
-            if OpenClipboard(std::ptr::null_mut()) == 0 {
-                return MarkerProbe::Unavailable;
-            }
-            let _guard = ClipboardGuard;
             for name in EXCLUSION_FORMAT_NAMES {
                 if let Some(id) = register_clipboard_format(name)
                     && IsClipboardFormatAvailable(id) != 0
@@ -1344,8 +1443,46 @@ mod win {
                     return MarkerProbe::Present(ClipboardExclusionKind::Concealed);
                 }
             }
-            MarkerProbe::Absent
+            if history_opt_out() {
+                return MarkerProbe::Present(ClipboardExclusionKind::Concealed);
+            }
         }
+        MarkerProbe::Absent
+    }
+
+    /// Open the clipboard, retrying for up to [`OPEN_CLIPBOARD_ATTEMPTS`]
+    /// tries. Returns whether this thread now holds it; the caller pairs a
+    /// `true` with a [`ClipboardGuard`].
+    fn open_clipboard_with_retry() -> bool {
+        for attempt in 1..=OPEN_CLIPBOARD_ATTEMPTS {
+            // SAFETY: `OpenClipboard` with a null owner only takes the
+            // clipboard for this thread; the caller closes it via
+            // `ClipboardGuard` when this returns `true`.
+            if unsafe { OpenClipboard(std::ptr::null_mut()) } != 0 {
+                return true;
+            }
+            if attempt < OPEN_CLIPBOARD_ATTEMPTS {
+                std::thread::sleep(OPEN_CLIPBOARD_RETRY_PAUSE);
+            }
+        }
+        false
+    }
+
+    /// Whether the open clipboard carries [`HISTORY_OPT_OUT_FORMAT_NAME`] set
+    /// to `0` (or offered but unreadable, which fails closed).
+    ///
+    /// # Safety
+    ///
+    /// The clipboard must be open for the calling thread.
+    unsafe fn history_opt_out() -> bool {
+        let Some(id) = (unsafe { register_clipboard_format(HISTORY_OPT_OUT_FORMAT_NAME) }) else {
+            return false;
+        };
+        if unsafe { IsClipboardFormatAvailable(id) } == 0 {
+            return false;
+        }
+        let value = unsafe { copy_clipboard_prefix(id, mem::size_of::<u32>()) };
+        super::history_opt_out_from_bytes(value.as_deref())
     }
 
     unsafe fn global_data_size(format: u32) -> Option<usize> {
@@ -2087,6 +2224,75 @@ mod tests {
     use image::ImageReader;
 
     use super::*;
+
+    const LAST_ATTEMPT: usize = SNAPSHOT_CAPTURE_MAX_RETRIES;
+
+    #[test]
+    fn exclusion_probe_absent_proceeds_to_body_read() {
+        let decision = decide_owner_exclusion(MarkerProbe::Absent, 7, || unreachable!(), 1);
+        assert_eq!(decision, OwnerExclusionProbe::Absent);
+    }
+
+    #[test]
+    fn exclusion_probe_settles_on_stable_sequence() {
+        let decision = decide_owner_exclusion(
+            MarkerProbe::Present(ClipboardExclusionKind::Concealed),
+            7,
+            || 7,
+            1,
+        );
+        assert_eq!(
+            decision,
+            OwnerExclusionProbe::Settled {
+                kind: ClipboardExclusionKind::Concealed,
+                sequence: 7,
+            }
+        );
+    }
+
+    #[test]
+    fn exclusion_probe_retries_drifted_sequence_until_last_attempt() {
+        let marked = MarkerProbe::Present(ClipboardExclusionKind::Concealed);
+        assert_eq!(
+            decide_owner_exclusion(marked, 7, || 8, 1),
+            OwnerExclusionProbe::Retry
+        );
+        assert_eq!(
+            decide_owner_exclusion(marked, 7, || 8, LAST_ATTEMPT),
+            OwnerExclusionProbe::Settled {
+                kind: ClipboardExclusionKind::Concealed,
+                sequence: 8,
+            }
+        );
+    }
+
+    #[test]
+    fn exclusion_probe_locked_clipboard_never_reads_as_absent() {
+        for attempt in 1..LAST_ATTEMPT {
+            assert_eq!(
+                decide_owner_exclusion(MarkerProbe::Unavailable, 7, || unreachable!(), attempt),
+                OwnerExclusionProbe::Retry,
+                "attempt {attempt} must retry"
+            );
+        }
+        assert_eq!(
+            decide_owner_exclusion(MarkerProbe::Unavailable, 7, || unreachable!(), LAST_ATTEMPT),
+            OwnerExclusionProbe::Unverified
+        );
+    }
+
+    #[test]
+    fn history_opt_out_reads_zero_as_opt_out() {
+        assert!(history_opt_out_from_bytes(Some(&0u32.to_le_bytes())));
+        assert!(!history_opt_out_from_bytes(Some(&1u32.to_le_bytes())));
+        assert!(!history_opt_out_from_bytes(Some(&[1, 0, 0, 0, 0xff])));
+    }
+
+    #[test]
+    fn history_opt_out_fails_closed_on_unreadable_value() {
+        assert!(history_opt_out_from_bytes(None));
+        assert!(history_opt_out_from_bytes(Some(&[1, 0])));
+    }
 
     /// CRC-32 (PNG/IEEE 802.3 polynomial 0xEDB88320).
     ///
