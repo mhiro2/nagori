@@ -251,13 +251,14 @@ async fn copy_entry_representation_publishes_only_the_selected_format() {
     // than silently substituted.
     use nagori_core::{
         ClipboardData, ClipboardRepresentation, ClipboardSequence, ClipboardSnapshot, ContentHash,
-        EntryFactory, PasteCategory, StoredClipboardRepresentation,
+        EntryFactory, PasteCategory, Sensitivity, StoredClipboardRepresentation,
     };
     use time::OffsetDateTime;
 
     #[derive(Default)]
     struct ExactRecordingWriter {
         exact_calls: tokio::sync::Mutex<Vec<StoredClipboardRepresentation>>,
+        sensitivities: tokio::sync::Mutex<Vec<Sensitivity>>,
     }
 
     #[async_trait]
@@ -274,8 +275,10 @@ async fn copy_entry_representation_publishes_only_the_selected_format() {
         async fn write_representation_exact(
             &self,
             representation: &StoredClipboardRepresentation,
+            sensitivity: Sensitivity,
         ) -> Result<()> {
             self.exact_calls.lock().await.push(representation.clone());
+            self.sensitivities.lock().await.push(sensitivity);
             Ok(())
         }
     }
@@ -295,7 +298,10 @@ async fn copy_entry_representation_publishes_only_the_selected_format() {
             },
         ],
     };
-    let entry = EntryFactory::from_snapshot(snapshot).expect("multi-rep entry from snapshot");
+    let mut entry = EntryFactory::from_snapshot(snapshot).expect("multi-rep entry from snapshot");
+    // A secret is the case the adapter must mark as concealed, so the exact
+    // write has to carry it through.
+    entry.sensitivity = Sensitivity::Secret;
 
     let writer = Arc::new(ExactRecordingWriter::default());
     let store = SqliteStore::open_memory().expect("memory store should open");
@@ -326,6 +332,11 @@ async fn copy_entry_representation_publishes_only_the_selected_format() {
     let calls = writer.exact_calls.lock().await.clone();
     assert_eq!(calls.len(), 1, "expected exactly one exact write");
     assert_eq!(calls[0].mime_type, "text/plain");
+    assert_eq!(
+        writer.sensitivities.lock().await.as_slice(),
+        &[Sensitivity::Secret],
+        "the exact write must carry the entry's sensitivity so the adapter can conceal it",
+    );
 
     // A MIME the entry doesn't hold is an error, not a fallback.
     let err = runtime
