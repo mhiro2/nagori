@@ -304,6 +304,37 @@ fn classifies_windows_exe_name_typed_rule_as_blocked() {
 }
 
 #[test]
+fn windows_exe_name_rule_with_exe_suffix_still_matches() {
+    // A rule value typed as the file name (`VendorApp.exe`) used to compare
+    // against the suffix-stripped basename and silently never fire.
+    use crate::settings::{AppDenyRule, RuleSource, SourceAppIdKind};
+
+    let mut entry = EntryFactory::from_text("safe-looking value");
+    entry.metadata.source = Some(crate::SourceApp {
+        bundle_id: None,
+        name: Some("Vendor App".to_owned()),
+        executable_path: Some(r"C:\Program Files\Vendor\VendorApp.exe".to_owned()),
+    });
+    for value in ["VendorApp.exe", "vendorapp.EXE", " vendorapp "] {
+        let settings = AppSettings {
+            app_denylist: vec![AppDenyRule::SourceApp {
+                kind: SourceAppIdKind::WindowsExeName,
+                value: value.to_owned(),
+                label: None,
+                source: RuleSource::Manual,
+            }],
+            ..AppSettings::default()
+        };
+        let classifier = SensitivityClassifier::try_new(settings).unwrap();
+        assert_eq!(
+            classifier.classify(&entry).sensitivity,
+            Sensitivity::Blocked,
+            "rule value {value:?} must match VendorApp.exe"
+        );
+    }
+}
+
+#[test]
 fn the_app_denylist_serde_default_is_the_preset_not_an_empty_list() {
     // `AppSettings::default()` and any in-process construction that omits the
     // field must carry the bundled password-manager preset, not an empty Vec

@@ -3463,6 +3463,21 @@ under 80 ms for 100k text entries on a developer machine.
   those releases ran, so the default narrows the capture policy rather than
   widening it. Privacy fields added from here on take the same route —
   strictest-value default, not a new required key.
+- **Save-only settings rules** — `AppSettings::validate_for_save`, which
+  `save_settings` / `save_settings_checked` run, adds rules introduced after
+  settings rows already existed: `max_total_bytes` of at least 1 MiB
+  (`MIN_MAX_TOTAL_BYTES`, so a half-typed byte count cannot evict every
+  unpinned entry), a non-Shift modifier on `global_hotkey` and the set
+  `secondary_hotkeys` unless the key is `F1`–`F24`, and a non-empty value on
+  every `app_denylist` rule. They stay out of `validate()` on purpose: the
+  load path runs `validate()`, and a row saved before a rule existed must
+  keep loading rather than closing the startup gate. The rules also only
+  judge values that differ from the stored row, read in the same
+  transaction, so an old value carried over unchanged (pausing capture from
+  the tray, an onboarding marker write) still saves while a newly entered one
+  is refused with the field named. The `WindowsExeName` matcher
+  normalises the rule value like the observed path (trimmed, `.exe`
+  stripped, case-folded), so `KeePass.exe` matches.
 - **AI** — remote providers are off by default. The classifier runs
   before any provider call, and `AiInputPolicy::require_redaction`
   forces the canonical scrubber on the payload.

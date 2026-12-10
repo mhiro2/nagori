@@ -520,6 +520,49 @@ describe('captureFromKeyboardEvent', () => {
     ).toBe('CmdOrCtrl+q');
   });
 
+  it('keeps recording a global shortcut until a non-Shift modifier is held', () => {
+    expect(
+      captureFromKeyboardEvent(captureEvent({ key: 'a', code: 'KeyA' }), 'tauri-global', 'macos'),
+    ).toBeNull();
+    expect(
+      captureFromKeyboardEvent(
+        captureEvent({ key: 'A', code: 'KeyA', shiftKey: true }),
+        'tauri-global',
+        'windows',
+      ),
+    ).toBeNull();
+    expect(
+      captureFromKeyboardEvent(
+        captureEvent({ key: ' ', code: 'Space', altKey: true }),
+        'tauri-global',
+        'macos',
+      ),
+    ).toBe('Alt+Space');
+  });
+
+  it('accepts a bare function key as a global shortcut', () => {
+    expect(
+      captureFromKeyboardEvent(captureEvent({ key: 'F13', code: 'F13' }), 'tauri-global', 'macos'),
+    ).toBe('F13');
+    expect(
+      captureFromKeyboardEvent(
+        captureEvent({ key: 'F5', code: 'F5', shiftKey: true }),
+        'tauri-global',
+        'windows',
+      ),
+    ).toBe('Shift+F5');
+  });
+
+  it('lets a palette binding use a bare key', () => {
+    expect(
+      captureFromKeyboardEvent(
+        captureEvent({ key: 'Delete', code: 'Delete' }),
+        'palette-binding',
+        'macos',
+      ),
+    ).toBe('Delete');
+  });
+
   it('returns null when the physical code has no mapped token', () => {
     // `IntlBackslash` is a non-US layout key Tauri's parser does not
     // accept; returning null keeps the recording UX waiting for the next
