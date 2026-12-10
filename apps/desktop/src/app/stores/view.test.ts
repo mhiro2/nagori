@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 describe('view store', () => {
-  it('leaves a debounced search to fire while the palette stays up', async () => {
+  it('leaves a throttled search to fire while the palette stays up', async () => {
     vi.mocked(searchClipboard).mockResolvedValue({
       results: [],
       totalCandidates: 0,
@@ -31,20 +31,24 @@ describe('view store', () => {
       summaryElapsedMs: 0,
       totalElapsedMs: 0,
     });
+    scheduleQuery('needl');
     scheduleQuery('needle');
     showPalette();
     await vi.runAllTimersAsync();
-    expect(searchClipboard).toHaveBeenCalledTimes(1);
+    expect(searchClipboard).toHaveBeenCalledTimes(2);
+    expect(searchClipboard).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'needle' }));
   });
 
-  it('switching to settings drops a debounced palette search', async () => {
+  it('switching to settings drops a throttled palette search', async () => {
+    scheduleQuery('needl');
     scheduleQuery('needle');
     showSettings();
     expect(viewState.current).toBe('settings');
 
-    // The debounce would otherwise fire against the hidden palette.
+    // The parked search would otherwise fire against the hidden palette.
     await vi.runAllTimersAsync();
-    expect(searchClipboard).not.toHaveBeenCalled();
+    expect(searchClipboard).toHaveBeenCalledTimes(1);
+    expect(searchClipboard).not.toHaveBeenCalledWith(expect.objectContaining({ query: 'needle' }));
 
     showPalette();
     expect(viewState.current).toBe('palette');

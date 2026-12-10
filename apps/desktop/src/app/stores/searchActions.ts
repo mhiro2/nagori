@@ -61,7 +61,7 @@ const oppositeFormat = (): PasteFormat | undefined => {
 // Changing format never changes the user's auto-paste policy.
 const pasteEntryId = async (id: string, format?: PasteFormat): Promise<void> => {
   // The Tauri command hides the palette on its way out; drop any pending
-  // debounced search so a keystroke typed within the 80 ms window before
+  // throttled search so a keystroke typed within the throttle interval before
   // the paste doesn't land a runQuery against the now-hidden webview.
   cancelPendingQuery();
   try {
@@ -76,9 +76,9 @@ const pasteEntryId = async (id: string, format?: PasteFormat): Promise<void> => 
 
 export const confirmSelection = async (format?: PasteFormat): Promise<void> => {
   if (!isTauri()) return;
-  // Settle any pending/in-flight debounced search first so we paste the entry
+  // Settle any pending/in-flight throttled search first so we paste the entry
   // for the query the user actually typed, not a stale row from the previous
-  // query that the 80 ms debounce hasn't replaced yet. Bail if the results
+  // query that the throttled search hasn't replaced yet. Bail if the results
   // could not be settled (search errored / superseded) so we never paste a
   // stale row.
   if (!(await settleForAction())) return;
@@ -122,7 +122,7 @@ const offerAlternateFormat = async (id: string): Promise<void> => {
 export const confirmSelectionWithAlternateFormat = async (): Promise<void> => {
   if (!isTauri()) return;
   // As in `confirmSelection`: act on the freshest query results, not a row the
-  // debounce is about to replace; bail if they could not be settled.
+  // throttled search is about to replace; bail if they could not be settled.
   if (!(await settleForAction())) return;
   const target = currentSelection();
   if (!target) return;
@@ -159,12 +159,12 @@ export const cancelPasteFormat = (): void => {
 export const copySelection = async (): Promise<void> => {
   if (!isTauri()) return;
   // Settle the pending/in-flight search so we copy the typed query's entry,
-  // not a row the debounce is about to replace; bail if it could not settle.
+  // not a row the throttled search is about to replace; bail if it could not settle.
   if (!(await settleForAction())) return;
   const target = currentSelection();
   if (!target) return;
   // Same hide-on-return contract as `confirmSelection` — cancel before
-  // the IPC so the debounce can't fire post-hide.
+  // the IPC so the throttled search can't fire post-hide.
   cancelPendingQuery();
   try {
     await runSessionEndingAction(() => copyEntryCmd(target.id));
@@ -196,7 +196,7 @@ export const togglePinSelection = async (): Promise<void> => {
   if (!isTauri()) return;
   // Pinning is selection-based and exempts the row from clear-on-quit, so it
   // needs the same freshness gate as paste/copy/delete: a ⌘P fired during the
-  // debounce window must not pin a stale row the user can no longer see. Bail
+  // throttle interval must not pin a stale row the user can no longer see. Bail
   // if the typed query's results could not be settled.
   if (!(await settleForAction())) return;
   const target = currentSelection();
@@ -309,7 +309,7 @@ export const deleteMultiSelection = (): Promise<void> => runBulkAction(deleteEnt
 
 export const copyEntryById = async (id: string): Promise<void> => {
   if (!isTauri()) return;
-  // Same hide-on-return contract as `copySelection` — cancel the debounce
+  // Same hide-on-return contract as `copySelection` — cancel the throttled search
   // before the IPC so it can't fire a query post-hide.
   cancelPendingQuery();
   try {
@@ -351,7 +351,7 @@ export const openPasteFormatPickerFor = async (id: string): Promise<void> => {
 
 export const deleteEntryById = async (id: string): Promise<void> => {
   if (!isTauri()) return;
-  // Drop any debounced keystroke before the IPC: we already hold the id, so a
+  // Drop any throttled keystroke before the IPC: we already hold the id, so a
   // late query firing against the refreshed list would only clobber it.
   cancelPendingQuery();
   try {

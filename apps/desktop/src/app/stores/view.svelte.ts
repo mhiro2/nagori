@@ -12,7 +12,7 @@ export const showPalette = (): void => {
 };
 
 export const showSettings = (): void => {
-  // Drop any debounced palette query before swapping views — the timer
+  // Drop any throttled palette query before swapping views — the timer
   // would otherwise fire against an unmounted palette and clobber the
   // shared `searchState`. Centralised here so every transition path
   // (palette `open-settings`, legacy `navigate` event, dev/test

@@ -1,6 +1,6 @@
 // Query state for the command palette: the typed query, the result list,
-// loading/error indicators, and the debounce that throttles keystrokes
-// before they hit the Tauri `search_clipboard` command. When the runtime
+// loading/error indicators, and the throttle that paces keystrokes before
+// they hit the Tauri `search_clipboard` command. When the runtime
 // is missing — e.g. plain `vite dev` — the store falls back to a local
 // sample fixture so the UI remains demo-able.
 
@@ -39,11 +39,11 @@ export const MAX_RESULT_LIMIT = 200;
 type SearchState = {
   query: string;
   // The query that the entries currently in `results` were produced for. Unlike
-  // `query` (which `scheduleQuery` updates on the keystroke, before the debounced
-  // search runs), this only changes when a result set is actually applied — so
+  // `query` (which `scheduleQuery` updates on the keystroke, possibly before the
+  // throttled search runs), this only changes when a result set is actually applied — so
   // consumers can tell a genuinely new search (scroll the list to the top) from
   // a same-query refresh such as a pin toggle, delete, or clipboard capture
-  // (leave the scroll position alone) without racing the debounce.
+  // (leave the scroll position alone) without racing the throttle.
   appliedQuery: string;
   results: SearchResultDto[];
   // The `limit` the on-screen `results` were requested with. A result set that
@@ -76,9 +76,9 @@ export const searchState = $state<SearchState>({
   resultScopeVersion: 0,
 });
 
-// Latest-only search queue. The palette fires a backend search per debounced
-// keystroke; on a large history a single search can outlast the debounce
-// window, so without coalescing a fast typist stacks several concurrent SQLite
+// Latest-only search queue. The palette fires a backend search per throttled
+// keystroke; on a large history a single search can outlast the throttle
+// interval, so without coalescing a fast typist stacks several concurrent SQLite
 // scans whose results are all discarded but one. We keep at most one search in
 // flight and remember only the most recent request that arrived while it was
 // running — intermediate keystrokes' searches never reach the backend. When a
@@ -110,14 +110,29 @@ export const releaseCursorToTop = (): void => {
   cursorToTopPending = false;
 };
 
-// Debounce keystrokes before hitting `searchClipboard`. The backend
-// serializes SQLite work behind a single `Mutex<Connection>`, so a burst of
-// "n", "ne", "nee", "need", "needl", "needle" all racing each other only
-// stalls the queue. 80ms is short enough to feel "as you type" and long
-// enough to collapse a typical typing burst into one query.
-const SEARCH_DEBOUNCE_MS = 80;
-let pendingQueryTimer: ReturnType<typeof setTimeout> | undefined;
+// Pace keystrokes before they hit `searchClipboard` with a leading-edge
+// throttle. A keystroke after a quiet spell searches at once, so the first
+// character never waits; keystrokes that land inside the interval after a
+// search started collapse into one trailing search for the latest text, fired
+// when the interval ends. A trailing debounce instead held *every* keystroke
+// back by its whole window, and with the backend answering in a few
+// milliseconds that wait was most of the latency the user saw. The interval
+// still bounds how often a fast typist or a held Backspace reaches the backend,
+// and the latest-only queue below cancels any search that is overtaken anyway.
+const SEARCH_THROTTLE_MS = 50;
+// Armed for `SEARCH_THROTTLE_MS` after a keystroke's search starts. While it is
+// armed, keystrokes park their text in `pendingQueryRaw` instead of searching.
+let throttleTimer: ReturnType<typeof setTimeout> | undefined;
+// Text typed inside the throttle interval that has not been searched yet.
 let pendingQueryRaw: string | undefined;
+
+const clearThrottle = (): void => {
+  if (throttleTimer !== undefined) {
+    clearTimeout(throttleTimer);
+    throttleTimer = undefined;
+  }
+  pendingQueryRaw = undefined;
+};
 
 // Where the cursor lands when a result set replaces the one on screen. A new
 // query starts from the top. A same-query refresh — a clipboard capture landing
@@ -211,7 +226,7 @@ export const resultsPaged = (): boolean => searchState.resultLimit > RESULT_PAGE
 /// pending or in flight: the footer then belongs to a list about to be replaced.
 export const loadMoreResults = async (): Promise<void> => {
   if (!canLoadMoreResults()) return;
-  if (pendingQueryTimer !== undefined || searchRunning || appliedTicket !== inflight) return;
+  if (pendingQueryRaw !== undefined || searchRunning || appliedTicket !== inflight) return;
   expandedLimit = {
     scope: appliedScope,
     limit: Math.min(searchState.resultLimit + RESULT_PAGE_SIZE, MAX_RESULT_LIMIT),
@@ -232,7 +247,7 @@ export const canSearchFullHistory = (): boolean =>
 /// newer search is pending.
 export const searchFullHistory = async (): Promise<void> => {
   if (!canSearchFullHistory()) return;
-  if (pendingQueryTimer !== undefined || searchRunning || appliedTicket !== inflight) return;
+  if (pendingQueryRaw !== undefined || searchRunning || appliedTicket !== inflight) return;
   fullHistoryScope = appliedScope;
   await runQuery(searchState.query);
 };
@@ -332,28 +347,35 @@ export const refreshRecent = async (): Promise<void> => {
   await runSearch({ query: '', mode: 'Recent', limit: limitFor('') });
 };
 
-/// Debounced entry point used by the search input. Cancels any pending
-/// timer, mirrors the raw input into `searchState.query` immediately so the
-/// box stays controlled, then schedules `runQuery` after the debounce
-/// window. Callers that need synchronous behaviour (tests, programmatic
-/// refresh after pin/delete) still call `runQuery` directly.
-export const scheduleQuery = (raw: string): void => {
-  setQuery(raw);
-  pendingQueryRaw = raw;
-  if (pendingQueryTimer !== undefined) {
-    clearTimeout(pendingQueryTimer);
-  }
-  pendingQueryTimer = setTimeout(() => {
-    pendingQueryTimer = undefined;
+// Start a search for `raw` and open a throttle interval behind it. When the
+// interval ends with newer text parked, that text is searched and the interval
+// re-opens, so a continuous burst searches about once per interval.
+const searchAndThrottle = (raw: string): void => {
+  void runQuery(raw);
+  throttleTimer = setTimeout(() => {
+    throttleTimer = undefined;
     const target = pendingQueryRaw;
     pendingQueryRaw = undefined;
-    if (target === undefined) return;
-    void runQuery(target);
-  }, SEARCH_DEBOUNCE_MS);
+    if (target !== undefined) searchAndThrottle(target);
+  }, SEARCH_THROTTLE_MS);
+};
+
+/// Throttled entry point used by the search input. Mirrors the raw input into
+/// `searchState.query` immediately so the box stays controlled, then searches
+/// at once when no throttle interval is open, or parks the text for the search
+/// that closes the interval. Callers that need synchronous behaviour (tests,
+/// programmatic refresh after pin/delete) still call `runQuery` directly.
+export const scheduleQuery = (raw: string): void => {
+  setQuery(raw);
+  if (throttleTimer !== undefined) {
+    pendingQueryRaw = raw;
+    return;
+  }
+  searchAndThrottle(raw);
 };
 
 /// Force the displayed results to reflect the *typed* query before an action
-/// reads the selection. For the ~80 ms debounce window — and while the search
+/// reads the selection. For the throttle interval — and while the search
 /// for the latest keystroke is still in flight — `searchState.results` (and the
 /// selection) still belong to the previous query, so a paste/copy/delete fired
 /// in that window would act on a stale entry the user can no longer see in the
@@ -371,10 +393,10 @@ export const scheduleQuery = (raw: string): void => {
 /// path adds no latency.
 export const flushPendingQuery = async (): Promise<boolean> => {
   // Re-run the current query when the displayed list does not already reflect
-  // it (see `resultsSettled`): a debounce is armed, a search is mid-flight, the
-  // most recent search never applied (it failed or was superseded), or the
-  // typed query was never searched at all (its debounce was cancelled by a
-  // hide before it fired). The failure case is what stops a one-off search
+  // it (see `resultsSettled`): a keystroke is parked by the throttle, a search
+  // is mid-flight, the most recent search never applied (it failed or was
+  // superseded), or the typed query was never searched at all (its parked
+  // search was cancelled by a hide before it fired). The failure case is what stops a one-off search
   // failure from permanently wedging actions: each attempt re-issues the
   // search rather than giving up forever.
   if (!resultsSettled()) {
@@ -395,10 +417,10 @@ const typedQueryApplied = (): boolean =>
   (searchState.query.trim() === '' ? '' : searchState.query) === searchState.appliedQuery;
 
 /// Whether the results on screen are final for the query in the box: nothing
-/// is debounced, running, or queued, the latest search applied, and it was a
+/// is parked by the throttle, running, or queued, the latest search applied, and it was a
 /// search for that query.
 const resultsSettled = (): boolean =>
-  pendingQueryTimer === undefined &&
+  pendingQueryRaw === undefined &&
   !searchRunning &&
   queuedSearch === undefined &&
   appliedTicket === inflight &&
@@ -406,7 +428,7 @@ const resultsSettled = (): boolean =>
 
 /// Bring the result set back in line with the query in the box when the
 /// palette is shown again with its previous session kept. Hiding cancels a
-/// debounced search but keeps what was typed, so a keystroke made right before
+/// throttled search but keeps what was typed, so a keystroke made right before
 /// the hide would otherwise reappear above the previous query's results — and
 /// a search for an older query still in flight would land on top of them.
 /// Re-issuing the box's query makes it the latest request, which supersedes
@@ -420,14 +442,10 @@ export const resumePendingQuery = async (): Promise<void> => {
   await runQuery(searchState.query, { cursorToTop: true });
 };
 
-/// Cancel any debounced query without running it. Use when the palette
+/// Cancel any throttled query without running it. Use when the palette
 /// closes so a stale keystroke doesn't fire after the user moves on.
 export const cancelPendingQuery = (): void => {
-  if (pendingQueryTimer !== undefined) {
-    clearTimeout(pendingQueryTimer);
-    pendingQueryTimer = undefined;
-  }
-  pendingQueryRaw = undefined;
+  clearThrottle();
 };
 
 /// `cursorToTop` puts the cursor on the first row now and keeps it there when
@@ -437,12 +455,8 @@ export const runQuery = async (
   raw: string,
   options: { cursorToTop?: boolean } = {},
 ): Promise<void> => {
-  // Any explicit run preempts a pending debounced one.
-  if (pendingQueryTimer !== undefined) {
-    clearTimeout(pendingQueryTimer);
-    pendingQueryTimer = undefined;
-    pendingQueryRaw = undefined;
-  }
+  // Any explicit run preempts a parked throttled one.
+  pendingQueryRaw = undefined;
   if (options.cursorToTop === true) {
     searchState.selectedIndex = 0;
     cursorToTopPending = true;
@@ -471,14 +485,12 @@ export const refreshCurrent = async (): Promise<void> => {
 };
 
 /// Test-only reset of the module-private search runtime (the latest-only queue
-/// tickets and debounce timer) so each test starts from a clean slate. Without
+/// tickets and throttle timer) so each test starts from a clean slate. Without
 /// it the `appliedTicket`/`inflight` generation counters leak across tests and
 /// make `flushPendingQuery`'s readiness gate depend on prior tests' searches.
 /// Not for production use — `searchState` itself is reset separately.
 export const resetSearchRuntimeForTest = (): void => {
-  if (pendingQueryTimer !== undefined) clearTimeout(pendingQueryTimer);
-  pendingQueryTimer = undefined;
-  pendingQueryRaw = undefined;
+  clearThrottle();
   inflight = 0;
   appliedTicket = 0;
   cursorToTopPending = false;
