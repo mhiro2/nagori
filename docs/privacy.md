@@ -248,6 +248,15 @@ treated like `ConcealedType`: the marked clip is skipped without its body
 being read. The skip is audited the same way (`capture_skipped` with
 `concealed_marker`).
 
+nagori sets the same markers when it puts a `Secret` or `Private` item back
+on the clipboard: `org.nspasteboard.ConcealedType` on macOS,
+`ExcludeClipboardContentFromMonitorProcessing` plus
+`CanIncludeInClipboardHistory` and `CanUploadToCloudClipboard` set to `0` on
+Windows, and `x-kde-passwordManagerHint` on Wayland. Other clipboard managers,
+Windows clipboard history and the Windows cloud clipboard therefore do not
+keep an item nagori itself treats as sensitive. Other items are copied back
+unmarked.
+
 ## Pausing capture
 
 While capture is paused from the tray or settings, nagori does not read the

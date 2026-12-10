@@ -1,12 +1,13 @@
 use async_trait::async_trait;
 use nagori_core::{
     AppError, ClipboardContent, ClipboardEntry, ClipboardSequence, ClipboardSnapshot, ReadBudget,
-    Result, StoredClipboardRepresentation,
+    Result, Sensitivity, StoredClipboardRepresentation,
 };
 #[cfg(target_os = "linux")]
 use nagori_core::{Bytes, ClipboardData, ClipboardRepresentation, RepresentationDataRef};
 use nagori_platform::{
-    CapturedSnapshot, ClipboardReader, ClipboardWriter, has_publishable_representation,
+    CapturedSnapshot, ClipboardReader, ClipboardWriter, conceals_copy_back,
+    has_publishable_representation,
 };
 #[cfg(target_os = "linux")]
 use nagori_platform::{ClipboardExclusionKind, SNAPSHOT_CAPTURE_MAX_RETRIES};
@@ -368,6 +369,7 @@ where
 #[async_trait]
 impl ClipboardWriter for LinuxClipboard {
     async fn write_entry(&self, entry: &ClipboardEntry) -> Result<()> {
+        let conceal = conceals_copy_back(entry.sensitivity);
         if let ClipboardContent::Image(image) = &entry.content {
             #[cfg(target_os = "linux")]
             {
@@ -376,7 +378,7 @@ impl ClipboardWriter for LinuxClipboard {
                         "image payload bytes were not loaded before clipboard write".to_owned(),
                     )
                 })?;
-                return self.write_image_bytes(bytes).await;
+                return self.write_image_bytes(bytes, conceal).await;
             }
             #[cfg(not(target_os = "linux"))]
             {
@@ -387,7 +389,7 @@ impl ClipboardWriter for LinuxClipboard {
         if let ClipboardContent::FileList(files) = &entry.content {
             #[cfg(target_os = "linux")]
             {
-                return self.write_files(files.paths.clone()).await;
+                return self.write_files(files.paths.clone(), conceal).await;
             }
             #[cfg(not(target_os = "linux"))]
             {
@@ -400,7 +402,7 @@ impl ClipboardWriter for LinuxClipboard {
                 "clipboard entry has no representable payload".to_owned(),
             ));
         };
-        self.write_text(text).await
+        self.set_text(text, conceal).await
     }
 
     async fn write_plain(&self, entry: &ClipboardEntry) -> Result<()> {
@@ -409,31 +411,12 @@ impl ClipboardWriter for LinuxClipboard {
                 "clipboard entry has no plain-text payload".to_owned(),
             ));
         };
-        self.write_text(text).await
+        self.set_text(text, conceals_copy_back(entry.sensitivity))
+            .await
     }
 
     async fn write_text(&self, text: &str) -> Result<()> {
-        #[cfg(target_os = "linux")]
-        {
-            let bytes = text.as_bytes().to_vec().into_boxed_slice();
-            run_clipboard_write("write_text", move || -> Result<()> {
-                // `copy::copy` spawns a background thread that holds
-                // the data offer alive until the selection is
-                // overwritten; when it returns Ok the offer is
-                // registered with the compositor. Errors surface
-                // synchronously and are mapped to `AppError::Platform`
-                // because by this point we have already validated the
-                // protocol is exposed.
-                copy::copy(Options::new(), Source::Bytes(bytes), CopyMimeType::Text)
-                    .map_err(|err| AppError::Platform(format!("wl-clipboard copy failed: {err}")))
-            })
-            .await
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let _ = text;
-            Err(unsupported_off_target())
-        }
+        self.set_text(text, false).await
     }
 
     async fn write_representations(
@@ -452,7 +435,12 @@ impl ClipboardWriter for LinuxClipboard {
         }
         #[cfg(target_os = "linux")]
         {
-            return self.publish_representations(representations.to_vec()).await;
+            return self
+                .publish_representations(
+                    representations.to_vec(),
+                    conceals_copy_back(entry.sensitivity),
+                )
+                .await;
         }
         #[cfg(not(target_os = "linux"))]
         {
@@ -463,6 +451,7 @@ impl ClipboardWriter for LinuxClipboard {
     async fn write_representation_exact(
         &self,
         representation: &StoredClipboardRepresentation,
+        sensitivity: Sensitivity,
     ) -> Result<()> {
         // Strict single-representation paste: refuse a MIME this adapter
         // cannot publish rather than falling back to the primary the way
@@ -478,14 +467,84 @@ impl ClipboardWriter for LinuxClipboard {
         #[cfg(target_os = "linux")]
         {
             return self
-                .publish_representations(vec![representation.clone()])
+                .publish_representations(
+                    vec![representation.clone()],
+                    conceals_copy_back(sensitivity),
+                )
                 .await;
         }
         #[cfg(not(target_os = "linux"))]
         {
+            let _ = sensitivity;
             Err(unsupported_off_target())
         }
     }
+}
+
+impl LinuxClipboard {
+    /// Offer `text` as the selection, plus KDE's password-manager hint when
+    /// `conceal` is set (see [`conceals_copy_back`]).
+    #[cfg_attr(not(target_os = "linux"), allow(clippy::unused_async))]
+    async fn set_text(&self, text: &str, conceal: bool) -> Result<()> {
+        #[cfg(target_os = "linux")]
+        {
+            let source = MimeSource {
+                source: Source::Bytes(text.as_bytes().to_vec().into_boxed_slice()),
+                mime_type: CopyMimeType::Text,
+            };
+            // `copy` spawns a background thread that holds the data offer
+            // alive until the selection is overwritten; when it returns Ok
+            // the offer is registered with the compositor. Errors surface
+            // synchronously and are mapped to `AppError::Platform` because
+            // by this point we have already validated the protocol is
+            // exposed.
+            offer_sources("write_text", vec![source], conceal).await
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let _ = (text, conceal);
+            Err(unsupported_off_target())
+        }
+    }
+}
+
+/// The selection offer a concealed copy-back adds next to its payload:
+/// KDE's password-manager hint with its conventional `secret` value, the
+/// same marker the capture side honours.
+#[cfg(target_os = "linux")]
+fn concealment_source() -> MimeSource {
+    MimeSource {
+        source: Source::Bytes(b"secret".to_vec().into_boxed_slice()),
+        mime_type: CopyMimeType::Specific(KDE_PASSWORD_MANAGER_HINT_MIME.to_owned()),
+    }
+}
+
+/// `sources`, with [`concealment_source`] appended when `conceal` is set.
+#[cfg(target_os = "linux")]
+fn with_concealment(mut sources: Vec<MimeSource>, conceal: bool) -> Vec<MimeSource> {
+    if conceal {
+        sources.push(concealment_source());
+    }
+    sources
+}
+
+/// Offer `sources` as one selection, adding the concealment hint when
+/// `conceal` is set. A single source goes through `copy::copy`, several
+/// through `copy::copy_multi`, which advertises every MIME atomically.
+#[cfg(target_os = "linux")]
+async fn offer_sources(op: &'static str, sources: Vec<MimeSource>, conceal: bool) -> Result<()> {
+    let mut sources = with_concealment(sources, conceal);
+    run_clipboard_write(op, move || -> Result<()> {
+        if sources.len() == 1
+            && let Some(MimeSource { source, mime_type }) = sources.pop()
+        {
+            return copy::copy(Options::new(), source, mime_type)
+                .map_err(|err| AppError::Platform(format!("wl-clipboard {op} failed: {err}")));
+        }
+        copy::copy_multi(Options::new(), sources)
+            .map_err(|err| AppError::Platform(format!("wl-clipboard {op} failed: {err}")))
+    })
+    .await
 }
 
 #[cfg(target_os = "linux")]
@@ -493,6 +552,7 @@ impl LinuxClipboard {
     async fn publish_representations(
         &self,
         representations: Vec<StoredClipboardRepresentation>,
+        conceal: bool,
     ) -> Result<()> {
         // Map stored reps to `MimeSource` ahead of the blocking hop so a
         // bad path (e.g. relative entry in a file-list rep) surfaces as
@@ -512,6 +572,7 @@ impl LinuxClipboard {
                 "no representable bytes for Wayland multi-rep publish".to_owned(),
             ));
         }
+        let sources = with_concealment(sources, conceal);
         run_clipboard_write("publish_representations", move || -> Result<()> {
             copy::copy_multi(Options::new(), sources)
                 .map_err(|err| AppError::Platform(format!("wl-clipboard copy_multi failed: {err}")))
@@ -519,7 +580,7 @@ impl LinuxClipboard {
         .await
     }
 
-    async fn write_files(&self, paths: Vec<String>) -> Result<()> {
+    async fn write_files(&self, paths: Vec<String>, conceal: bool) -> Result<()> {
         // Wayland publishes file lists as `text/uri-list` (RFC 2483):
         // each line is a fully-qualified URI separated by CRLF. We refuse
         // empty lists up-front so a "copy-back" of a zero-path entry does
@@ -531,19 +592,14 @@ impl LinuxClipboard {
             ));
         }
         let body = serialize_uri_list(&paths)?;
-        let bytes = body.into_bytes().into_boxed_slice();
-        run_clipboard_write("write_files", move || -> Result<()> {
-            copy::copy(
-                Options::new(),
-                Source::Bytes(bytes),
-                CopyMimeType::Specific("text/uri-list".to_owned()),
-            )
-            .map_err(|err| AppError::Platform(format!("wl-clipboard file-list copy failed: {err}")))
-        })
-        .await
+        let source = MimeSource {
+            source: Source::Bytes(body.into_bytes().into_boxed_slice()),
+            mime_type: CopyMimeType::Specific("text/uri-list".to_owned()),
+        };
+        offer_sources("write_files", vec![source], conceal).await
     }
 
-    async fn write_image_bytes(&self, bytes: Bytes) -> Result<()> {
+    async fn write_image_bytes(&self, bytes: Bytes, conceal: bool) -> Result<()> {
         // Detect the MIME from the byte magic before handing the buffer
         // to `wl-clipboard-rs`. We cannot use `CopyMimeType::Autodetect`
         // — that codepath shells out to `xdg-mime` which is not always
@@ -554,16 +610,11 @@ impl LinuxClipboard {
         let mime = guess_image_mime(&bytes)?;
         // `Source::Bytes` needs an owned `Box<[u8]>`; the entry still holds
         // its `Bytes`, so this is the one copy the write has to make.
-        let boxed: Box<[u8]> = Box::from(&bytes[..]);
-        run_clipboard_write("write_image_bytes", move || -> Result<()> {
-            copy::copy(
-                Options::new(),
-                Source::Bytes(boxed),
-                CopyMimeType::Specific(mime.to_owned()),
-            )
-            .map_err(|err| AppError::Platform(format!("wl-clipboard image copy failed: {err}")))
-        })
-        .await
+        let source = MimeSource {
+            source: Source::Bytes(Box::from(&bytes[..])),
+            mime_type: CopyMimeType::Specific(mime.to_owned()),
+        };
+        offer_sources("write_image_bytes", vec![source], conceal).await
     }
 }
 
@@ -1162,8 +1213,51 @@ mod tests {
     use super::{
         IMAGE_MIME_PRIORITY, KDE_PASSWORD_MANAGER_HINT_MIME, MultiReadState, PIPE_CHUNK,
         TimeoutPipeReader, offer_exclusion, parse_uri_list, pick_image_mime, pick_text_mime,
-        serialize_uri_list,
+        serialize_uri_list, with_concealment,
     };
+    use wl_clipboard_rs::copy::{MimeSource, MimeType as CopyMimeType, Source};
+
+    fn plain_source() -> MimeSource {
+        MimeSource {
+            source: Source::Bytes(b"hunter2".to_vec().into_boxed_slice()),
+            mime_type: CopyMimeType::Text,
+        }
+    }
+
+    fn specific_mimes(sources: &[MimeSource]) -> Vec<&str> {
+        sources
+            .iter()
+            .filter_map(|source| match &source.mime_type {
+                CopyMimeType::Specific(mime) => Some(mime.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn concealed_copy_back_offers_the_password_manager_hint() {
+        let sources = with_concealment(vec![plain_source()], true);
+        assert_eq!(sources.len(), 2);
+        assert_eq!(specific_mimes(&sources), [KDE_PASSWORD_MANAGER_HINT_MIME]);
+        // Our own capture skips a selection that offers the hint.
+        let offered: HashSet<String> = [
+            "text/plain;charset=utf-8".to_owned(),
+            KDE_PASSWORD_MANAGER_HINT_MIME.to_owned(),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(
+            offer_exclusion(&offered),
+            Some(ClipboardExclusionKind::Concealed)
+        );
+    }
+
+    #[test]
+    fn plain_copy_back_offers_no_hint() {
+        let sources = with_concealment(vec![plain_source()], false);
+        assert_eq!(sources.len(), 1);
+        assert!(specific_mimes(&sources).is_empty());
+    }
 
     /// `Read` impl that always returns `TimedOut` — lets us exercise
     /// `MultiReadState::read_pipe`'s timeout branch without spinning up

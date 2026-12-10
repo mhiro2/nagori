@@ -1,5 +1,5 @@
 use super::super::file_url::exclusion_for;
-use super::super::write::write_pasteboard_items;
+use super::super::write::{mark_items_concealed, publish_concealed_item, write_pasteboard_items};
 use super::super::*;
 
 use std::time::Duration;
@@ -141,5 +141,47 @@ fn exclusion_for_detects_legacy_declared_expander_type() {
             "pasteboard rejected the legacy declared type"
         );
         assert_eq!(exclusion_for(&pb), Some(ClipboardExclusionKind::Transient));
+    });
+}
+
+/// A concealed copy-back marks its items so that Nagori's own capture, and
+/// any other clipboard manager honouring nspasteboard.org, skips it.
+#[test]
+fn concealed_copy_back_items_read_back_as_concealed() {
+    objc2::rc::autoreleasepool(|_| {
+        let item = NSPasteboardItem::new();
+        assert!(item.setString_forType(
+            &NSString::from_str("hunter2"),
+            &NSString::from_str("public.utf8-plain-text"),
+        ));
+        let items = vec![item];
+        mark_items_concealed(&items).expect("marker accepted");
+        let pb = NSPasteboard::pasteboardWithUniqueName();
+        pb.clearContents();
+        assert!(
+            write_pasteboard_items(&pb, items),
+            "pasteboard accepted the item"
+        );
+        assert_eq!(exclusion_for(&pb), Some(ClipboardExclusionKind::Concealed));
+    });
+}
+
+/// The single-item concealed publish used for text and image copy-backs
+/// puts the payload and the marker on the pasteboard together.
+#[test]
+fn concealed_item_publish_carries_payload_and_marker() {
+    objc2::rc::autoreleasepool(|_| {
+        let item = NSPasteboardItem::new();
+        let text_type = NSString::from_str("public.utf8-plain-text");
+        assert!(item.setString_forType(&NSString::from_str("hunter2"), &text_type));
+        let pb = NSPasteboard::pasteboardWithUniqueName();
+        publish_concealed_item(&pb, item).expect("concealed publish");
+        assert_eq!(exclusion_for(&pb), Some(ClipboardExclusionKind::Concealed));
+        assert_eq!(
+            pb.stringForType(&text_type)
+                .map(|s| s.to_string())
+                .as_deref(),
+            Some("hunter2")
+        );
     });
 }
