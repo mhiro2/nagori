@@ -269,7 +269,7 @@ async fn transcode_representations(
 ) -> Result<Vec<ClipboardRepresentation>> {
     tokio::task::spawn_blocking(move || transcode_tiff_representations(representations))
         .await
-        .map_err(|err| AppError::Platform(err.to_string()))
+        .map_err(|err| AppError::Platform(nagori_core::panic_report::describe_join_error(&err)))
 }
 
 /// Normalise a `current_snapshot` result after the timed read returns.

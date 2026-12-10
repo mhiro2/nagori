@@ -76,6 +76,7 @@ pub(crate) const NAVIGATE_EVENT: &str = "nagori://navigate";
 // the main thread, so the one-time frame size is not a concern.
 #[allow(clippy::large_stack_frames)]
 pub fn run() {
+    nagori_core::panic_report::install_hook();
     let builder = tauri::Builder::default()
         // The sole log sink for this binary: it captures `log`-crate records,
         // and `tracing` events reach it via the `tracing/log` bridge (enabled

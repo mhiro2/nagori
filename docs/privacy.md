@@ -385,6 +385,11 @@ the settings and capture resumes.
 - Clipboard bodies are never written to logs — only metadata
   (declared MIME, detected MIME, byte counts, sensitivity verdict)
   shows up in tracing output.
+- Panics are reported by location only. Release builds print and log
+  `panicked at <file>:<line>:<column>` without the panic message, and the
+  daemon health report and `nagori doctor` record the same, because a
+  panic message can quote whatever value was at hand, clipboard text
+  included.
 
 ## AI actions and on-device models (macOS)
 

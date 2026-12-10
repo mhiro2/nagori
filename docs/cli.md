@@ -222,9 +222,11 @@ report:
   many of those landed in the last five minutes (so a current panic loop
   is distinguishable from one stale fluke); `max_connections` is the
   active in-flight handler ceiling (`(unknown)` for a daemon that hasn't
-  stamped it yet). The optional trailing field is the last panic message
-  for one-glance triage. A non-zero count is a hint to grep the daemon
-  log for the matching stack trace; it does not flip the top-level `ok`
+  stamped it yet). The optional trailing field names where the last
+  panic happened (`task panicked at <file>:<line>:<column>`) for
+  one-glance triage; the panic message itself is never recorded, since it
+  could quote clipboard content. A non-zero count is a hint to grep the
+  daemon log for the matching location; it does not flip the top-level `ok`
   flag because a single panic does not have the same operational impact
   as a wedged retention loop.
 

@@ -220,7 +220,9 @@ impl LinuxClipboard {
         let watcher =
             tokio::task::spawn_blocking(move || SelectionWatcher::spawn(start_generation))
                 .await
-                .map_err(|err| AppError::Platform(err.to_string()))?
+                .map_err(|err| {
+                    AppError::Platform(nagori_core::panic_report::describe_join_error(&err))
+                })?
                 .map_err(|err| watch_error(&err))?;
         tracing::info!("clipboard_selection_watcher_restarted");
         let watcher = Arc::new(watcher);
@@ -362,7 +364,10 @@ where
 {
     match tokio::task::spawn_blocking(f).await {
         Ok(inner) => inner,
-        Err(join_err) => Err(AppError::Platform(format!("{op} task failed: {join_err}"))),
+        Err(join_err) => Err(AppError::Platform(format!(
+            "{op} task failed: {}",
+            nagori_core::panic_report::describe_join_error(&join_err)
+        ))),
     }
 }
 
@@ -773,7 +778,7 @@ async fn read_selection(
         }
     })
     .await
-    .map_err(|err| AppError::Platform(err.to_string()))?
+    .map_err(|err| AppError::Platform(nagori_core::panic_report::describe_join_error(&err)))?
 }
 
 /// Read every capturable representation of one selection offer.

@@ -172,7 +172,10 @@ pub async fn supervise_worker<F>(
                     // treat it as shutdown rather than respawning.
                     Err(err) if err.is_cancelled() => return,
                     Err(err) if err.is_panic() => {
-                        warn!(worker = name, error = %err, "worker_panicked");
+                        // The summary names the location only: the panic
+                        // message could quote clipboard content.
+                        let panic = nagori_core::panic_report::summarize_join_panic(&err);
+                        warn!(worker = name, panic = %panic, "worker_panicked");
                     }
                     Err(err) => {
                         warn!(worker = name, error = %err, "worker_join_failed");

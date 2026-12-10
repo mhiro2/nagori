@@ -244,7 +244,8 @@ impl AppState {
             }
             let supervisor = spawn_cli_ipc_supervisor(runtime, config, shutdown);
             if let Err(err) = supervisor.await {
-                tracing::warn!(error = %err, "cli_ipc_supervisor_join_failed");
+                let error = nagori_core::panic_report::describe_join_error(&err);
+                tracing::warn!(error = %error, "cli_ipc_supervisor_join_failed");
             }
         })
     }
@@ -578,7 +579,10 @@ async fn drain_background_task(
 ) {
     match tokio::time::timeout(grace, &mut handle).await {
         Ok(Ok(())) => {}
-        Ok(Err(err)) => tracing::warn!(error = %err, worker = name, "background_task_join_failed"),
+        Ok(Err(err)) => {
+            let error = crate::error::describe_task_error(&err);
+            tracing::warn!(error = %error, worker = name, "background_task_join_failed");
+        }
         Err(_) => {
             tracing::warn!(worker = name, "background_task_drain_timeout_aborting");
             handle.abort();
@@ -586,8 +590,9 @@ async fn drain_background_task(
                 Ok(()) => {}
                 Err(tauri::Error::JoinError(err)) if err.is_cancelled() => {}
                 Err(err) => {
+                    let error = crate::error::describe_task_error(&err);
                     tracing::warn!(
-                        error = %err,
+                        error = %error,
                         worker = name,
                         "background_task_abort_join_failed"
                     );

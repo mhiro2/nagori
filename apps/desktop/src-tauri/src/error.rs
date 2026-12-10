@@ -153,6 +153,17 @@ fn user_message(err: &AppError) -> String {
 
 pub type CommandResult<T> = std::result::Result<T, CommandError>;
 
+/// Content-free description of a failed Tauri task, for logs and error
+/// messages: a panicked task is named by location only (see
+/// `nagori_core::panic_report`), since its message could quote clipboard
+/// content.
+pub(crate) fn describe_task_error(err: &tauri::Error) -> String {
+    match err {
+        tauri::Error::JoinError(join) => nagori_core::panic_report::describe_join_error(join),
+        other => other.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

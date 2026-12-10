@@ -3,6 +3,7 @@ pub mod factory;
 pub mod image_signature;
 pub mod limits;
 pub mod model;
+pub mod panic_report;
 pub mod policy;
 pub mod repositories;
 pub mod services;
