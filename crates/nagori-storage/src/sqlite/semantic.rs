@@ -521,14 +521,21 @@ impl SqliteStore {
                 // entry's body can be replaced while a batch is in flight, and
                 // writing the old body's vector back would keep (and, if the
                 // new body is never embedded, strand) data derived from text
-                // the entry no longer holds.
+                // the entry no longer holds. Nor for an entry that has since
+                // been deleted or raised to `Secret` / `Blocked`: raising
+                // purges the vector, and a batch embedded before the raise
+                // must not write it back.
                 let mut stmt = tx
                     .prepare_cached(
                         "INSERT INTO entry_embeddings
                             (entry_id, vector, dimension, content_hash, created_at)
                          SELECT ?1, ?2, ?3, ?4, ?5
                          WHERE EXISTS (
-                             SELECT 1 FROM entries WHERE id = ?1 AND content_hash = ?4
+                             SELECT 1 FROM entries
+                             WHERE id = ?1
+                               AND content_hash = ?4
+                               AND deleted_at IS NULL
+                               AND sensitivity NOT IN ('blocked', 'secret')
                          )
                          ON CONFLICT(entry_id) DO UPDATE SET
                             vector = excluded.vector,
@@ -953,6 +960,45 @@ mod tests {
         let pending = store.semantic_pending(10).await.unwrap();
         assert_eq!(pending.len(), 1);
         assert_ne!(pending[0].entry_id, a);
+    }
+
+    #[tokio::test]
+    async fn a_late_vector_is_not_written_back_for_a_raised_entry() {
+        // A batch embedded while the entry was public lands after a
+        // re-capture raised it to Secret (which purged the vector): the
+        // write must be refused, or the purge would be undone.
+        let store = SqliteStore::open_memory().unwrap();
+        let id = insert_text(&store, "embedded, then found secret").await;
+        let hash = store
+            .get(id)
+            .await
+            .unwrap()
+            .unwrap()
+            .metadata
+            .content_hash
+            .value;
+        let mut secret = EntryFactory::from_text("embedded, then found secret");
+        secret.sensitivity = Sensitivity::Secret;
+        assert_eq!(
+            store.insert(secret).await.unwrap(),
+            id,
+            "dedupe reuses the row"
+        );
+
+        store
+            .semantic_upsert(id, hash, vec![1.0, 0.0, 0.0, 0.0])
+            .await
+            .unwrap();
+        assert_eq!(store.semantic_counts().await.unwrap().indexed, 0);
+        let conn = store.conn().unwrap();
+        let rows: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM entry_embeddings WHERE entry_id = ?1",
+                params![id.to_string()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(rows, 0);
     }
 
     #[tokio::test]

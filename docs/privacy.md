@@ -329,7 +329,11 @@ the settings and capture resumes.
   image. Generation is gated by sensitivity —
   the daemon refuses to derive a thumbnail for `Private`, `Secret`,
   or `Blocked` entries, so image bytes from those entries never
-  leak into the cached preview surface. The table is a regenerable
+  leak into the cached preview surface. When a later copy of the same
+  content raises an entry's sensitivity (for example, a newly added
+  denylist rule now marks it `Secret`), the thumbnail made while it was
+  public is deleted in the same transaction, and so is its semantic
+  embedding once it reaches `Secret` or `Blocked`. The table is a regenerable
   cache: an LRU sweep bounded by `max_thumbnail_total_bytes`
   (default 64 MiB) evicts cold rows, and `ON DELETE CASCADE`
   removes the thumbnail whenever the source entry is deleted.
