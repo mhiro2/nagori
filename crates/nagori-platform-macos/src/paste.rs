@@ -64,7 +64,10 @@ async fn synthesize(expected_bundle_id: Option<String>) -> Result<PasteResult> {
             .await
             .map_err(|err| AppError::Paste {
                 reason: PasteFailureReason::Unknown,
-                message: format!("auto-paste failed: synthesis task did not run ({err})"),
+                message: format!(
+                    "auto-paste failed: synthesis task did not run ({})",
+                    nagori_core::panic_report::describe_join_error(&err)
+                ),
             })?;
     match result {
         Ok(()) => Ok(PasteResult {

@@ -76,7 +76,12 @@ impl PreviewController for MacosPreviewController {
             Ok(())
         })
         .await
-        .map_err(|err| AppError::Platform(format!("qlmanage spawn join failed: {err}")))?
+        .map_err(|err| {
+            AppError::Platform(format!(
+                "qlmanage spawn join failed: {}",
+                nagori_core::panic_report::describe_join_error(&err)
+            ))
+        })?
     }
 }
 

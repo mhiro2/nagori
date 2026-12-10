@@ -345,7 +345,9 @@ impl WindowsClipboard {
                     Ok((representations, dibv5))
                 })
                 .await
-                .map_err(|err| AppError::Platform(err.to_string()))??;
+                .map_err(|err| {
+                    AppError::Platform(nagori_core::panic_report::describe_join_error(&err))
+                })??;
             Ok(self.prepare_multi_write(operation, representations, dibv5, conceal))
         }
         #[cfg(not(windows))]
@@ -442,7 +444,9 @@ impl WindowsClipboard {
             })
         })
         .await
-        .map_err(|err| AppError::Platform(err.to_string()))??;
+        .map_err(|err| {
+            AppError::Platform(nagori_core::panic_report::describe_join_error(&err))
+        })??;
 
         // Only the returned future touches the OS clipboard. Dropping this
         // preparation future can therefore never publish stale image data;
@@ -486,7 +490,9 @@ impl WindowsClipboard {
                     Ok((representations, dibv5))
                 })
                 .await
-                .map_err(|err| AppError::Platform(err.to_string()))??;
+                .map_err(|err| {
+                    AppError::Platform(nagori_core::panic_report::describe_join_error(&err))
+                })??;
             Ok(self.prepare_multi_write("write_representations", representations, dibv5, conceal))
         }
         #[cfg(not(windows))]
@@ -519,7 +525,9 @@ impl WindowsClipboard {
                     Ok((representations, dibv5))
                 })
                 .await
-                .map_err(|err| AppError::Platform(err.to_string()))??;
+                .map_err(|err| {
+                    AppError::Platform(nagori_core::panic_report::describe_join_error(&err))
+                })??;
             Ok(self.prepare_multi_write(
                 "write_representation_exact",
                 representations,
@@ -976,7 +984,9 @@ async fn finalize_capture(
     let encoded = if let Some((index, image)) = image {
         let png = tokio::task::spawn_blocking(move || decode_raw_image_to_png(image))
             .await
-            .map_err(|err| AppError::Platform(err.to_string()))?;
+            .map_err(|err| {
+                AppError::Platform(nagori_core::panic_report::describe_join_error(&err))
+            })?;
         // A decode/encode failure is deterministic (the raw bytes were already
         // copied), so retrying would wedge capture on the same payload every
         // tick. Drop just the image and keep the rest of the snapshot — the
