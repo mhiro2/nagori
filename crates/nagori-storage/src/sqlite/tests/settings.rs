@@ -134,3 +134,51 @@ async fn get_settings_rejects_a_row_that_parses_but_fails_validation() {
     );
     assert!(store.get_settings_with_revision().await.is_err());
 }
+
+#[tokio::test]
+async fn a_legacy_value_does_not_block_unrelated_saves() {
+    // A row stored before the modifier rule existed carries a bare global
+    // hotkey. It still loads, and pausing capture (a save that keeps the
+    // hotkey) must still go through; entering a new bare hotkey must not.
+    let store = SqliteStore::open_memory().unwrap();
+    let legacy = AppSettings {
+        global_hotkey: "A".to_owned(),
+        ..AppSettings::default()
+    };
+    write_raw_settings_row(&store, &serde_json::to_string(&legacy).unwrap());
+    let loaded = store.get_settings().await.expect("legacy row still loads");
+    assert_eq!(loaded.global_hotkey, "A");
+
+    let paused = AppSettings {
+        capture_enabled: false,
+        ..loaded.clone()
+    };
+    store
+        .save_settings(paused)
+        .await
+        .expect("an unrelated change keeps the legacy hotkey");
+
+    let changed = AppSettings {
+        global_hotkey: "B".to_owned(),
+        ..loaded
+    };
+    let err = store
+        .save_settings(changed)
+        .await
+        .expect_err("a newly entered bare hotkey is refused");
+    assert!(matches!(err, AppError::InvalidInput(_)), "{err:?}");
+}
+
+#[tokio::test]
+async fn a_tiny_total_budget_is_refused_on_save() {
+    let store = SqliteStore::open_memory().unwrap();
+    let settings = AppSettings {
+        max_total_bytes: Some(5),
+        ..AppSettings::default()
+    };
+    let err = store
+        .save_settings(settings)
+        .await
+        .expect_err("a 5-byte budget would evict the whole history");
+    assert!(matches!(err, AppError::InvalidInput(_)), "{err:?}");
+}

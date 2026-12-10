@@ -701,7 +701,16 @@ export const captureFromKeyboardEvent = (
     tokens.push(isMac ? 'Ctrl' : 'Win');
   }
   if (event.altKey) tokens.push('Alt');
+  // A global shortcut fires in every app, so a bare or Shift-only key would
+  // swallow that character everywhere. Keep recording until the user holds
+  // Cmd/Ctrl, Alt or Super — function keys excepted, since no app types
+  // them as text. The daemon refuses the same shapes on save.
+  if (target === 'tauri-global' && tokens.length === 0 && !FUNCTION_KEY.test(keyToken)) {
+    return null;
+  }
   if (event.shiftKey) tokens.push('Shift');
   tokens.push(keyToken);
   return tokens.join('+');
 };
+
+const FUNCTION_KEY = /^F([1-9]|1\d|2[0-4])$/;
