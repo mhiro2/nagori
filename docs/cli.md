@@ -89,6 +89,15 @@ Every read command supports both human and machine output:
 * `--jsonl` — newline-delimited JSON, one record per line.
 * *(none)* — concise human table.
 
+In the human table every field taken from a clip is escaped so it cannot
+drive the terminal or break the row: tab, newline and carriage return
+print as `\t`, `\n` and `\r`, and any other control character (such as
+the ESC that starts a terminal escape sequence) or Unicode bidirectional
+override prints as `\u{..}`. `nagori get` prints the full text unchanged
+when its output is piped, and escapes the same characters except newline
+and tab when it prints to a terminal. Use `--json` / `--jsonl` for the
+exact text in structured form.
+
 ## Subcommands
 
 ### `nagori list [--limit N] [--pinned]`
