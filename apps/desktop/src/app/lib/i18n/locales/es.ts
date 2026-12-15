@@ -314,6 +314,7 @@ export const es: Messages = {
       cancel: 'Cancelar',
       noFields: 'Este elemento fijado no tiene campos {{campo}} que rellenar.',
       tooLarge: 'El texto rellenado supera el tamaño máximo de un elemento.',
+      tooManyFields: (n) => `Este elemento fijado tiene más de ${n} campos distintos que rellenar.`,
     },
     nameForm: {
       title: 'Nombrar este elemento',

@@ -284,6 +284,7 @@ export const zhHans: Messages = {
       cancel: '取消',
       noFields: '此固定项没有可填写的 {{字段}}。',
       tooLarge: '填写后的文本超过了项目大小上限。',
+      tooManyFields: (n) => `此固定项需要填写的字段超过 ${n} 种。`,
     },
     nameForm: {
       title: '为此项目命名',

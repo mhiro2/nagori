@@ -2395,19 +2395,24 @@ not duplicate runtime logic.
   text pin also offers *Fill in fields…* (`TemplateFillForm.svelte`,
   `lib/templateFields.ts`): `{{name}}` placeholders in its body (one line,
   no braces inside, at most 64 characters, trimmed) are asked once each, in
-  order of first appearance, and every occurrence is substituted in a single
+  order of first appearance — at most 32 distinct fields, beyond which the
+  pin is refused rather than opening an unwieldy form — and every occurrence is substituted in a single
   literal pass — values are never re-expanded, evaluated, or looked up from
   the environment or clipboard. Fields are read only by this explicit action,
   so a plain paste always uses the stored text and braces in ordinary code
   are never interpreted. A blank field blocks filling, and a result over
-  `max_entry_size_bytes` is refused. The filled text opens in the editor as
+  `max_entry_size_bytes` is refused (read from the settings store, or fetched
+  when the window has not loaded it; a failed read fails the action instead
+  of guessing a limit). The filled text opens in the editor as
   a one-off output: *Paste* / *Copy* go through the palette's own clipboard
   path (so the write is not captured back into the history, except on
   Wayland, whose adapter does not recognise its own writes yet), while
   *Update item* and *Save as new entry* are not offered and the text is not
   kept as the session's remembered result. The size limit is computed before
   the text is built and re-checked when an edited fill is pasted or copied,
-  and starting any other action drops the filled text at once. Cancelling, re-targeting, or closing the
+  and starting any other action drops the filled text at once. The editor's
+  own copy / cut of a filled text is routed through the same path as *Copy*,
+  so it is size-checked and kept out of the history like the button. Cancelling, re-targeting, or closing the
   inspector drops the typed values.
   Clearing the whole history is not offered here — that destructive action
   lives on the tray menu and the palette's own `clear-history` chord, both

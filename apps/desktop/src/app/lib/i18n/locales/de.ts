@@ -316,6 +316,7 @@ export const de: Messages = {
       cancel: 'Abbrechen',
       noFields: 'Diese Anheftung enthält keine {{Feld}}-Platzhalter.',
       tooLarge: 'Der ausgefüllte Text überschreitet die Größengrenze für Einträge.',
+      tooManyFields: (n) => `Diese Anheftung hat mehr als ${n} verschiedene Felder.`,
     },
     nameForm: {
       title: 'Diesen Eintrag benennen',

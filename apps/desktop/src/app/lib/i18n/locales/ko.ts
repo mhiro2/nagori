@@ -300,6 +300,7 @@ export const ko: Messages = {
       cancel: '취소',
       noFields: '이 고정 항목에는 채울 {{필드}}가 없습니다.',
       tooLarge: '채운 텍스트가 항목 크기 제한을 넘습니다.',
+      tooManyFields: (n) => `이 고정 항목에는 채울 필드가 ${n}종류보다 많습니다.`,
     },
     nameForm: {
       title: '이 항목에 이름 지정',

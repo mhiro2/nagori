@@ -18,6 +18,11 @@ const FIELD_PATTERN = /\{\{([^{}\n\r\u2028\u2029]*)\}\}/g;
 // sentence in a template language), so they stay literal too.
 const MAX_FIELD_NAME_LENGTH = 64;
 
+/// The most distinct fields one pin may ask for. A form with more would be
+/// unusable anyway, and the cap keeps a pathological pin (tens of thousands of
+/// `{{fN}}`) from freezing the palette with a giant form.
+export const MAX_TEMPLATE_FIELDS = 32;
+
 const fieldName = (raw: string): string | undefined => {
   const name = raw.trim();
   if (name === '' || name.length > MAX_FIELD_NAME_LENGTH) return undefined;
@@ -25,13 +30,17 @@ const fieldName = (raw: string): string | undefined => {
 };
 
 /// The distinct field names in `text`, trimmed, in order of first appearance.
+/// Stops once it has found more than [`MAX_TEMPLATE_FIELDS`], so a caller can
+/// tell "too many" from the length without the scan collecting them all.
 export const templateFieldNames = (text: string): string[] => {
-  const names: string[] = [];
+  const names = new Set<string>();
   for (const match of text.matchAll(FIELD_PATTERN)) {
     const name = fieldName(match[1] ?? '');
-    if (name !== undefined && !names.includes(name)) names.push(name);
+    if (name === undefined) continue;
+    names.add(name);
+    if (names.size > MAX_TEMPLATE_FIELDS) break;
   }
-  return names;
+  return [...names];
 };
 
 /// Substitute every field in `text` with its value. Fields without a value are

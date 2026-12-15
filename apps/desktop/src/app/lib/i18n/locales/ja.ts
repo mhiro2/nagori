@@ -301,6 +301,7 @@ export const ja: Messages = {
       cancel: 'キャンセル',
       noFields: 'このピンには埋める {{項目名}} がありません。',
       tooLarge: '埋めた文章が項目のサイズ上限を超えています。',
+      tooManyFields: (n) => `このピンには埋める項目が ${n} 種類より多くあります。`,
     },
     nameForm: {
       title: 'この項目に名前を付ける',

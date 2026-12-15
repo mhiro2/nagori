@@ -6,6 +6,7 @@
     copyTextFromPalette,
     getAiAvailability,
     getEditableEntryText,
+    getSettings,
     getEntryLabel,
     pasteTextFromPalette,
     recognizeImageText,
@@ -19,6 +20,7 @@
   import { messages } from '../lib/i18n/index.svelte';
   import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
   import {
+    MAX_TEMPLATE_FIELDS,
     filledByteLength,
     fillTemplate,
     templateFieldNames,
@@ -139,9 +141,12 @@
   // copy then opens in the editor as a one-off output (`filledOutput`) that
   // can be pasted or copied but never stored — no update, no save, and not
   // remembered for the session, so the typed values leave no trace.
-  let filling = $state<{ text: string; fields: string[] } | undefined>(undefined);
+  let filling = $state<{ text: string; fields: string[]; limit: number } | undefined>(undefined);
   let fillError = $state<string | undefined>(undefined);
   let filledOutput = $state(false);
+  // The entry size limit the filled output answers to, fixed when the form
+  // opened from the live settings.
+  let filledLimit = 0;
 
   let quickRunningVisible = $state(false);
   let quickRunningTimer: ReturnType<typeof setTimeout> | undefined;
@@ -525,6 +530,9 @@
     runError = undefined;
     resetResultFeedback();
     leaveEditAndNaming();
+    // Nothing is editable until the body arrives: the previous edit must not
+    // stay in the editor, where typing would remember it as a transform result.
+    lastResult = undefined;
     try {
       const text = await getEditableEntryText(entryId);
       if (token !== runToken) return;
@@ -555,35 +563,42 @@
     resetResultFeedback();
     leaveEditAndNaming();
     try {
-      const text = await getEditableEntryText(entryId);
+      const [text, limit] = await Promise.all([getEditableEntryText(entryId), entrySizeLimit()]);
       if (token !== runToken) return;
       const fields = templateFieldNames(text);
       if (fields.length === 0) {
         runError = t.actionMenu.fillForm.noFields;
         return;
       }
-      filling = { text, fields };
+      if (fields.length > MAX_TEMPLATE_FIELDS) {
+        runError = t.actionMenu.fillForm.tooManyFields(MAX_TEMPLATE_FIELDS);
+        return;
+      }
+      filling = { text, fields, limit };
     } catch (err) {
       if (token !== runToken) return;
       runError = describeError(err);
     }
   };
 
-  const DEFAULT_MAX_ENTRY_SIZE_BYTES = 512 * 1024;
-  const entrySizeLimit = (): number =>
-    settingsState.settings?.maxEntrySizeBytes ?? DEFAULT_MAX_ENTRY_SIZE_BYTES;
+  // The user's entry size limit. Read from the settings store, or fetched when
+  // this window has not loaded it yet — never a guessed default, which could
+  // be larger than what the user chose. A failed fetch fails the action.
+  const entrySizeLimit = async (): Promise<number> =>
+    settingsState.settings?.maxEntrySizeBytes ?? (await getSettings()).maxEntrySizeBytes;
   // The filled text stays within the entry size limit through later edits
   // too, so the editor cannot grow it past what the form would refuse.
   const filledOutputTooLarge = (text: string): boolean =>
-    filledOutput && utf8ByteLength(text) > entrySizeLimit();
+    filledOutput && utf8ByteLength(text) > filledLimit;
 
   const submitFill = (values: ReadonlyMap<string, string>): void => {
     if (filling === undefined) return;
-    if (filledByteLength(filling.text, values) > entrySizeLimit()) {
+    if (filledByteLength(filling.text, values) > filling.limit) {
       fillError = t.actionMenu.fillForm.tooLarge;
       return;
     }
     const filled = fillTemplate(filling.text, values);
+    filledLimit = filling.limit;
     filling = undefined;
     fillError = undefined;
     lastResult = filled;
@@ -914,6 +929,30 @@
   const copyResult = (): Promise<void> => {
     const text = lastResult;
     if (text === undefined) return Promise.resolve();
+    return copyText(text);
+  };
+
+  // The editor's own copy / cut of a filled text would write it straight from
+  // the webview, skipping both the size check and the app's clipboard path
+  // (whose write the capture loop recognises and keeps out of the history).
+  // Route the selection through the same path as *Copy* instead; a cut also
+  // removes the selection from the editor. Other results keep the native
+  // behaviour.
+  const routeEditorClipboard = (event: ClipboardEvent, cut: boolean): void => {
+    const editor = event.currentTarget;
+    if (!filledOutput || !(editor instanceof HTMLTextAreaElement)) return;
+    event.preventDefault();
+    const { selectionStart: start, selectionEnd: end } = editor;
+    const selected = editor.value.slice(start, end);
+    if (selected === '') return;
+    if (cut) {
+      editor.setRangeText('', start, end, 'end');
+      editText(editor.value);
+    }
+    void copyText(selected);
+  };
+
+  const copyText = (text: string): Promise<void> => {
     if (filledOutputTooLarge(text)) {
       copyError = t.actionMenu.fillForm.tooLarge;
       return Promise.resolve();
@@ -1320,6 +1359,7 @@
       {updating}
       onStartEdit={startEditResult}
       onEditText={editText}
+      onEditorClipboard={routeEditorClipboard}
       onUpdate={() => void updateEntry()}
       {copyOk}
       {saveOk}

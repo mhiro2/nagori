@@ -54,6 +54,10 @@
     updating?: boolean;
     onStartEdit?: () => void;
     onEditText?: (text: string) => void;
+    // Lets the parent take over the editor's own copy / cut (the keyboard
+    // shortcut or the context menu), e.g. to route it through the app's
+    // clipboard path instead of the webview's.
+    onEditorClipboard?: (event: ClipboardEvent, cut: boolean) => void;
     onUpdate?: () => void;
     onCopy: () => void;
     onSave: () => void;
@@ -82,6 +86,7 @@
     updating = false,
     onStartEdit,
     onEditText,
+    onEditorClipboard,
     onUpdate,
     onCopy,
     onSave,
@@ -142,7 +147,9 @@
           aria-label={labels.editorLabel}
           spellcheck="false"
           value={text}
-          oninput={(event) => onEditText?.(event.currentTarget.value)}></textarea>
+          oninput={(event) => onEditText?.(event.currentTarget.value)}
+          oncopy={(event) => onEditorClipboard?.(event, false)}
+          oncut={(event) => onEditorClipboard?.(event, true)}></textarea>
       {:else if text}
         <pre class="result" data-testid="action-result">{text}</pre>
       {/if}

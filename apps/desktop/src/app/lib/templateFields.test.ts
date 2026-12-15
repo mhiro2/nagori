@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  MAX_TEMPLATE_FIELDS,
   filledByteLength,
   fillTemplate,
   templateFieldNames,
@@ -18,6 +19,11 @@ describe('templateFieldNames', () => {
     expect(templateFieldNames('{{a\rb}} {{a\u2028b}} {{a\u2029b}}')).toEqual([]);
     expect(templateFieldNames(`{{${'x'.repeat(65)}}}`)).toEqual([]);
     expect(templateFieldNames('{"a": {"b": 1}}')).toEqual([]);
+  });
+
+  it('stops collecting once there are more fields than a form may ask for', () => {
+    const text = Array.from({ length: 1000 }, (_, index) => `{{f${index}}}`).join(' ');
+    expect(templateFieldNames(text)).toHaveLength(MAX_TEMPLATE_FIELDS + 1);
   });
 
   it('returns nothing for text without fields', () => {

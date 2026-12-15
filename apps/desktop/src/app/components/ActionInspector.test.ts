@@ -108,6 +108,7 @@ import {
   getAiAvailability,
   getEditableEntryText,
   getEntryLabel,
+  getSettings,
   pasteTextFromPalette,
   recognizeImageText,
   runQuickAction,
@@ -477,6 +478,26 @@ describe('ActionInspector', () => {
     expect(queryByTestId('action-update-entry')).toBeNull();
   });
 
+  it('clears the previous edit while the entry body reloads', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getEditableEntryText).mockResolvedValueOnce('first body');
+    const { getByTestId, queryByTestId } = render(ActionInspector, {
+      props: { open: true, target: sample(), onClose: () => {} },
+    });
+    await user.click(getByTestId('entry-edit'));
+    await user.type(getByTestId('action-result-editor'), ' edited');
+    let finish: ((text: string) => void) | undefined;
+    vi.mocked(getEditableEntryText).mockImplementationOnce(
+      () => new Promise<string>((resolve) => (finish = resolve)),
+    );
+    await user.click(getByTestId('entry-edit'));
+    expect(queryByTestId('action-result-editor')).toBeNull();
+    expect(queryByTestId('action-result')).toBeNull();
+    finish?.('first body');
+    await flush();
+    expect((getByTestId('action-result-editor') as HTMLTextAreaElement).value).toBe('first body');
+  });
+
   it('extracts the text of an image into an editable result', async () => {
     vi.mocked(imageTextRecognitionSupported).mockReturnValue(true);
     vi.mocked(recognizeImageText).mockResolvedValue({
@@ -536,6 +557,12 @@ describe('ActionInspector', () => {
   });
 
   describe('filling in a named pin', () => {
+    beforeEach(() => {
+      vi.mocked(getSettings).mockResolvedValue({ maxEntrySizeBytes: 512 * 1024 } as Awaited<
+        ReturnType<typeof getSettings>
+      >);
+    });
+
     afterEach(() => {
       settingsState.settings = undefined;
     });
@@ -690,6 +717,60 @@ describe('ActionInspector', () => {
       expect((getByTestId('action-result-editor') as HTMLTextAreaElement).value).toBe(
         'Hi {{name}}',
       );
+    });
+
+    it('reads the size limit when this window has not loaded settings, and fails closed', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getSettings).mockResolvedValueOnce({ maxEntrySizeBytes: 8 } as Awaited<
+        ReturnType<typeof getSettings>
+      >);
+      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+      const { getByTestId, getByRole, queryByTestId } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      await user.type(getByTestId('template-field'), 'Ada Lovelace');
+      await user.click(getByTestId('template-fill-submit'));
+      expect(getByRole('alert').textContent).toContain('size limit');
+
+      await user.click(getByRole('button', { name: 'Cancel' }));
+      vi.mocked(getSettings).mockRejectedValueOnce(new Error('settings unavailable'));
+      await user.click(getByTestId('entry-fill-template'));
+      expect(queryByTestId('template-fill-form')).toBeNull();
+      expect(getByRole('alert').textContent).toContain('settings unavailable');
+    });
+
+    it('refuses a pin with more fields than the form offers', async () => {
+      const user = userEvent.setup();
+      const text = Array.from({ length: 40 }, (_, index) => `{{f${index}}}`).join(' ');
+      vi.mocked(getEditableEntryText).mockResolvedValue(text);
+      const { getByTestId, queryByTestId, getByRole } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      expect(queryByTestId('template-fill-form')).toBeNull();
+      expect(getByRole('alert').textContent).toContain('more than 32');
+    });
+
+    it('routes the editor copy and cut of a filled text through the app clipboard path', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}!');
+      const { getByTestId } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      await user.type(getByTestId('template-field'), 'Ada');
+      await user.click(getByTestId('template-fill-submit'));
+      const editor = getByTestId('action-result-editor') as HTMLTextAreaElement;
+      editor.setSelectionRange(3, 6);
+      const copy = new Event('copy', { bubbles: true, cancelable: true });
+      editor.dispatchEvent(copy);
+      expect(copy.defaultPrevented).toBe(true);
+      expect(copyTextFromPalette).toHaveBeenLastCalledWith('Ada');
+      editor.setSelectionRange(0, 3);
+      editor.dispatchEvent(new Event('cut', { bubbles: true, cancelable: true }));
+      expect(copyTextFromPalette).toHaveBeenLastCalledWith('Hi ');
+      expect(editor.value).toBe('Ada!');
     });
 
     it('is offered only for named pins, and not for masked ones', async () => {

@@ -315,6 +315,7 @@ export const fr: Messages = {
       cancel: 'Annuler',
       noFields: 'Cet élément épinglé ne contient aucun champ {{champ}} à remplir.',
       tooLarge: 'Le texte rempli dépasse la taille maximale d’un élément.',
+      tooManyFields: (n) => `Cet élément épinglé a plus de ${n} champs différents à remplir.`,
     },
     nameForm: {
       title: 'Nommer cet élément',

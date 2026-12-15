@@ -387,6 +387,8 @@ export type Messages = {
       noFields: string;
       // The filled text exceeds the entry size limit.
       tooLarge: string;
+      // The pin asks for more distinct fields than the form offers.
+      tooManyFields: CountFormatter;
     };
     nameForm: {
       title: string;
@@ -1094,6 +1096,7 @@ export const en: Messages = {
       cancel: 'Cancel',
       noFields: 'This pin has no {{field}} placeholders to fill.',
       tooLarge: 'The filled text is larger than the item size limit.',
+      tooManyFields: (n) => `This pin has more than ${n} different fields to fill.`,
     },
     nameForm: {
       title: 'Name this item',

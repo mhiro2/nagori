@@ -284,6 +284,7 @@ export const zhHant: Messages = {
       cancel: '取消',
       noFields: '此釘選項目沒有可填寫的 {{欄位}}。',
       tooLarge: '填寫後的文字超過了項目大小上限。',
+      tooManyFields: (n) => `此釘選項目需要填寫的欄位超過 ${n} 種。`,
     },
     nameForm: {
       title: '為此項目命名',
