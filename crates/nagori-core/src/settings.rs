@@ -1320,7 +1320,7 @@ impl Default for AppSettings {
 }
 
 pub const fn default_palette_row_count() -> u32 {
-    8
+    12
 }
 
 pub const fn default_show_preview_pane() -> bool {

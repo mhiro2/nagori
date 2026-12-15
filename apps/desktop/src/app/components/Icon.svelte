@@ -3,7 +3,19 @@
   // follow the text colour of whatever holds them in either theme. Kept as
   // inline SVG rather than font glyphs, which render at different sizes and
   // weights across platform fonts.
-  export type IconName = 'search' | 'sliders' | 'settings' | 'close';
+  export type IconName =
+    | 'search'
+    | 'sliders'
+    | 'settings'
+    | 'close'
+    | 'text'
+    | 'link'
+    | 'code'
+    | 'image'
+    | 'file'
+    | 'files'
+    | 'pin'
+    | 'check';
 </script>
 
 <script lang="ts">
@@ -43,6 +55,28 @@
     />
   {:else if name === 'close'}
     <path d="M7 7l10 10M17 7 7 17" />
+  {:else if name === 'text'}
+    <path d="M5 6h14M5 10h14M5 14h10M5 18h7" />
+  {:else if name === 'link'}
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+  {:else if name === 'code'}
+    <path d="m9 7-5 5 5 5M15 7l5 5-5 5" />
+  {:else if name === 'image'}
+    <rect x="4" y="5" width="16" height="14" rx="2" />
+    <circle cx="9" cy="10" r="1.5" />
+    <path d="m20 16-4.5-4.5L7 19" />
+  {:else if name === 'file'}
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5" />
+  {:else if name === 'files'}
+    <path d="M15 7H8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7a2 2 0 0 0 2-2V9z" />
+    <path d="M9 7V5a2 2 0 0 1 2-2h5l4 4v9a2 2 0 0 1-2 2h-1" />
+  {:else if name === 'pin'}
+    <path d="M9 4h6l-1 6 3 3H7l3-3z" />
+    <path d="M12 13v7" />
+  {:else if name === 'check'}
+    <path d="m5 12.5 4.5 4.5L19 7.5" />
   {/if}
 </svg>
 

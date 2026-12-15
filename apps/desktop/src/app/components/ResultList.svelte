@@ -227,11 +227,10 @@
     flex: 1;
     overflow-y: auto;
     min-height: 0;
-    /* Cap visible rows by --palette-row-count when set on a parent (Palette).
-       Each row is roughly 3rem tall (item padding + line-height); the cap
-       lets the user shrink the palette without forcing every list to
-       hard-code a height. */
-    max-height: calc(var(--palette-row-count, 8) * 3rem);
+    /* Cap visible rows by --palette-row-count when set on a parent (Palette),
+       at the fixed row height the rows themselves use, so the user can shrink
+       the palette without every list hard-coding a height. */
+    max-height: calc(var(--palette-row-count, 12) * var(--palette-row-height, 37px));
   }
   .limit-notice {
     display: flex;

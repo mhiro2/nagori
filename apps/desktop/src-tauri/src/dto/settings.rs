@@ -725,7 +725,7 @@ mod tests {
             secret_handling: SecretHandling::StoreFull,
             palette_hotkeys,
             secondary_hotkeys,
-            palette_row_count: 12,
+            palette_row_count: 16,
             show_preview_pane: false,
             show_in_menu_bar: false,
             clear_on_quit: true,

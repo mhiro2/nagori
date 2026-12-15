@@ -32,6 +32,7 @@ pub(crate) const MIGRATIONS: &[(i64, &str)] = &[
     (108, ADD_ENTRY_TEXT_RECOGNITION),
     (109, ADD_SEARCH_TRIGRAM),
     (110, NORMALIZE_TIMESTAMP_WIDTH),
+    (111, RAISE_UNCHANGED_PALETTE_ROW_COUNT),
 ];
 
 /// Highest schema version supported by this binary. [`apply_migrations`]
@@ -782,3 +783,18 @@ const NORMALIZE_TIMESTAMP_WIDTH: &str = concat!(
     trimmed_timestamp!("created_at"),
     ";\n",
 );
+
+/// Palette rows shrank from 48px to 37px, so the old default of eight rows
+/// now opens a palette about 100px shorter than before. Settings are stored
+/// whole, so a palette that never had its *Visible rows* changed still carries
+/// that old default: move exactly that value to the new default of twelve,
+/// and leave every other choice alone. The revision is bumped so a client
+/// holding the old one re-reads before it writes.
+const RAISE_UNCHANGED_PALETTE_ROW_COUNT: &str = r"
+UPDATE settings
+SET value = json_set(value, '$.palette_row_count', 12),
+    revision = revision + 1
+WHERE key = 'app'
+  AND json_valid(value)
+  AND json_extract(value, '$.palette_row_count') = 8;
+";

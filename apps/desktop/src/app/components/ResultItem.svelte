@@ -1,16 +1,19 @@
 <script module lang="ts">
-  // Per-kind label for the leading badge. Keep these short so the column
-  // stays a fixed width regardless of the active locale.
-  const KIND_BADGE: Record<string, string> = {
-    text: 'T',
-    url: 'URL',
-    code: '{ }',
-    image: 'IMG',
-    fileList: 'FILES',
-    richText: 'RTF',
-    unknown: '?',
+  import type { IconName } from './Icon.svelte';
+
+  // Glyph for the leading column when there is no picture to show. Every
+  // kind fills the same 22px slot, so the text column starts at the same x on
+  // every row whatever its kind.
+  const KIND_ICON: Record<string, IconName> = {
+    text: 'text',
+    url: 'link',
+    code: 'code',
+    image: 'image',
+    fileList: 'file',
+    richText: 'text',
+    unknown: 'text',
   };
-  const badge = (kind: string): string => KIND_BADGE[kind] ?? '?';
+  const kindIcon = (kind: string): IconName => KIND_ICON[kind] ?? 'text';
 
   // DOM id of a result option, referenced by the search combobox's
   // `aria-activedescendant`. Keyed by entry id so it survives re-ranking.
@@ -27,7 +30,7 @@
 
 <script lang="ts">
   import { codeLanguageLabel, detectCodeLanguage } from '../lib/codeLanguage';
-  import { fileExtensionBadge } from '../lib/filePath';
+  import { parseHexColor } from '../lib/colorCode';
   import {
     collapseWhitespace,
     formatByteCount,
@@ -39,9 +42,9 @@
   import { primaryRankReason, rankReasonLabel } from '../lib/rankReason';
   import { isScreenshotSource } from '../lib/screenshotSource';
   import type { SearchResultDto } from '../lib/types';
-  import { domainCategory } from '../lib/urlCategory';
   import EntryThumbnail from './EntryThumbnail.svelte';
   import HighlightedText from './HighlightedText.svelte';
+  import Icon from './Icon.svelte';
 
   type Props = {
     item: SearchResultDto;
@@ -109,16 +112,22 @@
       itemEl.focus({ preventScroll: true });
     }
   });
-  const previewText = $derived(truncatePreview(collapseWhitespace(item.preview)));
+  // Code keeps to its first line with text on it, so the row reads like the
+  // top of the snippet rather than the whole body squeezed onto one line.
+  const firstCodeLine = (text: string): string =>
+    text.split('\n').find((line) => line.trim() !== '') ?? '';
+  const previewText = $derived(
+    truncatePreview(
+      collapseWhitespace(item.kind === 'code' ? firstCodeLine(item.preview) : item.preview),
+    ),
+  );
   const timeLabel = $derived(formatRelativeTime(item.createdAt));
   const url = $derived(item.kind === 'url' ? safeUrl(item.preview) : undefined);
-  // Strong-brand badge for URL rows (GitHub / YouTube / …). Hostname only —
-  // no network. `undefined` for unknown hosts so they just show the domain.
-  const urlBrand = $derived(url ? domainCategory(url.hostname) : undefined);
   // Code language badge: prefer the daemon's canonical `language`; fall back
-  // to a client-side sniff only for legacy rows that predate detection.
+  // to a client-side sniff only for legacy rows that predate detection. Only
+  // shown without the preview pane, whose header names the language.
   const codeBadge = $derived(
-    item.kind === 'code'
+    item.kind === 'code' && !compact
       ? (codeLanguageLabel(item.language) ?? codeLanguageLabel(detectCodeLanguage(item.preview)))
       : undefined,
   );
@@ -144,6 +153,14 @@
       ? privacyOutcome(item.sensitivity, t.privacyOutcome)
       : undefined,
   );
+  // A lone hex colour shows its swatch in the leading column. Only for rows
+  // whose text is shown as is: a masked or hidden row must not reveal what it
+  // holds through the colour either.
+  const swatch = $derived(
+    item.sensitivity === 'Public' || item.sensitivity === 'Unknown'
+      ? parseHexColor(item.preview)
+      : undefined,
+  );
   const isScreenshot = $derived(item.kind === 'image' && isScreenshotSource(item.sourceAppName));
   // Consecutive screenshots share a source, size and age, so a tiny thumbnail
   // is the only quick way to tell them apart. The thumbnail endpoint refuses
@@ -166,16 +183,9 @@
   const fileOverflow = $derived(
     fileSummary ? fileSummary.total - fileSummary.representativeNames.length : 0,
   );
-  // Leading badge for a file row: the extension for a single file (generic
-  // `FILE` when it's unknown/extensionless), otherwise the file count. Replaces
-  // the generic kind badge so the fixed-width column carries a real recall cue.
-  const fileBadge = $derived.by((): string | undefined => {
-    if (!fileSummary) return undefined;
-    if (fileSummary.total === 1) {
-      return fileExtensionBadge(fileSummary.representativeNames[0] ?? '') ?? 'FILE';
-    }
-    return fileSummary.total > 99 ? '99+' : String(fileSummary.total);
-  });
+  const leadIcon = $derived(
+    item.kind === 'fileList' && (fileSummary?.total ?? 1) > 1 ? 'files' : kindIcon(item.kind),
+  );
   // Basename-first accessible name so a screen reader leads with filenames and
   // the location/count, rather than the badge + visible fragments in row order.
   const fileAria = $derived.by((): string | undefined => {
@@ -224,24 +234,30 @@
     onclick={(event) => onConfirm(index, event)}
   >
     {#if multiActive}
-      <span class="multi-mark" aria-hidden="true">{marked ? '✓' : ''}</span>
+      <span class="multi-mark" class:on={marked} aria-hidden="true"
+        >{#if marked}<Icon name="check" size={12} />{/if}</span
+      >
     {/if}
-    {#snippet kindBadge()}
-      <span class="kind-badge" aria-hidden="true">{fileBadge ?? badge(item.kind)}</span>
+    {#snippet kindGlyph()}
+      <span class="lead-glyph" data-testid="row-kind-icon" data-icon={leadIcon}
+        ><Icon name={leadIcon} size={14} /></span
+      >
     {/snippet}
-    {#if showThumbnail}
-      <span class="kind-thumb">
+    <span class="lead" aria-hidden={showThumbnail ? undefined : 'true'}>
+      {#if showThumbnail}
         <EntryThumbnail
           entryId={item.id}
           alt=""
           variant="row"
           testId="result-thumb"
-          fallback={kindBadge}
+          fallback={kindGlyph}
         />
-      </span>
-    {:else}
-      {@render kindBadge()}
-    {/if}
+      {:else if swatch}
+        <span class="swatch" data-testid="row-swatch" style:background-color={swatch}></span>
+      {:else}
+        {@render kindGlyph()}
+      {/if}
+    </span>
 
     {#if item.label}
       <span class="entry-label" data-testid="entry-label"
@@ -250,9 +266,9 @@
     {/if}
     {#if url}
       <span class="preview url">
-        {#if urlBrand}<span class="brand-badge" data-testid="url-brand">{urlBrand}</span>{/if}
-        <span class="domain"><HighlightedText text={url.host} {query} /></span>
-        <span class="path"><HighlightedText text={`${url.pathname}${url.search}`} {query} /></span>
+        <span class="domain"><HighlightedText text={url.host} {query} /></span><span class="path"
+          ><HighlightedText text={`${url.pathname}${url.search}`} {query} /></span
+        >
       </span>
     {:else if item.kind === 'code'}
       <span class="preview code">
@@ -291,6 +307,11 @@
     {:else}
       <span class="preview"><HighlightedText text={previewText} {query} /></span>
     {/if}
+    {#if item.pinned}
+      <span class="pinned-mark" data-testid="row-pinned" title={t.rankReason.pinned}
+        ><Icon name="pin" size={14} /></span
+      >
+    {/if}
 
     <span class="meta">
       {#if rankChip && !compact}<span
@@ -316,45 +337,59 @@
     type="button"
     class="pin-toggle"
     class:active={item.pinned}
-    class:visible={selected && !item.pinned}
     disabled={locked}
     tabindex="-1"
     aria-pressed={item.pinned}
     aria-label={t.keybindings.togglePin}
     title={t.keybindings.togglePin}
     onmousemove={(event) => onHover(index, event)}
-    onclick={() => onTogglePin(index)}>📌</button
+    onclick={() => onTogglePin(index)}><Icon name="pin" size={15} /></button
   >
 </div>
 
 <style>
   /* The row is a flex container so the pin toggle can sit in its own trailing
      column; the selection highlight lives here (not on the button) so it spans
-     the pin column too and the row reads as one continuous selected band. */
+     the pin column too and the row reads as one continuous selected band. It
+     is inset from the list edges with rounded corners so it reads as a
+     highlight laid on the list rather than a stripe across it. */
   .result-row {
     display: flex;
     align-items: stretch;
-    width: 100%;
+    height: var(--palette-row-height, 37px);
+    margin: 0 6px;
+    border: 1px solid transparent;
+    border-radius: 8px;
     /* Smooth the recede when the action inspector opens/closes. */
     transition: opacity 0.12s ease;
     /* Skip layout/paint for rows scrolled out of view so a long result set
        (the palette pages results up to the 200-row backend cap) stays
        smooth under arrow-key navigation.
-       `contain-intrinsic-size` gives the browser a ~3rem placeholder height
-       so the scrollbar and `scrollIntoView` math stay correct before an
-       off-screen row is rendered. See ARCHITECTURE.md §12 for why we use this
-       instead of windowing. */
+       `contain-intrinsic-size` gives the browser the row height as a
+       placeholder so the scrollbar and `scrollIntoView` math stay correct
+       before an off-screen row is rendered. See ARCHITECTURE.md §12 for why
+       we use this instead of windowing. */
     content-visibility: auto;
-    contain-intrinsic-size: auto 3rem;
+    contain-intrinsic-size: auto var(--palette-row-height, 37px);
+  }
+  .result-row:hover:not(.selected):not(.locked) {
+    background: var(--palette-hover, rgba(255, 255, 255, 0.04));
   }
   .result-row.selected {
+    border-color: var(--palette-selected-border, rgba(150, 180, 230, 0.28));
     background: var(--bg-selected, rgba(120, 160, 255, 0.18));
   }
+  /* Keyboard focus inside the list is drawn as a ring on top of the selected
+     band, so "this row is focused" stays distinct from "this row is picked". */
+  .result-row:has(.result-item:focus-visible) {
+    outline: 2px solid var(--accent, #6c8dff);
+    outline-offset: -1px;
+  }
   /* Reference mode (action inspector open). The non-target rows recede so the
-     list reads as "acting on this clip" rather than a live hover list, and the
-     target row lifts above them with a soft shadow. Hover affordances stay
-     suppressed here because the palette freezes hover selection while open, so
-     no stale `:hover` can light a receded row. */
+     list reads as "acting on this entry" rather than a live hover list, and
+     the target row lifts above them with a soft shadow. Hover affordances
+     stay suppressed here because the palette freezes hover selection while
+     open, so no stale `:hover` can light a receded row. */
   .result-row.locked:not(.selected) {
     opacity: 0.4;
   }
@@ -374,129 +409,133 @@
   }
   /* In reference mode pinning is not part of the single-target action surface:
      the per-row pin is inert (`handleTogglePin` guards it too — a toggle would
-     re-anchor the selection through `runQuery` and cancel the run). Drop
-     pointer events on every locked row's pin and hide the hover-ghost so
-     nothing reads as a live affordance; the solid 📌 on already-pinned rows
-     stays as a state indicator. */
+     re-anchor the selection through `runQuery` and cancel the run). */
   .result-row.locked .pin-toggle {
     pointer-events: none;
-  }
-  .result-row.locked .pin-toggle:not(.active) {
     opacity: 0;
   }
   .result-item {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.6rem;
     flex: 1 1 auto;
     min-width: 0;
-    padding: 0.5rem 1rem;
+    padding: 0 0.25rem 0 0.5rem;
     border: none;
+    outline: none;
     background: transparent;
     color: inherit;
     font: inherit;
+    font-size: 14.5px;
     text-align: left;
     cursor: pointer;
   }
-  .result-item.marked {
-    box-shadow: inset 3px 0 0 var(--accent, #6c8dff);
-  }
-  /* Trailing pin affordance. Opacity is driven purely by reactive state, never
-     by a bare `:hover`: only the selected row (a single row at any time, since
-     hovering any part of a row — pin column included — selects it) shows its
-     pin. A bare `.pin-toggle:hover` would reveal *hidden* rows' pins, and a
-     stale `:hover` (WKWebView drops mouseleave on fast vertical moves) would
-     leave several stuck solid at once. Scoping the hover bump to `.visible`
-     means a hidden pin can never be lit by hover, so the reactive class is
-     always the source of truth. Width is reserved unconditionally so revealing
-     the ghost never shifts the row's layout. */
+  /* Trailing pin affordance, shown only while the pointer is on the selected
+     row, so a row reached with the keyboard stays clean (pinned rows carry
+     the gold mark beside their text either way). Requiring `.selected` as
+     well as `:hover` keeps a stale `:hover` (WKWebView drops mouseleave on
+     fast vertical moves) from lighting more than the one selected row. Width
+     is reserved unconditionally so revealing it never shifts the row. */
   .pin-toggle {
     flex: none;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 2.5rem;
+    width: 1.9rem;
     padding: 0;
     border: none;
     background: transparent;
-    color: inherit;
+    color: var(--muted, rgba(255, 255, 255, 0.55));
     font: inherit;
-    font-size: 0.9rem;
     line-height: 1;
     cursor: pointer;
     opacity: 0;
     transition: opacity 0.1s ease;
   }
-  .pin-toggle.visible {
-    opacity: 0.45;
-  }
   .pin-toggle.active {
-    opacity: 1;
+    color: var(--palette-pin, #d9b778);
   }
-  /* Direct hover on the selected row's ghost pin commits it to full opacity as
-     a "you're about to click this" cue. Gated on `.visible` so it can only
-     ever brighten the one pin that is already showing. */
-  .pin-toggle.visible:hover {
+  .result-row.selected:hover .pin-toggle {
+    opacity: 0.6;
+  }
+  .result-row.selected:hover .pin-toggle.active,
+  .result-row.selected:hover .pin-toggle:hover {
     opacity: 1;
   }
   .multi-mark {
     flex: none;
-    width: 1.1rem;
-    text-align: center;
-    color: var(--accent, #6c8dff);
-    font-size: 0.85rem;
-    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid var(--border-strong, rgba(255, 255, 255, 0.24));
+    border-radius: 4px;
   }
-  /* Same fixed width as the text badge, so image rows line up with the rest. */
-  .kind-thumb {
+  .multi-mark.on {
+    border-color: var(--accent, #6c8dff);
+    background: var(--accent, #6c8dff);
+    color: var(--accent-fg, #14161a);
+  }
+  /* The leading column: one 22px slot for the app icon, picture, swatch, or
+     kind glyph, so the text always starts at the same x. */
+  .lead {
+    position: relative;
     flex: none;
     display: flex;
     align-items: center;
-    width: 2.25rem;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
   }
-  .kind-badge {
-    flex: none;
-    width: 2.25rem;
-    text-align: center;
-    color: var(--muted, rgba(255, 255, 255, 0.5));
-    font-size: 0.7rem;
-    letter-spacing: 0.04em;
+  .lead :global(.thumb.row) {
+    width: 22px;
+    height: 22px;
+    border-radius: 5px;
+  }
+  .lead-glyph {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--fg, #f5f5f5) 7%, transparent);
+    color: var(--muted, rgba(255, 255, 255, 0.55));
+  }
+  .swatch {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
   }
   /* A user-given name leads the row: it is the word the user recalls the
-     entry by, so it keeps up to 40% of the width ahead of the body. */
+     entry by, so it keeps up to 60% of the width ahead of the body. */
   .entry-label {
     flex: none;
-    max-width: 40%;
+    max-width: 60%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-weight: 600;
     color: var(--fg, #f5f5f5);
+  }
+  .entry-label + .preview {
+    color: var(--muted, rgba(255, 255, 255, 0.55));
   }
   .preview {
     flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--fg, #f5f5f5);
   }
-  .preview.url {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 0.4rem;
-  }
-  .preview.url .domain {
-    color: var(--accent, #6c8dff);
-    font-weight: 600;
-  }
   .preview.url .path {
-    overflow: hidden;
-    text-overflow: ellipsis;
     color: var(--muted, rgba(255, 255, 255, 0.6));
   }
-  /* File rows mirror the URL row's "primary + muted context" split: the
-     filenames lead in bold, the shared folder (or location count) follows
-     muted. */
+  /* File rows lead with the filenames; the shared folder (or location count)
+     follows muted. */
   .preview.file {
     display: inline-flex;
     align-items: baseline;
@@ -508,7 +547,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 600;
     color: var(--fg, #f5f5f5);
   }
   /* The location context shrinks far ahead of the filenames (same weighting as
@@ -521,47 +559,27 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--muted, rgba(255, 255, 255, 0.6));
+    font-size: 0.85em;
   }
   .preview.file .sep {
-    font-weight: 400;
     color: var(--muted, rgba(255, 255, 255, 0.6));
   }
   .preview.file .more {
     margin-left: 0.3rem;
-    font-weight: 400;
     color: var(--muted, rgba(255, 255, 255, 0.55));
-  }
-  /* Strong-brand pill for known URL hosts (GitHub, YouTube, …). Filled accent
-     so it reads as a recognised destination, distinct from the neutral domain
-     text it sits beside. */
-  .brand-badge {
-    flex: none;
-    align-self: center;
-    padding: 0.05rem 0.4rem;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--accent-wash, #6c8dff) 22%, transparent);
-    color: var(--accent-soft, #b3c2ff);
-    font-size: 0.65rem;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
   }
   .preview.code {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
-    overflow: hidden;
   }
   .preview.code code {
     overflow: hidden;
     text-overflow: ellipsis;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.8125rem;
+    font-size: 13.5px;
     color: var(--fg, #f5f5f5);
   }
-  /* Code-language badge. Filled green pill (was a thin outline) so the
-     language reads at a glance — Nagori leans developer-oriented and the
-     language is a primary recall cue for code rows. */
   .lang-badge {
     flex: none;
     padding: 0.05rem 0.4rem;
@@ -578,13 +596,11 @@
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    overflow: hidden;
     color: var(--muted, rgba(255, 255, 255, 0.6));
     font-variant-numeric: tabular-nums;
   }
   .preview.image .img-dims {
-    color: var(--fg-secondary, rgba(255, 255, 255, 0.72));
-    font-weight: 600;
+    color: var(--fg, #f5f5f5);
   }
   .preview.image .img-fallback {
     min-width: 0;
@@ -602,13 +618,25 @@
     font-weight: 600;
     white-space: nowrap;
   }
+  .pinned-mark {
+    flex: none;
+    display: flex;
+    color: var(--palette-pin, #d9b778);
+  }
   .meta {
     display: flex;
     flex: none;
     align-items: center;
     gap: 0.5rem;
+    margin-left: auto;
     color: var(--muted, rgba(255, 255, 255, 0.5));
-    font-size: 0.75rem;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The selected row's age is lifted with the band, so it stays legible on
+     the indigo background. */
+  .result-item.selected .time {
+    color: var(--fg-secondary, rgba(255, 255, 255, 0.78));
   }
   .sens {
     color: var(--warning, #f59e0b);

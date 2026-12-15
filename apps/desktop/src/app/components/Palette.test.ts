@@ -676,13 +676,13 @@ describe('Palette', () => {
       } as unknown as NonNullable<typeof settingsState.settings>;
       render(Palette);
       await tick();
-      // 200px of search box, filters and status bar, plus 12 rows of 3rem.
-      expect(fitPaletteHeight).toHaveBeenLastCalledWith(200 + 12 * 48);
+      // 200px of search box, filters and status bar, plus 12 rows of 37px.
+      expect(fitPaletteHeight).toHaveBeenLastCalledWith(200 + 12 * 37);
       // Every show asks again, so a window shrunk to fit a small screen grows
       // back once the palette opens on a larger one.
       vi.mocked(fitPaletteHeight).mockClear();
       window.dispatchEvent(new Event('focus'));
-      expect(fitPaletteHeight).toHaveBeenCalledWith(200 + 12 * 48);
+      expect(fitPaletteHeight).toHaveBeenCalledWith(200 + 12 * 37);
     } finally {
       offsetHeight.mockRestore();
       vi.mocked(isTauri).mockReturnValue(false);

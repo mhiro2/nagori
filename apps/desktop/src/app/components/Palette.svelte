@@ -455,14 +455,15 @@
   let bodyEl: HTMLDivElement | undefined = $state();
   const narrow = $derived(paletteWidth > 0 && paletteWidth < NARROW_PALETTE_WIDTH);
   const showPreviewPane = $derived((settingsState.settings?.showPreviewPane ?? true) && !narrow);
-  const paletteRowCount = $derived(settingsState.settings?.paletteRowCount ?? 8);
+  const paletteRowCount = $derived(settingsState.settings?.paletteRowCount ?? 12);
   // The "visible rows" setting is a height: the window grows or shrinks so the
-  // list shows that many rows (3rem each, matching `.result-list`'s cap) under
-  // the search box, filters and status bar. The backend clamps the request to
-  // the monitor's work area, so a tall setting on a small screen still fits.
-  // Fitted when the palette mounts and when the setting changes, not on every
-  // layout shift, so a notice appearing in the status bar does not resize it.
-  const ROW_HEIGHT_REM = 3;
+  // list shows that many rows (`ROW_HEIGHT_PX` each, matching `.result-list`'s
+  // cap) under the search box, filters and status bar. The backend clamps the
+  // request to the monitor's work area, so a tall setting on a small screen
+  // still fits. Fitted when the palette mounts and when the setting changes,
+  // not on every layout shift, so a notice appearing in the status bar does
+  // not resize it.
+  const ROW_HEIGHT_PX = 37;
   let fittedRowCount: number | undefined;
   // `force` re-requests the same row count: every show does, because the
   // backend clamps the request to the current monitor's work area, so a window
@@ -474,8 +475,7 @@
     // measures nothing; the next show retries.
     if (chrome <= 0) return;
     fittedRowCount = rows;
-    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    void fitPaletteHeight(chrome + rows * ROW_HEIGHT_REM * rem);
+    void fitPaletteHeight(chrome + rows * ROW_HEIGHT_PX);
   };
   $effect(() => {
     fitToRows(paletteRowCount);
@@ -744,7 +744,7 @@
 <section
   class="palette"
   class:narrow
-  style="--palette-row-count: {paletteRowCount}"
+  style="--palette-row-count: {paletteRowCount}; --palette-row-height: {ROW_HEIGHT_PX}px"
   bind:clientWidth={paletteWidth}
   bind:this={paletteEl}
 >

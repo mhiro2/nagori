@@ -2051,9 +2051,19 @@ not duplicate runtime logic.
   diagnostics take priority over Accessibility warnings, followed by
   capture-skipped notices; an `accessibilityMissing` failure folds into the
   Accessibility indicator. Warnings never hide the actions.
-- `ResultItem.svelte` — kind-aware row renderer. URL rows emphasise the
-  domain and add a strong-brand badge (GitHub / YouTube / …) derived from
-  the hostname alone (`lib/urlCategory`, no network). Hover selects a row only
+- `ResultItem.svelte` — kind-aware row renderer. Every row is one 37px line
+  with a 22px leading column, so the text starts at the same x whatever the
+  kind: the column holds a picture when there is one (an image thumbnail, or
+  the swatch of a lone six-digit hex colour on a Public / Unknown row, see
+  `lib/colorCode`) and otherwise a kind glyph of the same size. The selected
+  row is an inset, rounded band with a hairline edge, distinct from the
+  lighter hover wash and from the focus ring drawn while the list holds
+  keyboard focus. A pinned row carries a gold pin beside its text, and the
+  pin toggle at the end of a row appears only while the pointer is on the
+  selected row, so a row reached with the keyboard stays clean. A named
+  entry leads with its name. URL rows show the host and path only — a
+  service name would read like the app the entry came from. Code rows show
+  their first line with text on it. Hover selects a row only
   when the pointer actually moves over it (`mousemove`, de-duplicated on screen
   position in `ResultList`), never on `mouseenter`: engines dispatch a
   synthetic move at the unchanged position when content scrolls under a
@@ -2062,21 +2072,24 @@ not duplicate runtime logic.
   Focusing a row selects it;
   arrow navigation moves DOM focus with the selection once focus is inside the
   result list, while navigation from search retains input focus. Rows and pin
-  buttons are disabled while the action inspector locks the list. Code rows show
-  a language badge sourced from the backend `language` (the same canonical
+  buttons are disabled while the action inspector locks the list. Without the
+  preview pane, code rows show a language badge sourced from the backend
+  `language` (the same canonical
   id the preview highlighter uses), falling back to a client-side sniff
   (`lib/codeLanguage`) only for legacy rows that predate detection. Image
   rows — which carry no body text — surface the probed `width×height`
   dimensions, the primary payload's byte size, and a *Screenshot* badge
   when the source app looks like a screenshot tool (`lib/screenshotSource`).
-  Public / Unknown image rows also replace the `IMG` badge with a small
-  cropped thumbnail from the same `/thumb/<id>` endpoint the preview uses
+  Public / Unknown image rows show a small cropped thumbnail in the leading
+  column, from the same `/thumb/<id>` endpoint the preview uses
   (`EntryThumbnail.svelte`, shared with the file-list preview): consecutive
   screenshots share a source, size and age, so the picture is the quickest
   way to tell them apart. The image is lazy-loaded, so only rows scrolled
   into view request (and, on a cache miss, generate) a thumbnail; it retries
-  the endpoint's 503 a couple of times and falls back to the text badge.
-  Other sensitivities keep the badge, since the endpoint refuses them.
+  the endpoint's 503 a couple of times and falls back to the kind glyph; the
+  glyph holds the slot until the picture has loaded, so a pending or failed
+  thumbnail never shows a broken-image placeholder.
+  Other sensitivities keep the glyph, since the endpoint refuses them.
   A small reason chip surfaces the strongest *match* signal (*Exact* /
   *Prefix* / *Match* / *Text* / *Fuzzy* / *Semantic*) for query-driven
   rows; recent-listing rows stay chip-free since their only reason is
@@ -2124,10 +2137,9 @@ not duplicate runtime logic.
   version and stay silent) and multi-selection changes. Empty results are left
   to the empty state's own status message, and paging to the list footer, so
   no change is announced twice. While rows are multi-selected, the status bar
-  shows a selection bar with the count, an explicit *Copy in list order (n)*
-  button (the join runs top to bottom as listed, which can be the reverse of
-  copy order) and *Clear selection*, and the footer hints offer the
-  multi-select toggle so the mode is discoverable by mouse.
+  shows the count, an explicit *Copy in list order (n)* button (the join runs
+  top to bottom as listed, which can be the reverse of copy order) and *Clear
+  selection*; each selected row shows a check in its leading column.
 - Placement and size (`commands/window_commands.rs`, `Palette.svelte`). Each
   open centres the palette on the monitor under the cursor — not the active
   window's: that needs per-platform window-list access (and Wayland withholds
@@ -2138,8 +2150,10 @@ not duplicate runtime logic.
   the window (`fit_centered`, unit-tested). The *Visible rows* setting is a
   height: on mount, whenever the setting changes, and on every show the
   palette measures its chrome (search box, filters, status bar) and asks
-  `fit_palette_height` for that plus `rows × 3rem`; the backend clamps it to
-  the work area and re-centres, so the configured rows show without scrolling
+  `fit_palette_height` for that plus `rows × 37px` (twelve rows by default;
+  an upgrade moves a setting still at the old default of eight, sized for
+  48px rows, to twelve); the backend clamps it to the work area and
+  re-centres, so the configured rows show without scrolling
   where the screen has room, a tall setting on a small screen still fits, and
   a window shrunk on a small screen grows back on a larger one. A notice
   appearing in the status bar does not re-fit the window.
