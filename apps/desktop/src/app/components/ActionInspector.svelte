@@ -964,12 +964,16 @@
     const before = editor.value;
     const selected = before.slice(start, end);
     if (selected === '') return;
+    const token = runToken;
     void (async () => {
       // A cut removes the selection only once it is on the clipboard, so a
-      // refused or failed copy leaves the text where it was — and only when
-      // the editor still holds what was cut from.
+      // refused or failed copy leaves the text where it was — and only while
+      // the same filled output is still on screen in the editor it was cut
+      // from. Without that, a copy landing after the inspector closed or moved
+      // on would write the remains back as an ordinary (remembered) result.
       const copied = await copyText(selected);
-      if (!cut || !copied || editor.value !== before) return;
+      if (!cut || !copied || token !== runToken || !filledOutput) return;
+      if (!editor.isConnected || editor.value !== before) return;
       editor.setRangeText('', start, end, 'end');
       editText(editor.value);
     })();

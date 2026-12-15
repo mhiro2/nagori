@@ -803,6 +803,32 @@ describe('ActionInspector', () => {
       expect(editor.value).toBe(grown);
     });
 
+    it('does not revive a filled text when a slow cut lands after the inspector closed', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}!');
+      const target = namedPin();
+      const { getByTestId, queryByTestId, rerender } = render(ActionInspector, {
+        props: { open: true, target, onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      await user.type(getByTestId('template-field'), 'Ada');
+      await user.click(getByTestId('template-fill-submit'));
+      const editor = getByTestId('action-result-editor') as HTMLTextAreaElement;
+      let finish: (() => void) | undefined;
+      vi.mocked(copyTextFromPalette).mockImplementationOnce(
+        () => new Promise<void>((resolve) => (finish = resolve)),
+      );
+      editor.setSelectionRange(0, 3);
+      editor.dispatchEvent(new Event('cut', { bubbles: true, cancelable: true }));
+      await rerender({ open: false, target, onClose: () => {} });
+      finish?.();
+      await flush();
+      await rerender({ open: true, target, onClose: () => {} });
+      await flush();
+      expect(queryByTestId('action-result-editor')).toBeNull();
+      expect(queryByTestId('action-result')).toBeNull();
+    });
+
     it('keeps focus inside the panel after filling or cancelling', async () => {
       const user = userEvent.setup();
       vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
