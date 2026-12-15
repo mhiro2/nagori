@@ -26,6 +26,8 @@ export type PaletteAction =
   | 'open-settings'
   | 'multi-toggle'
   | 'multi-select-all'
+  | 'multi-extend-next'
+  | 'multi-extend-prev'
   | 'close';
 
 export type Binding = {
@@ -71,6 +73,11 @@ export const PALETTE_BINDINGS: readonly Binding[] = [
   // would break the input's native select-all-text behaviour.)
   { action: 'multi-toggle', key: 'j', meta: true },
   { action: 'multi-select-all', key: 'a', meta: true, shift: true },
+  // Shift+↑/↓ grows or shrinks a contiguous multi-selection from the cursor,
+  // the list-view convention. Inside a search box holding text the same chord
+  // extends the text selection instead (see `yieldsToTextField`).
+  { action: 'multi-extend-next', key: 'ArrowDown', shift: true },
+  { action: 'multi-extend-prev', key: 'ArrowUp', shift: true },
   // Cmd+Y matches the Finder "Quick Look" menu accelerator; plain Space
   // would conflict with typing a literal space into the search box and is
   // intentionally avoided here for the same reason multi-toggle uses
@@ -415,6 +422,15 @@ const isCaretMoveChord = (event: KeyboardEvent): boolean =>
   !event.ctrlKey &&
   !event.altKey;
 
+// Shift+↑/↓ extends the text selection inside a field, so while the query
+// holds text it belongs to the field rather than to the range selection.
+const isTextSelectChord = (event: KeyboardEvent): boolean =>
+  (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+  event.shiftKey &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.altKey;
+
 const isTextEntryElement = (
   target: EventTarget | null,
 ): target is HTMLInputElement | HTMLTextAreaElement =>
@@ -422,8 +438,8 @@ const isTextEntryElement = (
   (target instanceof HTMLInputElement && (target.type === 'text' || target.type === 'search'));
 
 /// True when a keystroke should be left to the focused text field instead of
-/// being resolved to a palette action. Deletion and caret-move chords belong
-/// to the field while it holds any text; once the query is empty they fall
+/// being resolved to a palette action. Deletion, caret-move and text-select
+/// chords belong to the field while it holds any text; once the query is empty they fall
 /// through to the palette again, so the bindings still work from an empty
 /// search box.
 /// An auto-repeated deletion chord always stays with the field: holding
@@ -432,7 +448,7 @@ const isTextEntryElement = (
 export const yieldsToTextField = (event: KeyboardEvent, platform?: Platform): boolean => {
   if (!isTextEntryElement(event.target)) return false;
   if (isTextDeletionChord(event, platform)) return event.repeat || event.target.value !== '';
-  if (isCaretMoveChord(event)) return event.target.value !== '';
+  if (isCaretMoveChord(event) || isTextSelectChord(event)) return event.target.value !== '';
   return false;
 };
 

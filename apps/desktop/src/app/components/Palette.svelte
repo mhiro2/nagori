@@ -50,6 +50,8 @@
   } from '../stores/searchFilters.svelte';
   import {
     clearMultiSelect,
+    endKeyboardRange,
+    extendMultiSelect,
     multiSelectState,
     rangeSelectMulti,
     selectAllMulti,
@@ -347,6 +349,19 @@
     if (id !== undefined) toggleMultiSelect(id);
   };
 
+  // Shift+↑/↓: grow or shrink a contiguous selection from the cursor, moving
+  // the cursor with the range's moving end. Selecting never touches the
+  // clipboard; the explicit confirm / copy bindings do. Not while the list is
+  // hidden behind the expanded preview, where the rows being picked are out of
+  // sight.
+  const extendMultiSelectCurrent = (step: 1 | -1, repeat: boolean): void => {
+    if (actionsOpen || previewExpanded) return;
+    const id = currentSelection()?.id;
+    if (id === undefined) return;
+    const head = extendMultiSelect(resultIds, id, step, repeat);
+    if (head !== undefined) selectByIndex(resultIds.indexOf(head));
+  };
+
   const handleSelect = (index: number): void => {
     // While the action inspector owns the right column the preview pane is
     // hidden (see the body markup below), so a hovered row has nothing to feed
@@ -358,6 +373,11 @@
     // resumes. Clicks are inert too (`handleConfirm`), so the list is a fully
     // read-only reference surface while the inspector is open.
     if (actionsOpen) return;
+    // Hovering onto another row moves the cursor off the keyboard range, so a
+    // following Shift+↑/↓ anchors afresh there. A row taking focus because
+    // the range moved the cursor onto it reports the current index and keeps
+    // the range going.
+    if (index !== searchState.selectedIndex) endKeyboardRange();
     selectByIndex(index);
   };
 
@@ -561,16 +581,22 @@
     if (!action) return;
     event.preventDefault();
     switch (action) {
+      // Plain navigation ends a keyboard range: coming back to its moving end
+      // and pressing Shift again starts a new range there.
       case 'select-next':
+        endKeyboardRange();
         selectNext();
         break;
       case 'select-prev':
+        endKeyboardRange();
         selectPrev();
         break;
       case 'select-first':
+        endKeyboardRange();
         selectFirst();
         break;
       case 'select-last':
+        endKeyboardRange();
         selectLast();
         break;
       case 'confirm':
@@ -626,6 +652,12 @@
         break;
       case 'multi-select-all':
         selectAllMulti(resultIds);
+        break;
+      case 'multi-extend-next':
+        extendMultiSelectCurrent(1, event.repeat);
+        break;
+      case 'multi-extend-prev':
+        extendMultiSelectCurrent(-1, event.repeat);
         break;
       case 'close':
         if (actionsOpen) actionsOpen = false;

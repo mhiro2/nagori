@@ -119,9 +119,12 @@ compatibility matrix and troubleshooting.
 
 With auto-paste disabled, every format choice copies the entry and returns to
 the previous window for manual paste. The palette's action labels and shortcut
-hints reflect the current mode and your configured keys. During multi-selection,
-a plain row click clears the group and selects that row without copying it;
-Enter explicitly copies the selected group.
+hints reflect the current mode and your configured keys. **Shift+↑/↓** grows or
+shrinks a contiguous multi-selection from the highlighted row (from an empty
+search box or the focused list; with text typed it selects text in the search
+box instead). During multi-selection, a plain row click clears the group and
+selects that row without copying it; Enter explicitly copies the selected group,
+joined top to bottom in list order.
 
 Paste-failure and skipped-capture notices expand to show recovery guidance while
 the palette's actions and settings stay available. Empty states distinguish

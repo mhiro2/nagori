@@ -1969,7 +1969,17 @@ not duplicate runtime logic.
   options retain palette confirmation; Space confirms a focused result without
   consuming spaces typed into search. During multi-selection a plain row click
   clears the group and selects the clicked row without executing it; explicit
-  confirm / copy bindings keep the combined-copy behavior.
+  confirm / copy bindings keep the combined-copy behavior. Shift+↑/↓
+  (`multi-extend-next` / `multi-extend-prev`) grows or shrinks a contiguous
+  range from the cursor (`extendMultiSelect`). The range is held by entry id —
+  anchor, moving end, and the selection that existed before it started, which
+  always survives shrinking. Any other selection change, plain navigation
+  (arrows, Home / End, hovering onto another row), or a new result set
+  (`reconcileMultiSelect`) ends the range, and the next press anchors afresh at
+  the cursor. An auto-repeated press never starts a range, so holding the chord
+  while a capture lands stops instead of sweeping the new row in. The chord does
+  nothing while the expanded preview hides the list, and, like Home / End, it
+  belongs to the search box's text selection while the query holds text.
 - `SearchEmptyState.svelte` — replaces an empty result list with distinct
   loading, search-error, no-query-match, no-filter-match, paused-capture, and
   first-capture guidance. Search errors offer retry; query/filter misses offer
@@ -2101,9 +2111,10 @@ not duplicate runtime logic.
   version and stay silent) and multi-selection changes. Empty results are left
   to the empty state's own status message, and paging to the list footer, so
   no change is announced twice. While rows are multi-selected, the status bar
-  shows a selection bar with the count, an explicit *Copy combined* button and
-  *Clear selection*, and the footer hints offer the multi-select toggle so the
-  mode is discoverable by mouse.
+  shows a selection bar with the count, an explicit *Copy in list order (n)*
+  button (the join runs top to bottom as listed, which can be the reverse of
+  copy order) and *Clear selection*, and the footer hints offer the
+  multi-select toggle so the mode is discoverable by mouse.
 - Placement and size (`commands/window_commands.rs`, `Palette.svelte`). Each
   open centres the palette on the monitor under the cursor — not the active
   window's: that needs per-platform window-list access (and Wayland withholds

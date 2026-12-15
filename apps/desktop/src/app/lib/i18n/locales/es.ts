@@ -37,7 +37,7 @@ export const es: Messages = {
     hints: {
       navigate: 'Navegar',
       paste: 'Pegar',
-      copyCombined: 'Copiar juntos',
+      copyCombined: (n) => `Copiar en el orden de la lista (${n.toLocaleString('es')})`,
       multiSelect: 'Seleccionar',
       pin: 'Fijar',
       actions: 'Acciones',

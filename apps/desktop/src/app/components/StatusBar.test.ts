@@ -335,7 +335,7 @@ describe('StatusBar action hints', () => {
     expect(getByTestId('status-confirm-hint').textContent).not.toContain('Paste');
 
     await rerender({ ...props, selectedCount: 2 });
-    expect(getByTestId('status-confirm-hint').textContent).toContain('Copy combined');
+    expect(getByTestId('status-confirm-hint').textContent).toContain('Copy in list order (2)');
 
     await rerender({ ...props, selectedCount: 2, enterOpensUrl: true });
     expect(getByTestId('status-confirm-hint').textContent).toContain('Open');

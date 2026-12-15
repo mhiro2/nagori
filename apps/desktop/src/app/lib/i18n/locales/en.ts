@@ -46,7 +46,9 @@ export type Messages = {
     hints: {
       navigate: string;
       paste: string;
-      copyCombined: string;
+      // The combined copy joins rows top to bottom as listed, which can be
+      // the reverse of the order they were copied in — the label says so.
+      copyCombined: CountFormatter;
       // Toggles the highlighted row into the multi-selection.
       multiSelect: string;
       pin: string;
@@ -825,7 +827,7 @@ export const en: Messages = {
     hints: {
       navigate: 'Navigate',
       paste: 'Paste',
-      copyCombined: 'Copy combined',
+      copyCombined: (n) => `Copy in list order (${n.toLocaleString('en')})`,
       multiSelect: 'Select',
       pin: 'Pin',
       actions: 'Actions',

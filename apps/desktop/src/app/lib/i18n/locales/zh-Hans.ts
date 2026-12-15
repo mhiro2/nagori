@@ -33,7 +33,7 @@ export const zhHans: Messages = {
     hints: {
       navigate: '导航',
       paste: '粘贴',
-      copyCombined: '合并复制',
+      copyCombined: (n) => `按列表顺序复制（${n.toLocaleString('zh-Hans')}）`,
       multiSelect: '多选',
       pin: '固定',
       actions: '操作',

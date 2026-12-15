@@ -214,6 +214,26 @@ const urlPreview = (id: string, url: string): EntryPreviewDto =>
     metadata: { byteCount: url.length, charCount: url.length, domain: 'example.com' },
   });
 
+// Keyboard range selection fixtures.
+const rangeRows = (): SearchResultDto[] => [
+  resultRow('a', 'alpha'),
+  resultRow('b', 'bravo'),
+  resultRow('c', 'charlie'),
+  resultRow('d', 'delta'),
+];
+// Let the mocked cursor helpers track `searchState.selectedIndex` so the
+// range follows the cursor the way the real store does.
+const followCursor = (): void => {
+  vi.mocked(currentSelection).mockImplementation(
+    () => searchState.results[searchState.selectedIndex],
+  );
+  vi.mocked(selectByIndex).mockImplementation((index) => {
+    searchState.selectedIndex = index;
+  });
+};
+const selectedIds = (): string[] =>
+  searchState.results.map((r) => r.id).filter((id) => multiSelectState.selected.has(id));
+
 beforeEach(() => {
   resetPaletteSessionForTest();
   // Vitest clears call history before each test but keeps any `mockReturnValue`
@@ -221,6 +241,8 @@ beforeEach(() => {
   // selection-dependent tests below override per-case.
   vi.mocked(currentSelection).mockReturnValue(undefined);
   vi.mocked(selectByIndex).mockReset();
+  vi.mocked(selectNext).mockReset();
+  vi.mocked(selectPrev).mockReset();
   clearMultiSelect();
   clearFilters();
   previewState.entryId = undefined;
@@ -389,6 +411,108 @@ describe('Palette', () => {
     // The bar unmounts with the selection; focus returns to the search box
     // rather than dropping to the body where Enter would paste.
     expect(document.activeElement).toBe(getByRole('combobox'));
+  });
+
+  describe('keyboard range selection', () => {
+    it('grows and shrinks from the focused row without touching the clipboard', async () => {
+      followCursor();
+      searchState.results = rangeRows();
+      searchState.selectedIndex = 1;
+      const { getAllByRole, getByTestId } = render(Palette);
+      const row = getAllByRole('option')[1]!;
+      await fireEvent.keyDown(row, { key: 'ArrowDown', shiftKey: true });
+      await fireEvent.keyDown(row, { key: 'ArrowDown', shiftKey: true });
+      await fireEvent.keyDown(row, { key: 'ArrowUp', shiftKey: true });
+      expect(selectedIds()).toEqual(['b', 'c']);
+      expect(searchState.selectedIndex).toBe(2);
+      expect(copyMultiSelection).not.toHaveBeenCalled();
+      expect(confirmSelection).not.toHaveBeenCalled();
+      expect(getByTestId('status-copy-selection').textContent).toContain('Copy in list order (2)');
+    });
+
+    it('keeps a row selected before the range started', async () => {
+      followCursor();
+      searchState.results = rangeRows();
+      searchState.selectedIndex = 1;
+      toggleMultiSelect('a');
+      const { getAllByRole } = render(Palette);
+      const row = getAllByRole('option')[1]!;
+      await fireEvent.keyDown(row, { key: 'ArrowDown', shiftKey: true });
+      await fireEvent.keyDown(row, { key: 'ArrowDown', shiftKey: true });
+      await fireEvent.keyDown(row, { key: 'ArrowUp', shiftKey: true });
+      expect(selectedIds()).toEqual(['a', 'b', 'c']);
+    });
+
+    it('starts a new range after plain navigation instead of resuming the old one', async () => {
+      followCursor();
+      vi.mocked(selectNext).mockImplementation(() => {
+        searchState.selectedIndex += 1;
+      });
+      vi.mocked(selectPrev).mockImplementation(() => {
+        searchState.selectedIndex -= 1;
+      });
+      searchState.results = rangeRows();
+      searchState.selectedIndex = 1;
+      const { getAllByRole } = render(Palette);
+      const row = getAllByRole('option')[1]!;
+      await fireEvent.keyDown(row, { key: 'ArrowDown', shiftKey: true }); // b, c
+      await fireEvent.keyDown(row, { key: 'ArrowDown' });
+      await fireEvent.keyDown(row, { key: 'ArrowUp' }); // back on c
+      await fireEvent.keyDown(row, { key: 'ArrowUp', shiftKey: true });
+      expect(selectedIds()).toEqual(['b', 'c']);
+    });
+
+    it('does not pick rows hidden behind the expanded preview', async () => {
+      followCursor();
+      searchState.results = rangeRows();
+      const { getByRole } = render(Palette);
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'e', metaKey: true });
+      await fireEvent.keyDown(window, { key: 'ArrowDown', shiftKey: true });
+      expect(multiSelectState.selected.size).toBe(0);
+    });
+
+    it('leaves Shift+arrows to text selection while the query holds text', async () => {
+      followCursor();
+      searchState.results = rangeRows();
+      const { getByRole } = render(Palette);
+      const input = getByRole('combobox') as HTMLInputElement;
+      input.value = 'foo';
+      const notCancelled = await fireEvent.keyDown(input, { key: 'ArrowDown', shiftKey: true });
+      expect(notCancelled).toBe(true);
+      expect(multiSelectState.selected.size).toBe(0);
+    });
+
+    it('extends from an empty search box', async () => {
+      followCursor();
+      searchState.results = rangeRows();
+      const { getByRole } = render(Palette);
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'ArrowDown', shiftKey: true });
+      expect(selectedIds()).toEqual(['a', 'b']);
+    });
+
+    it('stands down during IME composition', async () => {
+      followCursor();
+      searchState.results = rangeRows();
+      const { getByRole } = render(Palette);
+      await fireEvent.keyDown(getByRole('combobox'), {
+        key: 'ArrowDown',
+        shiftKey: true,
+        isComposing: true,
+      });
+      expect(multiSelectState.selected.size).toBe(0);
+    });
+
+    it('yields the chord to a user remap', async () => {
+      followCursor();
+      searchState.results = rangeRows();
+      settingsState.settings = {
+        paletteHotkeys: { pin: 'Shift+ArrowDown' },
+      } as unknown as NonNullable<typeof settingsState.settings>;
+      const { getAllByRole } = render(Palette);
+      await fireEvent.keyDown(getAllByRole('option')[0]!, { key: 'ArrowDown', shiftKey: true });
+      expect(togglePinSelection).toHaveBeenCalledTimes(1);
+      expect(multiSelectState.selected.size).toBe(0);
+    });
   });
 
   it('toggles the highlighted row into the selection from the footer hint', async () => {

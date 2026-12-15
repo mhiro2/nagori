@@ -36,7 +36,7 @@ export const ko: Messages = {
     hints: {
       navigate: '이동',
       paste: '붙여넣기',
-      copyCombined: '합쳐서 복사',
+      copyCombined: (n) => `목록 순서로 복사 (${n.toLocaleString('ko')})`,
       multiSelect: '여러 개 선택',
       pin: '고정',
       actions: '동작',

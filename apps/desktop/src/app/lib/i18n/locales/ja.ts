@@ -35,7 +35,7 @@ export const ja: Messages = {
     hints: {
       navigate: '選択',
       paste: 'ペースト',
-      copyCombined: '結合コピー',
+      copyCombined: (n) => `表示順でコピー（${n.toLocaleString('ja')}件）`,
       multiSelect: '複数選択',
       pin: 'ピン留め',
       actions: 'アクション',

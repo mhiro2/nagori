@@ -33,7 +33,7 @@ export const zhHant: Messages = {
     hints: {
       navigate: '瀏覽',
       paste: '貼上',
-      copyCombined: '合併複製',
+      copyCombined: (n) => `依清單順序複製（${n.toLocaleString('zh-Hant')}）`,
       multiSelect: '多選',
       pin: '釘選',
       actions: '動作',
