@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   clearMultiSelect,
+  endKeyboardRange,
+  extendMultiSelect,
   isMultiSelected,
   multiSelectState,
   rangeSelectMulti,
@@ -82,5 +84,105 @@ describe('reconcileMultiSelect', () => {
     const before = multiSelectState.selected;
     reconcileMultiSelect(['a', 'b', 'c']);
     expect(multiSelectState.selected).toBe(before);
+  });
+});
+
+describe('extendMultiSelect', () => {
+  const ids = ['a', 'b', 'c', 'd'];
+  const selectedIds = (): string[] => ids.filter((id) => isMultiSelected(id));
+
+  it('grows from the cursor and shrinks back when reversed', () => {
+    let head = extendMultiSelect(ids, 'b', 1);
+    expect(head).toBe('c');
+    head = extendMultiSelect(ids, head ?? '', 1);
+    expect(head).toBe('d');
+    expect(selectedIds()).toEqual(['b', 'c', 'd']);
+    head = extendMultiSelect(ids, head ?? '', -1);
+    expect(head).toBe('c');
+    expect(selectedIds()).toEqual(['b', 'c']);
+  });
+
+  it('keeps rows selected before the range started', () => {
+    toggleMultiSelect('a');
+    let head = extendMultiSelect(ids, 'b', 1);
+    head = extendMultiSelect(ids, head ?? '', 1);
+    head = extendMultiSelect(ids, head ?? '', -1);
+    expect(selectedIds()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('keeps a pre-selected row inside the range after shrinking past it', () => {
+    toggleMultiSelect('c');
+    const head = extendMultiSelect(ids, 'b', 1);
+    extendMultiSelect(ids, head ?? '', -1);
+    expect(selectedIds()).toEqual(['b', 'c']);
+  });
+
+  it('crosses over the anchor when reversed past it', () => {
+    let head = extendMultiSelect(ids, 'c', 1);
+    head = extendMultiSelect(ids, head ?? '', -1);
+    head = extendMultiSelect(ids, head ?? '', -1);
+    expect(head).toBe('b');
+    expect(selectedIds()).toEqual(['b', 'c']);
+  });
+
+  it('stops at the list edges instead of wrapping', () => {
+    expect(extendMultiSelect(ids, 'd', 1)).toBe('d');
+    expect(selectedIds()).toEqual(['d']);
+    clearMultiSelect();
+    expect(extendMultiSelect(ids, 'a', -1)).toBe('a');
+    expect(selectedIds()).toEqual(['a']);
+  });
+
+  it('starts a new range when the cursor moved away from the moving end', () => {
+    extendMultiSelect(ids, 'a', 1); // a, b — head b
+    // Plain navigation put the cursor on d; the next press anchors there.
+    const head = extendMultiSelect(ids, 'd', -1);
+    expect(head).toBe('c');
+    expect(selectedIds()).toEqual(['a', 'b', 'c', 'd']);
+    extendMultiSelect(ids, 'c', 1);
+    // Shrinking the new range keeps the earlier one as its baseline.
+    expect(selectedIds()).toEqual(['a', 'b', 'd']);
+  });
+
+  it('ends the range when a new result set arrives, never pulling new rows in', () => {
+    const head = extendMultiSelect(ids, 'b', 1); // b, c — head c
+    // A capture lands between b and c.
+    const refreshed = ['a', 'b', 'new', 'c', 'd'];
+    reconcileMultiSelect(refreshed);
+    // Without the reset, shrinking would keep b..new; a fresh range from c
+    // going down adds d and leaves `new` out.
+    extendMultiSelect(refreshed, head ?? '', 1);
+    expect(refreshed.filter((id) => isMultiSelected(id))).toEqual(['b', 'c', 'd']);
+  });
+
+  it('never starts a range from an auto-repeated keystroke', () => {
+    const head = extendMultiSelect(ids, 'b', 1, true);
+    expect(head).toBeUndefined();
+    expect(multiSelectState.selected.size).toBe(0);
+    // A held key keeps extending a live range…
+    const next = extendMultiSelect(ids, extendMultiSelect(ids, 'b', 1) ?? '', 1, true);
+    expect(next).toBe('d');
+    // …but stops once a refresh ended it.
+    reconcileMultiSelect(['x', ...ids]);
+    expect(extendMultiSelect(['x', ...ids], 'd', -1, true)).toBeUndefined();
+    expect(isMultiSelected('x')).toBe(false);
+  });
+
+  it('starts afresh once the range was ended explicitly', () => {
+    const head = extendMultiSelect(ids, 'b', 1); // b, c — head c
+    endKeyboardRange();
+    extendMultiSelect(ids, head ?? '', -1);
+    // A new range from c upwards keeps b and c instead of shrinking to b.
+    expect(selectedIds()).toEqual(['b', 'c']);
+  });
+
+  it('ignores a cursor that is not in the list', () => {
+    expect(extendMultiSelect(ids, 'zz', 1)).toBeUndefined();
+    expect(multiSelectState.selected.size).toBe(0);
+  });
+
+  it('parks the shift-click anchor on the range anchor', () => {
+    extendMultiSelect(ids, 'b', 1);
+    expect(multiSelectState.anchor).toBe('b');
   });
 });

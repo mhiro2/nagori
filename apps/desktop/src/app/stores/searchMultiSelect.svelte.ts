@@ -14,11 +14,32 @@ export const multiSelectState = $state<MultiSelectState>({
   anchor: undefined,
 });
 
+// An in-progress keyboard range (Shift+↑/↓). Ids, not row indices, so the
+// range keeps meaning the same entries while it lasts. `baseline` is the
+// selection that existed before the range started: it always survives, so
+// shrinking the range back never drops a row the user picked individually.
+// Plain module state (not `$state`) — nothing renders from it directly.
+type KeyboardRange = {
+  anchor: string;
+  head: string;
+  baseline: ReadonlySet<string>;
+};
+
+let keyboardRange: KeyboardRange | undefined;
+
+// Every selection change made by something other than the range itself ends
+// the range, so the next Shift+↑/↓ starts a fresh one from the cursor. The
+// palette also ends it when the cursor moves by plain navigation.
+export const endKeyboardRange = (): void => {
+  keyboardRange = undefined;
+};
+
 export const isMultiSelected = (id: string): boolean => multiSelectState.selected.has(id);
 
 export const multiSelectSize = (): number => multiSelectState.selected.size;
 
 export const toggleMultiSelect = (id: string): void => {
+  endKeyboardRange();
   const next = new Set(multiSelectState.selected);
   if (next.has(id)) {
     next.delete(id);
@@ -33,6 +54,7 @@ export const toggleMultiSelect = (id: string): void => {
 };
 
 export const selectAllMulti = (ids: readonly string[]): void => {
+  endKeyboardRange();
   const current = multiSelectState.selected;
   const allCovered = current.size === ids.length && ids.every((id) => current.has(id));
   const lastId = ids.at(-1);
@@ -45,6 +67,7 @@ export const selectAllMulti = (ids: readonly string[]): void => {
 };
 
 export const clearMultiSelect = (): void => {
+  endKeyboardRange();
   if (multiSelectState.selected.size === 0 && multiSelectState.anchor === undefined) return;
   multiSelectState.selected = new Set();
   multiSelectState.anchor = undefined;
@@ -53,6 +76,7 @@ export const clearMultiSelect = (): void => {
 // Falls back to a single-id toggle when no anchor exists yet so the
 // first shift-click after a reset still does something visible.
 export const rangeSelectMulti = (orderedIds: readonly string[], targetId: string): void => {
+  endKeyboardRange();
   const targetIdx = orderedIds.indexOf(targetId);
   if (targetIdx < 0) return;
   const anchorId = multiSelectState.anchor;
@@ -74,9 +98,54 @@ export const rangeSelectMulti = (orderedIds: readonly string[], targetId: string
   multiSelectState.selected = next;
 };
 
+// Move the keyboard range's moving end one row (`step` 1 = down, -1 = up)
+// from the cursor and return the id the cursor should land on. The first press
+// anchors the range at the cursor row; pressing back towards the anchor
+// shrinks it again. The range only continues while the cursor still sits on
+// its moving end — navigating away with a plain arrow and pressing Shift
+// again starts a new range there, keeping what was selected so far. At the
+// top or bottom of the list the end stays put (no wrap-around, unlike plain
+// navigation), so the press only makes sure the edge row is selected.
+// An auto-repeated keystroke only continues a live range and never starts
+// one: when a refresh ends the range while the key is held, the repeats stop
+// rather than silently anchoring a new range that would sweep in the rows
+// that just arrived.
+export const extendMultiSelect = (
+  orderedIds: readonly string[],
+  cursorId: string,
+  step: 1 | -1,
+  repeat = false,
+): string | undefined => {
+  const cursorIdx = orderedIds.indexOf(cursorId);
+  if (cursorIdx < 0) return undefined;
+  const continuing =
+    keyboardRange !== undefined &&
+    keyboardRange.head === cursorId &&
+    orderedIds.includes(keyboardRange.anchor);
+  if (!continuing && repeat) return undefined;
+  const range =
+    continuing && keyboardRange !== undefined
+      ? keyboardRange
+      : { anchor: cursorId, head: cursorId, baseline: new Set(multiSelectState.selected) };
+  const head = orderedIds[cursorIdx + step] ?? cursorId;
+  const anchorIdx = orderedIds.indexOf(range.anchor);
+  const headIdx = orderedIds.indexOf(head);
+  const [start, end] = anchorIdx <= headIdx ? [anchorIdx, headIdx] : [headIdx, anchorIdx];
+  const next = new Set(range.baseline);
+  for (const id of orderedIds.slice(start, end + 1)) next.add(id);
+  multiSelectState.selected = next;
+  // A following Shift-click extends from the same anchor.
+  multiSelectState.anchor = range.anchor;
+  keyboardRange = { ...range, head };
+  return head;
+};
+
 // Drop ids that no longer appear in the result list so the status-bar
-// count doesn't lie about phantom selections the user can't see.
+// count doesn't lie about phantom selections the user can't see. A new
+// result set also ends any keyboard range: rows may have been inserted
+// inside it, and continuing would silently pull those new entries in.
 export const reconcileMultiSelect = (visibleIds: readonly string[]): void => {
+  endKeyboardRange();
   if (multiSelectState.selected.size === 0) return;
   const visible = new Set(visibleIds);
   const next = new Set<string>();

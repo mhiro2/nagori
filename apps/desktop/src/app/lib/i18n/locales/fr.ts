@@ -37,7 +37,7 @@ export const fr: Messages = {
     hints: {
       navigate: 'Naviguer',
       paste: 'Coller',
-      copyCombined: 'Copier ensemble',
+      copyCombined: (n) => `Copier dans l’ordre de la liste (${n.toLocaleString('fr')})`,
       multiSelect: 'Sélectionner',
       pin: 'Épingler',
       actions: 'Actions',
@@ -207,7 +207,7 @@ export const fr: Messages = {
     selectedCount: (n: number): string =>
       n <= 1 ? `${n} sélectionné` : `${n.toLocaleString('fr')} sélectionnés`,
     fullHistorySearch: 'Recherche dans tout l’historique',
-    combinedCopyHint: 'La copie combinée est enregistrée comme nouvel élément',
+    combinedCopyHint: 'Les lignes copiées sont réunies et enregistrées comme nouvel élément',
     clearSelection: 'Effacer la sélection',
     selectionCleared: 'Sélection effacée',
     autoPasteOff: 'Collage automatique désactivé — Accessibilité non accordée',
@@ -307,6 +307,16 @@ export const fr: Messages = {
     updateEntry: "Mettre à jour l'élément",
     updated: 'Mis à jour',
     updateFailed: "Impossible de mettre à jour l'élément :",
+    fillTemplate: 'Remplir les champs…',
+    fillForm: {
+      title: 'Remplir les champs',
+      hint: 'Chaque {{champ}} est demandé une fois et rempli partout où il apparaît. L’élément épinglé reste inchangé et le texte rempli n’est pas enregistré.',
+      fill: 'Remplir',
+      cancel: 'Annuler',
+      noFields: 'Cet élément épinglé ne contient aucun champ {{champ}} à remplir.',
+      tooLarge: 'Le texte rempli dépasse la taille maximale d’un élément.',
+      tooManyFields: (n) => `Cet élément épinglé a plus de ${n} champs différents à remplir.`,
+    },
     nameForm: {
       title: 'Nommer cet élément',
       name: 'Nom',

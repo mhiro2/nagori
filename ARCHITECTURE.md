@@ -1969,7 +1969,20 @@ not duplicate runtime logic.
   options retain palette confirmation; Space confirms a focused result without
   consuming spaces typed into search. During multi-selection a plain row click
   clears the group and selects the clicked row without executing it; explicit
-  confirm / copy bindings keep the combined-copy behavior.
+  confirm / copy bindings keep the combined-copy behavior. Shift+↑/↓
+  (`multi-extend-next` / `multi-extend-prev`) grows or shrinks a contiguous
+  range from the cursor (`extendMultiSelect`). The range is held by entry id —
+  anchor, moving end, and the selection that existed before it started, which
+  always survives shrinking. Any other selection change, plain navigation
+  (arrows, Home / End, hovering onto another row), showing the palette again,
+  or a new result set
+  (`reconcileMultiSelect`) ends the range, and the next press anchors afresh at
+  the cursor. An auto-repeated press never starts a range, so holding the chord
+  while a capture lands stops instead of sweeping the new row in. The chord does
+  nothing while the expanded preview hides the list, and, like Home / End, it
+  belongs to the search box's text selection while the query holds text
+  (`targetHoldsText`, checked after the chord resolved to the range, so a user
+  remap of Shift+↑/↓ still fires there).
 - `SearchEmptyState.svelte` — replaces an empty result list with distinct
   loading, search-error, no-query-match, no-filter-match, paused-capture, and
   first-capture guidance. Search errors offer retry; query/filter misses offer
@@ -2101,9 +2114,10 @@ not duplicate runtime logic.
   version and stay silent) and multi-selection changes. Empty results are left
   to the empty state's own status message, and paging to the list footer, so
   no change is announced twice. While rows are multi-selected, the status bar
-  shows a selection bar with the count, an explicit *Copy combined* button and
-  *Clear selection*, and the footer hints offer the multi-select toggle so the
-  mode is discoverable by mouse.
+  shows a selection bar with the count, an explicit *Copy in list order (n)*
+  button (the join runs top to bottom as listed, which can be the reverse of
+  copy order) and *Clear selection*, and the footer hints offer the
+  multi-select toggle so the mode is discoverable by mouse.
 - Placement and size (`commands/window_commands.rs`, `Palette.svelte`). Each
   open centres the palette on the monitor under the cursor — not the active
   window's: that needs per-platform window-list access (and Wayland withholds
@@ -2377,7 +2391,33 @@ not duplicate runtime logic.
   indexer on. *Name…* (`EntryLabelForm.svelte`) opens a small form for
   the name and comma-separated aliases (`get_entry_label` /
   `set_entry_label`); saving pins the entry and refreshes the list, where
-  `ResultItem.svelte` leads a named row with its name in bold.
+  `ResultItem.svelte` leads a named row with its name in bold. A named
+  text pin also offers *Fill in fields…* (`TemplateFillForm.svelte`,
+  `lib/templateFields.ts`): `{{name}}` placeholders in its body (one line,
+  no braces inside, at most 64 characters, trimmed) are asked once each, in
+  order of first appearance — at most 32 distinct fields, beyond which the
+  pin is refused rather than opening an unwieldy form — and every occurrence is substituted in a single
+  literal pass — values are never re-expanded, evaluated, or looked up from
+  the environment or clipboard. Fields are read only by this explicit action,
+  so a plain paste always uses the stored text and braces in ordinary code
+  are never interpreted. An empty field blocks filling (a lone space or line
+  break counts as a value, since values are inserted literally), and a result over
+  `max_entry_size_bytes` is refused (read from the settings store, or fetched
+  when the window has not loaded it; a failed read fails the action instead
+  of guessing a limit). The filled text opens in the editor as
+  a one-off output: *Paste* / *Copy* go through the palette's own clipboard
+  path (so the write is not captured back into the history, except on
+  Wayland, whose adapter does not recognise its own writes yet), while
+  *Update item* and *Save as new entry* are not offered and the text is not
+  kept as the session's remembered result. The size limit is computed before
+  the text is built and re-checked when an edited fill is pasted or copied,
+  and starting any other action drops the filled text at once. The editor's
+  own copy / cut of a filled text is routed through the same path as *Copy*,
+  so it is size-checked and kept out of the history like the button; a cut
+  removes the selection only after the copy succeeded. Closing the form hands
+  focus to the filled text's editor (or the panel on cancel), so the next
+  Enter stays inside the inspector instead of reaching the palette's paste. Cancelling, re-targeting, or closing the
+  inspector drops the typed values.
   Clearing the whole history is not offered here — that destructive action
   lives on the tray menu and the palette's own `clear-history` chord, both
   behind the confirmation dialog described below.

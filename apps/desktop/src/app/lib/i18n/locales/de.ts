@@ -38,7 +38,7 @@ export const de: Messages = {
     hints: {
       navigate: 'Navigieren',
       paste: 'Einfügen',
-      copyCombined: 'Zusammen kopieren',
+      copyCombined: (n) => `In Listenreihenfolge kopieren (${n.toLocaleString('de')})`,
       multiSelect: 'Auswählen',
       pin: 'Anheften',
       actions: 'Aktionen',
@@ -206,7 +206,7 @@ export const de: Messages = {
     selectedCount: (n: number): string =>
       n === 1 ? '1 ausgewählt' : `${n.toLocaleString('de')} ausgewählt`,
     fullHistorySearch: 'Suche im gesamten Verlauf',
-    combinedCopyHint: 'Kombiniertes Kopieren wird als neuer Eintrag gespeichert',
+    combinedCopyHint: 'Die kopierten Zeilen werden verbunden und als neuer Eintrag gespeichert',
     clearSelection: 'Auswahl aufheben',
     selectionCleared: 'Auswahl aufgehoben',
     autoPasteOff: 'Auto-Einfügen aus — Accessibility nicht erteilt',
@@ -308,6 +308,16 @@ export const de: Messages = {
     updateEntry: 'Eintrag aktualisieren',
     updated: 'Aktualisiert',
     updateFailed: 'Eintrag konnte nicht aktualisiert werden:',
+    fillTemplate: 'Felder ausfüllen…',
+    fillForm: {
+      title: 'Felder ausfüllen',
+      hint: 'Jedes {{Feld}} wird einmal abgefragt und überall eingesetzt, wo es vorkommt. Die Anheftung bleibt unverändert, der ausgefüllte Text wird nicht gespeichert.',
+      fill: 'Ausfüllen',
+      cancel: 'Abbrechen',
+      noFields: 'Diese Anheftung enthält keine {{Feld}}-Platzhalter.',
+      tooLarge: 'Der ausgefüllte Text überschreitet die Größengrenze für Einträge.',
+      tooManyFields: (n) => `Diese Anheftung hat mehr als ${n} verschiedene Felder.`,
+    },
     nameForm: {
       title: 'Diesen Eintrag benennen',
       name: 'Name',

@@ -46,7 +46,9 @@ export type Messages = {
     hints: {
       navigate: string;
       paste: string;
-      copyCombined: string;
+      // The combined copy joins rows top to bottom as listed, which can be
+      // the reverse of the order they were copied in — the label says so.
+      copyCombined: CountFormatter;
       // Toggles the highlighted row into the multi-selection.
       multiSelect: string;
       pin: string;
@@ -373,6 +375,21 @@ export type Messages = {
     updateEntry: string;
     updated: string;
     updateFailed: string;
+    // Picker item on a named text pin: fill its `{{field}}` placeholders.
+    fillTemplate: string;
+    fillForm: {
+      title: string;
+      // Under the inputs: how fields work and that the result is not kept.
+      hint: string;
+      fill: string;
+      cancel: string;
+      // The pin has no `{{field}}` placeholders.
+      noFields: string;
+      // The filled text exceeds the entry size limit.
+      tooLarge: string;
+      // The pin asks for more distinct fields than the form offers.
+      tooManyFields: CountFormatter;
+    };
     nameForm: {
       title: string;
       name: string;
@@ -825,7 +842,7 @@ export const en: Messages = {
     hints: {
       navigate: 'Navigate',
       paste: 'Paste',
-      copyCombined: 'Copy combined',
+      copyCombined: (n) => `Copy in list order (${n.toLocaleString('en')})`,
       multiSelect: 'Select',
       pin: 'Pin',
       actions: 'Actions',
@@ -973,7 +990,7 @@ export const en: Messages = {
     entryCount: (n) => (n === 1 ? '1 item' : `${n.toLocaleString('en')} items`),
     selectedCount: (n) => (n === 1 ? '1 selected' : `${n.toLocaleString('en')} selected`),
     fullHistorySearch: 'Full-history search',
-    combinedCopyHint: 'Combined copy is saved as a new item',
+    combinedCopyHint: 'The copied rows are joined and saved as a new item',
     clearSelection: 'Clear selection',
     selectionCleared: 'Selection cleared',
     autoPasteOff: 'Auto-paste off — Accessibility not granted',
@@ -1071,6 +1088,16 @@ export const en: Messages = {
     updateEntry: 'Update item',
     updated: 'Updated',
     updateFailed: "Couldn't update the item:",
+    fillTemplate: 'Fill in fields…',
+    fillForm: {
+      title: 'Fill in fields',
+      hint: 'Each {{field}} is asked once and filled everywhere it appears. The pin stays unchanged and the filled text is not saved.',
+      fill: 'Fill in',
+      cancel: 'Cancel',
+      noFields: 'This pin has no {{field}} placeholders to fill.',
+      tooLarge: 'The filled text is larger than the item size limit.',
+      tooManyFields: (n) => `This pin has more than ${n} different fields to fill.`,
+    },
     nameForm: {
       title: 'Name this item',
       name: 'Name',

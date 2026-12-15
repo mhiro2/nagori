@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
 
   import {
     cancelAiAction,
     copyTextFromPalette,
     getAiAvailability,
     getEditableEntryText,
+    getSettings,
     getEntryLabel,
     pasteTextFromPalette,
     recognizeImageText,
@@ -18,6 +19,13 @@
   import { describeError, isCancelledError } from '../lib/errors';
   import { messages } from '../lib/i18n/index.svelte';
   import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
+  import {
+    MAX_TEMPLATE_FIELDS,
+    filledByteLength,
+    fillTemplate,
+    templateFieldNames,
+    utf8ByteLength,
+  } from '../lib/templateFields';
   import type {
     AiAvailability,
     AiDeltaEvent,
@@ -34,10 +42,12 @@
   import { runSessionEndingAction } from '../stores/paletteSession.svelte';
   import { reloadPreview } from '../stores/searchPreview.svelte';
   import { refreshCurrent } from '../stores/searchQuery.svelte';
+  import { settingsState } from '../stores/settings.svelte';
   import ActionPicker from './ActionPicker.svelte';
   import ActionRunPanel from './ActionRunPanel.svelte';
   import CompactPreview from './CompactPreview.svelte';
   import EntryLabelForm from './EntryLabelForm.svelte';
+  import TemplateFillForm from './TemplateFillForm.svelte';
 
   // One `nagori://ai/*` event, tagged with its channel so a held event can be
   // replayed through the same handler as a live one.
@@ -125,6 +135,18 @@
   let namingLabel = $state<EntryLabel | null>(null);
   let namingBusy = $state(false);
   let namingError = $state<string | undefined>(undefined);
+
+  // Filling a named pin's `{{fields}}`: the work area shows one input per
+  // field. `filling` holds the pin's text while the form is up; the filled
+  // copy then opens in the editor as a one-off output (`filledOutput`) that
+  // can be pasted or copied but never stored — no update, no save, and not
+  // remembered for the session, so the typed values leave no trace.
+  let filling = $state<{ text: string; fields: string[]; limit: number } | undefined>(undefined);
+  let fillError = $state<string | undefined>(undefined);
+  let filledOutput = $state(false);
+  // The entry size limit the filled output answers to, fixed when the form
+  // opened from the live settings.
+  let filledLimit = 0;
 
   let quickRunningVisible = $state(false);
   let quickRunningTimer: ReturnType<typeof setTimeout> | undefined;
@@ -330,11 +352,8 @@
   const resetRun = (): void => {
     runToken += 1;
     cancelRequested = false;
-    editing = false;
-    editedEntryId = undefined;
-    naming = false;
+    leaveEditAndNaming();
     namingBusy = false;
-    namingError = undefined;
     aiStarting = false;
     earlyAiEvents = [];
     if (aiRequestId !== undefined) void cancelAiAction(aiRequestId);
@@ -485,6 +504,13 @@
     editedEntryId = undefined;
     naming = false;
     namingError = undefined;
+    filling = undefined;
+    fillError = undefined;
+    // A filled-in text never outlives its own output: dropping it here means
+    // whatever runs next cannot briefly offer it to *Save* or remember it
+    // while its own result is still loading.
+    if (filledOutput) lastResult = undefined;
+    filledOutput = false;
   };
 
   // Text-shaped entries whose body the palette may show can be edited; images
@@ -503,7 +529,10 @@
     restored = false;
     runError = undefined;
     resetResultFeedback();
-    naming = false;
+    leaveEditAndNaming();
+    // Nothing is editable until the body arrives: the previous edit must not
+    // stay in the editor, where typing would remember it as a transform result.
+    lastResult = undefined;
     try {
       const text = await getEditableEntryText(entryId);
       if (token !== runToken) return;
@@ -515,6 +544,84 @@
       runError = describeError(err);
       lastResult = undefined;
     }
+  };
+
+  // Only a named pin offers its fields: naming is how a snippet is marked as
+  // kept for reuse, and limiting the action to those keeps `{{` in ordinary
+  // copied code from ever being treated as a field.
+  const isNamedPin = (item: SearchResultDto): boolean => item.pinned && item.label !== undefined;
+
+  // Load the pin's text and ask for its fields. A pin without fields says so
+  // in the work area instead of opening an empty form.
+  const startFillTemplate = async (): Promise<void> => {
+    if (!target || !isTauri() || busy) return;
+    const token = ++runToken;
+    const entryId = target.id;
+    lastResult = undefined;
+    restored = false;
+    runError = undefined;
+    resetResultFeedback();
+    leaveEditAndNaming();
+    try {
+      const [text, limit] = await Promise.all([getEditableEntryText(entryId), entrySizeLimit()]);
+      if (token !== runToken) return;
+      const fields = templateFieldNames(text);
+      if (fields.length === 0) {
+        runError = t.actionMenu.fillForm.noFields;
+        return;
+      }
+      if (fields.length > MAX_TEMPLATE_FIELDS) {
+        runError = t.actionMenu.fillForm.tooManyFields(MAX_TEMPLATE_FIELDS);
+        return;
+      }
+      filling = { text, fields, limit };
+    } catch (err) {
+      if (token !== runToken) return;
+      runError = describeError(err);
+    }
+  };
+
+  // The user's entry size limit. Read from the settings store, or fetched when
+  // this window has not loaded it yet — never a guessed default, which could
+  // be larger than what the user chose. A failed fetch fails the action.
+  const entrySizeLimit = async (): Promise<number> =>
+    settingsState.settings?.maxEntrySizeBytes ?? (await getSettings()).maxEntrySizeBytes;
+  // The filled text stays within the entry size limit through later edits
+  // too, so the editor cannot grow it past what the form would refuse.
+  const filledOutputTooLarge = (text: string): boolean =>
+    filledOutput && utf8ByteLength(text) > filledLimit;
+
+  const submitFill = (values: ReadonlyMap<string, string>): void => {
+    if (filling === undefined) return;
+    if (filledByteLength(filling.text, values) > filling.limit) {
+      fillError = t.actionMenu.fillForm.tooLarge;
+      return;
+    }
+    const filled = fillTemplate(filling.text, values);
+    filledLimit = filling.limit;
+    filling = undefined;
+    fillError = undefined;
+    lastResult = filled;
+    editing = true;
+    editedEntryId = undefined;
+    filledOutput = true;
+    void focusAfterFillForm();
+  };
+
+  // The fill form unmounts with the focus still in one of its controls, which
+  // would drop it to the document body — past this panel's keydown guard, so
+  // the next Enter would reach the palette and paste the pin's raw text.
+  // Hand focus to the filled text's editor, or to the panel when the form was
+  // cancelled.
+  const focusAfterFillForm = async (): Promise<void> => {
+    await tick();
+    const editor = panelEl?.querySelector<HTMLTextAreaElement>('textarea.editor');
+    (editor ?? panelEl)?.focus();
+  };
+
+  const cancelFill = (): void => {
+    leaveEditAndNaming();
+    void focusAfterFillForm();
   };
 
   // Read the text in an image entry on device. The text lands in the work
@@ -575,7 +682,9 @@
   const editText = (text: string): void => {
     lastResult = text;
     updateOk = false;
-    if (target && editedEntryId === undefined) rememberActionResult(target.id, text);
+    if (target && editedEntryId === undefined && !filledOutput) {
+      rememberActionResult(target.id, text);
+    }
   };
 
   const updateEntry = async (): Promise<void> => {
@@ -614,9 +723,7 @@
     restored = false;
     runError = undefined;
     resetResultFeedback();
-    editing = false;
-    editedEntryId = undefined;
-    namingError = undefined;
+    leaveEditAndNaming();
     // A save from an earlier form may still be in flight; its completion is
     // fenced by `runToken`, so this form starts unblocked.
     namingBusy = false;
@@ -691,6 +798,27 @@
         run: () => void startEditEntry(),
       };
     })(),
+    ...(target && isNamedPin(target)
+      ? [
+          (() => {
+            const kindOk = editableKind(target.kind);
+            const sensitivityOk = editableSensitivity(target);
+            return {
+              key: 'entry-fill-template',
+              label: t.actionMenu.fillTemplate,
+              isAi: false,
+              disabled: busy || !kindOk || !sensitivityOk,
+              reason: !kindOk
+                ? inapplicableReason(target.kind)
+                : !sensitivityOk
+                  ? t.actionMenu.notEditable
+                  : undefined,
+              pending: false,
+              run: () => void startFillTemplate(),
+            };
+          })(),
+        ]
+      : []),
     ...(imageTextRecognitionSupported()
       ? [
           (() => {
@@ -769,7 +897,7 @@
     setError: (value: string | undefined) => void,
     timerRef: { value: FlashTimer; attempt: number },
     fn: () => Promise<void>,
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const token = runToken;
     const targetId = target?.id;
     const attempt = ++timerRef.attempt;
@@ -781,18 +909,20 @@
     setError(undefined);
     try {
       await fn();
-      if (!isCurrent()) return;
+      if (!isCurrent()) return true;
       setOk(true);
       timerRef.value = setTimeout(() => {
         if (!isCurrent()) return;
         timerRef.value = undefined;
         setOk(false);
       }, FLASH_MS);
+      return true;
     } catch (err) {
       // `cancelled`: the palette was dismissed before the copy could land.
-      if (!isCurrent() || isCancelledError(err)) return;
+      if (!isCurrent() || isCancelledError(err)) return false;
       setOk(false);
       setError(describeError(err));
+      return false;
     }
   };
 
@@ -815,9 +945,46 @@
     },
   };
 
-  const copyResult = (): Promise<void> => {
+  const copyResult = async (): Promise<void> => {
     const text = lastResult;
-    if (text === undefined) return Promise.resolve();
+    if (text !== undefined) await copyText(text);
+  };
+
+  // The editor's own copy / cut of a filled text would write it straight from
+  // the webview, skipping both the size check and the app's clipboard path
+  // (whose write the capture loop recognises and keeps out of the history).
+  // Route the selection through the same path as *Copy* instead; a cut also
+  // removes the selection from the editor. Other results keep the native
+  // behaviour.
+  const routeEditorClipboard = (event: ClipboardEvent, cut: boolean): void => {
+    const editor = event.currentTarget;
+    if (!filledOutput || !(editor instanceof HTMLTextAreaElement)) return;
+    event.preventDefault();
+    const { selectionStart: start, selectionEnd: end } = editor;
+    const before = editor.value;
+    const selected = before.slice(start, end);
+    if (selected === '') return;
+    const token = runToken;
+    void (async () => {
+      // A cut removes the selection only once it is on the clipboard, so a
+      // refused or failed copy leaves the text where it was — and only while
+      // the same filled output is still on screen in the editor it was cut
+      // from. Without that, a copy landing after the inspector closed or moved
+      // on would write the remains back as an ordinary (remembered) result.
+      const copied = await copyText(selected);
+      if (!cut || !copied || token !== runToken || !filledOutput) return;
+      if (!editor.isConnected || editor.value !== before) return;
+      editor.setRangeText('', start, end, 'end');
+      editText(editor.value);
+    })();
+  };
+
+  // Resolves to whether the text reached the clipboard.
+  const copyText = (text: string): Promise<boolean> => {
+    if (filledOutputTooLarge(text)) {
+      copyError = t.actionMenu.fillForm.tooLarge;
+      return Promise.resolve(false);
+    }
     return flashOk(
       (v) => (copyOk = v),
       (v) => (copyError = v),
@@ -836,6 +1003,10 @@
     if (text === undefined || !isTauri()) return;
     const token = runToken;
     pasteError = undefined;
+    if (filledOutputTooLarge(text)) {
+      pasteError = t.actionMenu.fillForm.tooLarge;
+      return;
+    }
     try {
       await runSessionEndingAction(() => pasteTextFromPalette(text));
     } catch (err) {
@@ -1138,7 +1309,7 @@
       <ActionPicker
         items={pickerItems}
         aiBadge={t.actionMenu.aiBadge}
-        compact={phase !== 'idle' || naming}
+        compact={phase !== 'idle' || naming || filling !== undefined}
       />
 
       {#if noneApplicableReason}
@@ -1175,6 +1346,19 @@
       {/key}
     {/if}
 
+    {#if filling && target}
+      {#key target.id}
+        <TemplateFillForm
+          fields={filling.fields}
+          labels={t.actionMenu.fillForm}
+          errorMessage={fillError}
+          onFill={submitFill}
+          onChange={() => (fillError = undefined)}
+          onCancel={cancelFill}
+        />
+      {/key}
+    {/if}
+
     <ActionRunPanel
       {phase}
       text={workText}
@@ -1204,11 +1388,13 @@
       {updating}
       onStartEdit={startEditResult}
       onEditText={editText}
+      onEditorClipboard={routeEditorClipboard}
       onUpdate={() => void updateEntry()}
       {copyOk}
       {saveOk}
       {saving}
       canSave={isTauri()}
+      offerSave={!filledOutput}
       canPaste={isTauri()}
       onCopy={() => void copyResult()}
       onPaste={() => void pasteResult()}

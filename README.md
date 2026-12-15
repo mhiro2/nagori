@@ -119,9 +119,12 @@ compatibility matrix and troubleshooting.
 
 With auto-paste disabled, every format choice copies the entry and returns to
 the previous window for manual paste. The palette's action labels and shortcut
-hints reflect the current mode and your configured keys. During multi-selection,
-a plain row click clears the group and selects that row without copying it;
-Enter explicitly copies the selected group.
+hints reflect the current mode and your configured keys. **Shift+↑/↓** grows or
+shrinks a contiguous multi-selection from the highlighted row (from an empty
+search box or the focused list; with text typed it selects text in the search
+box instead). During multi-selection, a plain row click clears the group and
+selects that row without copying it; Enter explicitly copies the selected group,
+joined top to bottom in list order.
 
 Paste-failure and skipped-capture notices expand to show recovery guidance while
 the palette's actions and settings stay available. Empty states distinguish
@@ -188,7 +191,10 @@ OS-downloaded language packs / embedding assets. See
 - Named pins and edit-before-paste: give a clip your own name and aliases
   ("PR review request", "shipping address") to find it by those words, edit a
   clip or an action result in the action panel and paste the edit once, or
-  update the saved clip with it.
+  update the saved clip with it. A named pin with `{{field}}` placeholders can
+  be filled in from the action panel: each field is asked once and filled
+  everywhere it appears, and the filled text is pasted or copied without
+  changing the pin or being saved.
 - Recall-oriented result rows: a language badge on code (JSON / SQL / Rust / …,
   detected on-device), a strong-brand badge on known URLs (GitHub / YouTube /
   …, from the hostname alone — no network), and pixel dimensions, file size,

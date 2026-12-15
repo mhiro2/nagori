@@ -26,6 +26,8 @@ export type PaletteAction =
   | 'open-settings'
   | 'multi-toggle'
   | 'multi-select-all'
+  | 'multi-extend-next'
+  | 'multi-extend-prev'
   | 'close';
 
 export type Binding = {
@@ -71,6 +73,11 @@ export const PALETTE_BINDINGS: readonly Binding[] = [
   // would break the input's native select-all-text behaviour.)
   { action: 'multi-toggle', key: 'j', meta: true },
   { action: 'multi-select-all', key: 'a', meta: true, shift: true },
+  // Shift+↑/↓ grows or shrinks a contiguous multi-selection from the cursor,
+  // the list-view convention. Inside a search box holding text the same chord
+  // extends the text selection instead (see `yieldsToTextField`).
+  { action: 'multi-extend-next', key: 'ArrowDown', shift: true },
+  { action: 'multi-extend-prev', key: 'ArrowUp', shift: true },
   // Cmd+Y matches the Finder "Quick Look" menu accelerator; plain Space
   // would conflict with typing a literal space into the search box and is
   // intentionally avoided here for the same reason multi-toggle uses
@@ -435,6 +442,13 @@ export const yieldsToTextField = (event: KeyboardEvent, platform?: Platform): bo
   if (isCaretMoveChord(event)) return event.target.value !== '';
   return false;
 };
+
+/// True while the keystroke lands in a text field holding text. The range
+/// selection (Shift+↑/↓ by default) checks this *after* the chord resolved to
+/// it, so inside a typed query the chord keeps extending the text selection,
+/// while a user remap of the same chord to another action still fires.
+export const targetHoldsText = (event: KeyboardEvent): boolean =>
+  isTextEntryElement(event.target) && event.target.value !== '';
 
 export const resolveAction = (
   event: KeyboardEvent,

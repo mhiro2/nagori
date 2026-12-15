@@ -108,6 +108,7 @@ import {
   getAiAvailability,
   getEditableEntryText,
   getEntryLabel,
+  getSettings,
   pasteTextFromPalette,
   recognizeImageText,
   runQuickAction,
@@ -122,6 +123,7 @@ import { forgetActionResult } from '../stores/actionResult.svelte';
 import { aiActionsSupported, imageTextRecognitionSupported } from '../stores/capabilities.svelte';
 import { reloadPreview } from '../stores/searchPreview.svelte';
 import { refreshCurrent } from '../stores/searchQuery.svelte';
+import { settingsState } from '../stores/settings.svelte';
 import { sampleSearchResult } from '../test-helpers/fixtures';
 import ActionInspector from './ActionInspector.svelte';
 
@@ -140,6 +142,11 @@ const sampleEntry = (overrides: Partial<EntryDto> = {}): EntryDto => ({
   representationSummary: [],
   ...overrides,
 });
+
+const REVIEW =
+  '{{対象}} のレビューをお願いします。希望日は {{期限}} です。気になる点は {{対象}} の PR にコメントしてください。';
+const namedPin = (overrides: Partial<SearchResultDto> = {}): SearchResultDto =>
+  sample({ pinned: true, label: 'レビュー依頼', ...overrides });
 
 // The streaming text actions the inspector surfaces (Translate is CLI-only).
 const TEXT_ACTIONS: AiActionId[] = [
@@ -471,6 +478,26 @@ describe('ActionInspector', () => {
     expect(queryByTestId('action-update-entry')).toBeNull();
   });
 
+  it('clears the previous edit while the entry body reloads', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getEditableEntryText).mockResolvedValueOnce('first body');
+    const { getByTestId, queryByTestId } = render(ActionInspector, {
+      props: { open: true, target: sample(), onClose: () => {} },
+    });
+    await user.click(getByTestId('entry-edit'));
+    await user.type(getByTestId('action-result-editor'), ' edited');
+    let finish: ((text: string) => void) | undefined;
+    vi.mocked(getEditableEntryText).mockImplementationOnce(
+      () => new Promise<string>((resolve) => (finish = resolve)),
+    );
+    await user.click(getByTestId('entry-edit'));
+    expect(queryByTestId('action-result-editor')).toBeNull();
+    expect(queryByTestId('action-result')).toBeNull();
+    finish?.('first body');
+    await flush();
+    expect((getByTestId('action-result-editor') as HTMLTextAreaElement).value).toBe('first body');
+  });
+
   it('extracts the text of an image into an editable result', async () => {
     vi.mocked(imageTextRecognitionSupported).mockReturnValue(true);
     vi.mocked(recognizeImageText).mockResolvedValue({
@@ -527,6 +554,334 @@ describe('ActionInspector', () => {
     expect(extract().disabled).toBe(true);
     expect(extract().getAttribute('title')).toBe("Masked images aren't read.");
     vi.mocked(imageTextRecognitionSupported).mockReturnValue(false);
+  });
+
+  describe('filling in a named pin', () => {
+    beforeEach(() => {
+      vi.mocked(getSettings).mockResolvedValue({ maxEntrySizeBytes: 512 * 1024 } as Awaited<
+        ReturnType<typeof getSettings>
+      >);
+    });
+
+    afterEach(() => {
+      settingsState.settings = undefined;
+    });
+
+    it('asks once per field and opens the filled text as a one-off output', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getEditableEntryText).mockResolvedValue(REVIEW);
+      const { getByTestId, getAllByTestId, getByRole, queryByTestId, queryByRole } = render(
+        ActionInspector,
+        { props: { open: true, target: namedPin(), onClose: () => {} } },
+      );
+      await user.click(getByTestId('entry-fill-template'));
+      const inputs = getAllByTestId('template-field');
+      expect(inputs).toHaveLength(2);
+      const submit = getByTestId('template-fill-submit') as HTMLButtonElement;
+      expect(submit.disabled).toBe(true);
+
+      await user.type(inputs[0]!, 'nagori#12{Shift>}{Enter}{/Shift}本文');
+      // A blank field blocks filling.
+      expect(submit.disabled).toBe(true);
+      await user.type(inputs[1]!, '金曜');
+      await user.click(submit);
+
+      const editor = getByTestId('action-result-editor') as HTMLTextAreaElement;
+      expect(editor.value).toBe(
+        'nagori#12\n本文 のレビューをお願いします。希望日は 金曜 です。気になる点は nagori#12\n本文 の PR にコメントしてください。',
+      );
+      expect(queryByTestId('template-fill-form')).toBeNull();
+      // Neither replacing the pin nor keeping the filled text is offered.
+      expect(queryByTestId('action-update-entry')).toBeNull();
+      expect(queryByRole('button', { name: 'Save as new entry' })).toBeNull();
+
+      await user.click(getByRole('button', { name: /^Copy$/ }));
+      expect(copyTextFromPalette).toHaveBeenLastCalledWith(editor.value);
+      await user.click(getByRole('button', { name: /^Paste$/ }));
+      expect(pasteTextFromPalette).toHaveBeenLastCalledWith(editor.value);
+      expect(updateEntryText).not.toHaveBeenCalled();
+      expect(saveAiResult).not.toHaveBeenCalled();
+    });
+
+    it('does not remember the filled text for the session', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+      const target = namedPin();
+      const { getByTestId, queryByTestId, rerender } = render(ActionInspector, {
+        props: { open: true, target, onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      await user.type(getByTestId('template-field'), 'Ada');
+      await user.click(getByTestId('template-fill-submit'));
+      await user.type(getByTestId('action-result-editor'), '!');
+      await rerender({ open: false, target, onClose: () => {} });
+      await rerender({ open: true, target, onClose: () => {} });
+      await flush();
+      expect(queryByTestId('action-result-editor')).toBeNull();
+      expect(getByTestId('action-inspector').textContent).not.toContain('Ada');
+    });
+
+    it('discards the typed values on cancel without touching the clipboard', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+      const { getByTestId, getByRole, queryByTestId } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      await user.type(getByTestId('template-field'), 'Ada');
+      await user.click(getByRole('button', { name: 'Cancel' }));
+      expect(queryByTestId('template-fill-form')).toBeNull();
+      await user.click(getByTestId('entry-fill-template'));
+      expect((getByTestId('template-field') as HTMLTextAreaElement).value).toBe('');
+      expect(copyTextFromPalette).not.toHaveBeenCalled();
+      expect(pasteTextFromPalette).not.toHaveBeenCalled();
+    });
+
+    it('drops the form when re-targeted to another entry', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+      const { getByTestId, queryByTestId, rerender } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      await rerender({ open: true, target: namedPin({ id: 'other' }), onClose: () => {} });
+      expect(queryByTestId('template-fill-form')).toBeNull();
+    });
+
+    it('says so when the pin has no fields, leaving unclosed braces alone', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getEditableEntryText).mockResolvedValue('fn main() { {{ }} {{open');
+      const { getByTestId, queryByTestId, getByRole } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      expect(queryByTestId('template-fill-form')).toBeNull();
+      expect(getByRole('alert').textContent).toContain('no {{field}} placeholders');
+    });
+
+    it('refuses a filled text larger than the entry size limit', async () => {
+      const user = userEvent.setup();
+      settingsState.settings = { maxEntrySizeBytes: 16 } as unknown as NonNullable<
+        typeof settingsState.settings
+      >;
+      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+      const { getByTestId, queryByTestId, getByRole } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      await user.type(getByTestId('template-field'), 'a much longer name');
+      await user.click(getByTestId('template-fill-submit'));
+      expect(getByRole('alert').textContent).toContain('size limit');
+      expect(queryByTestId('action-result-editor')).toBeNull();
+    });
+
+    it('keeps an edited fill within the size limit on copy and paste', async () => {
+      const user = userEvent.setup();
+      settingsState.settings = { maxEntrySizeBytes: 16 } as unknown as NonNullable<
+        typeof settingsState.settings
+      >;
+      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+      const { getByTestId, getByRole, getAllByRole } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      await user.type(getByTestId('template-field'), 'Ada');
+      await user.click(getByTestId('template-fill-submit'));
+      await user.type(getByTestId('action-result-editor'), ' and a much longer tail');
+      await user.click(getByRole('button', { name: /^Copy$/ }));
+      await user.click(getByRole('button', { name: /^Paste$/ }));
+      expect(copyTextFromPalette).not.toHaveBeenCalled();
+      expect(pasteTextFromPalette).not.toHaveBeenCalled();
+      expect(getAllByRole('alert').some((el) => el.textContent?.includes('size limit'))).toBe(true);
+    });
+
+    it('drops the filled text as soon as another action starts', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getEditableEntryText).mockResolvedValueOnce('Hi {{name}}');
+      const { getByTestId, queryByTestId, queryByRole } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      await user.type(getByTestId('template-field'), 'Ada');
+      await user.click(getByTestId('template-fill-submit'));
+      // Edit text: its body is still loading when the work area resets.
+      let finish: ((text: string) => void) | undefined;
+      vi.mocked(getEditableEntryText).mockImplementationOnce(
+        () => new Promise<string>((resolve) => (finish = resolve)),
+      );
+      await user.click(getByTestId('entry-edit'));
+      expect(queryByTestId('action-result-editor')).toBeNull();
+      expect(queryByRole('button', { name: 'Save as new entry' })).toBeNull();
+      finish?.('Hi {{name}}');
+      await flush();
+      expect((getByTestId('action-result-editor') as HTMLTextAreaElement).value).toBe(
+        'Hi {{name}}',
+      );
+    });
+
+    it('reads the size limit when this window has not loaded settings, and fails closed', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getSettings).mockResolvedValueOnce({ maxEntrySizeBytes: 8 } as Awaited<
+        ReturnType<typeof getSettings>
+      >);
+      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+      const { getByTestId, getByRole, queryByTestId } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      await user.type(getByTestId('template-field'), 'Ada Lovelace');
+      await user.click(getByTestId('template-fill-submit'));
+      expect(getByRole('alert').textContent).toContain('size limit');
+
+      await user.click(getByRole('button', { name: 'Cancel' }));
+      vi.mocked(getSettings).mockRejectedValueOnce(new Error('settings unavailable'));
+      await user.click(getByTestId('entry-fill-template'));
+      expect(queryByTestId('template-fill-form')).toBeNull();
+      expect(getByRole('alert').textContent).toContain('settings unavailable');
+    });
+
+    it('refuses a pin with more fields than the form offers', async () => {
+      const user = userEvent.setup();
+      const text = Array.from({ length: 40 }, (_, index) => `{{f${index}}}`).join(' ');
+      vi.mocked(getEditableEntryText).mockResolvedValue(text);
+      const { getByTestId, queryByTestId, getByRole } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      expect(queryByTestId('template-fill-form')).toBeNull();
+      expect(getByRole('alert').textContent).toContain('more than 32');
+    });
+
+    it('routes the editor copy and cut of a filled text through the app clipboard path', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}!');
+      const { getByTestId } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      await user.type(getByTestId('template-field'), 'Ada');
+      await user.click(getByTestId('template-fill-submit'));
+      const editor = getByTestId('action-result-editor') as HTMLTextAreaElement;
+      editor.setSelectionRange(3, 6);
+      const copy = new Event('copy', { bubbles: true, cancelable: true });
+      editor.dispatchEvent(copy);
+      expect(copy.defaultPrevented).toBe(true);
+      expect(copyTextFromPalette).toHaveBeenLastCalledWith('Ada');
+      editor.setSelectionRange(0, 3);
+      editor.dispatchEvent(new Event('cut', { bubbles: true, cancelable: true }));
+      expect(copyTextFromPalette).toHaveBeenLastCalledWith('Hi ');
+      await flush();
+      expect(editor.value).toBe('Ada!');
+    });
+
+    it('keeps the cut text in the editor when the copy fails or is refused', async () => {
+      const user = userEvent.setup();
+      settingsState.settings = { maxEntrySizeBytes: 16 } as unknown as NonNullable<
+        typeof settingsState.settings
+      >;
+      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}!');
+      const { getByTestId } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      await user.type(getByTestId('template-field'), 'Ada');
+      await user.click(getByTestId('template-fill-submit'));
+      const editor = getByTestId('action-result-editor') as HTMLTextAreaElement;
+
+      vi.mocked(copyTextFromPalette).mockRejectedValueOnce(new Error('clipboard busy'));
+      editor.setSelectionRange(0, 3);
+      editor.dispatchEvent(new Event('cut', { bubbles: true, cancelable: true }));
+      await flush();
+      expect(editor.value).toBe('Hi Ada!');
+
+      // Grown past the limit: the cut is refused before anything is removed.
+      await user.type(editor, ' and a much longer tail');
+      const grown = editor.value;
+      editor.setSelectionRange(0, grown.length);
+      editor.dispatchEvent(new Event('cut', { bubbles: true, cancelable: true }));
+      await flush();
+      expect(editor.value).toBe(grown);
+    });
+
+    it('does not revive a filled text when a slow cut lands after the inspector closed', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}!');
+      const target = namedPin();
+      const { getByTestId, queryByTestId, rerender } = render(ActionInspector, {
+        props: { open: true, target, onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      await user.type(getByTestId('template-field'), 'Ada');
+      await user.click(getByTestId('template-fill-submit'));
+      const editor = getByTestId('action-result-editor') as HTMLTextAreaElement;
+      let finish: (() => void) | undefined;
+      vi.mocked(copyTextFromPalette).mockImplementationOnce(
+        () => new Promise<void>((resolve) => (finish = resolve)),
+      );
+      editor.setSelectionRange(0, 3);
+      editor.dispatchEvent(new Event('cut', { bubbles: true, cancelable: true }));
+      await rerender({ open: false, target, onClose: () => {} });
+      finish?.();
+      await flush();
+      await rerender({ open: true, target, onClose: () => {} });
+      await flush();
+      expect(queryByTestId('action-result-editor')).toBeNull();
+      expect(queryByTestId('action-result')).toBeNull();
+    });
+
+    it('keeps focus inside the panel after filling or cancelling', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+      const { getByTestId, getByRole } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      await user.type(getByTestId('template-field'), 'Ada{Meta>}{Enter}{/Meta}');
+      await flush();
+      expect(document.activeElement).toBe(getByTestId('action-result-editor'));
+
+      await user.click(getByTestId('entry-fill-template'));
+      await user.click(getByRole('button', { name: 'Cancel' }));
+      await flush();
+      expect(document.activeElement).toBe(getByTestId('action-inspector'));
+    });
+
+    it('accepts a whitespace-only value and clears a stale size error on input', async () => {
+      const user = userEvent.setup();
+      settingsState.settings = { maxEntrySizeBytes: 16 } as unknown as NonNullable<
+        typeof settingsState.settings
+      >;
+      vi.mocked(getEditableEntryText).mockResolvedValue('a{{sep}}b');
+      const { getByTestId, queryByRole } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-fill-template'));
+      const field = getByTestId('template-field');
+      await user.type(field, 'x'.repeat(20));
+      await user.click(getByTestId('template-fill-submit'));
+      expect(queryByRole('alert')?.textContent).toContain('size limit');
+      await user.clear(field);
+      expect(queryByRole('alert')).toBeNull();
+      await user.type(field, ' ');
+      expect((getByTestId('template-fill-submit') as HTMLButtonElement).disabled).toBe(false);
+      await user.click(getByTestId('template-fill-submit'));
+      expect((getByTestId('action-result-editor') as HTMLTextAreaElement).value).toBe('a b');
+    });
+
+    it('is offered only for named pins, and not for masked ones', async () => {
+      const { queryByTestId, rerender } = render(ActionInspector, {
+        props: { open: true, target: sample({ pinned: true }), onClose: () => {} },
+      });
+      expect(queryByTestId('entry-fill-template')).toBeNull();
+      await rerender({ open: true, target: sample({ label: 'x' }), onClose: () => {} });
+      expect(queryByTestId('entry-fill-template')).toBeNull();
+      await rerender({
+        open: true,
+        target: namedPin({ sensitivity: 'Private' }),
+        onClose: () => {},
+      });
+      expect((queryByTestId('entry-fill-template') as HTMLButtonElement).disabled).toBe(true);
+    });
   });
 
   it('does not offer editing for a masked entry', async () => {

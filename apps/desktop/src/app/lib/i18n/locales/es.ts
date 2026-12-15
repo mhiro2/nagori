@@ -37,7 +37,7 @@ export const es: Messages = {
     hints: {
       navigate: 'Navegar',
       paste: 'Pegar',
-      copyCombined: 'Copiar juntos',
+      copyCombined: (n) => `Copiar en el orden de la lista (${n.toLocaleString('es')})`,
       multiSelect: 'Seleccionar',
       pin: 'Fijar',
       actions: 'Acciones',
@@ -205,7 +205,7 @@ export const es: Messages = {
     selectedCount: (n: number): string =>
       n === 1 ? '1 seleccionado' : `${n.toLocaleString('es')} seleccionados`,
     fullHistorySearch: 'Búsqueda en todo el historial',
-    combinedCopyHint: 'La copia combinada se guarda como un elemento nuevo',
+    combinedCopyHint: 'Las filas copiadas se unen y se guardan como un elemento nuevo',
     clearSelection: 'Borrar selección',
     selectionCleared: 'Selección borrada',
     autoPasteOff: 'Pegado automático desactivado — Accesibilidad no autorizada',
@@ -306,6 +306,16 @@ export const es: Messages = {
     updateEntry: 'Actualizar elemento',
     updated: 'Actualizado',
     updateFailed: 'No se pudo actualizar el elemento:',
+    fillTemplate: 'Rellenar campos…',
+    fillForm: {
+      title: 'Rellenar campos',
+      hint: 'Cada {{campo}} se pide una vez y se rellena en todos los lugares donde aparece. El elemento fijado no cambia y el texto rellenado no se guarda.',
+      fill: 'Rellenar',
+      cancel: 'Cancelar',
+      noFields: 'Este elemento fijado no tiene campos {{campo}} que rellenar.',
+      tooLarge: 'El texto rellenado supera el tamaño máximo de un elemento.',
+      tooManyFields: (n) => `Este elemento fijado tiene más de ${n} campos distintos que rellenar.`,
+    },
     nameForm: {
       title: 'Nombrar este elemento',
       name: 'Nombre',

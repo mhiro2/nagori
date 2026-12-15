@@ -92,7 +92,7 @@
     enterOpensUrl
       ? t.preview.url.confirm
       : selectedCount > 0
-        ? t.palette.hints.copyCombined
+        ? t.palette.hints.copyCombined(selectedCount)
         : settingsState.settings?.autoPasteEnabled === false
           ? t.contextMenu.copyAndReturn
           : t.palette.hints.paste,
@@ -354,7 +354,9 @@
           data-testid="status-copy-selection"
           onclick={onCopySelection}
         >
-          {#if shortcut('copy')}<kbd>{shortcut('copy')}</kbd>{/if}{t.palette.hints.copyCombined}
+          {#if shortcut('copy')}<kbd>{shortcut('copy')}</kbd>{/if}{t.palette.hints.copyCombined(
+            selectedCount,
+          )}
         </button>
       {/if}
       {#if onClearSelection}

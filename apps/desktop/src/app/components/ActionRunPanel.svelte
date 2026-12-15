@@ -40,6 +40,9 @@
     saveOk: boolean;
     saving: boolean;
     canSave: boolean;
+    // False hides *Save as new entry* outright (a filled-in template must not
+    // be kept, so offering a disabled button would only invite the question).
+    offerSave?: boolean;
     // The result was kept from earlier in this palette session.
     restored?: boolean;
     canPaste?: boolean;
@@ -51,6 +54,10 @@
     updating?: boolean;
     onStartEdit?: () => void;
     onEditText?: (text: string) => void;
+    // Lets the parent take over the editor's own copy / cut (the keyboard
+    // shortcut or the context menu), e.g. to route it through the app's
+    // clipboard path instead of the webview's.
+    onEditorClipboard?: (event: ClipboardEvent, cut: boolean) => void;
     onUpdate?: () => void;
     onCopy: () => void;
     onSave: () => void;
@@ -70,6 +77,7 @@
     saveOk,
     saving,
     canSave,
+    offerSave = true,
     restored = false,
     canPaste = false,
     editing = false,
@@ -78,6 +86,7 @@
     updating = false,
     onStartEdit,
     onEditText,
+    onEditorClipboard,
     onUpdate,
     onCopy,
     onSave,
@@ -123,9 +132,11 @@
             <button type="button" class="ghost" onclick={onCopy}>
               {copyOk ? labels.copied : labels.copy}
             </button>
-            <button type="button" class="ghost" disabled={saving || !canSave} onclick={onSave}>
-              {saveOk ? labels.saved : labels.save}
-            </button>
+            {#if offerSave}
+              <button type="button" class="ghost" disabled={saving || !canSave} onclick={onSave}>
+                {saveOk ? labels.saved : labels.save}
+              </button>
+            {/if}
           </div>
         {/if}
       </header>
@@ -136,7 +147,9 @@
           aria-label={labels.editorLabel}
           spellcheck="false"
           value={text}
-          oninput={(event) => onEditText?.(event.currentTarget.value)}></textarea>
+          oninput={(event) => onEditText?.(event.currentTarget.value)}
+          oncopy={(event) => onEditorClipboard?.(event, false)}
+          oncut={(event) => onEditorClipboard?.(event, true)}></textarea>
       {:else if text}
         <pre class="result" data-testid="action-result">{text}</pre>
       {/if}

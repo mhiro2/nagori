@@ -8,6 +8,7 @@ import {
   isImeComposing,
   isPrimaryModifierHeld,
   resolveAction,
+  targetHoldsText,
   yieldsToControlActivation,
   yieldsToTextField,
 } from './keybindings';
@@ -32,6 +33,11 @@ describe('resolveAction', () => {
   it('requires Ctrl for the n/p shortcuts', () => {
     expect(resolveAction(event({ key: 'n' }))).toBeUndefined();
     expect(resolveAction(event({ key: 'p' }))).toBeUndefined();
+  });
+
+  it('maps Shift+ArrowDown / Shift+ArrowUp to range extension', () => {
+    expect(resolveAction(event({ key: 'ArrowDown', shiftKey: true }))).toBe('multi-extend-next');
+    expect(resolveAction(event({ key: 'ArrowUp', shiftKey: true }))).toBe('multi-extend-prev');
   });
 
   it('maps Home / End to first / last', () => {
@@ -193,6 +199,16 @@ describe('yieldsToTextField', () => {
     }
   });
 
+  it('reports whether the keystroke lands in a field holding text', () => {
+    expect(targetHoldsText(keyOn(searchInput('foo'), { key: 'ArrowDown', shiftKey: true }))).toBe(
+      true,
+    );
+    expect(targetHoldsText(keyOn(searchInput(''), { key: 'ArrowDown', shiftKey: true }))).toBe(
+      false,
+    );
+    expect(targetHoldsText(keyOn(document.createElement('div'), { key: 'ArrowDown' }))).toBe(false);
+  });
+
   it('hands Home / End back to the palette once the query is empty', () => {
     const input = searchInput('');
     expect(yieldsToTextField(keyOn(input, { key: 'Home' }), 'macos')).toBe(false);
@@ -309,6 +325,14 @@ describe('buildBindings', () => {
     // And the corresponding Meta presses no longer match — Cmd-shaped
     // combos are not what the user sees on a Windows/Linux keyboard.
     expect(resolveAction(event({ key: 'k', metaKey: true }), overlaid)).toBeUndefined();
+  });
+
+  it('lets a remap onto Shift+ArrowDown replace the range extension', () => {
+    const overlaid = buildBindings({ pin: 'Shift+ArrowDown' }, 'windows');
+    expect(resolveAction(event({ key: 'ArrowDown', shiftKey: true }), overlaid)).toBe('toggle-pin');
+    expect(resolveAction(event({ key: 'ArrowUp', shiftKey: true }), overlaid)).toBe(
+      'multi-extend-prev',
+    );
   });
 
   it('keeps Emacs Ctrl+N/Ctrl+P on macOS, drops them on non-mac to avoid collision', () => {
