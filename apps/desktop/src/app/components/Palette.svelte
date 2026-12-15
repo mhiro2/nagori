@@ -14,6 +14,7 @@
     isImeComposing,
     isPrimaryModifierHeld,
     resolveAction,
+    targetHoldsText,
     yieldsToControlActivation,
     yieldsToTextField,
   } from '../lib/keybindings';
@@ -579,6 +580,14 @@
       event.target.closest('.result-item[role="option"]') !== null;
     const action = resultSpace ? 'confirm' : resolveAction(event, paletteBindings);
     if (!action) return;
+    // Like Home / End, the range chord extends the text selection inside a
+    // typed query. Checked once the chord resolved to the range, so a remap of
+    // Shift+↑/↓ to another action still fires from the search box.
+    if (
+      (action === 'multi-extend-next' || action === 'multi-extend-prev') &&
+      targetHoldsText(event)
+    )
+      return;
     event.preventDefault();
     switch (action) {
       // Plain navigation ends a keyboard range: coming back to its moving end
@@ -697,6 +706,9 @@
   // again. See `stores/paletteSession` for the fresh-vs-resume rule. Either
   // way the cursor and the list start back at the newest entry.
   const handleShown = (): void => {
+    // The cursor starts back at the top, away from any range left from the
+    // previous showing, so the next Shift+↑/↓ anchors afresh.
+    endKeyboardRange();
     if (takeReopenMode() === 'fresh') {
       clearFilters();
       clearMultiSelect();

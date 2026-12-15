@@ -422,15 +422,6 @@ const isCaretMoveChord = (event: KeyboardEvent): boolean =>
   !event.ctrlKey &&
   !event.altKey;
 
-// Shift+↑/↓ extends the text selection inside a field, so while the query
-// holds text it belongs to the field rather than to the range selection.
-const isTextSelectChord = (event: KeyboardEvent): boolean =>
-  (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
-  event.shiftKey &&
-  !event.metaKey &&
-  !event.ctrlKey &&
-  !event.altKey;
-
 const isTextEntryElement = (
   target: EventTarget | null,
 ): target is HTMLInputElement | HTMLTextAreaElement =>
@@ -438,8 +429,8 @@ const isTextEntryElement = (
   (target instanceof HTMLInputElement && (target.type === 'text' || target.type === 'search'));
 
 /// True when a keystroke should be left to the focused text field instead of
-/// being resolved to a palette action. Deletion, caret-move and text-select
-/// chords belong to the field while it holds any text; once the query is empty they fall
+/// being resolved to a palette action. Deletion and caret-move chords belong
+/// to the field while it holds any text; once the query is empty they fall
 /// through to the palette again, so the bindings still work from an empty
 /// search box.
 /// An auto-repeated deletion chord always stays with the field: holding
@@ -448,9 +439,16 @@ const isTextEntryElement = (
 export const yieldsToTextField = (event: KeyboardEvent, platform?: Platform): boolean => {
   if (!isTextEntryElement(event.target)) return false;
   if (isTextDeletionChord(event, platform)) return event.repeat || event.target.value !== '';
-  if (isCaretMoveChord(event) || isTextSelectChord(event)) return event.target.value !== '';
+  if (isCaretMoveChord(event)) return event.target.value !== '';
   return false;
 };
+
+/// True while the keystroke lands in a text field holding text. The range
+/// selection (Shift+↑/↓ by default) checks this *after* the chord resolved to
+/// it, so inside a typed query the chord keeps extending the text selection,
+/// while a user remap of the same chord to another action still fires.
+export const targetHoldsText = (event: KeyboardEvent): boolean =>
+  isTextEntryElement(event.target) && event.target.value !== '';
 
 export const resolveAction = (
   event: KeyboardEvent,

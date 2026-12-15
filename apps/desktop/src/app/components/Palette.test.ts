@@ -490,6 +490,34 @@ describe('Palette', () => {
       expect(selectedIds()).toEqual(['a', 'b']);
     });
 
+    it('fires a remap of Shift+ArrowDown even from a search box holding text', async () => {
+      followCursor();
+      searchState.results = rangeRows();
+      settingsState.settings = {
+        paletteHotkeys: { pin: 'Shift+ArrowDown' },
+      } as unknown as NonNullable<typeof settingsState.settings>;
+      const { getByRole } = render(Palette);
+      const input = getByRole('combobox') as HTMLInputElement;
+      input.value = 'foo';
+      await fireEvent.keyDown(input, { key: 'ArrowDown', shiftKey: true });
+      expect(togglePinSelection).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts a new range after the palette is shown again', async () => {
+      followCursor();
+      searchState.results = rangeRows();
+      searchState.selectedIndex = 1;
+      const { getAllByRole } = render(Palette);
+      const row = getAllByRole('option')[1]!;
+      await fireEvent.keyDown(row, { key: 'ArrowUp', shiftKey: true }); // a, b — head a
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      // Reopening resumed the same results with the cursor back on the head.
+      searchState.selectedIndex = 0;
+      await fireEvent.keyDown(row, { key: 'ArrowDown', shiftKey: true });
+      expect(selectedIds()).toEqual(['a', 'b']);
+    });
+
     it('stands down during IME composition', async () => {
       followCursor();
       searchState.results = rangeRows();

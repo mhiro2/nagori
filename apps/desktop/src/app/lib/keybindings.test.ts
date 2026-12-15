@@ -8,6 +8,7 @@ import {
   isImeComposing,
   isPrimaryModifierHeld,
   resolveAction,
+  targetHoldsText,
   yieldsToControlActivation,
   yieldsToTextField,
 } from './keybindings';
@@ -198,16 +199,14 @@ describe('yieldsToTextField', () => {
     }
   });
 
-  it('leaves Shift+ArrowUp / Shift+ArrowDown to text selection while the query holds text', () => {
-    const input = searchInput('foo');
-    for (const key of ['ArrowUp', 'ArrowDown']) {
-      expect(yieldsToTextField(keyOn(input, { key, shiftKey: true }), 'macos')).toBe(true);
-      // Plain arrows still navigate the list from the search box.
-      expect(yieldsToTextField(keyOn(input, { key }), 'macos')).toBe(false);
-    }
-    expect(yieldsToTextField(keyOn(searchInput(''), { key: 'ArrowDown', shiftKey: true }))).toBe(
+  it('reports whether the keystroke lands in a field holding text', () => {
+    expect(targetHoldsText(keyOn(searchInput('foo'), { key: 'ArrowDown', shiftKey: true }))).toBe(
+      true,
+    );
+    expect(targetHoldsText(keyOn(searchInput(''), { key: 'ArrowDown', shiftKey: true }))).toBe(
       false,
     );
+    expect(targetHoldsText(keyOn(document.createElement('div'), { key: 'ArrowDown' }))).toBe(false);
   });
 
   it('hands Home / End back to the palette once the query is empty', () => {

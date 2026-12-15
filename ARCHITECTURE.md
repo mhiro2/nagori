@@ -1974,12 +1974,15 @@ not duplicate runtime logic.
   range from the cursor (`extendMultiSelect`). The range is held by entry id —
   anchor, moving end, and the selection that existed before it started, which
   always survives shrinking. Any other selection change, plain navigation
-  (arrows, Home / End, hovering onto another row), or a new result set
+  (arrows, Home / End, hovering onto another row), showing the palette again,
+  or a new result set
   (`reconcileMultiSelect`) ends the range, and the next press anchors afresh at
   the cursor. An auto-repeated press never starts a range, so holding the chord
   while a capture lands stops instead of sweeping the new row in. The chord does
   nothing while the expanded preview hides the list, and, like Home / End, it
-  belongs to the search box's text selection while the query holds text.
+  belongs to the search box's text selection while the query holds text
+  (`targetHoldsText`, checked after the chord resolved to the range, so a user
+  remap of Shift+↑/↓ still fires there).
 - `SearchEmptyState.svelte` — replaces an empty result list with distinct
   loading, search-error, no-query-match, no-filter-match, paused-capture, and
   first-capture guidance. Search errors offer retry; query/filter misses offer
