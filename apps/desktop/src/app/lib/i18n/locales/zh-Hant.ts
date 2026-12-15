@@ -184,7 +184,7 @@ export const zhHant: Messages = {
     entryCount: (n: number): string => `${n.toLocaleString('zh-Hant')} 項`,
     selectedCount: (n: number): string => `已選取 ${n.toLocaleString('zh-Hant')} 項`,
     fullHistorySearch: '全部紀錄搜尋',
-    combinedCopyHint: '合併複製會儲存為新項目',
+    combinedCopyHint: '複製的內容會合併後儲存為新項目',
     clearSelection: '取消選取',
     selectionCleared: '已取消選取',
     autoPasteOff: '自動貼上已關閉 — 未授予 Accessibility',

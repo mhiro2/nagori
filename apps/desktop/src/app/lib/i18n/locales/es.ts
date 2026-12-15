@@ -205,7 +205,7 @@ export const es: Messages = {
     selectedCount: (n: number): string =>
       n === 1 ? '1 seleccionado' : `${n.toLocaleString('es')} seleccionados`,
     fullHistorySearch: 'Búsqueda en todo el historial',
-    combinedCopyHint: 'La copia combinada se guarda como un elemento nuevo',
+    combinedCopyHint: 'Las filas copiadas se unen y se guardan como un elemento nuevo',
     clearSelection: 'Borrar selección',
     selectionCleared: 'Selección borrada',
     autoPasteOff: 'Pegado automático desactivado — Accesibilidad no autorizada',

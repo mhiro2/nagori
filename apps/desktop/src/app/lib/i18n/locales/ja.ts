@@ -193,7 +193,7 @@ export const ja: Messages = {
     entryCount: (n: number): string => `${n.toLocaleString('ja')} 件`,
     selectedCount: (n: number): string => `${n.toLocaleString('ja')} 件選択中`,
     fullHistorySearch: '全履歴を検索',
-    combinedCopyHint: '結合コピーは新しい項目として保存されます',
+    combinedCopyHint: 'コピーした内容はつなげて新しい項目として保存されます',
     clearSelection: '選択を解除',
     selectionCleared: '選択を解除しました',
     autoPasteOff: '自動ペースト OFF — Accessibility 未許可',

@@ -184,7 +184,7 @@ export const zhHans: Messages = {
     entryCount: (n: number): string => `${n.toLocaleString('zh-Hans')} 项`,
     selectedCount: (n: number): string => `已选 ${n.toLocaleString('zh-Hans')} 项`,
     fullHistorySearch: '全部历史搜索',
-    combinedCopyHint: '合并复制会保存为新项目',
+    combinedCopyHint: '复制的内容会合并后保存为新项目',
     clearSelection: '取消选择',
     selectionCleared: '已取消选择',
     autoPasteOff: '自动粘贴已关闭 — 未授予 Accessibility',

@@ -193,7 +193,7 @@ export const ko: Messages = {
     entryCount: (n: number): string => `${n.toLocaleString('ko')}개`,
     selectedCount: (n: number): string => `${n.toLocaleString('ko')}개 선택됨`,
     fullHistorySearch: '전체 기록 검색',
-    combinedCopyHint: '결합 복사는 새 항목으로 저장됩니다',
+    combinedCopyHint: '복사한 내용은 합쳐서 새 항목으로 저장됩니다',
     clearSelection: '선택 해제',
     selectionCleared: '선택 해제됨',
     autoPasteOff: '자동 붙여넣기 꺼짐 — Accessibility 권한 없음',

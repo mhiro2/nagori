@@ -206,7 +206,7 @@ export const de: Messages = {
     selectedCount: (n: number): string =>
       n === 1 ? '1 ausgewählt' : `${n.toLocaleString('de')} ausgewählt`,
     fullHistorySearch: 'Suche im gesamten Verlauf',
-    combinedCopyHint: 'Kombiniertes Kopieren wird als neuer Eintrag gespeichert',
+    combinedCopyHint: 'Die kopierten Zeilen werden verbunden und als neuer Eintrag gespeichert',
     clearSelection: 'Auswahl aufheben',
     selectionCleared: 'Auswahl aufgehoben',
     autoPasteOff: 'Auto-Einfügen aus — Accessibility nicht erteilt',

@@ -975,7 +975,7 @@ export const en: Messages = {
     entryCount: (n) => (n === 1 ? '1 item' : `${n.toLocaleString('en')} items`),
     selectedCount: (n) => (n === 1 ? '1 selected' : `${n.toLocaleString('en')} selected`),
     fullHistorySearch: 'Full-history search',
-    combinedCopyHint: 'Combined copy is saved as a new item',
+    combinedCopyHint: 'The copied rows are joined and saved as a new item',
     clearSelection: 'Clear selection',
     selectionCleared: 'Selection cleared',
     autoPasteOff: 'Auto-paste off — Accessibility not granted',
