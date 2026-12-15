@@ -7,7 +7,6 @@ export const ko: Messages = {
     resultsLabel: '클립보드 기록',
     searching: '검색 중…',
     resultCount: (count: number): string => `${count.toLocaleString('ko')}건`,
-    elapsed: (ms: number): string => `${ms.toFixed(0)} ms`,
     empty: '기록이 아직 없습니다.',
     emptyStates: {
       start: '텍스트를 복사하면 기록에 표시됩니다.',
@@ -34,11 +33,8 @@ export const ko: Messages = {
         `${count.toLocaleString('ko')}개 항목을 모두 표시했습니다.`,
     },
     hints: {
-      navigate: '이동',
       paste: '붙여넣기',
       copyCombined: (n) => `목록 순서로 복사 (${n.toLocaleString('ko')})`,
-      multiSelect: '여러 개 선택',
-      pin: '고정',
       actions: '동작',
       settings: '설정',
       preview: '미리보기',
@@ -192,7 +188,7 @@ export const ko: Messages = {
   status: {
     captureOn: '캡처 켜짐',
     capturePaused: '캡처 일시 중지',
-    entryCount: (n: number): string => `${n.toLocaleString('ko')}개`,
+    entryCount: (n: number): string => `${n.toLocaleString('ko')}개 표시 중`,
     selectedCount: (n: number): string => `${n.toLocaleString('ko')}개 선택됨`,
     fullHistorySearch: '전체 기록 검색',
     combinedCopyHint: '복사한 내용은 합쳐서 새 항목으로 저장됩니다',

@@ -17,7 +17,6 @@
 
   type Props = {
     entryCount: number;
-    elapsedMs: number | undefined;
     loading: boolean;
     errorMessage: string | undefined;
     selectedCount?: number;
@@ -25,52 +24,35 @@
     fullHistory?: boolean;
     bindings?: readonly Binding[];
     enterOpensUrl?: boolean;
-    // Toggles the pin state of the current selection. When provided, the ⌘P
-    // hint becomes a button so pinning is reachable (and discoverable) by
-    // mouse, not only via the keyboard shortcut.
-    onTogglePin?: () => void;
     // Opens the action inspector. When provided, the ⌘K hint becomes a button
     // so the actions are reachable by mouse, not only the keyboard shortcut.
     onOpenActions?: () => void;
-    // Opens settings. When provided, the ⌘, hint becomes a button too, so the
-    // two "open something" hints are both clickable rather than mixing a
-    // clickable Actions hint with a static Settings one.
-    onOpenSettings?: () => void;
-    // Toggles the full-width expanded preview (where image keyboard zoom
-    // lives). When provided, the ⌘E hint becomes a button so the feature is
-    // reachable — and discoverable — by mouse, not only the keyboard shortcut.
-    onOpenPreview?: () => void;
-    // Whether the expanded preview is currently open, surfaced as the button's
-    // `aria-expanded` so assistive tech announces the toggle state.
-    previewExpanded?: boolean;
-    // Copies the multi-selection as one combined item. Rendered as a button in
-    // the selection bar so bulk copy is an explicit, clickable action rather
-    // than something only the confirm key reveals.
+    // Copies the multi-selection as one combined item. Rendered as a button
+    // while rows are selected, so bulk copy is an explicit, clickable action
+    // rather than something only the confirm key reveals.
     onCopySelection?: () => void;
     // Leaves multi-select mode without acting on the selection.
     onClearSelection?: () => void;
-    // Toggles the highlighted row in or out of the multi-selection. Turns the
-    // multi-select hint into a button so the mode is discoverable by mouse.
-    onToggleMultiSelect?: () => void;
+    // Toggles the full-width preview. Passed only while the side preview is
+    // not on screen (a narrow window, or the pane turned off), where the
+    // footer is the mouse path to the entry's whole content.
+    onOpenPreview?: (() => void) | undefined;
+    previewExpanded?: boolean;
   };
 
   const {
     entryCount,
-    elapsedMs,
     loading,
     errorMessage,
     selectedCount = 0,
     fullHistory = false,
     bindings,
     enterOpensUrl = false,
-    onTogglePin,
     onOpenActions,
-    onOpenSettings,
-    onOpenPreview,
-    previewExpanded = false,
     onCopySelection,
     onClearSelection,
-    onToggleMultiSelect,
+    onOpenPreview,
+    previewExpanded = false,
   }: Props = $props();
   const t = $derived(messages());
 
@@ -84,9 +66,6 @@
     const binding = effectiveBindings.find((candidate) => candidate.action === action);
     return binding ? formatBinding(binding, platform) : undefined;
   };
-  const navigateHint = $derived(
-    [shortcut('select-prev'), shortcut('select-next')].filter(Boolean).join(' '),
-  );
   const confirmHint = $derived(shortcut('confirm'));
   const confirmLabel = $derived(
     enterOpensUrl
@@ -97,9 +76,6 @@
           ? t.contextMenu.copyAndReturn
           : t.palette.hints.paste,
   );
-  // The expanded-preview label (clearer than the bare "Preview" pill text)
-  // doubles as the button's aria-label.
-  const previewLabel = $derived(t.settings.hotkeys.paletteActions['open-preview']);
 
   // Outside Tauri there's no settings store to read from (refreshSettings
   // only flips `loaded`), so `localCapture` lets the demo chip still reflect
@@ -194,6 +170,7 @@
   let expandedNotice = $state<PasteDiagnostic | CaptureSkipNotice | null>(null);
   const noticeExpanded = $derived(expandedNotice !== null && expandedNotice === notice?.source);
   const noticeDetailsId = $props.id();
+  const combinedHintId = `${noticeDetailsId}-combined`;
   const openNoticeSettings = (): void => {
     if (isTauri()) void openSettingsWindow(notice?.route);
     else showSettings();
@@ -236,47 +213,45 @@
   };
 </script>
 
-{#snippet actionHint(
-  action: PaletteAction,
-  label: string,
-  onClick: (() => void) | undefined,
-  testId: string,
-  accessibleLabel = label,
-  expanded: boolean | undefined = undefined,
-)}
-  {@const hint = shortcut(action)}
-  {#if onClick}
-    <button
-      type="button"
-      class="hint-button"
-      data-testid={testId}
-      aria-label={accessibleLabel}
-      aria-expanded={expanded}
-      onclick={onClick}
-    >
-      {#if hint}<kbd>{hint}</kbd>{/if}{label}
-    </button>
-  {:else}
-    <span class="hint"
-      >{#if hint}<kbd>{hint}</kbd>{/if}{label}</span
-    >
-  {/if}
-{/snippet}
-
+<!-- One line: what state the palette is in on the left, what Enter and the
+     action menu will do on the right. Every other shortcut keeps working
+     without a hint here; the mouse reaches them through the row, the preview
+     header, and the action menu. -->
 <footer class="status">
+  {#if notice && noticeExpanded}
+    <div class="notice-details" id={noticeDetailsId}>
+      <p>{notice.hint}</p>
+      <button type="button" class="hint-button" onclick={openNoticeSettings}>
+        {showCaptureSkip ? t.settings.tabs.privacy : t.toasts.openSettings}
+      </button>
+    </div>
+  {/if}
   <div class="status-row">
     <span class="left">
+      <button
+        type="button"
+        class="capture-chip"
+        class:on={capture}
+        class:off={!capture}
+        aria-pressed={capture}
+        disabled={pending}
+        onclick={() => void toggleCapture()}
+      >
+        <span class="dot-icon" aria-hidden="true"></span>
+        {capture ? t.status.captureOn : t.status.capturePaused}
+      </button>
+      <span class="divider" aria-hidden="true"></span>
       <span class="summary">
         {#if errorMessage}
           <span class="error">{errorMessage}</span>
+        {:else if selectedCount > 0}
+          <span class="multi" data-testid="status-selected-count"
+            >{t.status.selectedCount(selectedCount)}</span
+          >
         {:else if loading}
           <span>{t.palette.searching}</span>
         {:else}
           <span>{t.status.entryCount(entryCount)}</span>
-          {#if elapsedMs !== undefined}
-            <span class="dot">·</span>
-            <span>{t.palette.elapsed(elapsedMs)}</span>
-          {/if}
           {#if fullHistory}
             <span class="dot">·</span>
             <span data-testid="status-full-history">{t.status.fullHistorySearch}</span>
@@ -318,97 +293,72 @@
         </button>
       {/if}
     </span>
-    <button
-      type="button"
-      class="chip capture-chip"
-      class:on={capture}
-      class:off={!capture}
-      aria-pressed={capture}
-      disabled={pending}
-      onclick={() => void toggleCapture()}
-    >
-      <span class="dot-icon" aria-hidden="true"></span>
-      {capture ? t.status.captureOn : t.status.capturePaused}
-    </button>
-  </div>
-  {#if notice && noticeExpanded}
-    <div class="notice-details" id={noticeDetailsId}>
-      <p>{notice.hint}</p>
-      <button type="button" class="hint-button" onclick={openNoticeSettings}>
-        {showCaptureSkip ? t.settings.tabs.privacy : t.toasts.openSettings}
-      </button>
-    </div>
-  {/if}
-  {#if selectedCount > 0}
-    <!-- Multi-select mode gets its own bar: the count, the bulk copy, and the
-         way out, so the mode is visible and leaving it does not depend on
-         knowing that Escape clears the selection. -->
-    <div class="selection-bar" role="group" aria-label={t.status.selectedCount(selectedCount)}>
-      <span class="multi" data-testid="status-selected-count"
-        >{t.status.selectedCount(selectedCount)}</span
-      >
-      {#if onCopySelection}
-        <button
-          type="button"
-          class="hint-button selection-action"
-          data-testid="status-copy-selection"
-          onclick={onCopySelection}
-        >
-          {#if shortcut('copy')}<kbd>{shortcut('copy')}</kbd>{/if}{t.palette.hints.copyCombined(
-            selectedCount,
-          )}
-        </button>
-      {/if}
-      {#if onClearSelection}
-        <button
-          type="button"
-          class="hint-button selection-action"
-          data-testid="status-clear-selection"
-          onclick={onClearSelection}
-        >
-          {#if shortcut('close')}<kbd>{shortcut('close')}</kbd>{/if}{t.status.clearSelection}
-        </button>
-      {/if}
-      <span class="combined-hint">{t.status.combinedCopyHint}</span>
-    </div>
-  {/if}
-  <div class="hints">
-    {#if navigateHint}
-      <span class="hint navigation-hint"><kbd>{navigateHint}</kbd>{t.palette.hints.navigate}</span>
-    {/if}
-    {#if confirmHint}
-      <span class="hint primary-hint" data-testid="status-confirm-hint">
-        <kbd>{confirmHint}</kbd>{confirmLabel}
+    {#if selectedCount > 0}
+      <!-- Multi-select swaps the actions for the bulk copy and the way out, so
+           leaving the mode does not depend on knowing that Escape clears it. -->
+      <span class="actions" role="group" aria-label={t.status.selectedCount(selectedCount)}>
+        <span hidden id={combinedHintId}>{t.status.combinedCopyHint}</span>
+        {#if onClearSelection}
+          <button
+            type="button"
+            class="hint-button"
+            data-testid="status-clear-selection"
+            onclick={onClearSelection}
+          >
+            {#if shortcut('close')}<kbd>{shortcut('close')}</kbd>{/if}{t.status.clearSelection}
+          </button>
+        {/if}
+        {#if onCopySelection}
+          <button
+            type="button"
+            class="hint-button primary-hint"
+            data-testid="status-copy-selection"
+            title={t.status.combinedCopyHint}
+            aria-describedby={combinedHintId}
+            onclick={onCopySelection}
+          >
+            {#if shortcut('copy')}<kbd>{shortcut('copy')}</kbd>{/if}{t.palette.hints.copyCombined(
+              selectedCount,
+            )}
+          </button>
+        {/if}
+      </span>
+    {:else}
+      <span class="actions">
+        {#if confirmHint}
+          <span class="hint primary-hint" data-testid="status-confirm-hint">
+            <kbd>{confirmHint}</kbd>{confirmLabel}
+          </span>
+        {/if}
+        {#if onOpenPreview}
+          <button
+            type="button"
+            class="hint-button"
+            data-testid="status-open-preview"
+            aria-label={t.settings.hotkeys.paletteActions['open-preview']}
+            aria-expanded={previewExpanded}
+            onclick={onOpenPreview}
+          >
+            {#if shortcut('open-preview')}<kbd>{shortcut('open-preview')}</kbd>{/if}{t.palette.hints
+              .preview}
+          </button>
+        {/if}
+        {#if onOpenActions}
+          <button
+            type="button"
+            class="hint-button"
+            data-testid="status-open-actions"
+            aria-label={t.actionMenu.title}
+            onclick={onOpenActions}
+          >
+            {#if shortcut('open-actions')}<kbd>{shortcut('open-actions')}</kbd>{/if}{t.palette.hints
+              .actions}
+          </button>
+        {:else if shortcut('open-actions')}
+          <span class="hint"><kbd>{shortcut('open-actions')}</kbd>{t.palette.hints.actions}</span>
+        {/if}
       </span>
     {/if}
-    {@render actionHint(
-      'open-preview',
-      t.palette.hints.preview,
-      onOpenPreview,
-      'status-open-preview',
-      previewLabel,
-      previewExpanded,
-    )}
-    {@render actionHint('toggle-pin', t.palette.hints.pin, onTogglePin, 'status-toggle-pin')}
-    {@render actionHint(
-      'multi-toggle',
-      t.palette.hints.multiSelect,
-      onToggleMultiSelect,
-      'status-multi-toggle',
-    )}
-    {@render actionHint(
-      'open-actions',
-      t.palette.hints.actions,
-      onOpenActions,
-      'status-open-actions',
-      t.actionMenu.title,
-    )}
-    {@render actionHint(
-      'open-settings',
-      t.palette.hints.settings,
-      onOpenSettings,
-      'status-open-settings',
-    )}
   </div>
 </footer>
 
@@ -416,27 +366,35 @@
   .status {
     display: flex;
     flex-direction: column;
+    justify-content: center;
     gap: 0.35rem;
-    padding: 0.4rem 1rem;
+    min-height: 44px;
+    padding: 0.35rem 0.75rem 0.35rem 1rem;
     border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
-    background: var(--bg-elevated, rgba(255, 255, 255, 0.02));
     color: var(--muted, rgba(255, 255, 255, 0.5));
-    font-size: 0.75rem;
+    font-size: 13px;
   }
-  .status-row,
+  .status-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
   .left,
+  .actions,
   .notice-controls {
     display: flex;
     align-items: center;
     gap: 0.5rem;
   }
-  .status-row,
-  .left {
-    flex-wrap: wrap;
-  }
   .left {
     flex: 1 1 auto;
+    flex-wrap: wrap;
     min-width: 0;
+  }
+  .actions {
+    flex: none;
+    gap: 0.75rem;
   }
   .summary {
     flex: 0 1 auto;
@@ -445,62 +403,84 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
+  .divider {
+    width: 1px;
+    height: 14px;
+    background: var(--border-strong, rgba(255, 255, 255, 0.24));
+  }
   .error {
     color: var(--danger, #f87171);
   }
-  /* Shared pill for the two interactive chips (capture toggle + accessibility
-     warning), so they read as the same affordance. */
-  .chip {
-    flex: 0 0 auto;
+  .multi {
+    color: var(--fg, #f5f5f5);
+    font-weight: 600;
+  }
+  .dot {
+    opacity: 0.5;
+    margin: 0 0.4rem;
+  }
+  /* The recording state doubles as its toggle, matching the tray's
+     "Pause/Resume capture" item. */
+  .capture-chip {
     display: inline-flex;
+    flex: none;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.05rem 0.45rem;
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
-    border-radius: 999px;
+    gap: 0.45rem;
+    padding: 0.15rem 0.4rem;
+    border: none;
+    border-radius: 6px;
     appearance: none;
     background: transparent;
-    color: inherit;
+    color: var(--fg-secondary, rgba(255, 255, 255, 0.72));
     font: inherit;
     white-space: nowrap;
     cursor: pointer;
   }
-  .chip:focus-visible {
-    outline: 2px solid var(--accent, #6c8dff);
-    outline-offset: 2px;
+  .capture-chip .dot-icon {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: var(--palette-live, #80bd9e);
   }
-  .chip:disabled {
+  /* Paused is a state the user must notice and can undo right here. */
+  .capture-chip.off {
+    color: var(--warning, #f59e0b);
+  }
+  .capture-chip.off .dot-icon {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px currentColor;
+  }
+  .capture-chip:not(:disabled):hover {
+    background: color-mix(in srgb, var(--fg, #f5f5f5) 8%, transparent);
+  }
+  .capture-chip:disabled {
     cursor: progress;
     opacity: 0.6;
   }
-  .capture-chip.on {
-    border-color: rgba(120, 200, 140, 0.4);
-    color: var(--ok, #86d29a);
-  }
-  .capture-chip.off {
-    color: var(--muted, rgba(255, 255, 255, 0.4));
-  }
-  .capture-chip:not(:disabled):hover {
-    background: rgba(255, 255, 255, 0.06);
+  .chip {
+    flex: 0 1 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.05rem 0.45rem;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    appearance: none;
+    background: transparent;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
   }
   .warning-chip {
     color: var(--warning, #f59e0b);
-    border-color: currentColor;
   }
   .warning-chip:hover {
     background: rgba(245, 158, 11, 0.12);
   }
-  .warning-chip:focus-visible {
-    outline-color: var(--warning, #f59e0b);
-  }
   .notice-controls {
     gap: 0.15rem;
-    max-width: 100%;
-  }
-  .warning-chip {
-    flex-shrink: 1;
-    white-space: normal;
-    text-align: left;
+    min-width: 0;
   }
   .notice-details {
     padding: 0.5rem 0.65rem;
@@ -513,71 +493,40 @@
     margin: 0 0 0.25rem;
     color: var(--fg, #f5f5f5);
   }
-  .dot-icon {
-    width: 0.4rem;
-    height: 0.4rem;
-    border-radius: 50%;
-    background: currentColor;
-  }
-  .dot {
-    opacity: 0.5;
-    /* Spacing between summary segments — the flex `gap` no longer applies now
-       that `.summary` is block-level for ellipsis. */
-    margin: 0 0.4rem;
-  }
-  .selection-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.2rem 0.5rem;
-  }
-  .multi {
-    color: var(--accent, #6c8dff);
-    font-weight: 600;
-  }
-  .selection-action {
-    color: var(--fg, #f5f5f5);
-  }
-  /* Secondary to the count: the consequence of acting on the selection, not a
-     status of its own, so it reads muted rather than competing with `.multi`. */
-  .combined-hint {
-    color: var(--muted, rgba(255, 255, 255, 0.5));
-  }
-  .hints {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.2rem 0.5rem;
-  }
   .hint {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.1rem 0;
+    gap: 0.45rem;
+    white-space: nowrap;
   }
   .primary-hint {
     color: var(--fg, #f5f5f5);
   }
   kbd {
-    padding: 0.05rem 0.35rem;
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-    border-radius: 4px;
+    min-width: 1.6rem;
+    padding: 0.1rem 0.4rem;
+    border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.2));
+    border-radius: 6px;
     font-family: inherit;
-    font-size: 0.7rem;
+    font-size: 12px;
+    text-align: center;
   }
   .hint-button,
   .dismiss-button {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.1rem 0.25rem;
+    gap: 0.45rem;
+    padding: 0.15rem 0.3rem;
     border: none;
     border-radius: 6px;
     background: transparent;
     color: inherit;
     font: inherit;
-    letter-spacing: inherit;
+    white-space: nowrap;
     cursor: pointer;
+  }
+  .hint-button.primary-hint {
+    color: var(--fg, #f5f5f5);
   }
   .dismiss-button {
     flex-shrink: 0;
@@ -587,7 +536,10 @@
   .hint-button:hover,
   .dismiss-button:hover {
     background: color-mix(in srgb, var(--fg, #f5f5f5) 8%, transparent);
+    color: var(--fg, #f5f5f5);
   }
+  .capture-chip:focus-visible,
+  .chip:focus-visible,
   .hint-button:focus-visible,
   .dismiss-button:focus-visible {
     outline: 2px solid var(--accent, #6c8dff);

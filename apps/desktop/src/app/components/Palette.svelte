@@ -858,21 +858,19 @@
   <p class="sr-only" role="status" data-testid="palette-announcer">{announcement}</p>
   <StatusBar
     entryCount={searchState.results.length}
-    elapsedMs={searchState.lastElapsedMs}
     fullHistory={searchState.fullHistory && searchState.results.length > 0}
     loading={searchState.loading}
     errorMessage={searchState.errorMessage ?? settingsState.errorMessage}
     selectedCount={multiSelectState.selected.size}
     bindings={paletteBindings}
     enterOpensUrl={previewExpanded && previewEnterOpensUrl}
-    {previewExpanded}
-    onTogglePin={() => void togglePinSelection()}
     onOpenActions={openActions}
-    onOpenSettings={openSettings}
-    onOpenPreview={() => (previewExpanded = !previewExpanded)}
     onCopySelection={() => void copySelectionFromBar()}
     onClearSelection={clearSelectionFromBar}
-    onToggleMultiSelect={toggleMultiSelectCurrent}
+    onOpenPreview={showPreviewPane && !previewExpanded
+      ? undefined
+      : () => (previewExpanded = !previewExpanded)}
+    {previewExpanded}
   />
 </section>
 

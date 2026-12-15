@@ -2028,21 +2028,29 @@ not duplicate runtime logic.
   *Clear all* button once there are several and the "kept from last time"
   note. Removing a chip moves focus to its neighbour; removing the last one
   returns focus to the search field.
-- `StatusBar.svelte` — entry count, last-search elapsed time, capture toggle,
-  diagnostic notices, and a separate persistent action row. Shortcut hints use
-  the same effective `buildBindings` result as the palette matcher, including
-  remaps and collision removal. The confirmation verb follows the current
-  behavior: paste, copy and return, combined copy, or opening a URL confirmation.
-  Preview, pin, actions, and settings remain available while warnings are shown.
-  The Accessibility indicator opens Settings on the Setup tab (`open_settings`
+- `StatusBar.svelte` — one 44px line: the recording state (which doubles as
+  the capture toggle, shown as a warning while paused), the number of rows
+  shown (worded as "shown", since the palette only knows the page it fetched,
+  not the size of the history), and diagnostic notices on the left; on the
+  right, what Enter will do and the action menu. The search timing is not
+  shown. Other shortcuts (pin, preview, multi-select, settings) keep working
+  without a hint; the mouse reaches them through the row, the search field's
+  settings button and the action menu, and the full-width preview gets a
+  footer button only while the side preview is not on screen. Shortcut hints
+  use the same effective `buildBindings` result as the palette matcher,
+  including remaps and collision removal. The confirmation verb follows the
+  current behavior: paste, copy and return, or opening a URL confirmation.
+  During multi-selection the right side swaps to the bulk copy (described as
+  saving the joined rows as a new item) and clearing the selection. The
+  Accessibility indicator opens Settings on the Setup tab (`open_settings`
   with a `route` hint → `nagori://navigate`). It uses the shared 5-state
-  `resolvePermissionUiState`, hiding once the grant lands and on `Unavailable`
-  platforms where there is no grant to request. Persistent paste-failure and
-  capture-skipped notices expand to show their localized reason and a settings
-  link; a separate × button dismisses them. Paste diagnostics take priority over
-  Accessibility warnings, followed by capture-skipped notices; an
-  `accessibilityMissing` failure folds into the Accessibility indicator. Warnings
-  never replace the action row.
+  `resolvePermissionUiState`, hiding once the grant lands and on
+  `Unavailable` platforms where there is no grant to request. Persistent
+  paste-failure and capture-skipped notices expand to show their localized
+  reason and a settings link; a separate × button dismisses them. Paste
+  diagnostics take priority over Accessibility warnings, followed by
+  capture-skipped notices; an `accessibilityMissing` failure folds into the
+  Accessibility indicator. Warnings never hide the actions.
 - `ResultItem.svelte` — kind-aware row renderer. URL rows emphasise the
   domain and add a strong-brand badge (GitHub / YouTube / …) derived from
   the hostname alone (`lib/urlCategory`, no network). Hover selects a row only

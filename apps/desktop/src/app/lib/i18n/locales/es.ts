@@ -8,7 +8,6 @@ export const es: Messages = {
     searching: 'Buscando…',
     resultCount: (count: number): string =>
       count === 1 ? '1 resultado' : `${count.toLocaleString('es')} resultados`,
-    elapsed: (ms: number): string => `${ms.toFixed(0)} ms`,
     empty: 'Aún no hay historial.',
     emptyStates: {
       start: 'Copia texto para empezar el historial.',
@@ -35,11 +34,8 @@ export const es: Messages = {
       allShown: (count: number): string => `Mostrando las ${count.toLocaleString('es')} entradas.`,
     },
     hints: {
-      navigate: 'Navegar',
       paste: 'Pegar',
       copyCombined: (n) => `Copiar en el orden de la lista (${n.toLocaleString('es')})`,
-      multiSelect: 'Seleccionar',
-      pin: 'Fijar',
       actions: 'Acciones',
       settings: 'Ajustes',
       preview: 'Vista previa',
@@ -203,7 +199,7 @@ export const es: Messages = {
     captureOn: 'Captura activa',
     capturePaused: 'Captura en pausa',
     entryCount: (n: number): string =>
-      n === 1 ? '1 elemento' : `${n.toLocaleString('es')} elementos`,
+      n === 1 ? '1 elemento mostrado' : `${n.toLocaleString('es')} elementos mostrados`,
     selectedCount: (n: number): string =>
       n === 1 ? '1 seleccionado' : `${n.toLocaleString('es')} seleccionados`,
     fullHistorySearch: 'Búsqueda en todo el historial',

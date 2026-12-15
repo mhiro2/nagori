@@ -7,7 +7,6 @@ export const zhHans: Messages = {
     resultsLabel: '剪贴板历史',
     searching: '搜索中…',
     resultCount: (count: number): string => `${count.toLocaleString('zh-Hans')} 条`,
-    elapsed: (ms: number): string => `${ms.toFixed(0)} ms`,
     empty: '暂无历史记录。',
     emptyStates: {
       start: '复制文本即可开始记录历史。',
@@ -31,11 +30,8 @@ export const zhHans: Messages = {
       allShown: (count: number): string => `已显示全部 ${count.toLocaleString('zh-Hans')} 条。`,
     },
     hints: {
-      navigate: '导航',
       paste: '粘贴',
       copyCombined: (n) => `按列表顺序复制（${n.toLocaleString('zh-Hans')}）`,
-      multiSelect: '多选',
-      pin: '固定',
       actions: '操作',
       settings: '设置',
       preview: '预览',
@@ -183,7 +179,7 @@ export const zhHans: Messages = {
   status: {
     captureOn: '已开启捕获',
     capturePaused: '捕获已暂停',
-    entryCount: (n: number): string => `${n.toLocaleString('zh-Hans')} 项`,
+    entryCount: (n: number): string => `显示 ${n.toLocaleString('zh-Hans')} 项`,
     selectedCount: (n: number): string => `已选 ${n.toLocaleString('zh-Hans')} 项`,
     fullHistorySearch: '全部历史搜索',
     combinedCopyHint: '复制的内容会合并后保存为新项目',

@@ -11,7 +11,6 @@ export type Messages = {
     resultsLabel: string;
     searching: string;
     resultCount: CountFormatter;
-    elapsed: (ms: number) => string;
     empty: string;
     emptyStates: {
       start: string;
@@ -44,16 +43,14 @@ export type Messages = {
       allShown: CountFormatter;
     };
     hints: {
-      navigate: string;
       paste: string;
       // The combined copy joins rows top to bottom as listed, which can be
       // the reverse of the order they were copied in — the label says so.
       copyCombined: CountFormatter;
-      // Toggles the highlighted row into the multi-selection.
-      multiSelect: string;
-      pin: string;
       actions: string;
       settings: string;
+      // Shown only while the side preview is not on screen (narrow window or
+      // turned off), as the mouse path to the full-width preview.
       preview: string;
     };
     filters: {
@@ -239,6 +236,8 @@ export type Messages = {
   status: {
     captureOn: string;
     capturePaused: string;
+    // Rows currently listed. Worded as "shown" because the palette only knows
+    // the page it fetched, not the size of the whole history.
     entryCount: CountFormatter;
     selectedCount: CountFormatter;
     // Marks results that came from the full-history search.
@@ -819,7 +818,6 @@ export const en: Messages = {
     resultsLabel: 'Clipboard history',
     searching: 'Searching…',
     resultCount: (count) => (count === 1 ? '1 result' : `${count.toLocaleString('en')} results`),
-    elapsed: (ms) => `${ms.toFixed(0)} ms`,
     empty: 'No history yet.',
     emptyStates: {
       start: 'Copy some text to start your history.',
@@ -844,11 +842,8 @@ export const en: Messages = {
       allShown: (count) => `Showing all ${count.toLocaleString('en')} entries.`,
     },
     hints: {
-      navigate: 'Navigate',
       paste: 'Paste',
       copyCombined: (n) => `Copy in list order (${n.toLocaleString('en')})`,
-      multiSelect: 'Select',
-      pin: 'Pin',
       actions: 'Actions',
       settings: 'Settings',
       preview: 'Preview',
@@ -993,7 +988,7 @@ export const en: Messages = {
   status: {
     captureOn: 'Capture on',
     capturePaused: 'Capture paused',
-    entryCount: (n) => (n === 1 ? '1 item' : `${n.toLocaleString('en')} items`),
+    entryCount: (n) => (n === 1 ? '1 item shown' : `${n.toLocaleString('en')} items shown`),
     selectedCount: (n) => (n === 1 ? '1 selected' : `${n.toLocaleString('en')} selected`),
     fullHistorySearch: 'Full-history search',
     combinedCopyHint: 'The copied rows are joined and saved as a new item',

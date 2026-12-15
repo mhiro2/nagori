@@ -7,7 +7,6 @@ export const zhHant: Messages = {
     resultsLabel: '剪貼簿紀錄',
     searching: '搜尋中…',
     resultCount: (count: number): string => `${count.toLocaleString('zh-Hant')} 筆`,
-    elapsed: (ms: number): string => `${ms.toFixed(0)} ms`,
     empty: '尚無歷史紀錄。',
     emptyStates: {
       start: '複製文字即可開始記錄歷史。',
@@ -31,11 +30,8 @@ export const zhHant: Messages = {
       allShown: (count: number): string => `已顯示全部 ${count.toLocaleString('zh-Hant')} 筆。`,
     },
     hints: {
-      navigate: '瀏覽',
       paste: '貼上',
       copyCombined: (n) => `依清單順序複製（${n.toLocaleString('zh-Hant')}）`,
-      multiSelect: '多選',
-      pin: '釘選',
       actions: '動作',
       settings: '設定',
       preview: '預覽',
@@ -183,7 +179,7 @@ export const zhHant: Messages = {
   status: {
     captureOn: '擷取已啟用',
     capturePaused: '擷取已暫停',
-    entryCount: (n: number): string => `${n.toLocaleString('zh-Hant')} 項`,
+    entryCount: (n: number): string => `顯示 ${n.toLocaleString('zh-Hant')} 項`,
     selectedCount: (n: number): string => `已選取 ${n.toLocaleString('zh-Hant')} 項`,
     fullHistorySearch: '全部紀錄搜尋',
     combinedCopyHint: '複製的內容會合併後儲存為新項目',

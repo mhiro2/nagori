@@ -337,12 +337,9 @@ describe('Palette', () => {
     expect(confirmSelection).not.toHaveBeenCalled();
   });
 
-  it('activates focused settings and capture controls without pasting', async () => {
+  it('activates the focused capture control without pasting', async () => {
     const user = userEvent.setup();
-    const { container, getByTestId } = render(Palette);
-    getByTestId('status-open-settings').focus();
-    await user.keyboard('{Enter}');
-    expect(showSettings).toHaveBeenCalledTimes(1);
+    const { container } = render(Palette);
     const capture = container.querySelector<HTMLButtonElement>('.capture-chip')!;
     capture.focus();
     await user.keyboard('{Enter}');
@@ -551,15 +548,6 @@ describe('Palette', () => {
       expect(togglePinSelection).toHaveBeenCalledTimes(1);
       expect(multiSelectState.selected.size).toBe(0);
     });
-  });
-
-  it('toggles the highlighted row into the selection from the footer hint', async () => {
-    const item = resultRow('a', 'alpha');
-    searchState.results = [item];
-    vi.mocked(currentSelection).mockReturnValue(item);
-    const { getByTestId } = render(Palette);
-    await fireEvent.click(getByTestId('status-multi-toggle'));
-    expect(multiSelectState.selected.has('a')).toBe(true);
   });
 
   it('exposes the search box as a combobox driving the labelled result list', () => {
@@ -1030,13 +1018,22 @@ describe('Palette', () => {
     expect(container.querySelector('[data-testid="action-inspector"]')).toBeTruthy();
   });
 
-  it('opens settings from the status-bar settings button', async () => {
-    const { container } = render(Palette);
-    const btn = container.querySelector('[data-testid="status-open-settings"]');
-    expect(btn).toBeTruthy();
+  it('opens settings from the button beside the search field', async () => {
+    const { getByTestId } = render(Palette);
     // Non-Tauri test context falls back to the in-process view toggle.
-    await fireEvent.click(btn as HTMLElement);
+    await fireEvent.click(getByTestId('palette-open-settings'));
     expect(showSettings).toHaveBeenCalled();
+  });
+
+  it('offers the full-width preview from the footer only while the side pane is hidden', async () => {
+    const item = resultRow('a', 'alpha');
+    searchState.results = [item];
+    vi.mocked(currentSelection).mockReturnValue(item);
+    const { container, queryByTestId } = render(Palette);
+    expect(queryByTestId('status-open-preview')).toBeNull();
+    resizeElement(container.querySelector('.palette') as HTMLElement, 480);
+    await tick();
+    expect(queryByTestId('status-open-preview')).toBeTruthy();
   });
 
   it('freezes hover selection while the action inspector is open', async () => {

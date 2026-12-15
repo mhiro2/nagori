@@ -8,7 +8,6 @@ export const de: Messages = {
     searching: 'Suchen …',
     resultCount: (count: number): string =>
       count === 1 ? '1 Ergebnis' : `${count.toLocaleString('de')} Ergebnisse`,
-    elapsed: (ms: number): string => `${ms.toFixed(0)} ms`,
     empty: 'Noch kein Verlauf.',
     emptyStates: {
       start: 'Kopieren Sie Text, um den Verlauf zu beginnen.',
@@ -36,11 +35,8 @@ export const de: Messages = {
         `Alle ${count.toLocaleString('de')} Einträge werden angezeigt.`,
     },
     hints: {
-      navigate: 'Navigieren',
       paste: 'Einfügen',
       copyCombined: (n) => `In Listenreihenfolge kopieren (${n.toLocaleString('de')})`,
-      multiSelect: 'Auswählen',
-      pin: 'Anheften',
       actions: 'Aktionen',
       settings: 'Einstellungen',
       preview: 'Vorschau',
@@ -204,7 +200,7 @@ export const de: Messages = {
     captureOn: 'Erfassung aktiv',
     capturePaused: 'Erfassung pausiert',
     entryCount: (n: number): string =>
-      n === 1 ? '1 Eintrag' : `${n.toLocaleString('de')} Einträge`,
+      n === 1 ? '1 Eintrag angezeigt' : `${n.toLocaleString('de')} Einträge angezeigt`,
     selectedCount: (n: number): string =>
       n === 1 ? '1 ausgewählt' : `${n.toLocaleString('de')} ausgewählt`,
     fullHistorySearch: 'Suche im gesamten Verlauf',
