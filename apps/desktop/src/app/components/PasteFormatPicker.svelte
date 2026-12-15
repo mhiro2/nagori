@@ -86,7 +86,7 @@
   // All navigation is handled and swallowed here: the palette routes
   // arrows / Enter / Escape at the window level, so an un-stopped keystroke
   // would leak out and move the result selection or paste the entry. Mirrors
-  // FilterDropdown / ActionInspector, which likewise stop their own keydowns.
+  // FilterMenu / ActionInspector, which likewise stop their own keydowns.
   const onKeydown = (event: KeyboardEvent): void => {
     const els = rowButtons();
     const current = els.findIndex((el) => el === document.activeElement);

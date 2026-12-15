@@ -319,11 +319,21 @@ describe('Palette', () => {
   it('activates a focused date filter with Enter without pasting', async () => {
     const user = userEvent.setup();
     const { getByRole } = render(Palette);
+    await user.click(getByRole('button', { name: 'Filters' }));
     const filter = getByRole('button', { name: 'Today' });
     filter.focus();
     await user.keyboard('{Enter}');
     expect(filter.getAttribute('aria-pressed')).toBe('true');
     expect(runQuery).toHaveBeenCalledTimes(1);
+    expect(confirmSelection).not.toHaveBeenCalled();
+  });
+
+  it('opens settings from the search field without pasting', async () => {
+    const user = userEvent.setup();
+    const { getByTestId } = render(Palette);
+    getByTestId('palette-open-settings').focus();
+    await user.keyboard('{Enter}');
+    expect(showSettings).toHaveBeenCalledTimes(1);
     expect(confirmSelection).not.toHaveBeenCalled();
   });
 
@@ -643,20 +653,18 @@ describe('Palette', () => {
     expect(scrollTop).toBe(0);
   });
 
-  it('gives a narrow palette to the list and folds the date presets into a menu', async () => {
+  it('gives a narrow palette to the list', async () => {
     const item = resultRow('a', 'alpha');
     searchState.results = [item];
     vi.mocked(currentSelection).mockReturnValue(item);
-    const { container, getByRole, queryByRole } = render(Palette);
+    const { container, getByRole } = render(Palette);
     expect(container.querySelector('.preview-pane')).toBeTruthy();
-    expect(getByRole('button', { name: 'Today' })).toBeTruthy();
 
     resizeElement(container.querySelector('.palette') as HTMLElement, 480);
     await tick();
     // The side preview steps aside; the expanded preview stays a toggle away.
     expect(container.querySelector('.preview-pane')).toBeNull();
-    expect(queryByRole('button', { name: 'Today' })).toBeNull();
-    expect(getByRole('button', { name: 'Date' })).toBeTruthy();
+    expect(getByRole('button', { name: 'Filters' })).toBeTruthy();
     await fireEvent.click(getByRole('button', { name: 'Toggle expanded preview' }));
     expect(container.querySelector('.preview-pane')).toBeTruthy();
   });

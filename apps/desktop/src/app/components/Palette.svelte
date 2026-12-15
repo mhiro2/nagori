@@ -93,6 +93,8 @@
   import ClearHistoryConfirmDialog from './ClearHistoryConfirmDialog.svelte';
   import EntryContextMenu from './EntryContextMenu.svelte';
   import FilterChips from './FilterChips.svelte';
+  import FilterMenu from './FilterMenu.svelte';
+  import Icon from './Icon.svelte';
   import PasteFormatPicker from './PasteFormatPicker.svelte';
   import PreviewPane from './PreviewPane.svelte';
   import { resultOptionId } from './ResultItem.svelte';
@@ -445,9 +447,8 @@
   // Below this palette width the side-by-side preview would squeeze the list
   // to a sliver (the pane takes 48% and at least 260px, and the window can be
   // 480px), so the list takes the full width and the preview is reached
-  // through the deliberate expanded-preview toggle instead. The filter row collapses its
-  // date presets at the same point. `0` means "not measured yet" (and jsdom),
-  // which keeps the wide layout.
+  // through the deliberate expanded-preview toggle instead. `0` means "not
+  // measured yet" (and jsdom), which keeps the wide layout.
   const NARROW_PALETTE_WIDTH = 680;
   let paletteWidth = $state(0);
   let paletteEl: HTMLElement | undefined = $state();
@@ -753,8 +754,22 @@
     onInput={handleInput}
     listboxId={RESULT_LISTBOX_ID}
     {activeDescendantId}
-  />
-  <FilterChips compactDates={narrow} />
+  >
+    {#snippet trailing()}
+      <FilterMenu />
+      <button
+        type="button"
+        class="header-tool"
+        data-testid="palette-open-settings"
+        aria-label={t.palette.hints.settings}
+        title={t.palette.hints.settings}
+        onclick={openSettings}
+      >
+        <Icon name="settings" size={18} />
+      </button>
+    {/snippet}
+  </SearchBox>
+  <FilterChips onEmptied={() => searchBox?.focus()} />
   <div
     bind:this={bodyEl}
     class="body"
@@ -881,10 +896,32 @@
     background: var(--bg);
     color: var(--fg);
   }
+  .header-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .header-tool:hover {
+    background: color-mix(in srgb, var(--fg) 8%, transparent);
+    color: var(--fg);
+  }
+  .header-tool:focus-visible {
+    outline: 2px solid var(--accent, #6c8dff);
+    outline-offset: 1px;
+  }
   .body {
     display: flex;
     flex: 1;
     min-height: 0;
+    border-top: 1px solid var(--border);
   }
   .body.single-column :global(.result-list) {
     flex: 1;

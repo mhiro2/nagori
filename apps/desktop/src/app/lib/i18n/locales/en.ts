@@ -57,14 +57,15 @@ export type Messages = {
       preview: string;
     };
     filters: {
-      toolbarLabel: string;
+      // The filter menu at the search field's trailing edge: its name, and
+      // the trigger's name while `n` conditions are in force.
+      menuLabel: string;
+      menuActive: (n: number) => string;
       // Date presets (single-select): clicking the active one clears it.
       today: string;
       yesterday: string;
       last7days: string;
       last30days: string;
-      // Reset row of the date menu a narrow palette shows instead of chips.
-      anyTime: string;
       pinned: string;
       // Content-kind chips (multi-select). Each chip maps to exactly one
       // `ContentKind`; `richText` / `unknown` are intentionally not surfaced.
@@ -73,20 +74,23 @@ export type Messages = {
       kindCode: string;
       kindImage: string;
       kindFiles: string;
-      // Group aria-labels for the chip sub-toolbars.
+      // Section headings in the filter menu.
       dateGroup: string;
       typeGroup: string;
       sourceGroup: string;
-      // Short trigger label for the source-app dropdown when nothing is picked.
-      sourceShort: string;
       // Leading "no app filter" option in the source-app dropdown, so a
       // single-select source app can be cleared without an obscure re-click.
       allApps: string;
-      // Search field atop a long source-app menu, and its empty result.
+      // The source-app list that replaces the filters in the panel: the
+      // button back to the filters, its search field, and its empty result.
+      backToFilters: string;
       searchApps: string;
       noAppMatches: string;
-      // Clears every active filter (shown only when some filter is active).
-      clear: string;
+      // Row of the conditions in force under the search field: its group
+      // name, each chip's remove button, and the button removing them all.
+      appliedLabel: string;
+      remove: (label: string) => string;
+      clearAll: string;
       // Shown beside active filters that survived a reopen, until one changes.
       retained: string;
     };
@@ -850,12 +854,12 @@ export const en: Messages = {
       preview: 'Preview',
     },
     filters: {
-      toolbarLabel: 'Quick filters',
+      menuLabel: 'Filters',
+      menuActive: (n) => `Filters (${n} applied)`,
       today: 'Today',
       yesterday: 'Yesterday',
       last7days: 'Last 7 days',
       last30days: 'Last 30 days',
-      anyTime: 'Any time',
       pinned: 'Pinned',
       kindText: 'Text',
       kindUrl: 'URL',
@@ -865,11 +869,13 @@ export const en: Messages = {
       dateGroup: 'Date',
       typeGroup: 'Type',
       sourceGroup: 'Source app',
-      sourceShort: 'App',
       allApps: 'All apps',
+      backToFilters: 'Back to filters',
       searchApps: 'Search apps',
       noAppMatches: 'No matching apps',
-      clear: 'Clear filters',
+      appliedLabel: 'Applied filters',
+      remove: (label) => `Remove filter: ${label}`,
+      clearAll: 'Clear all',
       retained: 'Kept from last time',
     },
     clearHistory: {

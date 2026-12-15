@@ -1942,7 +1942,8 @@ not duplicate runtime logic.
 
 **Frontend layout** (`apps/desktop/src/app/components/`):
 
-- `Palette.svelte` — top-level container. Stacks `SearchBox` →
+- `Palette.svelte` — top-level container. Stacks `SearchBox` (with the
+  `FilterMenu` trigger and a settings button at the field's trailing edge) →
   `FilterChips` → (`ResultList` + `PreviewPane`) → `StatusBar`. The window
   is transparent and undecorated, so the palette draws its own rounded,
   hairline-edged frame over an opaque surface; its `--palette-*` colour tokens
@@ -1993,43 +1994,40 @@ not duplicate runtime logic.
   one reset that clears both the query and filters and returns focus to search.
   Loading and guidance use
   `role="status"`, while a settled error uses `role="alert"`.
-- `FilterChips.svelte` — single-line quick-filter row directly under the
-  search input. Composite filters that compose freely, split by cardinality:
-  the low-churn axes stay as one-click chips — a single-select date window
-  (*Today* / *Yesterday* / *Last 7 days* / *Last 30 days*) and a *Pinned*
-  toggle — while the high-cardinality axes collapse into `FilterDropdown`
-  menus so the row never wraps: multi-select content kinds (*Text* / *URL* /
-  *Code* / *Image* / *Files*, each mapping to one `ContentKind`) and a
-  single-select source app. The source-app options come from the
+- `FilterMenu.svelte` — one trigger at the search field's trailing edge
+  opens a panel holding every filter, so the resting palette spends no row on
+  them. Filters compose freely: a single-select date window (*Today* /
+  *Yesterday* / *Last 7 days* / *Last 30 days*, re-clicking the active one
+  clears it), multi-select content kinds (*Text* / *URL* / *Code* / *Image* /
+  *Files*, each mapping to one `ContentKind`), a single-select source app, and
+  a *Pinned* toggle. Choosing the source-app row swaps the panel's content for
+  the app list (with a back button, and a search field once there are more
+  than eight apps) instead of opening a second menu below it, so every row
+  stays inside the panel; the panel is capped to the window below the search
+  field and scrolls in a short window. The source-app options come from the
   `list_source_apps` command — every distinct source app in the live
   (non-blocked) history, most recently seen first, grouped over the partial
-  `idx_entries_source_app_name_live` index — rather than from the result page,
-  which only holds the rows that matched and collapses to the active app once
-  the filter applies. The list loads when the palette mounts and refreshes
-  each time the menu opens; the active app and any app on screen that the last
-  fetch predates are folded in. A leading *All apps*
-  row clears the selection, so the single-select axis has a discoverable reset
-  instead of an obscure re-click. Each dropdown folds its selection into the
-  trigger label (none → axis name, one → that value, many → `<axis> <n>`,
-  avoiding per-locale plural forms). A *Clear* control appears only while some
-  filter is active. All feed `currentFilters()` into every `searchClipboard`
-  call; the daemon's search-cache key compares the full `SearchFilters`
-  struct, so each combination caches independently. Re-clicking the active
-  date chip clears it.
-- `FilterDropdown.svelte` — reusable popover used by `FilterChips` for the
-  content-kind and source-app axes. A trigger button (`aria-haspopup="menu"`)
-  opens an opaque `--bg-overlay` menu of `menuitemcheckbox` (multi) or
-  `menuitemradio` (single) rows. It owns its own keyboard handling and stops
-  those keydowns from bubbling — the palette routes arrows / Enter / Escape at
-  the window level, so an un-stopped menu keystroke would otherwise move the
-  result selection or dismiss the palette (mirrors `ActionInspector`). Escape
-  closes only the menu; a click outside dismisses it. A menu longer than eight rows
-  opens with a search field focused (the source-app menu): typing narrows the
-  rows by a case-insensitive substring, rows marked `alwaysShown` (the *All
-  apps* reset) stay listed, ↓ / ↑ move between the field and the rows, and
-  Enter in the field picks the first match. The field stops every keydown so
-  typed characters never reach the palette's window-level shortcuts, and an
-  Enter that commits an IME candidate picks nothing.
+  `idx_entries_source_app_name_live` index — rather than from the result
+  page, which only holds the rows that matched and collapses to the active app
+  once the filter applies. The list refreshes each time the panel or the app
+  list opens; the active app and any app on screen that the last fetch
+  predates are folded in, and a leading *All apps* row clears the selection.
+  The trigger shows how many conditions are in force. ↓ on the trigger opens
+  the panel on the first condition in force, arrows move between its
+  controls, Escape steps back from the app list and otherwise closes the panel
+  and returns focus to the trigger, and focus or a click leaving it closes
+  it. While open, every keydown in the menu — the trigger included — is
+  stopped so it never reaches the palette's window-level bindings, and an
+  Enter that commits an IME candidate picks nothing. All filters feed
+  `currentFilters()` into every `searchClipboard` call; the daemon's
+  search-cache key compares the full `SearchFilters` struct, so each
+  combination caches independently.
+- `FilterChips.svelte` — the conditions in force, shown under the search
+  field only while there are any: one chip per condition (the date window,
+  *Pinned*, each kind, the source app) with its own remove button, plus a
+  *Clear all* button once there are several and the "kept from last time"
+  note. Removing a chip moves focus to its neighbour; removing the last one
+  returns focus to the search field.
 - `StatusBar.svelte` — entry count, last-search elapsed time, capture toggle,
   diagnostic notices, and a separate persistent action row. Shortcut hints use
   the same effective `buildBindings` result as the palette matcher, including

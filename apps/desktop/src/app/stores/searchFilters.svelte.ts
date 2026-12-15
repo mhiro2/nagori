@@ -86,6 +86,14 @@ export const clearFilters = (): void => {
   filterState.pinnedOnly = false;
 };
 
+// Number of separate conditions in force, each removable on its own: the date
+// preset, the pinned toggle, every picked kind, and the source app.
+export const activeFilterCount = (): number =>
+  (filterState.datePreset === 'none' ? 0 : 1) +
+  (filterState.pinnedOnly ? 1 : 0) +
+  filterState.kinds.length +
+  (filterState.sourceApp === undefined ? 0 : 1);
+
 export const hasActiveFilters = (): boolean =>
   filterState.datePreset !== 'none' ||
   filterState.kinds.length > 0 ||
