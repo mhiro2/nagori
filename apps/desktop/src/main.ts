@@ -3,7 +3,7 @@ import { mount } from 'svelte';
 import App from './app/App.svelte';
 import { getSettings } from './app/lib/commands';
 import { setLocale } from './app/lib/i18n/index.svelte';
-import { isTauri } from './app/lib/tauri';
+import { currentWindowLabel, isTauri } from './app/lib/tauri';
 import { applyAppearance, watchSystemTheme } from './app/lib/theme';
 
 import './styles/app.css';
@@ -13,6 +13,12 @@ import './styles/app.css';
 // the negotiation internally and matches the default `AppSettings.locale`,
 // so the round-trip below is a no-op when the user hasn't overridden it.
 setLocale('system');
+
+// Tag the root with the window it renders before the first paint, so the
+// palette's transparent window can clear the page behind its rounded frame
+// without a frame of opaque corners.
+const windowLabel = currentWindowLabel();
+if (windowLabel !== undefined) document.documentElement.dataset.window = windowLabel;
 
 if (isTauri()) {
   // Track OS light/dark switches up front so `system` appearance follows the

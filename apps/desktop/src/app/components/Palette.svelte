@@ -443,7 +443,7 @@
   };
 
   // Below this palette width the side-by-side preview would squeeze the list
-  // to a sliver (the pane alone is at least 260px and the window can be
+  // to a sliver (the pane takes 48% and at least 260px, and the window can be
   // 480px), so the list takes the full width and the preview is reached
   // through the deliberate expanded-preview toggle instead. The filter row collapses its
   // date presets at the same point. `0` means "not measured yet" (and jsdom),
@@ -862,12 +862,24 @@
 </section>
 
 <style>
+  /* The window is transparent and undecorated, so the palette draws its own
+     frame: rounded corners and a hairline edge that keeps it apart from a dark
+     wallpaper. The shared tokens are remapped onto the palette's own surface
+     colours for this subtree only, so the Settings window keeps its look. */
   .palette {
+    --bg: var(--palette-bg);
+    --fg: var(--palette-fg);
+    --muted: var(--palette-muted);
+    --border: var(--palette-divider);
+    --bg-selected: var(--palette-selected);
     display: flex;
     flex-direction: column;
     height: 100%;
-    background: var(--bg, #14161a);
-    color: var(--fg, #f5f5f5);
+    overflow: hidden;
+    border: 1px solid var(--palette-frame-border);
+    border-radius: 16px;
+    background: var(--bg);
+    color: var(--fg);
   }
   .body {
     display: flex;

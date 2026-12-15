@@ -1943,7 +1943,11 @@ not duplicate runtime logic.
 **Frontend layout** (`apps/desktop/src/app/components/`):
 
 - `Palette.svelte` — top-level container. Stacks `SearchBox` →
-  `FilterChips` → (`ResultList` + `PreviewPane`) → `StatusBar`. The body's
+  `FilterChips` → (`ResultList` + `PreviewPane`) → `StatusBar`. The window
+  is transparent and undecorated, so the palette draws its own rounded,
+  hairline-edged frame over an opaque surface; its `--palette-*` colour tokens
+  (one set per theme in `app.css`) are remapped onto the shared tokens for the
+  palette subtree only, leaving the Settings window's look alone. The body's
   right column is shared: `ActionInspector.svelte` takes it over the preview
   pane while the action inspector is open (and forces an expanded full-width
   preview back to the list+panel split first). The selection is an index into

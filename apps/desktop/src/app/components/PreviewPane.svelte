@@ -556,14 +556,14 @@
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-    /* The list carries the palette, so the side pane takes a share of the
-       width instead of a fixed 320px: ~270px in the default 720px window
-       (the list gains ~50px), never under 260px at the 680px two-column
-       threshold, and up to 360px in a wide window. */
-    width: clamp(260px, 38%, 360px);
+    /* The list keeps the larger share (52%) since it is where the entry is
+       found; the pane takes the rest, ~355px in the default 740px window and
+       never under 260px at the 680px two-column threshold. */
+    flex: 0 0 48%;
+    min-width: 260px;
     padding: 1rem;
     border-left: 1px solid var(--border, rgba(255, 255, 255, 0.08));
-    background: var(--bg-elevated, rgba(255, 255, 255, 0.02));
+    background: var(--palette-pane-bg, var(--bg-elevated, rgba(255, 255, 255, 0.02)));
     min-height: 0;
     overflow: hidden;
   }
