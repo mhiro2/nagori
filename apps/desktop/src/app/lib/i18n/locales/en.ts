@@ -375,6 +375,19 @@ export type Messages = {
     updateEntry: string;
     updated: string;
     updateFailed: string;
+    // Picker item on a named text pin: fill its `{{field}}` placeholders.
+    fillTemplate: string;
+    fillForm: {
+      title: string;
+      // Under the inputs: how fields work and that the result is not kept.
+      hint: string;
+      fill: string;
+      cancel: string;
+      // The pin has no `{{field}}` placeholders.
+      noFields: string;
+      // The filled text exceeds the entry size limit.
+      tooLarge: string;
+    };
     nameForm: {
       title: string;
       name: string;
@@ -1073,6 +1086,15 @@ export const en: Messages = {
     updateEntry: 'Update item',
     updated: 'Updated',
     updateFailed: "Couldn't update the item:",
+    fillTemplate: 'Fill in fields…',
+    fillForm: {
+      title: 'Fill in fields',
+      hint: 'Each {{field}} is asked once and filled everywhere it appears. The pin stays unchanged and the filled text is not saved.',
+      fill: 'Fill in',
+      cancel: 'Cancel',
+      noFields: 'This pin has no {{field}} placeholders to fill.',
+      tooLarge: 'The filled text is larger than the item size limit.',
+    },
     nameForm: {
       title: 'Name this item',
       name: 'Name',

@@ -276,6 +276,15 @@ export const zhHans: Messages = {
     updateEntry: '更新项目',
     updated: '已更新',
     updateFailed: '无法更新项目：',
+    fillTemplate: '填写字段…',
+    fillForm: {
+      title: '填写字段',
+      hint: '每个 {{字段}} 只需填写一次，所有出现的位置都会替换。固定项不会改变，填写后的文本不会保存。',
+      fill: '填写',
+      cancel: '取消',
+      noFields: '此固定项没有可填写的 {{字段}}。',
+      tooLarge: '填写后的文本超过了项目大小上限。',
+    },
     nameForm: {
       title: '为此项目命名',
       name: '名称',

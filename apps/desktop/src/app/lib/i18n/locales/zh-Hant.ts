@@ -276,6 +276,15 @@ export const zhHant: Messages = {
     updateEntry: '更新項目',
     updated: '已更新',
     updateFailed: '無法更新項目：',
+    fillTemplate: '填寫欄位…',
+    fillForm: {
+      title: '填寫欄位',
+      hint: '每個 {{欄位}} 只需填寫一次，所有出現的位置都會替換。釘選項目不會改變，填寫後的文字不會儲存。',
+      fill: '填寫',
+      cancel: '取消',
+      noFields: '此釘選項目沒有可填寫的 {{欄位}}。',
+      tooLarge: '填寫後的文字超過了項目大小上限。',
+    },
     nameForm: {
       title: '為此項目命名',
       name: '名稱',

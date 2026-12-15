@@ -308,6 +308,15 @@ export const de: Messages = {
     updateEntry: 'Eintrag aktualisieren',
     updated: 'Aktualisiert',
     updateFailed: 'Eintrag konnte nicht aktualisiert werden:',
+    fillTemplate: 'Felder ausfüllen…',
+    fillForm: {
+      title: 'Felder ausfüllen',
+      hint: 'Jedes {{Feld}} wird einmal abgefragt und überall eingesetzt, wo es vorkommt. Die Anheftung bleibt unverändert, der ausgefüllte Text wird nicht gespeichert.',
+      fill: 'Ausfüllen',
+      cancel: 'Abbrechen',
+      noFields: 'Diese Anheftung enthält keine {{Feld}}-Platzhalter.',
+      tooLarge: 'Der ausgefüllte Text überschreitet die Größengrenze für Einträge.',
+    },
     nameForm: {
       title: 'Diesen Eintrag benennen',
       name: 'Name',

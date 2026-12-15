@@ -293,6 +293,15 @@ export const ja: Messages = {
     updateEntry: '項目を更新',
     updated: '更新しました',
     updateFailed: '項目を更新できませんでした:',
+    fillTemplate: '項目を埋めて使う…',
+    fillForm: {
+      title: '項目を埋める',
+      hint: '{{項目名}} ごとに一度だけ入力すると、同じ項目のすべての箇所に反映されます。ピンは変更されず、埋めた文章は保存されません。',
+      fill: '埋める',
+      cancel: 'キャンセル',
+      noFields: 'このピンには埋める {{項目名}} がありません。',
+      tooLarge: '埋めた文章が項目のサイズ上限を超えています。',
+    },
     nameForm: {
       title: 'この項目に名前を付ける',
       name: '名前',

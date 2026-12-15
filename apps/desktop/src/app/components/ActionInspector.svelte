@@ -18,6 +18,12 @@
   import { describeError, isCancelledError } from '../lib/errors';
   import { messages } from '../lib/i18n/index.svelte';
   import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
+  import {
+    filledByteLength,
+    fillTemplate,
+    templateFieldNames,
+    utf8ByteLength,
+  } from '../lib/templateFields';
   import type {
     AiAvailability,
     AiDeltaEvent,
@@ -34,10 +40,12 @@
   import { runSessionEndingAction } from '../stores/paletteSession.svelte';
   import { reloadPreview } from '../stores/searchPreview.svelte';
   import { refreshCurrent } from '../stores/searchQuery.svelte';
+  import { settingsState } from '../stores/settings.svelte';
   import ActionPicker from './ActionPicker.svelte';
   import ActionRunPanel from './ActionRunPanel.svelte';
   import CompactPreview from './CompactPreview.svelte';
   import EntryLabelForm from './EntryLabelForm.svelte';
+  import TemplateFillForm from './TemplateFillForm.svelte';
 
   // One `nagori://ai/*` event, tagged with its channel so a held event can be
   // replayed through the same handler as a live one.
@@ -125,6 +133,15 @@
   let namingLabel = $state<EntryLabel | null>(null);
   let namingBusy = $state(false);
   let namingError = $state<string | undefined>(undefined);
+
+  // Filling a named pin's `{{fields}}`: the work area shows one input per
+  // field. `filling` holds the pin's text while the form is up; the filled
+  // copy then opens in the editor as a one-off output (`filledOutput`) that
+  // can be pasted or copied but never stored — no update, no save, and not
+  // remembered for the session, so the typed values leave no trace.
+  let filling = $state<{ text: string; fields: string[] } | undefined>(undefined);
+  let fillError = $state<string | undefined>(undefined);
+  let filledOutput = $state(false);
 
   let quickRunningVisible = $state(false);
   let quickRunningTimer: ReturnType<typeof setTimeout> | undefined;
@@ -330,11 +347,8 @@
   const resetRun = (): void => {
     runToken += 1;
     cancelRequested = false;
-    editing = false;
-    editedEntryId = undefined;
-    naming = false;
+    leaveEditAndNaming();
     namingBusy = false;
-    namingError = undefined;
     aiStarting = false;
     earlyAiEvents = [];
     if (aiRequestId !== undefined) void cancelAiAction(aiRequestId);
@@ -485,6 +499,13 @@
     editedEntryId = undefined;
     naming = false;
     namingError = undefined;
+    filling = undefined;
+    fillError = undefined;
+    // A filled-in text never outlives its own output: dropping it here means
+    // whatever runs next cannot briefly offer it to *Save* or remember it
+    // while its own result is still loading.
+    if (filledOutput) lastResult = undefined;
+    filledOutput = false;
   };
 
   // Text-shaped entries whose body the palette may show can be edited; images
@@ -503,7 +524,7 @@
     restored = false;
     runError = undefined;
     resetResultFeedback();
-    naming = false;
+    leaveEditAndNaming();
     try {
       const text = await getEditableEntryText(entryId);
       if (token !== runToken) return;
@@ -515,6 +536,60 @@
       runError = describeError(err);
       lastResult = undefined;
     }
+  };
+
+  // Only a named pin offers its fields: naming is how a snippet is marked as
+  // kept for reuse, and limiting the action to those keeps `{{` in ordinary
+  // copied code from ever being treated as a field.
+  const isNamedPin = (item: SearchResultDto): boolean => item.pinned && item.label !== undefined;
+
+  // Load the pin's text and ask for its fields. A pin without fields says so
+  // in the work area instead of opening an empty form.
+  const startFillTemplate = async (): Promise<void> => {
+    if (!target || !isTauri() || busy) return;
+    const token = ++runToken;
+    const entryId = target.id;
+    lastResult = undefined;
+    restored = false;
+    runError = undefined;
+    resetResultFeedback();
+    leaveEditAndNaming();
+    try {
+      const text = await getEditableEntryText(entryId);
+      if (token !== runToken) return;
+      const fields = templateFieldNames(text);
+      if (fields.length === 0) {
+        runError = t.actionMenu.fillForm.noFields;
+        return;
+      }
+      filling = { text, fields };
+    } catch (err) {
+      if (token !== runToken) return;
+      runError = describeError(err);
+    }
+  };
+
+  const DEFAULT_MAX_ENTRY_SIZE_BYTES = 512 * 1024;
+  const entrySizeLimit = (): number =>
+    settingsState.settings?.maxEntrySizeBytes ?? DEFAULT_MAX_ENTRY_SIZE_BYTES;
+  // The filled text stays within the entry size limit through later edits
+  // too, so the editor cannot grow it past what the form would refuse.
+  const filledOutputTooLarge = (text: string): boolean =>
+    filledOutput && utf8ByteLength(text) > entrySizeLimit();
+
+  const submitFill = (values: ReadonlyMap<string, string>): void => {
+    if (filling === undefined) return;
+    if (filledByteLength(filling.text, values) > entrySizeLimit()) {
+      fillError = t.actionMenu.fillForm.tooLarge;
+      return;
+    }
+    const filled = fillTemplate(filling.text, values);
+    filling = undefined;
+    fillError = undefined;
+    lastResult = filled;
+    editing = true;
+    editedEntryId = undefined;
+    filledOutput = true;
   };
 
   // Read the text in an image entry on device. The text lands in the work
@@ -575,7 +650,9 @@
   const editText = (text: string): void => {
     lastResult = text;
     updateOk = false;
-    if (target && editedEntryId === undefined) rememberActionResult(target.id, text);
+    if (target && editedEntryId === undefined && !filledOutput) {
+      rememberActionResult(target.id, text);
+    }
   };
 
   const updateEntry = async (): Promise<void> => {
@@ -614,9 +691,7 @@
     restored = false;
     runError = undefined;
     resetResultFeedback();
-    editing = false;
-    editedEntryId = undefined;
-    namingError = undefined;
+    leaveEditAndNaming();
     // A save from an earlier form may still be in flight; its completion is
     // fenced by `runToken`, so this form starts unblocked.
     namingBusy = false;
@@ -691,6 +766,27 @@
         run: () => void startEditEntry(),
       };
     })(),
+    ...(target && isNamedPin(target)
+      ? [
+          (() => {
+            const kindOk = editableKind(target.kind);
+            const sensitivityOk = editableSensitivity(target);
+            return {
+              key: 'entry-fill-template',
+              label: t.actionMenu.fillTemplate,
+              isAi: false,
+              disabled: busy || !kindOk || !sensitivityOk,
+              reason: !kindOk
+                ? inapplicableReason(target.kind)
+                : !sensitivityOk
+                  ? t.actionMenu.notEditable
+                  : undefined,
+              pending: false,
+              run: () => void startFillTemplate(),
+            };
+          })(),
+        ]
+      : []),
     ...(imageTextRecognitionSupported()
       ? [
           (() => {
@@ -818,6 +914,10 @@
   const copyResult = (): Promise<void> => {
     const text = lastResult;
     if (text === undefined) return Promise.resolve();
+    if (filledOutputTooLarge(text)) {
+      copyError = t.actionMenu.fillForm.tooLarge;
+      return Promise.resolve();
+    }
     return flashOk(
       (v) => (copyOk = v),
       (v) => (copyError = v),
@@ -836,6 +936,10 @@
     if (text === undefined || !isTauri()) return;
     const token = runToken;
     pasteError = undefined;
+    if (filledOutputTooLarge(text)) {
+      pasteError = t.actionMenu.fillForm.tooLarge;
+      return;
+    }
     try {
       await runSessionEndingAction(() => pasteTextFromPalette(text));
     } catch (err) {
@@ -1138,7 +1242,7 @@
       <ActionPicker
         items={pickerItems}
         aiBadge={t.actionMenu.aiBadge}
-        compact={phase !== 'idle' || naming}
+        compact={phase !== 'idle' || naming || filling !== undefined}
       />
 
       {#if noneApplicableReason}
@@ -1171,6 +1275,18 @@
           onSave={(name, aliases) => void submitName(name, aliases)}
           onRemove={() => void submitName(null, [])}
           onCancel={() => (naming = false)}
+        />
+      {/key}
+    {/if}
+
+    {#if filling && target}
+      {#key target.id}
+        <TemplateFillForm
+          fields={filling.fields}
+          labels={t.actionMenu.fillForm}
+          errorMessage={fillError}
+          onFill={submitFill}
+          onCancel={() => leaveEditAndNaming()}
         />
       {/key}
     {/if}
@@ -1209,6 +1325,7 @@
       {saveOk}
       {saving}
       canSave={isTauri()}
+      offerSave={!filledOutput}
       canPaste={isTauri()}
       onCopy={() => void copyResult()}
       onPaste={() => void pasteResult()}

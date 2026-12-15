@@ -40,6 +40,9 @@
     saveOk: boolean;
     saving: boolean;
     canSave: boolean;
+    // False hides *Save as new entry* outright (a filled-in template must not
+    // be kept, so offering a disabled button would only invite the question).
+    offerSave?: boolean;
     // The result was kept from earlier in this palette session.
     restored?: boolean;
     canPaste?: boolean;
@@ -70,6 +73,7 @@
     saveOk,
     saving,
     canSave,
+    offerSave = true,
     restored = false,
     canPaste = false,
     editing = false,
@@ -123,9 +127,11 @@
             <button type="button" class="ghost" onclick={onCopy}>
               {copyOk ? labels.copied : labels.copy}
             </button>
-            <button type="button" class="ghost" disabled={saving || !canSave} onclick={onSave}>
-              {saveOk ? labels.saved : labels.save}
-            </button>
+            {#if offerSave}
+              <button type="button" class="ghost" disabled={saving || !canSave} onclick={onSave}>
+                {saveOk ? labels.saved : labels.save}
+              </button>
+            {/if}
           </div>
         {/if}
       </header>

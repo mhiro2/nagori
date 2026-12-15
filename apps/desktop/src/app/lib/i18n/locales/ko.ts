@@ -292,6 +292,15 @@ export const ko: Messages = {
     updateEntry: '항목 업데이트',
     updated: '업데이트됨',
     updateFailed: '항목을 업데이트하지 못했습니다:',
+    fillTemplate: '필드 채우기…',
+    fillForm: {
+      title: '필드 채우기',
+      hint: '각 {{필드}}는 한 번만 입력하면 나오는 모든 곳에 채워집니다. 고정 항목은 바뀌지 않고 채운 텍스트는 저장되지 않습니다.',
+      fill: '채우기',
+      cancel: '취소',
+      noFields: '이 고정 항목에는 채울 {{필드}}가 없습니다.',
+      tooLarge: '채운 텍스트가 항목 크기 제한을 넘습니다.',
+    },
     nameForm: {
       title: '이 항목에 이름 지정',
       name: '이름',

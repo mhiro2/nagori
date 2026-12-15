@@ -191,7 +191,10 @@ OS-downloaded language packs / embedding assets. See
 - Named pins and edit-before-paste: give a clip your own name and aliases
   ("PR review request", "shipping address") to find it by those words, edit a
   clip or an action result in the action panel and paste the edit once, or
-  update the saved clip with it.
+  update the saved clip with it. A named pin with `{{field}}` placeholders can
+  be filled in from the action panel: each field is asked once and filled
+  everywhere it appears, and the filled text is pasted or copied without
+  changing the pin or being saved.
 - Recall-oriented result rows: a language badge on code (JSON / SQL / Rust / …,
   detected on-device), a strong-brand badge on known URLs (GitHub / YouTube /
   …, from the hostname alone — no network), and pixel dimensions, file size,

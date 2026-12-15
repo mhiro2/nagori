@@ -306,6 +306,15 @@ export const es: Messages = {
     updateEntry: 'Actualizar elemento',
     updated: 'Actualizado',
     updateFailed: 'No se pudo actualizar el elemento:',
+    fillTemplate: 'Rellenar campos…',
+    fillForm: {
+      title: 'Rellenar campos',
+      hint: 'Cada {{campo}} se pide una vez y se rellena en todos los lugares donde aparece. El elemento fijado no cambia y el texto rellenado no se guarda.',
+      fill: 'Rellenar',
+      cancel: 'Cancelar',
+      noFields: 'Este elemento fijado no tiene campos {{campo}} que rellenar.',
+      tooLarge: 'El texto rellenado supera el tamaño máximo de un elemento.',
+    },
     nameForm: {
       title: 'Nombrar este elemento',
       name: 'Nombre',
