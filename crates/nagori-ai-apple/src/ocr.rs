@@ -116,7 +116,12 @@ mod apple {
         async fn recognize(&self, image: Bytes) -> Result<RecognizedText> {
             tokio::task::spawn_blocking(move || recognize_blocking(&image))
                 .await
-                .map_err(|err| AppError::Platform(format!("text recognition task failed: {err}")))?
+                .map_err(|err| {
+                    AppError::Platform(format!(
+                        "text recognition task failed: {}",
+                        nagori_core::panic_report::describe_join_error(&err)
+                    ))
+                })?
         }
     }
 }

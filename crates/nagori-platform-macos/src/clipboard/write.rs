@@ -1,11 +1,12 @@
 use async_trait::async_trait;
+use nagori_core::Sensitivity;
 use nagori_core::{
     AppError, Bytes, ClipboardContent, ClipboardEntry, Result, StoredClipboardRepresentation,
 };
 #[cfg(target_os = "macos")]
 use nagori_core::{ClipboardSequence, RepresentationDataRef};
 use nagori_platform::{
-    ClipboardWriter, clipboard_write_blocking, has_publishable_representation,
+    ClipboardWriter, clipboard_write_blocking, conceals_copy_back, has_publishable_representation,
     lock_clipboard_for_write, platform_err,
 };
 #[cfg(target_os = "macos")]
@@ -21,13 +22,14 @@ use objc2_app_kit::{
 #[cfg(target_os = "macos")]
 use objc2_foundation::{NSArray, NSData, NSString};
 
-use super::{MacosClipboard, pasteboard_sequence};
 #[cfg(target_os = "macos")]
-use super::{UTI_GIF, UTI_JPEG, UTI_WEBP};
+use super::{MARKER_CONCEALED, UTI_GIF, UTI_JPEG, UTI_WEBP};
+use super::{MacosClipboard, pasteboard_sequence};
 
 #[async_trait]
 impl ClipboardWriter for MacosClipboard {
     async fn write_entry(&self, entry: &ClipboardEntry) -> Result<()> {
+        let conceal = conceals_copy_back(entry.sensitivity);
         if let ClipboardContent::Image(image) = &entry.content {
             let bytes = image.pending_bytes.clone().ok_or_else(|| {
                 AppError::Platform(
@@ -38,21 +40,21 @@ impl ClipboardWriter for MacosClipboard {
                 .mime_type
                 .clone()
                 .unwrap_or_else(|| "image/png".to_owned());
-            return self.write_image_bytes(bytes, &mime).await;
+            return self.write_image_bytes(bytes, &mime, conceal).await;
         }
         if let ClipboardContent::FileList(files) = &entry.content {
             // Republish the stored POSIX paths as `NSPasteboardTypeFileURL`
             // pasteboard items so Finder accepts a file paste. Without this
             // branch the entry fell through to `plain_text()` and pasted the
             // paths as text — which never lands in Finder as files.
-            return self.write_files(files.paths.clone()).await;
+            return self.write_files(files.paths.clone(), conceal).await;
         }
         let Some(text) = entry.plain_text() else {
             return Err(AppError::Unsupported(
                 "clipboard entry has no representable payload".to_owned(),
             ));
         };
-        self.write_text(text).await
+        self.set_text(text, conceal).await
     }
 
     async fn write_plain(&self, entry: &ClipboardEntry) -> Result<()> {
@@ -61,29 +63,12 @@ impl ClipboardWriter for MacosClipboard {
                 "clipboard entry has no plain-text payload".to_owned(),
             ));
         };
-        self.write_text(text).await
+        self.set_text(text, conceals_copy_back(entry.sensitivity))
+            .await
     }
 
     async fn write_text(&self, text: &str) -> Result<()> {
-        let clipboard = self.clipboard.clone();
-        let self_write = self.self_write.clone();
-        let owned = text.to_owned();
-        clipboard_write_blocking("write_text", move || -> Result<()> {
-            // Bounded lock acquisition (no OS side effect yet) so a guard
-            // leaked by a timed-out read cannot park this write forever;
-            // the `set_text` itself still runs to completion unbounded.
-            let mut guard = lock_clipboard_for_write(&clipboard, "write_text")?;
-            guard.set_text(owned).map_err(|err| platform_err(&err))?;
-            // Record the changeCount this write produced so the capture loop's
-            // self-write suppression can skip re-capturing it. Sampled right
-            // after the write while the arboard lock is still held — the
-            // tightest the platform allows; the residual write→record window
-            // is the bounded race documented on `SelfWriteTracker`.
-            self_write.record(pasteboard_sequence());
-            Ok(())
-        })
-        .await
-        .map_err(|err| AppError::Platform(err.to_string()))?
+        self.set_text(text, false).await
     }
 
     async fn write_representations(
@@ -101,12 +86,17 @@ impl ClipboardWriter for MacosClipboard {
         if representations.is_empty() || !has_publishable_representation(representations) {
             return self.write_entry(entry).await;
         }
-        self.publish_representations(representations.to_vec()).await
+        self.publish_representations(
+            representations.to_vec(),
+            conceals_copy_back(entry.sensitivity),
+        )
+        .await
     }
 
     async fn write_representation_exact(
         &self,
         representation: &StoredClipboardRepresentation,
+        sensitivity: Sensitivity,
     ) -> Result<()> {
         // Strict single-representation paste: refuse a MIME this adapter
         // cannot publish instead of falling back to the primary the way
@@ -119,14 +109,48 @@ impl ClipboardWriter for MacosClipboard {
                 "representation cannot be published to the macOS clipboard".to_owned(),
             ));
         }
-        self.publish_representations(vec![representation.clone()])
-            .await
+        self.publish_representations(
+            vec![representation.clone()],
+            conceals_copy_back(sensitivity),
+        )
+        .await
     }
 }
 
 impl MacosClipboard {
+    /// Put `text` on the pasteboard, adding `org.nspasteboard.ConcealedType`
+    /// when `conceal` is set (see [`conceals_copy_back`]).
+    async fn set_text(&self, text: &str, conceal: bool) -> Result<()> {
+        let clipboard = self.clipboard.clone();
+        let self_write = self.self_write.clone();
+        let owned = text.to_owned();
+        clipboard_write_blocking("write_text", move || -> Result<()> {
+            // Bounded lock acquisition (no OS side effect yet) so a guard
+            // leaked by a timed-out read cannot park this write forever;
+            // the `set_text` itself still runs to completion unbounded.
+            let mut guard = lock_clipboard_for_write(&clipboard, "write_text")?;
+            if conceal {
+                // Not arboard's `exclude_from_history`: it adds the marker
+                // with a second write after `writeObjects`, which another
+                // process can read between, and ignores a refused marker.
+                publish_concealed_text(&owned)?;
+            } else {
+                guard.set_text(owned).map_err(|err| platform_err(&err))?;
+            }
+            // Record the changeCount this write produced so the capture loop's
+            // self-write suppression can skip re-capturing it. Sampled right
+            // after the write while the arboard lock is still held — the
+            // tightest the platform allows; the residual write→record window
+            // is the bounded race documented on `SelfWriteTracker`.
+            self_write.record(pasteboard_sequence());
+            Ok(())
+        })
+        .await
+        .map_err(|err| AppError::Platform(err.to_string()))?
+    }
+
     #[cfg(target_os = "macos")]
-    async fn write_image_bytes(&self, bytes: Bytes, mime: &str) -> Result<()> {
+    async fn write_image_bytes(&self, bytes: Bytes, mime: &str, conceal: bool) -> Result<()> {
         let mime_owned = mime.to_owned();
         let clipboard = self.clipboard.clone();
         let self_write = self.self_write.clone();
@@ -191,11 +215,26 @@ impl MacosClipboard {
                     };
                     let data = NSData::with_bytes(&bytes);
                     let pb = NSPasteboard::generalPasteboard();
-                    pb.clearContents();
-                    if !pb.setData_forType(Some(&data), ty) {
-                        return Err(AppError::Platform(
-                            "NSPasteboard::setData failed for image type".to_owned(),
-                        ));
+                    if conceal {
+                        // The marker must land in the same publish as the
+                        // image: `NSPasteboard` has no cross-process lock, so
+                        // a separate `setString` after `setData` would leave a
+                        // window in which another clipboard manager reads the
+                        // image unmarked.
+                        let item = NSPasteboardItem::new();
+                        if !item.setData_forType(&data, ty) {
+                            return Err(AppError::Platform(
+                                "NSPasteboardItem rejected the image data".to_owned(),
+                            ));
+                        }
+                        publish_concealed_item(&pb, item)?;
+                    } else {
+                        pb.clearContents();
+                        if !pb.setData_forType(Some(&data), ty) {
+                            return Err(AppError::Platform(
+                                "NSPasteboard::setData failed for image type".to_owned(),
+                            ));
+                        }
                     }
                     // Mark the resulting changeCount as our own so the capture
                     // loop skips re-capturing this copy-back. `changeCount` is
@@ -212,14 +251,14 @@ impl MacosClipboard {
     // Keep this async so the cfg-neutral caller can await both platform variants.
     #[cfg(not(target_os = "macos"))]
     #[allow(clippy::unused_async)]
-    async fn write_image_bytes(&self, _bytes: Bytes, _mime: &str) -> Result<()> {
+    async fn write_image_bytes(&self, _bytes: Bytes, _mime: &str, _conceal: bool) -> Result<()> {
         Err(AppError::Unsupported(
             "image clipboard writes are macOS-only".to_owned(),
         ))
     }
 
     #[cfg(target_os = "macos")]
-    async fn write_files(&self, paths: Vec<String>) -> Result<()> {
+    async fn write_files(&self, paths: Vec<String>, conceal: bool) -> Result<()> {
         // A copy-back of a zero-path file list would blank the pasteboard with
         // an empty offer that downstream readers surface as "empty file list".
         // Refuse it up front so the caller keeps the previous clipboard rather
@@ -245,6 +284,9 @@ impl MacosClipboard {
             // pool, so without this each file-list copy would leak them.
             objc2::rc::autoreleasepool(|_pool| -> Result<()> {
                 let items = file_url_pasteboard_items(&paths);
+                if conceal {
+                    mark_items_concealed(&items)?;
+                }
                 if items.is_empty() {
                     // Every path failed `url::Url::from_file_path` (all
                     // relative / malformed, e.g. a corrupted history row).
@@ -272,7 +314,7 @@ impl MacosClipboard {
     // Keep this async so the cfg-neutral caller can await both platform variants.
     #[cfg(not(target_os = "macos"))]
     #[allow(clippy::unused_async)]
-    async fn write_files(&self, _paths: Vec<String>) -> Result<()> {
+    async fn write_files(&self, _paths: Vec<String>, _conceal: bool) -> Result<()> {
         Err(AppError::Unsupported(
             "file-list clipboard writes are macOS-only".to_owned(),
         ))
@@ -282,6 +324,7 @@ impl MacosClipboard {
     async fn publish_representations(
         &self,
         representations: Vec<StoredClipboardRepresentation>,
+        conceal: bool,
     ) -> Result<()> {
         let clipboard = self.clipboard.clone();
         let self_write = self.self_write.clone();
@@ -313,6 +356,9 @@ impl MacosClipboard {
                         "NSPasteboard rejected every mapped representation".to_owned(),
                     ));
                 }
+                if conceal {
+                    mark_items_concealed(&items)?;
+                }
                 let pb = NSPasteboard::generalPasteboard();
                 pb.clearContents();
                 if write_pasteboard_items(&pb, items) {
@@ -334,11 +380,73 @@ impl MacosClipboard {
     async fn publish_representations(
         &self,
         _representations: Vec<StoredClipboardRepresentation>,
+        _conceal: bool,
     ) -> Result<()> {
         Err(AppError::Unsupported(
             "the macOS clipboard adapter only runs on a macOS host".to_owned(),
         ))
     }
+}
+
+/// Publish `text` as one pasteboard item carrying the concealed marker.
+#[cfg(target_os = "macos")]
+fn publish_concealed_text(text: &str) -> Result<()> {
+    objc2::rc::autoreleasepool(|_pool| {
+        let item = NSPasteboardItem::new();
+        // SAFETY: `NSPasteboardTypeString` is a static AppKit constant that
+        // lives as long as the framework.
+        let ty = unsafe { NSPasteboardTypeString };
+        if !item.setString_forType(&NSString::from_str(text), ty) {
+            return Err(AppError::Platform(
+                "NSPasteboardItem rejected the text".to_owned(),
+            ));
+        }
+        publish_concealed_item(&NSPasteboard::generalPasteboard(), item)
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn publish_concealed_text(_text: &str) -> Result<()> {
+    Err(AppError::Unsupported(
+        "the macOS clipboard adapter only runs on a macOS host".to_owned(),
+    ))
+}
+
+/// Mark `item` as concealed and publish it alone, in one `writeObjects`, so
+/// no reader ever sees the payload without the marker. Nothing is cleared
+/// unless the marker was accepted.
+#[cfg(target_os = "macos")]
+pub(super) fn publish_concealed_item(
+    pb: &NSPasteboard,
+    item: Retained<NSPasteboardItem>,
+) -> Result<()> {
+    let items = vec![item];
+    mark_items_concealed(&items)?;
+    pb.clearContents();
+    if write_pasteboard_items(pb, items) {
+        Ok(())
+    } else {
+        Err(AppError::Platform(
+            "NSPasteboard rejected the concealed writeObjects batch".to_owned(),
+        ))
+    }
+}
+
+/// Add `org.nspasteboard.ConcealedType` to every item of a `writeObjects`
+/// batch, so a reader that inspects any item (or the pasteboard's combined
+/// types) sees the copy-back as a secret.
+#[cfg(target_os = "macos")]
+pub(super) fn mark_items_concealed(items: &[Retained<NSPasteboardItem>]) -> Result<()> {
+    let marker = NSString::from_str(MARKER_CONCEALED);
+    let empty = NSString::from_str("");
+    for item in items {
+        if !item.setString_forType(&empty, &marker) {
+            return Err(AppError::Platform(
+                "NSPasteboardItem rejected the concealed marker".to_owned(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// Result of mapping one inline stored representation onto an

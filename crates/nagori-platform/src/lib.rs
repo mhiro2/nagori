@@ -20,7 +20,7 @@ pub use capability::{
 pub use clipboard::{
     CapturedSnapshot, ClipboardExclusionKind, ClipboardReader, ClipboardWriter, MemoryClipboard,
     PreparedClipboardWrite, SNAPSHOT_CAPTURE_MAX_RETRIES, SelfWriteTracker, SelfWriteTracking,
-    has_publishable_representation, lock_err, platform_err,
+    conceals_copy_back, has_publishable_representation, lock_err, platform_err,
 };
 pub use hotkey::{Hotkey, HotkeyManager, HotkeyModifier};
 pub use image_decode::{DecodeRgbaError, decode_rgba_with_pixel_cap};

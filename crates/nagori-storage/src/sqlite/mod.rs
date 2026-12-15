@@ -132,7 +132,12 @@ impl SqliteStore {
         let store = self.clone();
         tokio::task::spawn_blocking(move || f(store))
             .await
-            .map_err(|err| AppError::storage_with(format!("blocking task failed: {err}"), err))?
+            .map_err(|err| {
+                AppError::storage(format!(
+                    "blocking task failed: {}",
+                    nagori_core::panic_report::describe_join_error(&err)
+                ))
+            })?
     }
 
     /// Like [`Self::run_blocking`], but for the read-only search candidate
@@ -193,7 +198,12 @@ impl SqliteStore {
             f(&progress)
         })
         .await
-        .map_err(|err| AppError::storage_with(format!("blocking task failed: {err}"), err))?
+        .map_err(|err| {
+            AppError::storage(format!(
+                "blocking task failed: {}",
+                nagori_core::panic_report::describe_join_error(&err)
+            ))
+        })?
     }
 }
 

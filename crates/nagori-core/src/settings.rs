@@ -20,6 +20,13 @@ pub const MAX_RETENTION_COUNT: usize = 1_000_000;
 /// hurting retention sweep performance.
 pub const MAX_RETENTION_DAYS: u32 = 3650;
 
+/// Smallest `max_total_bytes` a save accepts.
+///
+/// The field is a raw byte count, so a budget of a few bytes (a half-typed number in the settings form, or
+/// `0` sent over IPC) would evict every unpinned entry on the next sweep;
+/// 1 MiB still holds a useful amount of text history while ruling that out.
+pub const MIN_MAX_TOTAL_BYTES: u64 = 1024 * 1024;
+
 /// The floor [`RetentionDays::cutoff`] saturates to.
 ///
 /// Year zero rather than [`time::PrimitiveDateTime::MIN`], because a cutoff
@@ -1011,6 +1018,91 @@ impl AppSettings {
     }
 }
 
+impl AppSettings {
+    /// Validate settings about to replace `previous`, the stored row.
+    ///
+    /// Runs [`Self::validate`] plus the rules that were added after settings
+    /// rows already existed on disk. Those are not part of `validate`, which
+    /// also runs when the stored row is loaded at startup: a row saved before
+    /// a rule existed must keep loading, since a load failure stops capture
+    /// and maintenance. For the same reason they only judge values that
+    /// differ from `previous`: an old value carried over unchanged (say, by
+    /// pausing capture from the tray) stays accepted, while a newly entered
+    /// one is refused. With no stored row every value counts as new.
+    ///
+    /// - `max_total_bytes` must be at least [`MIN_MAX_TOTAL_BYTES`].
+    /// - `global_hotkey` and every set `secondary_hotkeys` binding must hold
+    ///   a modifier other than Shift, unless the key is a function key: a
+    ///   bare or Shift-only letter would swallow that character in every app.
+    /// - An `app_denylist` rule must have a non-empty value; an empty one
+    ///   never matches, so the rule the user meant to add would silently do
+    ///   nothing.
+    pub fn validate_for_save(&self, previous: Option<&Self>) -> Result<()> {
+        self.validate()?;
+        if let Some(bytes) = self.max_total_bytes
+            && bytes < MIN_MAX_TOTAL_BYTES
+            && previous.is_none_or(|p| p.max_total_bytes != self.max_total_bytes)
+        {
+            return Err(AppError::InvalidInput(format!(
+                "max_total_bytes must be at least {MIN_MAX_TOTAL_BYTES} bytes (1 MiB), \
+                 or unset to disable the byte budget"
+            )));
+        }
+        if previous.is_none_or(|p| p.global_hotkey != self.global_hotkey) {
+            require_global_modifier("global_hotkey", &self.global_hotkey)?;
+        }
+        for (action, accel) in &self.secondary_hotkeys {
+            let unchanged =
+                previous.is_some_and(|p| p.secondary_hotkeys.get(action) == Some(accel));
+            if accel.trim().is_empty() || unchanged {
+                continue;
+            }
+            require_global_modifier(&format!("secondary_hotkeys[{action:?}]"), accel)?;
+        }
+        for (index, rule) in self.app_denylist.iter().enumerate() {
+            if previous.is_some_and(|p| p.app_denylist.contains(rule)) {
+                continue;
+            }
+            let value = match rule {
+                AppDenyRule::SourceApp { value, .. } | AppDenyRule::Pattern { value } => value,
+            };
+            if value.trim().is_empty() {
+                return Err(AppError::InvalidInput(format!(
+                    "app_denylist[{index}] must have a non-empty value"
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Require a global accelerator (already shape-checked by
+/// [`validate_accelerator`]) to hold a modifier other than Shift, unless its
+/// key is a function key (`F1`–`F24`), which no app types as text.
+fn require_global_modifier(field: &str, raw: &str) -> Result<()> {
+    let segments: Vec<&str> = raw.trim().split('+').collect();
+    let Some((key, mods)) = segments.split_last() else {
+        return Ok(());
+    };
+    let has_non_shift_modifier = mods
+        .iter()
+        .filter_map(|m| canonical_modifier(m))
+        .any(|m| m != "shift");
+    if has_non_shift_modifier || is_function_key(key) {
+        return Ok(());
+    }
+    Err(AppError::InvalidInput(format!(
+        "{field} needs a modifier other than Shift (Cmd/Ctrl, Alt or Super), \
+         or a function key"
+    )))
+}
+
+fn is_function_key(key: &str) -> bool {
+    key.strip_prefix(['F', 'f'])
+        .and_then(|n| n.parse::<u8>().ok())
+        .is_some_and(|n| (1..=24).contains(&n))
+}
+
 /// Validate a Tauri-style global accelerator string ahead of persistence.
 ///
 /// Tauri global-shortcut format: zero or more modifiers, `+`-separated, then
@@ -1294,6 +1386,98 @@ pub fn default_capture_kinds() -> BTreeSet<ContentKind> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn save_refuses_a_total_budget_below_one_mib() {
+        for bytes in [0, 1, 5, MIN_MAX_TOTAL_BYTES - 1] {
+            let settings = AppSettings {
+                max_total_bytes: Some(bytes),
+                ..AppSettings::default()
+            };
+            assert!(
+                settings.validate_for_save(None).is_err(),
+                "{bytes} bytes must be refused"
+            );
+            // A row stored before the rule existed still loads.
+            assert!(settings.validate().is_ok());
+        }
+        for bytes in [Some(MIN_MAX_TOTAL_BYTES), None] {
+            let settings = AppSettings {
+                max_total_bytes: bytes,
+                ..AppSettings::default()
+            };
+            assert!(settings.validate_for_save(None).is_ok(), "{bytes:?}");
+        }
+    }
+
+    #[test]
+    fn save_requires_a_non_shift_modifier_on_global_hotkeys() {
+        for accel in ["A", "Shift+A", "Space", "Shift+1"] {
+            let settings = AppSettings {
+                global_hotkey: accel.to_owned(),
+                ..AppSettings::default()
+            };
+            assert!(
+                settings.validate_for_save(None).is_err(),
+                "{accel} must be refused as a global hotkey"
+            );
+            assert!(settings.validate().is_ok(), "{accel} still loads");
+            // Carried over unchanged from the stored row (e.g. while pausing
+            // capture), the old value is still accepted.
+            let mut paused = settings.clone();
+            paused.capture_enabled = false;
+            assert!(paused.validate_for_save(Some(&settings)).is_ok(), "{accel}");
+        }
+        for accel in ["CmdOrCtrl+Shift+V", "Alt+Space", "Win+V", "F13", "Shift+F5"] {
+            let settings = AppSettings {
+                global_hotkey: accel.to_owned(),
+                ..AppSettings::default()
+            };
+            assert!(settings.validate_for_save(None).is_ok(), "{accel}");
+        }
+    }
+
+    #[test]
+    fn save_requires_a_modifier_on_secondary_hotkeys_but_not_palette_ones() {
+        let mut settings = AppSettings::default();
+        settings
+            .secondary_hotkeys
+            .insert(SecondaryHotkeyAction::RepasteLast, "R".to_owned());
+        assert!(settings.validate_for_save(None).is_err());
+        settings
+            .secondary_hotkeys
+            .insert(SecondaryHotkeyAction::RepasteLast, String::new());
+        assert!(
+            settings.validate_for_save(None).is_ok(),
+            "unset stays allowed"
+        );
+        // In-palette bindings only fire while the palette has focus, so a bare
+        // key (Enter, Delete) is legitimate there.
+        let mut settings = AppSettings::default();
+        settings
+            .palette_hotkeys
+            .insert(PaletteHotkeyAction::Delete, "Delete".to_owned());
+        assert!(settings.validate_for_save(None).is_ok());
+    }
+
+    #[test]
+    fn save_refuses_an_empty_app_denylist_value() {
+        for rule in [
+            AppDenyRule::SourceApp {
+                kind: SourceAppIdKind::WindowsExeName,
+                value: "  ".to_owned(),
+                label: None,
+                source: RuleSource::Manual,
+            },
+            AppDenyRule::Pattern {
+                value: String::new(),
+            },
+        ] {
+            let mut settings = AppSettings::default();
+            settings.app_denylist.push(rule);
+            assert!(settings.validate_for_save(None).is_err());
+        }
+    }
 
     #[test]
     fn validate_hotkey_accepts_common_shapes() {

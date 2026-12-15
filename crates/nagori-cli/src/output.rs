@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+use std::io::IsTerminal;
 use std::path::Path;
 
 use anyhow::Result;
@@ -60,10 +62,15 @@ pub(crate) fn print_entries(
                         "{}\t{:?}\t{}",
                         entry.id,
                         kind,
-                        entry.plain_text().unwrap_or_default()
+                        row_field(entry.plain_text().unwrap_or_default())
                     );
                 } else {
-                    println!("{}\t{:?}\t{}", entry.id, kind, safe_preview_for_dto(&entry));
+                    println!(
+                        "{}\t{:?}\t{}",
+                        entry.id,
+                        kind,
+                        row_field(&safe_preview_for_dto(&entry))
+                    );
                 }
             }
         }
@@ -82,13 +89,13 @@ pub(crate) fn print_entry(
         }
         OutputFormat::Text => {
             if include_text {
-                println!("{}", entry.plain_text().unwrap_or_default());
+                print_body(entry.plain_text().unwrap_or_default());
             } else {
                 println!(
                     "{}\t{:?}\t{}",
                     entry.id,
                     entry.sensitivity,
-                    safe_preview_for_dto(entry)
+                    row_field(&safe_preview_for_dto(entry))
                 );
             }
         }
@@ -131,7 +138,10 @@ pub(crate) fn print_search_results(
             for result in results {
                 println!(
                     "{}\t{:.1}\t{:?}\t{}",
-                    result.entry_id, result.score, result.content_kind, result.preview
+                    result.entry_id,
+                    result.score,
+                    result.content_kind,
+                    row_field(&result.preview)
                 );
             }
         }
@@ -149,7 +159,12 @@ pub(crate) fn print_dto_entries(entries: Vec<EntryDto>, format: OutputFormat) ->
         }
         OutputFormat::Text => {
             for entry in entries {
-                println!("{}\t{:?}\t{}", entry.id, entry.kind, entry.preview);
+                println!(
+                    "{}\t{:?}\t{}",
+                    entry.id,
+                    entry.kind,
+                    row_field(&entry.preview)
+                );
             }
         }
     }
@@ -161,9 +176,14 @@ pub(crate) fn print_dto_entry(entry: &EntryDto, format: OutputFormat) -> Result<
         OutputFormat::Json | OutputFormat::Jsonl => print_json_record(entry, format)?,
         OutputFormat::Text => {
             if let Some(text) = &entry.text {
-                println!("{text}");
+                print_body(text);
             } else {
-                println!("{}\t{:?}\t{}", entry.id, entry.sensitivity, entry.preview);
+                println!(
+                    "{}\t{:?}\t{}",
+                    entry.id,
+                    entry.sensitivity,
+                    row_field(&entry.preview)
+                );
             }
         }
     }
@@ -425,8 +445,70 @@ pub(crate) fn print_capability_row(field: &str, cap: &Capability) {
 pub(crate) fn print_dto_search_row(result: &SearchResultDto) {
     println!(
         "{}\t{:.1}\t{:?}\t{}",
-        result.id, result.score, result.kind, result.preview
+        result.id,
+        result.score,
+        result.kind,
+        row_field(&result.preview)
     );
+}
+
+/// One clip-derived field of a tab-separated text row, with every control
+/// character escaped.
+///
+/// A clip's text is arbitrary: it can carry ESC / OSC sequences that would
+/// recolour, retitle or otherwise drive the user's terminal, and its tabs
+/// and newlines would split the row. Tab, newline and carriage return become
+/// `\t`, `\n` and `\r`; every other control character, and the Unicode
+/// bidirectional overrides that can make a row read differently from what
+/// it holds, become `\u{..}`.
+pub(crate) fn row_field(text: &str) -> Cow<'_, str> {
+    escape_controls(text, false)
+}
+
+/// Print an entry's full body. Piped output is the exact text, so
+/// `nagori get <id> | ...` round-trips it; on a terminal the control
+/// characters other than newline and tab are escaped as in [`row_field`],
+/// so the body cannot drive the terminal.
+fn print_body(text: &str) {
+    if std::io::stdout().is_terminal() {
+        println!("{}", escape_controls(text, true));
+    } else {
+        println!("{text}");
+    }
+}
+
+fn escape_controls(text: &str, keep_layout: bool) -> Cow<'_, str> {
+    let needs_escape = |ch: char| {
+        if keep_layout && matches!(ch, '\n' | '\t') {
+            return false;
+        }
+        ch.is_control() || is_bidi_control(ch)
+    };
+    if !text.chars().any(needs_escape) {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len() + 8);
+    for ch in text.chars() {
+        if !needs_escape(ch) {
+            out.push(ch);
+            continue;
+        }
+        match ch {
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            _ => {
+                use std::fmt::Write as _;
+                let _ = write!(out, "\\u{{{:x}}}", u32::from(ch));
+            }
+        }
+    }
+    Cow::Owned(out)
+}
+
+/// Unicode bidirectional embedding, override and isolate controls.
+const fn is_bidi_control(ch: char) -> bool {
+    matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 pub(crate) fn entry_json(entry: &ClipboardEntry, include_text: bool) -> Result<serde_json::Value> {
@@ -506,4 +588,43 @@ pub(crate) fn print_status(
         println!("local (daemon not probed)\t{}", shorten_home(db_path));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn row_field_borrows_plain_text() {
+        assert!(matches!(row_field("kubectl get pods"), Cow::Borrowed(_)));
+        assert_eq!(row_field("クリップ"), "クリップ");
+    }
+
+    #[test]
+    fn row_field_escapes_terminal_sequences() {
+        // An OSC 52 clipboard write and an SGR colour change must not reach
+        // the terminal as live escapes.
+        let hostile = "\u{1b}]52;c;aGk=\u{7}\u{1b}[31mred\u{9b}";
+        let shown = row_field(hostile);
+        assert!(!shown.chars().any(char::is_control), "{shown:?}");
+        assert_eq!(shown, "\\u{1b}]52;c;aGk=\\u{7}\\u{1b}[31mred\\u{9b}");
+    }
+
+    #[test]
+    fn row_field_keeps_the_row_on_one_line() {
+        assert_eq!(row_field("a\tb\r\nc"), "a\\tb\\r\\nc");
+    }
+
+    #[test]
+    fn row_field_escapes_bidi_overrides() {
+        assert_eq!(row_field("abc\u{202e}def"), "abc\\u{202e}def");
+    }
+
+    #[test]
+    fn body_escaping_keeps_newlines_and_tabs() {
+        assert_eq!(
+            escape_controls("line one\n\tline two\u{1b}[2J", true),
+            "line one\n\tline two\\u{1b}[2J"
+        );
+    }
 }

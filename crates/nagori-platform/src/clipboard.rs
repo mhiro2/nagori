@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use nagori_core::{
     AppError, ClipboardData, ClipboardEntry, ClipboardRepresentation, ClipboardSequence,
-    ClipboardSnapshot, ContentHash, ReadBudget, RepresentationDataRef, Result,
+    ClipboardSnapshot, ContentHash, ReadBudget, RepresentationDataRef, Result, Sensitivity,
     StoredClipboardRepresentation,
 };
 use time::OffsetDateTime;
@@ -48,11 +48,12 @@ pub enum SelfWriteTracking {
 /// platform-neutrally rather than `PasteboardMarker` because the same
 /// "owner-declared exclusion" contract has analogues every desktop adapter
 /// now honours: the Windows adapter maps the `Clipboard Viewer Ignore` and
-/// `ExcludeClipboardContentFromMonitorProcessing` formats, and the Linux
-/// (Wayland) adapter maps KDE's `x-kde-passwordManagerHint` offer, onto this
-/// same skip path — each meaning "refuse third-party history storage". Both
-/// non-macOS conventions are presence-only secret markers with no transient
-/// analogue, so they surface as [`Self::Concealed`].
+/// `ExcludeClipboardContentFromMonitorProcessing` formats (and
+/// `CanIncludeInClipboardHistory` set to `0`), and the Linux (Wayland)
+/// adapter maps KDE's `x-kde-passwordManagerHint` offer, onto this same skip
+/// path — each meaning "refuse third-party history storage". The non-macOS
+/// conventions have no transient analogue, so they surface as
+/// [`Self::Concealed`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClipboardExclusionKind {
     /// Concealed secret (e.g. a password). The strongest signal — when an
@@ -294,6 +295,23 @@ impl PreparedClipboardWrite {
     }
 }
 
+/// Whether a copy-back of an entry with `sensitivity` publishes the
+/// platform's "do not record" marker next to its payload.
+///
+/// A `Secret` or `Private` entry the user pastes again would otherwise land
+/// on the clipboard unmarked, and another clipboard manager or the OS
+/// clipboard history would keep the body Nagori itself treats as sensitive.
+/// Each adapter maps this onto the marker it also honours on capture:
+/// `org.nspasteboard.ConcealedType` on macOS,
+/// `ExcludeClipboardContentFromMonitorProcessing` (plus
+/// `CanIncludeInClipboardHistory` and `CanUploadToCloudClipboard` set to `0`)
+/// on Windows, and `x-kde-passwordManagerHint` on Wayland. `Blocked` entries
+/// are never copied back, so they need no marker.
+#[must_use]
+pub const fn conceals_copy_back(sensitivity: Sensitivity) -> bool {
+    matches!(sensitivity, Sensitivity::Secret | Sensitivity::Private)
+}
+
 #[async_trait]
 pub trait ClipboardWriter: Send + Sync + 'static {
     async fn write_entry(&self, entry: &ClipboardEntry) -> Result<()>;
@@ -334,11 +352,16 @@ pub trait ClipboardWriter: Send + Sync + 'static {
     /// adapter cannot honour is an error rather than a surprise paste of
     /// the primary. The default impl refuses; adapters that advertise
     /// `clipboard_multi_representation_write` override it.
+    ///
+    /// `sensitivity` is the owning entry's, so the adapter can mark the
+    /// publish as concealed (see [`conceals_copy_back`]); the other write
+    /// paths read it off the entry they are given.
     async fn write_representation_exact(
         &self,
         representation: &StoredClipboardRepresentation,
+        sensitivity: Sensitivity,
     ) -> Result<()> {
-        let _ = representation;
+        let _ = (representation, sensitivity);
         Err(AppError::Unsupported(
             "this clipboard adapter cannot publish a single representation".to_owned(),
         ))
@@ -383,9 +406,11 @@ pub trait ClipboardWriter: Send + Sync + 'static {
     async fn prepare_representation_exact(
         self: Arc<Self>,
         representation: StoredClipboardRepresentation,
+        sensitivity: Sensitivity,
     ) -> Result<PreparedClipboardWrite> {
         Ok(PreparedClipboardWrite::new(async move {
-            self.write_representation_exact(&representation).await
+            self.write_representation_exact(&representation, sensitivity)
+                .await
         }))
     }
 }
@@ -442,8 +467,11 @@ impl<T: ClipboardWriter + ?Sized> ClipboardWriter for Arc<T> {
     async fn write_representation_exact(
         &self,
         representation: &StoredClipboardRepresentation,
+        sensitivity: Sensitivity,
     ) -> Result<()> {
-        (**self).write_representation_exact(representation).await
+        (**self)
+            .write_representation_exact(representation, sensitivity)
+            .await
     }
 
     async fn prepare_entry(
@@ -473,9 +501,10 @@ impl<T: ClipboardWriter + ?Sized> ClipboardWriter for Arc<T> {
     async fn prepare_representation_exact(
         self: Arc<Self>,
         representation: StoredClipboardRepresentation,
+        sensitivity: Sensitivity,
     ) -> Result<PreparedClipboardWrite> {
         Self::clone(self.as_ref())
-            .prepare_representation_exact(representation)
+            .prepare_representation_exact(representation, sensitivity)
             .await
     }
 }
@@ -582,6 +611,7 @@ impl ClipboardWriter for MemoryClipboard {
     async fn write_representation_exact(
         &self,
         representation: &StoredClipboardRepresentation,
+        _sensitivity: Sensitivity,
     ) -> Result<()> {
         // The in-memory adapter is text-only, so it can honour an exact
         // paste of an inline-text representation but nothing binary; a
@@ -621,6 +651,14 @@ mod tests {
     };
 
     use super::*;
+
+    #[test]
+    fn copy_back_conceals_secret_and_private_only() {
+        assert!(conceals_copy_back(Sensitivity::Secret));
+        assert!(conceals_copy_back(Sensitivity::Private));
+        assert!(!conceals_copy_back(Sensitivity::Public));
+        assert!(!conceals_copy_back(Sensitivity::Unknown));
+    }
 
     #[tokio::test]
     async fn write_representations_default_falls_back_to_write_entry() {
@@ -666,7 +704,7 @@ mod tests {
             data: RepresentationDataRef::InlineText("<p>just me</p>".to_owned()),
         };
         clipboard
-            .write_representation_exact(&html)
+            .write_representation_exact(&html, Sensitivity::Public)
             .await
             .expect("inline-text exact paste must succeed");
         assert_eq!(clipboard.current_text().as_deref(), Some("<p>just me</p>"));
@@ -678,7 +716,12 @@ mod tests {
             ordinal: 1,
             data: RepresentationDataRef::DatabaseBlob(vec![0x89, 0x50].into()),
         };
-        assert!(clipboard.write_representation_exact(&image).await.is_err());
+        assert!(
+            clipboard
+                .write_representation_exact(&image, Sensitivity::Public)
+                .await
+                .is_err()
+        );
         // The refused write left the prior contents untouched.
         assert_eq!(clipboard.current_text().as_deref(), Some("<p>just me</p>"));
     }

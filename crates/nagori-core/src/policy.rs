@@ -544,11 +544,15 @@ fn rule_matches_source(rule: &AppDenyRule, source: &SourceApp, source_text_lower
                     .bundle_id
                     .as_deref()
                     .is_some_and(|bid| bid.eq_ignore_ascii_case(target)),
+                // Normalise the rule value the way `windows_exe_basename`
+                // normalises the observed path, so `KeePass.exe` and
+                // `keepass` both match `C:\...\KeePass.exe`.
                 SourceAppIdKind::WindowsExeName => source
                     .executable_path
                     .as_deref()
                     .and_then(windows_exe_basename)
-                    .is_some_and(|basename| basename.eq_ignore_ascii_case(target)),
+                    .zip(windows_exe_basename(target))
+                    .is_some_and(|(observed, rule)| observed == rule),
                 SourceAppIdKind::WindowsExecutablePath => source
                     .executable_path
                     .as_deref()

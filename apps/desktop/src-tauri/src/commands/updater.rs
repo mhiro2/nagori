@@ -206,7 +206,12 @@ async fn install_update_inner(app: &AppHandle, version: &str) -> CommandResult<(
     );
     let installed = tauri::async_runtime::spawn_blocking(move || update.install(bytes))
         .await
-        .map_err(|err| CommandError::internal(format!("the install task did not complete: {err}")))
+        .map_err(|err| {
+            CommandError::internal(format!(
+                "the install task did not complete: {}",
+                crate::error::describe_task_error(&err)
+            ))
+        })
         .and_then(|result| {
             result.map_err(|err| CommandError::internal(format!("update install failed: {err}")))
         });
