@@ -41,10 +41,13 @@
   import { privacyOutcome } from '../lib/privacyOutcome';
   import { primaryRankReason, rankReasonLabel } from '../lib/rankReason';
   import { isScreenshotSource } from '../lib/screenshotSource';
+  import { offersSourceAppIcon } from '../lib/sourceAppIcon';
   import type { SearchResultDto } from '../lib/types';
+  import { capabilitiesState } from '../stores/capabilities.svelte';
   import EntryThumbnail from './EntryThumbnail.svelte';
   import HighlightedText from './HighlightedText.svelte';
   import Icon from './Icon.svelte';
+  import SourceAppIcon from './SourceAppIcon.svelte';
 
   type Props = {
     item: SearchResultDto;
@@ -161,6 +164,8 @@
       ? parseHexColor(item.preview)
       : undefined,
   );
+  // Otherwise the column shows where the entry came from.
+  const showAppIcon = $derived(offersSourceAppIcon(item, capabilitiesState.capabilities?.platform));
   const isScreenshot = $derived(item.kind === 'image' && isScreenshotSource(item.sourceAppName));
   // Consecutive screenshots share a source, size and age, so a tiny thumbnail
   // is the only quick way to tell them apart. The thumbnail endpoint refuses
@@ -254,6 +259,13 @@
         />
       {:else if swatch}
         <span class="swatch" data-testid="row-swatch" style:background-color={swatch}></span>
+      {:else if showAppIcon}
+        <SourceAppIcon
+          entryId={item.id}
+          source={item.sourceAppName}
+          size={22}
+          fallback={kindGlyph}
+        />
       {:else}
         {@render kindGlyph()}
       {/if}
@@ -477,8 +489,8 @@
     background: var(--accent, #6c8dff);
     color: var(--accent-fg, #14161a);
   }
-  /* The leading column: one 22px slot for the app icon, picture, swatch, or
-     kind glyph, so the text always starts at the same x. */
+  /* The leading column: one 22px slot for the picture, swatch, source-app
+     icon, or kind glyph, so the text always starts at the same x. */
   .lead {
     position: relative;
     flex: none;

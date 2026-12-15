@@ -6,7 +6,7 @@ use nagori_core::{
     AppError, AuditLog, ClipboardContent, ClipboardEntry, EntryFactory, EntryId, EntryLabel,
     EntryRepository, MAX_ENTRY_TEXT_WIRE_BYTES, PasteFormat, PasteOption, Result, SecretAction,
     SecretDropReason, Sensitivity, SensitivityClassifier, SensitivityReason, SettingsRepository,
-    build_paste_options, entry_text_fits_wire, json_escaped_len,
+    SourceApp, build_paste_options, entry_text_fits_wire, json_escaped_len,
 };
 
 use crate::ipc_handler::result_code;
@@ -359,6 +359,15 @@ impl NagoriRuntime {
 
     pub async fn get_entry(&self, id: EntryId) -> Result<Option<ClipboardEntry>> {
         self.store.get(id).await
+    }
+
+    /// The source app and sensitivity of a live entry, without loading its
+    /// body. See `SqliteStore::get_entry_source`.
+    pub async fn get_entry_source(
+        &self,
+        id: EntryId,
+    ) -> Result<Option<(Option<SourceApp>, Sensitivity)>> {
+        self.store.get_entry_source(id).await
     }
 
     pub async fn delete_entry(&self, id: EntryId) -> Result<()> {

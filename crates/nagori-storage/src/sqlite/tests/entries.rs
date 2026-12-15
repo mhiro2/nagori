@@ -1572,3 +1572,32 @@ async fn replace_content_refuses_a_body_another_entry_holds() {
         Some("first")
     );
 }
+
+#[tokio::test]
+async fn get_entry_source_reads_the_source_app_and_sensitivity_of_a_live_entry() {
+    use nagori_core::{Sensitivity, SourceApp};
+
+    let store = SqliteStore::open_memory().unwrap();
+    let mut entry = EntryFactory::from_text("from an app");
+    entry.search.normalized_text = normalize_text(entry.plain_text().unwrap());
+    let source = SourceApp {
+        bundle_id: Some("com.example.editor".to_owned()),
+        name: Some("Editor".to_owned()),
+        executable_path: None,
+    };
+    entry.metadata.source = Some(source.clone());
+    let id = store.insert(entry).await.unwrap();
+    assert_eq!(
+        store.get_entry_source(id).await.unwrap(),
+        Some((Some(source), Sensitivity::Unknown))
+    );
+
+    let bare = insert_text(&store, "no app recorded").await;
+    assert_eq!(
+        store.get_entry_source(bare).await.unwrap(),
+        Some((None, Sensitivity::Unknown))
+    );
+
+    store.mark_deleted(id).await.unwrap();
+    assert_eq!(store.get_entry_source(id).await.unwrap(), None);
+}

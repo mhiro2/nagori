@@ -3,6 +3,7 @@
 // `unsafe` even with the safe wrappers, so override the workspace lint here.
 #![allow(unsafe_code)]
 
+mod app_icon;
 mod capability;
 mod clipboard;
 mod hotkey;
@@ -12,6 +13,9 @@ mod preview;
 #[cfg(target_os = "macos")]
 mod window;
 
+#[cfg(target_os = "macos")]
+pub use app_icon::app_icon_png;
+pub use app_icon::{APP_ICON_SIZE, app_bundle_root};
 pub use capability::report_capabilities;
 pub use clipboard::MacosClipboard;
 pub use hotkey::MacosHotkeyManager;

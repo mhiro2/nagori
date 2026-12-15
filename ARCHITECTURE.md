@@ -681,6 +681,28 @@ the WebView fetches `nagori-image://localhost/<entry_id>` like any other
 `Sensitivity::Private | Secret | Blocked` so secret imagery never
 reaches the WebView.
 
+**Source-app icons.** The palette's leading column and the preview footer
+fetch `nagori-image://localhost/app-icon/<entry_id>`, the icon of the app the
+entry was copied from (`apps/desktop/src-tauri/src/app_icon.rs`). On macOS
+the shell locates the app bundle by the recorded bundle id, or by the
+outermost `.app` around the recorded executable, and renders Finder's icon
+for it to a 44px PNG on a blocking thread (`nagori_platform_macos::app_icon_png`,
+bounded by a 2 s timeout). Each request reads only the entry's source and
+sensitivity (`SqliteStore::get_entry_source`), never its body or search
+document. The result — including "no bundle on disk" — is cached in memory
+per app (bundle id, else executable path) for up to 256 apps in a shared
+slot, so concurrent requests for rows from one app wait on a single render and
+later ones are served without touching `AppKit`; rows request their icon
+lazily, as they scroll into view.
+The icon names only the app, never the entry's content, so it is served
+whatever the sensitivity except for Blocked entries (403); eligibility is
+checked again after a cold render, and responses are `no-store`, so an answer
+never outlives the entry it was given for. Rendering runs inside an
+autorelease pool, since the blocking worker has none of its own. Other platforms
+answer 404, and the frontend does not ask off macOS; until an icon loads, or
+when it cannot, the row keeps its kind glyph in the same 22px slot, so
+rendering a result never waits for an icon.
+
 **Thumbnails.** Inline preview rows fetch
 `nagori-image://localhost/thumb/<entry_id>` instead of the original
 payload — the daemon's `nagori-daemon::thumbnails` module decodes,
@@ -2055,7 +2077,9 @@ not duplicate runtime logic.
   with a 22px leading column, so the text starts at the same x whatever the
   kind: the column holds a picture when there is one (an image thumbnail, or
   the swatch of a lone six-digit hex colour on a Public / Unknown row, see
-  `lib/colorCode`) and otherwise a kind glyph of the same size. The selected
+  `lib/colorCode`), otherwise the icon of the app the entry was copied from
+  (`SourceAppIcon.svelte`, macOS; see *Source-app icons*), and a kind glyph
+  of the same size while that loads or where there is none. The selected
   row is an inset, rounded band with a hairline edge, distinct from the
   lighter hover wash and from the focus ring drawn while the list holds
   keyboard focus. A pinned row carries a gold pin beside its text, and the
@@ -3427,7 +3451,9 @@ under 80 ms for 100k text entries on a developer machine.
   re-asserts the same gate before serving a cached row, and the
   generator refuses to write a thumbnail for non-Public sensitivities,
   so the derived raster cache cannot become a side-channel for
-  classified content.
+  classified content. The `/app-icon/<id>` branch serves only the icon of
+  the source app, which carries nothing of the entry's content, and refuses
+  Blocked entries.
 - **Image payload validation** — external clipboard producers freely
   label arbitrary bytes as `image/*`, so the workspace treats every
   raster payload as untrusted. `nagori_core::image_signature::detect`

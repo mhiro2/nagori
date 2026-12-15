@@ -11,6 +11,7 @@
   import { privacyOutcome } from '../lib/privacyOutcome';
   import { primaryRankReason, rankReasonLabel, rankReasonLabels } from '../lib/rankReason';
   import { additionalClipboardCategories, hasAccompanyingImage } from '../lib/representations';
+  import { offersSourceAppIcon } from '../lib/sourceAppIcon';
   import type { EntryPreviewDto, SearchResultDto } from '../lib/types';
   import { capabilitiesState } from '../stores/capabilities.svelte';
   import { kindLabel } from './filterLabels';
@@ -21,6 +22,7 @@
   import PreviewBodyText from './PreviewBodyText.svelte';
   import PreviewBodyUrl from './PreviewBodyUrl.svelte';
   import PreviewUrlConfirmDialog from './PreviewUrlConfirmDialog.svelte';
+  import SourceAppIcon from './SourceAppIcon.svelte';
 
   // Renderer-side mirror of the backend `URL_SCHEME_ALLOWLIST`. The
   // `open_url_external` command re-validates this server-side so a
@@ -603,7 +605,12 @@
       <!-- Where the entry came from and when, pinned to the bottom of the pane
            so it sits in the same place whatever the body's length. -->
       <div class="provenance" data-testid="preview-provenance">
-        <span class="source">{item.sourceAppName ?? ''}</span>
+        <span class="source">
+          {#if offersSourceAppIcon(item, capabilitiesState.capabilities?.platform)}
+            <SourceAppIcon entryId={item.id} source={item.sourceAppName} size={16} />
+          {/if}
+          <span class="source-name">{item.sourceAppName ?? ''}</span>
+        </span>
         <span class="time">{formatRelativeTime(item.createdAt)}</span>
         <button
           type="button"
@@ -772,6 +779,12 @@
     font-size: 13px;
   }
   .provenance .source {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+  .provenance .source-name {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

@@ -1,3 +1,4 @@
+mod app_icon;
 mod commands;
 mod dto;
 mod error;

@@ -11,6 +11,7 @@ mod search;
 #[cfg(feature = "semantic-index")]
 mod semantic;
 mod settings;
+mod source;
 mod thumbnail;
 
 use std::{
