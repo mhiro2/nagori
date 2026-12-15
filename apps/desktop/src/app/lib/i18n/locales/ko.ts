@@ -231,6 +231,9 @@ export const ko: Messages = {
   actionMenu: {
     title: '빠른 동작',
     close: '닫기',
+    back: '작업으로 돌아가기',
+    original: '원본',
+    originalPartial: '일부만 표시',
     actions: {
       SummarizeFirstSentence: '요약(첫 문장)',
       FormatJson: 'JSON 정리',

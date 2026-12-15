@@ -1970,10 +1970,10 @@ not duplicate runtime logic.
   is transparent and undecorated, so the palette draws its own rounded,
   hairline-edged frame over an opaque surface; its `--palette-*` colour tokens
   (one set per theme in `app.css`) are remapped onto the shared tokens for the
-  palette subtree only, leaving the Settings window's look alone. The body's
-  right column is shared: `ActionInspector.svelte` takes it over the preview
-  pane while the action inspector is open (and forces an expanded full-width
-  preview back to the list+panel split first). The selection is an index into
+  palette subtree only, leaving the Settings window's look alone. The action
+  menu (`ActionInspector.svelte`) floats over the palette rather than taking
+  a column, and its work view covers the whole frame, so the list and the
+  preview stay as they were underneath. The selection is an index into
   the result list, so each result set decides where the cursor lands
   (`searchQuery.svelte.ts`): a new query starts at the top, while a same-query
   refresh — a background capture's `clipboard_changed`, a pin toggle, a
@@ -2372,46 +2372,69 @@ not duplicate runtime logic.
   frequency / pin boosts the row chip omits is recoverable) — fold into a
   collapsed **Details** disclosure so the resting pane leads with the body
   rather than diagnostics.
-- `ActionInspector.svelte` — a hotkey-triggered **docked panel** that runs
-  actions against the selected entry. It is not a modal: opening it (the
-  `open-actions` binding) takes the palette body's right column in place of
-  `PreviewPane.svelte` and hands it back the moment it closes, so the target
-  stays beside its source row and long results read against full panel height
-  rather than the bottom of an 80vh overlay. While it is open the result list
-  becomes a read-only reference surface — the target row lifts and the rest
-  recede, and hover, row clicks, and the per-row pin button are all inert, so a
-  stray mouse move or click can't silently re-target (and cancel a running
-  action or discard a finished result) or tear down the palette; ↑/↓ stay the
-  deliberate re-target path and Escape returns to live browsing. It composes
-  `CompactPreview.svelte` (the target's kind / source / time and a short
-  snippet, kept visible so the user always sees what they are acting on),
-  `ActionPicker.svelte` (one flat list mixing the deterministic quick actions
-  — Summarize first sentence, Format JSON, Extract tasks, Redact secrets —
-  with the availability-gated, model-backed AI actions — *Summarize*,
-  *Rewrite*, *Format as Markdown*, *Organize tasks*, *Explain code* — each
-  marked with a small `AI` badge instead of a label prefix), and
+- `ActionInspector.svelte` — the actions for the selected entry, in two
+  views of one non-modal surface inside the palette (never a separate
+  window, so the palette's focus, paste target and session stay as they
+  are). The **menu** opens on the `open-actions` binding as a 330px popover
+  in the palette's lower right, free to cover the footer and the end of the
+  search field so a dozen 34px rows fit without scrolling, while the list
+  stays in sight (the menu repeats neither a title nor the target, which
+  the selected row already shows): one column of rows, each with its own
+  line glyph, focused on the first action that can run. ↑/↓, Home and End move between the runnable
+  rows, Enter runs one, Escape or a press outside closes the menu, and
+  closing hands the focus back to where it was when the menu opened (the
+  footer button, the search field), so a following Enter cannot reach the
+  palette's confirm. With a dozen actions at most there is no search
+  field. Once an action has something to show — a run, a result, an
+  error, a form — the **work view** covers the whole palette with a back
+  button and the action's name: a transform result sits beside the
+  original body (the preview's text, or the image for text recognition),
+  while editing the entry's own body, a filled template and the naming
+  form use the full width. The original is the preview's text, so when
+  the preview had to cut the body down it is marked *Partly shown* (the
+  action itself ran on the whole body). Escape in the work view cancels a running
+  stream first, then returns to the menu, focused on the action it came
+  from (a cancelled stream with nothing to show lands there too). Tab
+  cycles within the open view, and a key that still reaches the palette
+  from outside it (focus dropped to the body) is sent back to it rather
+  than moving the selection or pasting; only Escape and the
+  `open-actions` chord act from there. While either view is open the
+  result list is a read-only reference surface — hover, row clicks, and
+  the per-row pin button are inert, so a stray mouse move or click can't
+  silently re-target (and cancel a running action or discard a finished
+  result) or tear down the palette. It
+  composes `CompactPreview.svelte` (the target's localized kind, source and
+  time with a short snippet), `ActionPicker.svelte` (the rows, mixing the
+  deterministic quick actions — Summarize first sentence, Format JSON,
+  Extract tasks, Redact secrets — with the availability-gated,
+  model-backed AI actions — *Summarize*, *Rewrite*, *Format as Markdown*,
+  *Organize tasks*, *Explain code* — each AI row marked with a small `AI`
+  badge). Only actions that apply are listed: one that does not fit the
+  target's content kind is left out, so an image shows image actions and
+  code shows code actions, and the AI actions are left out altogether when
+  AI is turned off (or not set up) in Settings — read from the settings
+  already loaded, so those rows never show as *checking* first and then
+  vanish under the pointer when the availability probe answers. One that applies but cannot
+  run for now — a masked body, AI still getting ready or unavailable on the
+  system — is listed after the rest, disabled, with its reason under its
+  label (said once under the list when every AI row shares it). It also uses
   `ActionRunPanel.svelte` (a single `idle / running / result / error` work
-  area that grows to fill the panel). Streaming AI partials and the final
+  area that grows to fill the view). Streaming AI partials and the final
   result land in that one area, so the output never jumps position on
   completion; the AI actions stream over the `nagori://ai/*` events, and a
   fast deterministic run skips the running indicator (shown only once it
-  outlives ~120 ms). Actions that can run on the target come first and the
-  rest follow, still listed with their reason; while the availability probe
-  is in flight the AI buttons read *checking* and keep their place, so the
-  grid does not reshuffle when it answers. Each AI button is disabled with a
-  reason when its action is unavailable: the backend's remediation hint
-  when there is one, otherwise one derived from the per-action status (off
-  in Settings, the on-device model still getting ready, an unsupported
-  language, or generally unavailable). When nothing in the list applies to
-  the target's content kind (an image or a file list), a visible note says
-  so instead of leaving it to per-button tooltips. The panel is a focusable non-modal
-  `role="dialog"` that stops keydowns from leaking into the palette's
-  window handler while focused. Escape cancels an in-flight stream and
-  otherwise closes the panel; pressing the `open-actions` chord again
-  toggles it shut (cancelling any run, unlike Escape's cancel-then-stay).
-  Opening is not keyboard-only: the clickable ⌘K hint in the status bar and
-  the row context menu's *Actions…* item call the same open path, so the entry gesture matches the mouse-driven action
-  selection. The result shows *Paste*, *Copy* and *Save as new entry*.
+  outlives ~120 ms). While the availability probe is in flight the AI
+  buttons read *checking* and keep their place, so the list does not
+  reshuffle when it answers. An AI button that cannot run gives the
+  backend's remediation hint when there is one, otherwise one derived from
+  the per-action status (the on-device model still getting ready, an
+  unsupported language, or generally unavailable). Either view is a focusable
+  non-modal `role="dialog"` that stops keydowns from leaking into the
+  palette's window handler while focused; pressing the `open-actions` chord
+  again closes it outright (cancelling any run, unlike Escape's step back).
+  Opening is not keyboard-only: the status bar's actions button (which
+  toggles the menu) and the row context menu's *Actions…* item call the same
+  open path. The result shows *Paste*, *Copy* and *Save as new entry*.
   *Paste* (`paste_text_from_palette`) and *Copy* (`copy_text_from_palette`)
   publish the text through the daemon's clipboard lease
   (`ClipboardLease::publish_text`) instead of `navigator.clipboard`: the
@@ -2422,13 +2445,13 @@ not duplicate runtime logic.
   (`save_ai_result`) stays the one way to keep it. On Wayland, where the
   adapter does not track its own writes, the capture loop still records
   the copied result. The last result of the palette session is kept
-  (`stores/actionResult`): closing the inspector or stepping to another row
-  and back restores it under a *Previous result* heading, and the palette
-  forgets it when it hides.
+  (`stores/actionResult`): after closing the menu or stepping to another row
+  and back, the menu offers it as its first row, *Previous result*, which
+  reopens it under that heading; the palette forgets it when it hides.
   Copy/save failures appear as separate inline `role="alert"` messages while
   the result and its buttons stay available for retry. Retrying clears that
-  operation's error; starting another quick/AI action, changing target, or
-  closing the panel clears the feedback. Run and attempt tokens prevent late
+  operation's error; going back to the menu, starting another action,
+  changing target, or closing clears the feedback. Run and attempt tokens prevent late
   copy/save completions or success timers from changing a newer result's state.
   A settled result can be edited in place: *Edit* swaps the result for a
   textarea whose text the result buttons then use, so a translated name or a
@@ -2484,16 +2507,17 @@ not duplicate runtime logic.
   own copy / cut of a filled text is routed through the same path as *Copy*,
   so it is size-checked and kept out of the history like the button; a cut
   removes the selection only after the copy succeeded. Closing the form hands
-  focus to the filled text's editor (or the panel on cancel), so the next
-  Enter stays inside the inspector instead of reaching the palette's paste. Cancelling, re-targeting, or closing the
+  focus to the filled text's editor (or, on cancel, to the menu's first
+  action), so the next Enter stays inside the inspector instead of reaching
+  the palette's paste. Cancelling, re-targeting, or closing the
   inspector drops the typed values.
   Clearing the whole history is not offered here — that destructive action
   lives on the tray menu and the palette's own `clear-history` chord, both
   behind the confirmation dialog described below.
 - `EntryContextMenu.svelte` — a right-click context menu on a result row that
   surfaces the per-entry actions for mouse-driven use: *Paste*, *Copy*, *Paste
-  as…*, *Pin* / *Unpin*, *Actions…* (opens `ActionInspector.svelte` anchored to
-  that row by id), and *Delete*. The *Paste as…* row appears only when the entry
+  as…*, *Pin* / *Unpin*, *Actions…* (opens `ActionInspector.svelte` on that
+  row, re-anchored by id), and *Delete*. The *Paste as…* row appears only when the entry
   has ≥2 distinct pasteable formats (`offersPasteFormatChoice`, derived
   synchronously from the row's `representationSummary` so the menu opens without
   an IPC) and, unlike the ⇧⌘⏎ chord, **always** opens the representation picker
@@ -2512,7 +2536,7 @@ not duplicate runtime logic.
   a matching guard in `App.svelte` as belt-and-suspenders), and dismisses on
   outside click / Escape / blur through document-capture listeners (capture so an
   outside right-click can immediately re-open the menu on another row). While the
-  action inspector owns the column the list is a read-only reference surface, so a
+  action menu is open the list is a read-only reference surface, so a
   right-click there is suppressed entirely (mirrors the frozen hover / click).
   With auto-paste disabled, the output labels become *Copy and return* and
   *Copy as…*; both keep the same format-selection behavior and respect the setting.

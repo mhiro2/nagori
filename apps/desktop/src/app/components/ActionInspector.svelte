@@ -47,6 +47,8 @@
   import ActionRunPanel from './ActionRunPanel.svelte';
   import CompactPreview from './CompactPreview.svelte';
   import EntryLabelForm from './EntryLabelForm.svelte';
+  import EntryThumbnail from './EntryThumbnail.svelte';
+  import Icon, { type IconName } from './Icon.svelte';
   import TemplateFillForm from './TemplateFillForm.svelte';
 
   // One `nagori://ai/*` event, tagged with its channel so a held event can be
@@ -67,9 +69,23 @@
     // toggle itself closed on the same chord that opened it. Optional so the
     // component still renders in isolation (tests/non-Tauri) without it.
     matchesToggle?: (event: KeyboardEvent) => boolean;
+    // The target's body as the palette's preview shows it, for the "original"
+    // side of a transform result (falling back to the row's snippet), and
+    // whether that preview had to leave part of the body out.
+    sourceText?: string | undefined;
+    sourceTruncated?: boolean;
   };
 
-  const { target, open, onClose, matchesToggle }: Props = $props();
+  const {
+    target,
+    open,
+    onClose,
+    matchesToggle,
+    sourceText,
+    sourceTruncated = false,
+  }: Props = $props();
+  // The transform ran on the whole body, so a cut-down original says so.
+  const sourcePartial = $derived(sourceText === undefined || sourceTruncated);
 
   // Deterministic, on-device transforms. They run synchronously through the
   // daemon and never touch a language model.
@@ -229,6 +245,21 @@
     if (lastResult !== undefined) return 'result';
     return 'idle';
   });
+  // Two views. The menu floats over the palette, leaving the list and the
+  // preview in sight; once an action has something to show (a run, a result,
+  // an error, or a form) the work view takes the whole palette.
+  const working = $derived(phase !== 'idle' || naming || filling !== undefined);
+  // A transform result sits beside what it was made from. The entry's own
+  // body in the editor, a filled template, and the forms have no "before".
+  const showSource = $derived(
+    working &&
+      phase !== 'idle' &&
+      !naming &&
+      filling === undefined &&
+      editedEntryId === undefined &&
+      !filledOutput,
+  );
+
   // Stream partials into the same area the final result uses, so the text
   // never jumps when a run completes. While a slow deterministic run shows the
   // "Working…" header, drop the previous result's body so it doesn't sit under
@@ -266,14 +297,12 @@
   };
 
   // Actions operate on an entry's text representation, so a content kind with
-  // no usable text gets its button disabled (with a reason) rather than
-  // silently running on an empty or meaningless string. Images carry no text;
+  // no usable text leaves them out of the menu rather than silently running
+  // them on an empty or meaningless string. Images carry no text;
   // file lists and bare URLs carry only incidental text (paths, the URL itself)
   // the text transforms would mangle — the lone exception is `RedactSecrets`,
   // which is exactly what you want on a URL holding a token. The daemon also
   // refuses text-less content, so this is UX, not the safety boundary.
-  const actionIdOf = (key: string): string => key.replace(/^(quick|ai)-/, '');
-
   const actionAppliesToKind = (kind: ContentKind, id: string): boolean => {
     switch (kind) {
       case 'image':
@@ -303,17 +332,42 @@
 
   // One descriptor per AI text action, gated by its own availability.
   // Empty on hosts with no AI backend (today non-macOS) so the menu shows
-  // only quick actions — no dead AI buttons, no "unavailable" footnote.
+  // only quick actions — no dead AI buttons, no "unavailable" footnote. An
+  // action the user has turned off (or never set up) in Settings is left out
+  // too; one that is only getting ready, or failing for now, stays listed
+  // with its reason.
+  // The settings already say which actions are turned off, so those rows are
+  // left out from the first frame rather than shown as *checking* and then
+  // pulled when the availability probe answers (which would shift the rows
+  // above them). Mirrors the daemon's own settings gate.
+  const offInSettings = (action: AiTextActionId): boolean => {
+    const ai = settingsState.settings?.ai;
+    if (ai === undefined) return false;
+    return (
+      !ai.enabled ||
+      ai.provider === 'disabled' ||
+      (ai.allowedActions.length > 0 && !ai.allowedActions.includes(action))
+    );
+  };
   const aiActionList = $derived(
     aiActionsSupported()
-      ? AI_ACTION_IDS.map((action) => {
+      ? AI_ACTION_IDS.flatMap((action) => {
           const entry = availability?.actions.find((e) => e.action === action);
-          return {
-            action,
-            label: t.actionMenu.aiActions[action],
-            available: entry?.available ?? false,
-            reason: reasonFor(entry),
-          };
+          if (
+            offInSettings(action) ||
+            entry?.status === 'disabled_by_settings' ||
+            entry?.status === 'not_configured'
+          ) {
+            return [];
+          }
+          return [
+            {
+              action,
+              label: t.actionMenu.aiActions[action],
+              available: entry?.available ?? false,
+              reason: reasonFor(entry),
+            },
+          ];
         })
       : [],
   );
@@ -379,13 +433,19 @@
   };
 
   // Bring back the result this session last produced for the target, when the
-  // work area is otherwise empty.
+  // work area is otherwise empty. Offered as the menu's first row rather than
+  // shown on open, so ⌘K always lands on the menu.
   const restoreRememberedResult = (): void => {
     const text = rememberedActionResult(target?.id);
     if (text === undefined || phase !== 'idle') return;
     lastResult = text;
     restored = true;
   };
+  // Re-read whenever the menu shows, since a run remembers its result while
+  // the menu is away.
+  const hasRememberedResult = $derived(
+    open && !working && rememberedActionResult(target?.id) !== undefined,
+  );
 
   const run = async (id: QuickActionId): Promise<void> => {
     if (!target || !isTauri() || busy) return;
@@ -479,6 +539,8 @@
         void cancelAiAction(id);
         aiStreaming = false;
         aiPendingAction = undefined;
+        returnToKey = activeKey;
+        activeKey = undefined;
         return;
       }
       aiRequestId = id;
@@ -619,9 +681,9 @@
     (editor ?? panelEl)?.focus();
   };
 
+  // Back to the menu, which takes the focus itself (see the view effect).
   const cancelFill = (): void => {
     leaveEditAndNaming();
-    void focusAfterFillForm();
   };
 
   // Read the text in an image entry on device. The text lands in the work
@@ -674,9 +736,13 @@
     }
   };
 
-  const startEditResult = (): void => {
+  // The Edit button goes away as the editor appears, so the focus moves into
+  // the editor rather than dropping to the document body.
+  const startEditResult = async (): Promise<void> => {
     if (lastResult === undefined) return;
     editing = true;
+    await tick();
+    panelEl?.querySelector<HTMLTextAreaElement>('textarea.editor')?.focus();
   };
 
   const editText = (text: string): void => {
@@ -767,10 +833,29 @@
   };
 
   // One flat list of buttons (AI ones badged), so the user scans by intent,
-  // not by section. Actions that can run on the target come first; the ones
-  // that cannot — wrong content kind, AI off or unavailable — follow, still
-  // listed with their reason so the full set stays discoverable.
+  // not by section. An action that does not apply to the target's content
+  // kind is left out (`hidden`), so an image shows image actions and code
+  // shows code actions. Of the rest, those that can run come first; those
+  // that cannot for now — a masked body, AI still getting ready — follow
+  // with their reason.
   const allPickerItems = $derived([
+    ...(hasRememberedResult
+      ? [
+          {
+            key: 'entry-previous-result',
+            label: t.actionMenu.previousResult,
+            isAi: false,
+            disabled: busy,
+            reason: undefined,
+            pending: false,
+            // A form still loading for another action must not land on top.
+            run: () => {
+              runToken += 1;
+              restoreRememberedResult();
+            },
+          },
+        ]
+      : []),
     {
       key: 'entry-name',
       label: t.actionMenu.nameEntry,
@@ -787,6 +872,7 @@
         key: 'entry-edit',
         label: t.actionMenu.editText,
         isAi: false,
+        hidden: !kindOk,
         disabled: !target || busy || !kindOk || !sensitivityOk,
         reason:
           target && !kindOk
@@ -807,6 +893,7 @@
               key: 'entry-fill-template',
               label: t.actionMenu.fillTemplate,
               isAi: false,
+              hidden: !kindOk,
               disabled: busy || !kindOk || !sensitivityOk,
               reason: !kindOk
                 ? inapplicableReason(target.kind)
@@ -828,6 +915,7 @@
               key: 'entry-extract-text',
               label: t.actionMenu.extractText,
               isAi: false,
+              hidden: !kindOk,
               disabled: !target || busy || !kindOk || !sensitivityOk,
               reason:
                 target && !kindOk
@@ -847,6 +935,7 @@
         key: `quick-${id}`,
         label: t.actionMenu.actions[id],
         isAi: false,
+        hidden: !applies,
         disabled: !target || busy || !applies,
         reason: target && !applies ? inapplicableReason(target.kind) : undefined,
         pending: pending === id,
@@ -859,6 +948,7 @@
         key: `ai-${item.action}`,
         label: item.label,
         isAi: true,
+        hidden: !applies,
         disabled: !target || busy || !item.available || !applies,
         // A content mismatch is the more relevant explanation than the generic
         // AI-availability hint, so it wins when both apply.
@@ -869,24 +959,53 @@
     }),
   ]);
   // Ordered only on settled reasons: an AI action still waiting on the
-  // availability probe keeps its place, so the grid does not reshuffle under
+  // availability probe keeps its place, so the list does not reshuffle under
   // the pointer when the probe answers.
   const sinks = (item: { reason?: string | undefined }): boolean =>
     item.reason !== undefined && item.reason !== t.actionMenu.aiChecking;
+  const shownItems = $derived(allPickerItems.filter((item) => !('hidden' in item && item.hidden)));
   const pickerItems = $derived([
-    ...allPickerItems.filter((item) => !sinks(item)),
-    ...allPickerItems.filter((item) => sinks(item)),
+    ...shownItems.filter((item) => !sinks(item)),
+    ...shownItems.filter((item) => sinks(item)),
   ]);
-  // Nothing in the list can run on this target's content kind (an image or a
-  // file list): say so up front instead of leaving only per-button tooltips.
-  // Naming applies to every kind, so only the content actions count here.
-  const noneApplicableReason = $derived(
-    target &&
-      allPickerItems
-        .filter((item) => !item.key.startsWith('entry-'))
-        .every((item) => !actionAppliesToKind(target.kind, actionIdOf(item.key)))
-      ? inapplicableReason(target.kind)
-      : undefined,
+  // Each action's glyph: AI actions share one, so the badge and the glyph
+  // agree on what is model-backed.
+  const ICONS: Record<string, IconName> = {
+    'entry-previous-result': 'summary',
+    'entry-name': 'tag',
+    'entry-edit': 'edit',
+    'entry-fill-template': 'form',
+    'entry-extract-text': 'scan',
+    'quick-SummarizeFirstSentence': 'summary',
+    'quick-FormatJson': 'braces',
+    'quick-ExtractTasks': 'tasks',
+    'quick-RedactSecrets': 'shield',
+  };
+  const iconFor = (key: string): IconName =>
+    ICONS[key] ?? (key.startsWith('ai-') ? 'sparkle' : 'text');
+
+  // The action whose work fills the work view, named in its header.
+  let activeKey = $state<string | undefined>(undefined);
+  const activeLabel = $derived(
+    activeKey === undefined
+      ? undefined
+      : allPickerItems.find((item) => item.key === activeKey)?.label,
+  );
+
+  // A reason the note under the list already gives is not repeated on every
+  // row it applies to.
+  const listReason = $derived(aiUnavailableReason);
+  const menuItems = $derived(
+    pickerItems.map((item) =>
+      Object.assign({}, item, {
+        icon: iconFor(item.key),
+        noteReason: item.reason !== listReason,
+        run: () => {
+          activeKey = item.key;
+          item.run();
+        },
+      }),
+    ),
   );
 
   // Copy/save failures keep the result intact and can be retried independently.
@@ -1033,29 +1152,107 @@
     }
   };
 
-  // Escape cancels an in-flight stream first (so a stray keystroke doesn't
-  // abandon the run *and* close), and only closes the inspector when idle.
+  // Leave the work view for the menu: the run is cancelled and its result
+  // put away (it is still remembered for the session, so reopening the menu
+  // on this entry brings it back).
+  // The menu comes back focused on the action the user came from.
+  let returnToKey: string | undefined;
+  const backToMenu = (): void => {
+    returnToKey = activeKey;
+    resetRun();
+    activeKey = undefined;
+  };
+
+  // Escape steps back one level: it cancels an in-flight stream first (so a
+  // stray keystroke doesn't abandon the run *and* leave), then returns from
+  // the work view to the menu, and closes from the menu.
   const onEscape = (): void => {
     if (aiStreaming) cancelAi();
+    else if (working) backToMenu();
     else onClose();
+  };
+
+  // Tab cycles within the open view instead of reaching the palette behind it,
+  // where a following Enter would paste the selected row.
+  const FOCUSABLE =
+    'button:not(:disabled), textarea:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
+  const trapTab = (event: KeyboardEvent): void => {
+    if (!panelEl) return;
+    const items = Array.from(panelEl.querySelectorAll<HTMLElement>(FOCUSABLE));
+    if (items.length === 0) {
+      event.preventDefault();
+      return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || active === panelEl)) {
+      event.preventDefault();
+      last?.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first?.focus();
+    }
+  };
+
+  // Arrow keys walk the menu's rows, skipping actions that cannot run; Enter
+  // runs the focused one (a plain button click). With a dozen actions at
+  // most, picking by arrow beats typing a name, so there is no search field.
+  const enabledActions = (): HTMLButtonElement[] =>
+    panelEl
+      ? Array.from(
+          panelEl.querySelectorAll<HTMLButtonElement>('button[data-action]:not(:disabled)'),
+        )
+      : [];
+  const focusMenu = (): void => {
+    const actions = enabledActions();
+    const previous = actions.find((button) => button.dataset.testid === returnToKey);
+    returnToKey = undefined;
+    (previous ?? actions[0] ?? panelEl)?.focus();
+  };
+  const onMenuKeydown = (event: KeyboardEvent): boolean => {
+    const actions = enabledActions();
+    if (actions.length === 0) return false;
+    const current = actions.indexOf(document.activeElement as HTMLButtonElement);
+    const last = actions.length - 1;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowDown':
+        next = current < 0 ? 0 : Math.min(current + 1, last);
+        break;
+      case 'ArrowUp':
+        next = current < 0 ? last : Math.max(current - 1, 0);
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = last;
+        break;
+      default:
+        return false;
+    }
+    actions[next]?.focus();
+    return true;
   };
 
   // Reset transient feedback when the user dismisses or re-opens the inspector.
   // An in-flight AI run is cancelled so the backend (and its concurrency permit)
   // is released rather than streaming on to no one.
   $effect(() => {
-    if (!open) resetRun();
-    else untrack(() => restoreRememberedResult());
+    if (!open) {
+      resetRun();
+      activeKey = undefined;
+    }
   });
 
-  // Because the inspector is docked (not a modal), the user can re-target it
-  // with ↑/↓ while it stays open — the palette feeds it the live selection.
-  // (The list is a read-only reference surface while open: the palette freezes
-  // hover selection and makes row clicks and the per-row pin button inert, so
-  // none of them re-target in place or tear down the palette.) The work area
-  // belongs to the *previous* target, so when the id
-  // changes under an open inspector we cancel any run and clear it rather than
-  // leave a stale result (or land a finishing run) against the new entry.
+  // The palette feeds the inspector its live selection. While it is open the
+  // list is a read-only reference surface (hover, row clicks and the per-row
+  // pin button are inert, and the menu owns the arrow keys), but a refresh can
+  // still move the selection. The work area belongs to the *previous* target,
+  // so when the id changes under an open inspector we cancel any run and go
+  // back to the menu rather than leave a stale result (or land a finishing
+  // run) against the new entry.
   // `lastSeenTargetId` tracks the id while closed too, so reopening on the same
   // entry (the common case) is not treated as a change. `untrack` keeps this
   // effect's dependencies to `open` + `target.id` only.
@@ -1070,7 +1267,7 @@
     lastSeenTargetId = id;
     untrack(() => {
       resetRun();
-      restoreRememberedResult();
+      activeKey = undefined;
     });
   });
 
@@ -1128,6 +1325,11 @@
         aiStreaming = false;
         aiRequestId = undefined;
         aiPendingAction = undefined;
+        // Nothing is left to show, so the menu comes back on this action.
+        if (lastResult === undefined) {
+          returnToKey = activeKey;
+          activeKey = undefined;
+        }
         break;
     }
   };
@@ -1218,12 +1420,35 @@
     };
   });
 
-  // Move focus into the panel on open so screen readers announce the region and
-  // so the Escape keydown handler below has somewhere reachable to fire from.
+  // Focus follows the view: the first runnable action when the menu shows,
+  // the work view itself when it takes over (unless a form inside it has
+  // already taken the focus), so the keydown handler below always owns the
+  // keyboard.
   $effect(() => {
-    if (open && panelEl) {
-      panelEl.focus();
-    }
+    if (!open) return;
+    const inWork = working;
+    void panelEl;
+    void (async () => {
+      await tick();
+      if (!open || !panelEl?.isConnected) return;
+      if (!inWork) focusMenu();
+      else if (!panelEl.contains(document.activeElement)) panelEl.focus();
+    })();
+  });
+
+  // A press outside the floating menu dismisses it, like any popover. The
+  // footer's actions button toggles the menu itself, so its press is left to
+  // its own click.
+  const dismissOnOutsidePress = (event: PointerEvent): void => {
+    const el = event.target;
+    if (!(el instanceof Node) || panelEl?.contains(el)) return;
+    if (el instanceof Element && el.closest('[data-testid="status-open-actions"]')) return;
+    onClose();
+  };
+  $effect(() => {
+    if (!open || working) return;
+    window.addEventListener('pointerdown', dismissOnOutsidePress, true);
+    return () => window.removeEventListener('pointerdown', dismissOnOutsidePress, true);
   });
 
   // Starting an AI stream disables the action button that launched it, so focus
@@ -1252,21 +1477,68 @@
   });
 </script>
 
+{#snippet runPanel()}
+  <ActionRunPanel
+    {phase}
+    text={workText}
+    streaming={aiStreaming}
+    {runningLabel}
+    errorMessage={runError}
+    {doneFlash}
+    labels={{
+      result: t.actionMenu.resultTitle,
+      copy: t.actionMenu.copyResult,
+      copied: t.actionMenu.copied,
+      save: t.actionMenu.saveResult,
+      saved: t.actionMenu.saved,
+      cancel: t.actionMenu.aiCancel,
+      done: t.actionMenu.done,
+      previousResult: t.actionMenu.previousResult,
+      paste: t.actionMenu.pasteResult,
+      edit: t.actionMenu.editResult,
+      editorLabel: t.actionMenu.editorLabel,
+      update: t.actionMenu.updateEntry,
+      updated: t.actionMenu.updated,
+    }}
+    {restored}
+    {editing}
+    canUpdate={editing && editedEntryId !== undefined && editedEntryId === target?.id}
+    {updateOk}
+    {updating}
+    onStartEdit={() => void startEditResult()}
+    onEditText={editText}
+    onEditorClipboard={routeEditorClipboard}
+    onUpdate={() => void updateEntry()}
+    {copyOk}
+    {saveOk}
+    {saving}
+    canSave={isTauri()}
+    offerSave={!filledOutput}
+    canPaste={isTauri()}
+    onCopy={() => void copyResult()}
+    onPaste={() => void pasteResult()}
+    onSave={() => void saveResult()}
+    onCancel={cancelAi}
+  />
+{/snippet}
+
 {#if open}
-  <!-- A docked panel, not a modal: it shares the palette body with the result
-       list rather than floating over it, so the target the actions run against
-       stays in view beside its source row. `role="dialog"` without `aria-modal`
-       marks it as a non-modal task surface — focusable, labelled, and
-       Escape-dismissible, but it neither traps focus nor blocks the list the way
-       the old modal did. While focused the panel owns the keyboard (keydowns are
-       stopped before the palette's window handler) so action shortcuts don't
-       leak and Escape routes into `onEscape`. A plain <div> carries the role
-       cleanly (a landmark <aside> cannot host it). -->
+  <!-- Two surfaces of one non-modal task, never a separate window: the
+       palette's focus, paste target and session stay as they are. The menu is
+       a popover over the palette's lower right, so the list and the preview
+       stay in sight; the work view covers the palette while an action has
+       something to show, and Escape or its back button returns to the menu.
+       `role="dialog"` without `aria-modal` marks either as a labelled,
+       Escape-dismissible surface. While focused it owns the keyboard
+       (keydowns are stopped before the palette's window handler) so the
+       palette's shortcuts don't fire underneath it. -->
   <div
-    class="action-inspector"
+    class={working ? 'action-work' : 'action-menu'}
     data-testid="action-inspector"
+    data-view={working ? 'work' : 'menu'}
     role="dialog"
-    aria-labelledby="action-inspector-title"
+    aria-labelledby={working ? 'action-inspector-title' : undefined}
+    aria-label={working ? undefined : t.actionMenu.title}
     tabindex="-1"
     bind:this={panelEl}
     onkeydown={(e) => {
@@ -1278,202 +1550,268 @@
       // The open-actions chord pressed while the inspector holds focus toggles
       // it closed. Swallow it so the window-level handler can't re-open it on
       // the same keystroke, and dismiss outright: closing cancels any in-flight
-      // run (via the `open` effect), unlike Escape which only cancels the
-      // stream and keeps the panel up.
+      // run (via the `open` effect), unlike Escape which steps back one level.
       if (matchesToggle?.(e)) {
         e.preventDefault();
         e.stopPropagation();
         onClose();
         return;
       }
+      if (e.key === 'Tab') trapTab(e);
+      else if (!working && onMenuKeydown(e)) e.preventDefault();
       e.stopPropagation();
     }}
   >
-    <header class="head">
-      <span id="action-inspector-title">{t.actionMenu.title}</span>
-      <button type="button" class="close" aria-label={t.actionMenu.close} onclick={onClose}
-        >×</button
-      >
-    </header>
+    {#if working}
+      <header class="work-head">
+        <button
+          type="button"
+          class="head-tool"
+          data-testid="action-back"
+          aria-label={t.actionMenu.back}
+          onclick={backToMenu}><Icon name="back" size={17} /></button
+        >
+        <span id="action-inspector-title" class="work-title"
+          >{activeLabel ?? t.actionMenu.title}</span
+        >
+        <button
+          type="button"
+          class="head-tool close"
+          aria-label={t.actionMenu.close}
+          onclick={onClose}><Icon name="close" size={16} /></button
+        >
+      </header>
 
-    <!-- Everything above the work area is one scroll region. When a run/result
-         claims the panel below, this block yields its space (it shrinks first)
-         and scrolls its own overflow rather than letting the result collapse or
-         the panel clip — the picker stays fully reachable while the result
-         keeps a readable floor. -->
-    <div class="controls">
-      <CompactPreview item={target} compact={phase !== 'idle'} />
+      <div class="work-body" class:split={showSource}>
+        {#if showSource && target}
+          <section class="source" data-testid="action-source" aria-label={t.actionMenu.original}>
+            <h3 class="pane-title">
+              {t.actionMenu.original}
+              {#if sourcePartial}<span class="partial" data-testid="action-source-partial"
+                  >{t.actionMenu.originalPartial}</span
+                >{/if}
+            </h3>
+            {#if target.kind === 'image'}
+              <div class="source-image">
+                <EntryThumbnail
+                  entryId={target.id}
+                  alt=""
+                  variant="preview"
+                  testId="action-source-image"
+                />
+              </div>
+            {:else}
+              <pre class="source-text">{sourceText ?? target.preview}</pre>
+            {/if}
+          </section>
+        {/if}
 
-      <div class="divider"></div>
+        <div class="work-main">
+          {#if !showSource}
+            <CompactPreview item={target} compact />
+          {/if}
 
-      <ActionPicker
-        items={pickerItems}
-        aiBadge={t.actionMenu.aiBadge}
-        compact={phase !== 'idle' || naming || filling !== undefined}
-      />
+          {#if copyError !== undefined}
+            <p class="result-error" role="alert">{t.actionMenu.copyFailed} {copyError}</p>
+          {/if}
+          {#if saveError !== undefined}
+            <p class="result-error" role="alert">{t.actionMenu.saveFailed} {saveError}</p>
+          {/if}
+          {#if pasteError !== undefined}
+            <p class="result-error" role="alert">{t.actionMenu.pasteFailed} {pasteError}</p>
+          {/if}
+          {#if updateError !== undefined}
+            <p class="result-error" role="alert">{t.actionMenu.updateFailed} {updateError}</p>
+          {/if}
 
-      {#if noneApplicableReason}
-        <p class="ai-reason" data-testid="actions-none-applicable">{noneApplicableReason}</p>
-      {:else if aiUnavailableReason}
+          {#if naming && target}
+            {#key target.id}
+              <EntryLabelForm
+                initial={namingLabel}
+                labels={t.actionMenu.nameForm}
+                busy={namingBusy}
+                errorMessage={namingError}
+                onSave={(name, aliases) => void submitName(name, aliases)}
+                onRemove={() => void submitName(null, [])}
+                onCancel={() => (naming = false)}
+              />
+            {/key}
+          {/if}
+
+          {#if filling && target}
+            {#key target.id}
+              <TemplateFillForm
+                fields={filling.fields}
+                labels={t.actionMenu.fillForm}
+                errorMessage={fillError}
+                onFill={submitFill}
+                onChange={() => (fillError = undefined)}
+                onCancel={cancelFill}
+              />
+            {/key}
+          {/if}
+
+          {@render runPanel()}
+        </div>
+      </div>
+    {:else}
+      <div class="menu-list">
+        <ActionPicker items={menuItems} aiBadge={t.actionMenu.aiBadge} />
+      </div>
+      {#if aiUnavailableReason}
         <p class="ai-reason" data-testid="actions-ai-reason">{aiUnavailableReason}</p>
       {/if}
-    </div>
-
-    {#if copyError !== undefined}
-      <p class="result-error" role="alert">{t.actionMenu.copyFailed} {copyError}</p>
-    {/if}
-    {#if saveError !== undefined}
-      <p class="result-error" role="alert">{t.actionMenu.saveFailed} {saveError}</p>
-    {/if}
-    {#if pasteError !== undefined}
-      <p class="result-error" role="alert">{t.actionMenu.pasteFailed} {pasteError}</p>
-    {/if}
-    {#if updateError !== undefined}
-      <p class="result-error" role="alert">{t.actionMenu.updateFailed} {updateError}</p>
-    {/if}
-
-    {#if naming && target}
-      {#key target.id}
-        <EntryLabelForm
-          initial={namingLabel}
-          labels={t.actionMenu.nameForm}
-          busy={namingBusy}
-          errorMessage={namingError}
-          onSave={(name, aliases) => void submitName(name, aliases)}
-          onRemove={() => void submitName(null, [])}
-          onCancel={() => (naming = false)}
-        />
-      {/key}
-    {/if}
-
-    {#if filling && target}
-      {#key target.id}
-        <TemplateFillForm
-          fields={filling.fields}
-          labels={t.actionMenu.fillForm}
-          errorMessage={fillError}
-          onFill={submitFill}
-          onChange={() => (fillError = undefined)}
-          onCancel={cancelFill}
-        />
-      {/key}
-    {/if}
-
-    <ActionRunPanel
-      {phase}
-      text={workText}
-      streaming={aiStreaming}
-      {runningLabel}
-      errorMessage={runError}
-      {doneFlash}
-      labels={{
-        result: t.actionMenu.resultTitle,
-        copy: t.actionMenu.copyResult,
-        copied: t.actionMenu.copied,
-        save: t.actionMenu.saveResult,
-        saved: t.actionMenu.saved,
-        cancel: t.actionMenu.aiCancel,
-        done: t.actionMenu.done,
-        previousResult: t.actionMenu.previousResult,
-        paste: t.actionMenu.pasteResult,
-        edit: t.actionMenu.editResult,
-        editorLabel: t.actionMenu.editorLabel,
-        update: t.actionMenu.updateEntry,
-        updated: t.actionMenu.updated,
-      }}
-      {restored}
-      {editing}
-      canUpdate={editing && editedEntryId !== undefined && editedEntryId === target?.id}
-      {updateOk}
-      {updating}
-      onStartEdit={startEditResult}
-      onEditText={editText}
-      onEditorClipboard={routeEditorClipboard}
-      onUpdate={() => void updateEntry()}
-      {copyOk}
-      {saveOk}
-      {saving}
-      canSave={isTauri()}
-      offerSave={!filledOutput}
-      canPaste={isTauri()}
-      onCopy={() => void copyResult()}
-      onPaste={() => void pasteResult()}
-      onSave={() => void saveResult()}
-      onCancel={cancelAi}
-    />
-
-    {#if !isTauri()}
-      <p class="hint">{t.actionMenu.tauriRequired}</p>
+      {#if !isTauri()}
+        <p class="hint">{t.actionMenu.tauriRequired}</p>
+      {/if}
     {/if}
   </div>
 {/if}
 
 <style>
-  .action-inspector {
+  /* The menu: a popover in the palette's lower right, free to cover the
+     footer and the search field's end while it is open, so a dozen actions
+     fit without scrolling. */
+  .action-menu {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    z-index: 30;
     display: flex;
     flex-direction: column;
-    gap: 0.625rem;
-    /* Share the palette body with the result list. `flex: 1` splits the width
-       with the list; full panel height (vs. the old 80vh modal) is what gives
-       long results room to breathe. */
-    flex: 1;
-    min-width: 0;
-    min-height: 0;
-    padding: 1rem;
-    border-left: 1px solid var(--border, rgba(255, 255, 255, 0.08));
-    background: var(--bg-elevated, rgba(255, 255, 255, 0.02));
-    color: var(--fg, #f5f5f5);
-    /* The two inner regions own their scroll (`.controls` and the result
-       `<pre>`), so the panel frame itself stays put. */
+    width: 330px;
+    max-width: calc(100% - 24px);
+    max-height: calc(100% - 24px);
     overflow: hidden;
+    border: 1px solid var(--palette-frame-border, rgba(255, 255, 255, 0.12));
+    border-radius: 12px;
+    background: var(--palette-pane-bg, #202125);
+    color: var(--fg, #f5f5f5);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
   }
-  .controls {
-    display: flex;
-    flex-direction: column;
-    gap: 0.625rem;
-    /* Shrinks before the work area does (grow 0, shrink 1) and scrolls its
-       own overflow, so the picker is always reachable without ever stealing
-       the result's room or clipping against the panel edge. */
-    flex: 0 1 auto;
+  .menu-list {
+    flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
+    padding: 0.375rem;
   }
-  .action-inspector:focus {
-    outline: none;
+  .action-menu .ai-reason,
+  .action-menu .hint {
+    padding: 0.5rem 0.875rem 0.625rem;
+    border-top: 1px solid var(--palette-divider, rgba(255, 255, 255, 0.08));
   }
-  .head {
+
+  /* The work view: the whole palette, until Escape or Back. */
+  .action-work {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 0.9375rem;
-    font-weight: 600;
+    flex-direction: column;
+    background: var(--palette-bg, #191a1d);
     color: var(--fg, #f5f5f5);
   }
-  .close {
-    width: 1.75rem;
-    height: 1.75rem;
+  .work-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.5rem;
+    height: 58px;
+    padding: 0 0.75rem;
+    border-bottom: 1px solid var(--palette-divider, rgba(255, 255, 255, 0.08));
+  }
+  .work-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 15px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .head-tool {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
     border: none;
-    border-radius: 6px;
+    border-radius: 7px;
     background: transparent;
     color: var(--muted, rgba(255, 255, 255, 0.6));
-    font-size: 1.1rem;
     cursor: pointer;
   }
-  .close:hover {
+  .head-tool:hover {
     background: color-mix(in srgb, var(--fg, #f5f5f5) 8%, transparent);
+    color: var(--fg, #f5f5f5);
   }
-  .close:focus-visible {
+  .head-tool:focus-visible {
     outline: 2px solid var(--accent, #6c8dff);
     outline-offset: 1px;
   }
-  .divider {
-    height: 1px;
-    background: var(--border, rgba(255, 255, 255, 0.08));
+  .work-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  .source {
+    display: flex;
+    flex: 1 1 50%;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 1rem;
+    border-right: 1px solid var(--palette-divider, rgba(255, 255, 255, 0.08));
+    background: var(--palette-pane-bg, #202125);
+  }
+  .pane-title {
+    display: flex;
+    gap: 0.5rem;
+    align-items: baseline;
+    margin: 0;
+    color: var(--muted, rgba(255, 255, 255, 0.6));
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .partial {
+    font-weight: 400;
+  }
+  .source-text {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    overflow: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .source-image {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+  .work-main {
+    display: flex;
+    flex: 1 1 50%;
+    flex-direction: column;
+    gap: 0.625rem;
+    min-width: 0;
+    min-height: 0;
+    padding: 1rem;
+    overflow: hidden;
+  }
+  .action-work:focus,
+  .action-menu:focus {
+    outline: none;
   }
   .ai-reason {
     margin: 0;
     color: var(--muted, rgba(255, 255, 255, 0.5));
-    font-size: 0.75rem;
+    font-size: 12px;
   }
   .result-error {
     flex: none;
@@ -1490,6 +1828,6 @@
   .hint {
     margin: 0;
     color: var(--muted, rgba(255, 255, 255, 0.5));
-    font-size: 0.75rem;
+    font-size: 12px;
   }
 </style>

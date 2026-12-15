@@ -362,6 +362,40 @@ describe('Palette', () => {
     expect(confirmSelection).not.toHaveBeenCalled();
   });
 
+  it('hands the focus back to the footer button when the menu closes', async () => {
+    const user = userEvent.setup();
+    const item = resultRow('a', 'alpha');
+    searchState.results = [item];
+    vi.mocked(currentSelection).mockReturnValue(item);
+    const { getByTestId, queryByTestId } = render(Palette);
+    getByTestId('status-open-actions').focus();
+    await user.keyboard('{Enter}');
+    await tick();
+    expect(getByTestId('action-inspector').contains(document.activeElement)).toBe(true);
+    await user.keyboard('{Escape}');
+    await tick();
+    expect(queryByTestId('action-inspector')).toBeNull();
+    expect(document.activeElement).toBe(getByTestId('status-open-actions'));
+    // So the next Enter reopens the menu rather than pasting the row.
+    await user.keyboard('{Enter}');
+    expect(getByTestId('action-inspector')).toBeTruthy();
+    expect(confirmSelection).not.toHaveBeenCalled();
+  });
+
+  it('closes the action menu on a press outside it', async () => {
+    const item = resultRow('a', 'alpha');
+    searchState.results = [item];
+    vi.mocked(currentSelection).mockReturnValue(item);
+    const { getByTestId, queryByTestId, container } = render(Palette);
+    await fireEvent.click(getByTestId('status-open-actions'));
+    expect(getByTestId('action-inspector')).toBeTruthy();
+    await fireEvent.pointerDown(getByTestId('action-inspector'));
+    expect(getByTestId('action-inspector')).toBeTruthy();
+    await fireEvent.pointerDown(container.querySelector('.search-box') ?? document.body);
+    await tick();
+    expect(queryByTestId('action-inspector')).toBeNull();
+  });
+
   it.each(['{Enter}', ' '])('confirms the focused result with %s', async (key) => {
     const user = userEvent.setup();
     searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
@@ -974,7 +1008,7 @@ describe('Palette', () => {
     expect(container.querySelector('[data-testid="action-inspector"]')).toBeTruthy();
   });
 
-  it('gives the inspector the right column over the preview pane, then restores it', async () => {
+  it('floats the action menu over the preview pane and hands the focus back on close', async () => {
     const item = resultRow('r1', 'snippet');
     vi.mocked(currentSelection).mockReturnValue(item);
     searchState.results = [item];
@@ -990,15 +1024,17 @@ describe('Palette', () => {
     expect(container.querySelector('.preview-pane')).toBeTruthy();
     expect(container.querySelector('[data-testid="action-inspector"]')).toBeNull();
 
-    // Open actions: the inspector takes the slot and the preview steps aside.
+    // Open actions: the menu floats over the palette; the preview stays put.
+    (input as HTMLElement | null)?.focus();
     if (input) await fireEvent.keyDown(input, { key: 'k', metaKey: true });
     expect(container.querySelector('[data-testid="action-inspector"]')).toBeTruthy();
-    expect(container.querySelector('.preview-pane')).toBeNull();
-
-    // Escape closes the inspector and the preview pane comes back.
-    if (input) await fireEvent.keyDown(input, { key: 'Escape' });
-    expect(container.querySelector('[data-testid="action-inspector"]')).toBeNull();
     expect(container.querySelector('.preview-pane')).toBeTruthy();
+
+    // Escape closes the menu and the focus goes back where it was.
+    if (input) await fireEvent.keyDown(input, { key: 'Escape' });
+    await tick();
+    expect(container.querySelector('[data-testid="action-inspector"]')).toBeNull();
+    expect(document.activeElement).toBe(input);
   });
 
   it('toggles the inspector closed on a second Cmd+K', async () => {
@@ -1079,19 +1115,23 @@ describe('Palette', () => {
     expect(selectByIndex).toHaveBeenCalledWith(1);
   });
 
-  it('still re-targets with the arrow keys while the inspector is open', async () => {
-    // ↑/↓ stay live as the deliberate re-target path (cancelling the run is the
-    // expected cost of an intentional move); only passive hover is frozen.
+  it('sends a key that lands outside the open actions back to them', async () => {
+    // The menu owns the arrows and Enter. A key that reaches the palette from
+    // elsewhere (focus dropped to the body) must neither move the selection
+    // nor paste; it returns the focus to the actions instead.
     const a = resultRow('a', 'alpha');
     vi.mocked(currentSelection).mockReturnValue(a);
     searchState.results = [a, resultRow('b', 'bravo')];
 
-    const { container } = render(Palette);
+    const { container, getByTestId } = render(Palette);
     const input = container.querySelector('input[type="text"]');
     if (input) await fireEvent.keyDown(input, { key: 'k', metaKey: true });
     vi.mocked(selectNext).mockClear();
-    if (input) await fireEvent.keyDown(input, { key: 'ArrowDown' });
-    expect(selectNext).toHaveBeenCalled();
+    await fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+    await fireEvent.keyDown(document.body, { key: 'Enter' });
+    expect(selectNext).not.toHaveBeenCalled();
+    expect(confirmSelection).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(getByTestId('action-inspector'));
   });
 
   it('puts the result list into reference mode while the inspector is open', async () => {

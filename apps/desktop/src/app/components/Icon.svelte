@@ -19,7 +19,17 @@
     | 'copy'
     | 'expand'
     | 'collapse'
-    | 'info';
+    | 'info'
+    | 'back'
+    | 'edit'
+    | 'tag'
+    | 'form'
+    | 'scan'
+    | 'summary'
+    | 'braces'
+    | 'tasks'
+    | 'shield'
+    | 'sparkle';
 </script>
 
 <script lang="ts">
@@ -91,6 +101,41 @@
   {:else if name === 'info'}
     <circle cx="12" cy="12" r="8.5" />
     <path d="M12 11v5M12 8h.01" />
+  {:else if name === 'back'}
+    <path d="M19 12H5M11 6l-6 6 6 6" />
+  {:else if name === 'edit'}
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+    <path d="m13.5 6.5 4 4" />
+  {:else if name === 'tag'}
+    <path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9z" />
+    <circle cx="8" cy="8" r="1.3" />
+  {:else if name === 'form'}
+    <rect x="4" y="4" width="16" height="16" rx="2" />
+    <path d="M8 9h8M8 13h8M8 17h4" />
+  {:else if name === 'scan'}
+    <path
+      d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"
+    />
+    <path d="M8 10h8M8 14h5" />
+  {:else if name === 'summary'}
+    <path d="M5 7h14M5 12h9" />
+    <path d="M5 17h5" />
+  {:else if name === 'braces'}
+    <path
+      d="M9 4H8a2 2 0 0 0-2 2v3.5A2.5 2.5 0 0 1 3.5 12 2.5 2.5 0 0 1 6 14.5V18a2 2 0 0 0 2 2h1"
+    />
+    <path
+      d="M15 4h1a2 2 0 0 1 2 2v3.5a2.5 2.5 0 0 0 2.5 2.5 2.5 2.5 0 0 0-2.5 2.5V18a2 2 0 0 1-2 2h-1"
+    />
+  {:else if name === 'tasks'}
+    <path d="m4 7 2 2 3.5-3.5M4 15.5l2 2 3.5-3.5" />
+    <path d="M13 8h7M13 16.5h7" />
+  {:else if name === 'shield'}
+    <path d="M12 3.5 5 6.5v5.5c0 4.2 3 7.6 7 8.5 4-.9 7-4.3 7-8.5V6.5z" />
+    <path d="M9 12h6" />
+  {:else if name === 'sparkle'}
+    <path d="M12 3.5 13.9 9l5.6 1.9-5.6 1.9L12 18.5l-1.9-5.7-5.6-1.9L10.1 9z" />
+    <path d="M18.5 16.5v3M17 18h3" />
   {/if}
 </svg>
 

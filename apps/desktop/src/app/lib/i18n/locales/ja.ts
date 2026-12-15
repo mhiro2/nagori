@@ -231,6 +231,9 @@ export const ja: Messages = {
   actionMenu: {
     title: 'クイックアクション',
     close: '閉じる',
+    back: 'アクションに戻る',
+    original: '元の内容',
+    originalPartial: '一部のみ表示',
     actions: {
       SummarizeFirstSentence: '要約（先頭の一文）',
       FormatJson: 'JSON 整形',

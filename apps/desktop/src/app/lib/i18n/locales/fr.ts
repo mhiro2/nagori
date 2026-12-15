@@ -246,6 +246,9 @@ export const fr: Messages = {
   actionMenu: {
     title: 'Actions rapides',
     close: 'Fermer',
+    back: 'Retour aux actions',
+    original: 'Original',
+    originalPartial: 'Affiché en partie',
     actions: {
       SummarizeFirstSentence: 'Résumer (première phrase)',
       FormatJson: 'Formater JSON',

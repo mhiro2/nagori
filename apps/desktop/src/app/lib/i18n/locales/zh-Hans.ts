@@ -217,6 +217,9 @@ export const zhHans: Messages = {
   actionMenu: {
     title: '快捷操作',
     close: '关闭',
+    back: '返回操作',
+    original: '原始内容',
+    originalPartial: '仅显示部分',
     actions: {
       SummarizeFirstSentence: '总结（首句）',
       FormatJson: '格式化 JSON',

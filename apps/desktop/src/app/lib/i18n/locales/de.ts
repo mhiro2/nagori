@@ -245,6 +245,9 @@ export const de: Messages = {
   actionMenu: {
     title: 'Schnellaktionen',
     close: 'Schließen',
+    back: 'Zurück zu den Aktionen',
+    original: 'Original',
+    originalPartial: 'Teilweise angezeigt',
     actions: {
       SummarizeFirstSentence: 'Zusammenfassen (erster Satz)',
       FormatJson: 'JSON formatieren',
