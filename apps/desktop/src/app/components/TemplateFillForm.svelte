@@ -15,15 +15,20 @@
     labels: Labels;
     errorMessage?: string | undefined;
     onFill: (values: ReadonlyMap<string, string>) => void;
+    // Any value changed, so an error about the previous values is stale.
+    onChange?: () => void;
     onCancel: () => void;
   };
 
-  const { fields, labels, errorMessage, onFill, onCancel }: Props = $props();
+  const { fields, labels, errorMessage, onFill, onChange, onCancel }: Props = $props();
 
   // Seeded once; the parent remounts the form for another entry.
   // svelte-ignore state_referenced_locally
   const values = $state<string[]>(fields.map(() => ''));
-  const complete = $derived(values.every((value) => value.trim() !== ''));
+  // Only an untouched (empty) field blocks filling. Values are inserted
+  // literally, so a lone space or line break is a deliberate value — a
+  // separator, say — and is accepted.
+  const complete = $derived(values.every((value) => value !== ''));
 
   const fill = (): void => {
     if (complete) onFill(new Map(fields.map((name, index) => [name, values[index] ?? ''])));
@@ -61,7 +66,8 @@
         rows="1"
         autocomplete="off"
         spellcheck="false"
-        onkeydown={handleKeydown}></textarea>
+        onkeydown={handleKeydown}
+        oninput={() => onChange?.()}></textarea>
     </label>
   {/each}
   <p class="note">{labels.hint}</p>

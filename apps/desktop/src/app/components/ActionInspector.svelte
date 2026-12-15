@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
 
   import {
     cancelAiAction,
@@ -605,6 +605,23 @@
     editing = true;
     editedEntryId = undefined;
     filledOutput = true;
+    void focusAfterFillForm();
+  };
+
+  // The fill form unmounts with the focus still in one of its controls, which
+  // would drop it to the document body — past this panel's keydown guard, so
+  // the next Enter would reach the palette and paste the pin's raw text.
+  // Hand focus to the filled text's editor, or to the panel when the form was
+  // cancelled.
+  const focusAfterFillForm = async (): Promise<void> => {
+    await tick();
+    const editor = panelEl?.querySelector<HTMLTextAreaElement>('textarea.editor');
+    (editor ?? panelEl)?.focus();
+  };
+
+  const cancelFill = (): void => {
+    leaveEditAndNaming();
+    void focusAfterFillForm();
   };
 
   // Read the text in an image entry on device. The text lands in the work
@@ -880,7 +897,7 @@
     setError: (value: string | undefined) => void,
     timerRef: { value: FlashTimer; attempt: number },
     fn: () => Promise<void>,
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const token = runToken;
     const targetId = target?.id;
     const attempt = ++timerRef.attempt;
@@ -892,18 +909,20 @@
     setError(undefined);
     try {
       await fn();
-      if (!isCurrent()) return;
+      if (!isCurrent()) return true;
       setOk(true);
       timerRef.value = setTimeout(() => {
         if (!isCurrent()) return;
         timerRef.value = undefined;
         setOk(false);
       }, FLASH_MS);
+      return true;
     } catch (err) {
       // `cancelled`: the palette was dismissed before the copy could land.
-      if (!isCurrent() || isCancelledError(err)) return;
+      if (!isCurrent() || isCancelledError(err)) return false;
       setOk(false);
       setError(describeError(err));
+      return false;
     }
   };
 
@@ -926,10 +945,9 @@
     },
   };
 
-  const copyResult = (): Promise<void> => {
+  const copyResult = async (): Promise<void> => {
     const text = lastResult;
-    if (text === undefined) return Promise.resolve();
-    return copyText(text);
+    if (text !== undefined) await copyText(text);
   };
 
   // The editor's own copy / cut of a filled text would write it straight from
@@ -943,19 +961,25 @@
     if (!filledOutput || !(editor instanceof HTMLTextAreaElement)) return;
     event.preventDefault();
     const { selectionStart: start, selectionEnd: end } = editor;
-    const selected = editor.value.slice(start, end);
+    const before = editor.value;
+    const selected = before.slice(start, end);
     if (selected === '') return;
-    if (cut) {
+    void (async () => {
+      // A cut removes the selection only once it is on the clipboard, so a
+      // refused or failed copy leaves the text where it was — and only when
+      // the editor still holds what was cut from.
+      const copied = await copyText(selected);
+      if (!cut || !copied || editor.value !== before) return;
       editor.setRangeText('', start, end, 'end');
       editText(editor.value);
-    }
-    void copyText(selected);
+    })();
   };
 
-  const copyText = (text: string): Promise<void> => {
+  // Resolves to whether the text reached the clipboard.
+  const copyText = (text: string): Promise<boolean> => {
     if (filledOutputTooLarge(text)) {
       copyError = t.actionMenu.fillForm.tooLarge;
-      return Promise.resolve();
+      return Promise.resolve(false);
     }
     return flashOk(
       (v) => (copyOk = v),
@@ -1325,7 +1349,8 @@
           labels={t.actionMenu.fillForm}
           errorMessage={fillError}
           onFill={submitFill}
-          onCancel={() => leaveEditAndNaming()}
+          onChange={() => (fillError = undefined)}
+          onCancel={cancelFill}
         />
       {/key}
     {/if}

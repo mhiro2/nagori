@@ -2400,7 +2400,8 @@ not duplicate runtime logic.
   literal pass — values are never re-expanded, evaluated, or looked up from
   the environment or clipboard. Fields are read only by this explicit action,
   so a plain paste always uses the stored text and braces in ordinary code
-  are never interpreted. A blank field blocks filling, and a result over
+  are never interpreted. An empty field blocks filling (a lone space or line
+  break counts as a value, since values are inserted literally), and a result over
   `max_entry_size_bytes` is refused (read from the settings store, or fetched
   when the window has not loaded it; a failed read fails the action instead
   of guessing a limit). The filled text opens in the editor as
@@ -2412,7 +2413,10 @@ not duplicate runtime logic.
   the text is built and re-checked when an edited fill is pasted or copied,
   and starting any other action drops the filled text at once. The editor's
   own copy / cut of a filled text is routed through the same path as *Copy*,
-  so it is size-checked and kept out of the history like the button. Cancelling, re-targeting, or closing the
+  so it is size-checked and kept out of the history like the button; a cut
+  removes the selection only after the copy succeeded. Closing the form hands
+  focus to the filled text's editor (or the panel on cancel), so the next
+  Enter stays inside the inspector instead of reaching the palette's paste. Cancelling, re-targeting, or closing the
   inspector drops the typed values.
   Clearing the whole history is not offered here — that destructive action
   lives on the tray menu and the palette's own `clear-history` chord, both
