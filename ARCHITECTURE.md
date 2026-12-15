@@ -2050,6 +2050,13 @@ not duplicate runtime logic.
   *Clear all* button once there are several and the "kept from last time"
   note. Removing a chip moves focus to its neighbour; removing the last one
   returns focus to the search field.
+- `lib/tooltip.ts` — the label for the palette's icon-only buttons (filter
+  menu, settings, pin, preview copy / expand / details, match stepping, chip
+  remove), in place of `title`, whose webview tooltip waits about a second.
+  It shows after 350ms (or on focus reached with Tab), at once for a
+  neighbour right after one was shown, from one body-level element kept
+  inside the window; it hides on scroll or when the window loses focus, and
+  is `aria-hidden` since it repeats the button's accessible name.
 - `StatusBar.svelte` — one 44px line: the recording state (which doubles as
   the capture toggle, shown as a warning while paused), the number of rows
   shown (worded as "shown", since the palette only knows the page it fetched,

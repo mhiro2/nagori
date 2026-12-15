@@ -42,6 +42,7 @@
   import { primaryRankReason, rankReasonLabel } from '../lib/rankReason';
   import { isScreenshotSource } from '../lib/screenshotSource';
   import { offersSourceAppIcon } from '../lib/sourceAppIcon';
+  import { tooltip } from '../lib/tooltip';
   import type { SearchResultDto } from '../lib/types';
   import { capabilitiesState } from '../stores/capabilities.svelte';
   import EntryThumbnail from './EntryThumbnail.svelte';
@@ -353,7 +354,7 @@
     tabindex="-1"
     aria-pressed={item.pinned}
     aria-label={t.keybindings.togglePin}
-    title={t.keybindings.togglePin}
+    use:tooltip={t.keybindings.togglePin}
     onmousemove={(event) => onHover(index, event)}
     onclick={() => onTogglePin(index)}><Icon name="pin" size={15} /></button
   >

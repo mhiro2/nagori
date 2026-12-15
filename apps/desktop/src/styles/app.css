@@ -218,3 +218,26 @@ body {
 button {
   font-family: inherit;
 }
+
+/* The label shown for icon-only controls (see lib/tooltip.ts). Fixed to the
+   viewport and appended to the body, so no frame's overflow clips it. */
+.nagori-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 260px;
+  padding: 4px 8px;
+  border: 1px solid var(--palette-frame-border);
+  border-radius: 6px;
+  background: var(--palette-pane-bg);
+  color: var(--palette-fg);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.nagori-tooltip[hidden] {
+  display: none;
+}

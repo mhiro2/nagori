@@ -20,6 +20,7 @@
   } from '../lib/keybindings';
   import { offersPasteFormatChoice } from '../lib/representations';
   import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
+  import { tooltip } from '../lib/tooltip';
   import {
     capabilitiesState,
     quickLookAvailable,
@@ -784,7 +785,7 @@
         class="header-tool"
         data-testid="palette-open-settings"
         aria-label={t.palette.hints.settings}
-        title={t.palette.hints.settings}
+        use:tooltip={t.palette.hints.settings}
         onclick={openSettings}
       >
         <Icon name="settings" size={18} />

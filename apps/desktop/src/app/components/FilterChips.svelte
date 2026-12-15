@@ -1,5 +1,6 @@
 <script lang="ts">
   import { messages } from '../lib/i18n/index.svelte';
+  import { tooltip } from '../lib/tooltip';
   import type { ContentKind } from '../lib/types';
   import { paletteSessionState, setFiltersRetained } from '../stores/paletteSession.svelte';
   import {
@@ -103,7 +104,7 @@
           type="button"
           class="remove"
           aria-label={f.remove(chip.label)}
-          title={f.remove(chip.label)}
+          use:tooltip={f.remove(chip.label)}
           onclick={() => void remove(chip, index)}><Icon name="close" size={12} /></button
         >
       </span>

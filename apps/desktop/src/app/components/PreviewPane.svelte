@@ -12,6 +12,7 @@
   import { primaryRankReason, rankReasonLabel, rankReasonLabels } from '../lib/rankReason';
   import { additionalClipboardCategories, hasAccompanyingImage } from '../lib/representations';
   import { offersSourceAppIcon } from '../lib/sourceAppIcon';
+  import { tooltip } from '../lib/tooltip';
   import type { EntryPreviewDto, SearchResultDto } from '../lib/types';
   import { capabilitiesState } from '../stores/capabilities.svelte';
   import { kindLabel } from './filterLabels';
@@ -409,7 +410,7 @@
             data-testid="preview-copy"
             class:copied
             aria-label={copied ? t.preview.copied : t.preview.copy}
-            title={copied ? t.preview.copied : t.preview.copy}
+            use:tooltip={copied ? t.preview.copied : t.preview.copy}
             onclick={() => void copyPreviewed(item.id)}
           >
             <Icon name={copied ? 'check' : 'copy'} size={17} />
@@ -421,7 +422,7 @@
             class="head-tool"
             data-testid="preview-expand"
             aria-label={t.settings.hotkeys.paletteActions['open-preview']}
-            title={t.settings.hotkeys.paletteActions['open-preview']}
+            use:tooltip={t.settings.hotkeys.paletteActions['open-preview']}
             aria-expanded={expanded}
             onclick={onToggleExpand}
           >
@@ -443,13 +444,13 @@
         <button
           type="button"
           aria-label={t.preview.matches.previous}
-          title={t.preview.matches.previous}
+          use:tooltip={t.preview.matches.previous}
           onclick={() => void stepMatch(-1)}>↑</button
         >
         <button
           type="button"
           aria-label={t.preview.matches.next}
-          title={t.preview.matches.next}
+          use:tooltip={t.preview.matches.next}
           onclick={() => void stepMatch(1)}>↓</button
         >
       </div>
@@ -617,7 +618,7 @@
           class="head-tool details-toggle"
           data-testid="preview-details-toggle"
           aria-label={t.preview.details}
-          title={t.preview.details}
+          use:tooltip={t.preview.details}
           aria-expanded={detailsOpen}
           aria-controls={detailsId}
           onclick={() => (detailsOpen = !detailsOpen)}
