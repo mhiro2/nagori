@@ -114,6 +114,8 @@ export const fr: Messages = {
     pinned: 'Épinglé',
   },
   preview: {
+    copy: 'Copier',
+    copied: 'Copié',
     empty: 'Sélectionnez un élément à prévisualiser.',
     loading: 'Chargement de l’aperçu…',
     retry: 'Réessayer',

@@ -109,6 +109,8 @@ export const ko: Messages = {
     pinned: '고정',
   },
   preview: {
+    copy: '복사',
+    copied: '복사됨',
     empty: '미리 볼 항목을 선택하세요.',
     loading: '미리보기 불러오는 중…',
     retry: '다시 시도',

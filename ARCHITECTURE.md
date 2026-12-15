@@ -2225,7 +2225,22 @@ not duplicate runtime logic.
   offering the search again.
 - `PreviewPane.svelte` — hydrates full preview lazily through
   `get_entry_preview` (head+tail-truncated at 128 KiB / 4 000 lines so the
-  end of large bodies stays visible). Includes a token-based syntax
+  end of large bodies stays visible). The header names what the body is
+  (the language for code, otherwise the kind) and carries a copy button —
+  copy only, never a paste, whatever the auto-paste setting; it calls
+  `copy_entry_in_palette`, the palette copy without the hide (same session
+  check), so the palette stays open and the button turns into a check for a
+  moment instead; hidden during
+  multi-selection and for Blocked entries — beside the full-width preview
+  toggle. The header names a
+  localized kind rather than the preview's title, which is derived from the
+  body. The body sits on the pane without a card of its own, so a short entry
+  leaves the space below it empty, and the source app and age rest at the
+  bottom of the pane. The technical fields (id, sensitivity, the size summary
+  — lines and bytes, image dimensions and format, file count — and the match
+  reasons) are opened from a button at the end of that row.
+  A lone six-digit hex colour on a Public / Unknown entry is shown as a large
+  swatch with its value. Includes a token-based syntax
   highlighter for `code` kinds. The same query match the result row marks
   is visible in the full body: `lib/highlightQuery` computes the match
   ranges (capping its own scan at 32 KiB so a large body stays bounded),
@@ -2363,9 +2378,8 @@ not duplicate runtime logic.
   window handler while focused. Escape cancels an in-flight stream and
   otherwise closes the panel; pressing the `open-actions` chord again
   toggles it shut (cancelling any run, unlike Escape's cancel-then-stay).
-  Opening is not keyboard-only: the *Actions* button in the preview-pane
-  header and the clickable ⌘K hint in the status bar both call the same
-  open path, so the entry gesture matches the mouse-driven action
+  Opening is not keyboard-only: the clickable ⌘K hint in the status bar and
+  the row context menu's *Actions…* item call the same open path, so the entry gesture matches the mouse-driven action
   selection. The result shows *Paste*, *Copy* and *Save as new entry*.
   *Paste* (`paste_text_from_palette`) and *Copy* (`copy_text_from_palette`)
   publish the text through the daemon's clipboard lease

@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { codeLanguageLabel, detectCodeLanguage } from './codeLanguage';
+import { codeLanguageLabel, codeLanguageName, detectCodeLanguage } from './codeLanguage';
+
+describe('codeLanguageName', () => {
+  it('names known languages in full and capitalises unknown ids', () => {
+    expect(codeLanguageName('rust')).toBe('Rust');
+    expect(codeLanguageName('TypeScript')).toBe('TypeScript');
+    expect(codeLanguageName('kotlin')).toBe('Kotlin');
+    expect(codeLanguageName(undefined)).toBeUndefined();
+  });
+});
 
 describe('codeLanguageLabel', () => {
   it('maps canonical ids to short badge labels', () => {

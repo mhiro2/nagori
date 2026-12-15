@@ -98,11 +98,9 @@ describe('PreviewPane', () => {
     expect(summary).toMatch(/KB|kB/i);
   });
 
-  // The preview fetch is debounced upstream, so the pane renders with the row
-  // snippet a beat before the DTO (and its lines·bytes / size) arrives.
-  // Reserve those slots so the values fade into place instead of shoving the
-  // body and footer rows around — the residual flicker the chip used to cause.
-  it('reserves the summary chip and size row while the preview is still pending', () => {
+  // The size summary lives in Details, so nothing above the body changes when
+  // the debounced preview fetch lands.
+  it('keeps the size in Details and puts no summary line above the body', () => {
     const { container } = render(PreviewPane, {
       props: {
         item: sampleItem(),
@@ -111,26 +109,27 @@ describe('PreviewPane', () => {
         errorMessage: undefined,
       },
     });
-    // Chip element is present but empty for a non-URL kind, holding its line.
-    const chip = container.querySelector('[data-testid="preview-summary"]');
-    expect(chip).toBeTruthy();
-    expect(chip?.textContent?.trim()).toBe('');
-    // The size row's dt label is rendered even before the byte count lands
-    // (it now lives inside the Details disclosure, still present in the DOM).
-    const foot = container.querySelector('.foot')?.textContent ?? '';
-    expect(foot).toMatch(/size/i);
+    expect(container.querySelector('p.summary')).toBeNull();
+    const details = container.querySelector('[data-testid="preview-details"]');
+    expect(details?.hasAttribute('hidden')).toBe(true);
+    expect(details?.textContent).toMatch(/size/i);
   });
 
-  it('omits the summary chip slot for URL kinds, which carry no chip', () => {
-    const { container } = render(PreviewPane, {
+  it('opens Details from the button at the end of the provenance row', async () => {
+    const { getByRole, getByTestId } = render(PreviewPane, {
       props: {
-        item: sampleItem({ kind: 'url' }),
-        preview: undefined,
+        item: sampleItem(),
+        preview: samplePreview(),
         loading: false,
         errorMessage: undefined,
       },
     });
-    expect(container.querySelector('[data-testid="preview-summary"]')).toBeNull();
+    const toggle = getByRole('button', { name: 'Details' });
+    expect(toggle.closest('[data-testid="preview-provenance"]')).toBeTruthy();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(getByTestId('preview-details').hasAttribute('hidden')).toBe(false);
   });
 
   it('renders highlighted code via tokenize for code body type', () => {
@@ -347,9 +346,9 @@ describe('PreviewPane', () => {
     expect(container.querySelector('[data-testid="preview-url-confirm"]')).not.toBeNull();
   });
 
-  it('activates the focused actions button instead of opening the expanded URL', async () => {
+  it('activates the focused copy button instead of opening the expanded URL', async () => {
     const user = userEvent.setup();
-    const onOpenActions = vi.fn();
+    const onCopy = vi.fn(async () => true);
     const { getByTestId, queryByTestId } = render(PreviewPane, {
       props: {
         item: sampleItem({ kind: 'url', sensitivity: 'Public' }),
@@ -366,12 +365,12 @@ describe('PreviewPane', () => {
         loading: false,
         errorMessage: undefined,
         expanded: true,
-        onOpenActions,
+        onCopy,
       },
     });
-    getByTestId('preview-open-actions').focus();
+    getByTestId('preview-copy').focus();
     await user.keyboard('{Enter}');
-    expect(onOpenActions).toHaveBeenCalledTimes(1);
+    expect(onCopy).toHaveBeenCalledTimes(1);
     expect(queryByTestId('preview-url-confirm')).toBeNull();
   });
 
@@ -1425,7 +1424,7 @@ describe('PreviewPane', () => {
     expect(container.querySelector('[data-testid="preview-match"]')).toBeNull();
   });
 
-  it('folds the technical fields into a Details disclosure, keeping source outside it', () => {
+  it('folds the technical fields into a Details disclosure, keeping the source outside it', () => {
     const { container } = render(PreviewPane, {
       props: {
         item: sampleItem({ id: 'abc-123', sourceAppName: 'Safari' }),
@@ -1434,7 +1433,7 @@ describe('PreviewPane', () => {
         errorMessage: undefined,
       },
     });
-    const details = container.querySelector('.foot details');
+    const details = container.querySelector('[data-testid="preview-details"]');
     expect(details).toBeTruthy();
     // id / sensitivity / size / rank are diagnostics — they live inside the
     // collapsed disclosure, not in the resting footer.
@@ -1442,8 +1441,8 @@ describe('PreviewPane', () => {
     expect(detailsText).toContain('abc-123');
     expect(detailsText).toMatch(/sensitivity/i);
     expect(detailsText).toMatch(/rank/i);
-    // The source line stays in the footer but outside the disclosure.
-    const source = container.querySelector('.foot dl.primary');
+    // The source app rests at the bottom of the footer, outside the disclosure.
+    const source = container.querySelector('[data-testid="preview-provenance"]');
     expect(source?.textContent).toContain('Safari');
     expect(details?.querySelector('dl')?.textContent).not.toContain('Safari');
   });
@@ -1472,7 +1471,7 @@ describe('PreviewPane', () => {
     const primary = container.querySelector('.foot dl.primary')?.textContent ?? '';
     expect(primary).toContain('Additional clipboard data');
     expect(primary).toMatch(/Image, Text/);
-    const details = container.querySelector('.foot details')?.textContent ?? '';
+    const details = container.querySelector('[data-testid="preview-details"]')?.textContent ?? '';
     expect(details).not.toMatch(/Additional clipboard data/);
     // No raw MIME labels leak through.
     expect(primary).not.toMatch(/PNG|Plain|uri-list/);
@@ -1540,7 +1539,9 @@ describe('PreviewPane', () => {
       expect(badge?.textContent).toBe(labels[sensitivity]);
       expect(badge?.getAttribute('title')).toBeTruthy();
       // Still recorded in the collapsed diagnostics regardless of the badge.
-      expect(container.querySelector('.foot details')?.textContent).toContain(sensitivity);
+      expect(container.querySelector('[data-testid="preview-details"]')?.textContent).toContain(
+        sensitivity,
+      );
       unmount();
     }
     for (const sensitivity of ['Public', 'Unknown', 'Private'] as const) {
@@ -1555,5 +1556,99 @@ describe('PreviewPane', () => {
       expect(container.querySelector('[data-testid="preview-sensitivity"]')).toBeNull();
       unmount();
     }
+  });
+
+  it('names the language of a code body in its header', () => {
+    const { getByTestId } = render(PreviewPane, {
+      props: {
+        item: sampleItem({ kind: 'code', language: 'rust' }),
+        preview: samplePreview({
+          kind: 'code',
+          body: { type: 'code', text: 'fn main() {}', language: 'rust' },
+        }),
+        loading: false,
+        errorMessage: undefined,
+      },
+    });
+    expect(getByTestId('preview-kind').textContent).toBe('Rust');
+  });
+
+  it('shows a lone hex colour as a swatch with its value', () => {
+    const { getByTestId } = render(PreviewPane, {
+      props: {
+        item: sampleItem({ kind: 'text', preview: '#91b4df', sensitivity: 'Public' }),
+        preview: samplePreview({ previewText: '#91b4df', body: { type: 'text', text: '#91b4df' } }),
+        loading: false,
+        errorMessage: undefined,
+      },
+    });
+    expect(getByTestId('preview-swatch').style.backgroundColor).toBe('rgb(145, 180, 223)');
+  });
+
+  it('confirms a copy on the button and offers none for a blocked entry', async () => {
+    const onCopy = vi.fn(async () => true);
+    const { findByRole, getByRole, queryByTestId, rerender } = render(PreviewPane, {
+      props: {
+        item: sampleItem({ sensitivity: 'Public' }),
+        preview: samplePreview(),
+        loading: false,
+        errorMessage: undefined,
+        onCopy,
+      },
+    });
+    await fireEvent.click(getByRole('button', { name: 'Copy' }));
+    expect(onCopy).toHaveBeenCalledExactlyOnceWith(sampleItem({ sensitivity: 'Public' }).id);
+    // The palette stays open, so the button itself says the copy landed.
+    expect(await findByRole('button', { name: 'Copied' })).toBeTruthy();
+    await rerender({
+      item: sampleItem({ sensitivity: 'Blocked' }),
+      preview: samplePreview(),
+      loading: false,
+      errorMessage: undefined,
+      onCopy,
+    });
+    expect(queryByTestId('preview-copy')).toBeNull();
+  });
+
+  it('leaves the copy button as it was when the copy fails', async () => {
+    const onCopy = vi.fn(async () => false);
+    const { getByRole, queryByRole } = render(PreviewPane, {
+      props: {
+        item: sampleItem({ sensitivity: 'Public' }),
+        preview: samplePreview(),
+        loading: false,
+        errorMessage: undefined,
+        onCopy,
+      },
+    });
+    await fireEvent.click(getByRole('button', { name: 'Copy' }));
+    await tick();
+    expect(queryByRole('button', { name: 'Copied' })).toBeNull();
+  });
+
+  it('names a text body by its localized kind when the preview carries no title', () => {
+    const { getByTestId } = render(PreviewPane, {
+      props: {
+        item: sampleItem({ kind: 'text' }),
+        preview: samplePreview({ title: null }),
+        loading: false,
+        errorMessage: undefined,
+      },
+    });
+    expect(getByTestId('preview-kind').textContent).toBe('Text');
+  });
+
+  it('shows no match stepper over a swatch', () => {
+    const { queryByTestId, getByTestId } = render(PreviewPane, {
+      props: {
+        item: sampleItem({ kind: 'text', preview: '#111111', sensitivity: 'Public' }),
+        preview: samplePreview({ previewText: '#111111', body: { type: 'text', text: '#111111' } }),
+        loading: false,
+        errorMessage: undefined,
+        query: '1',
+      },
+    });
+    expect(getByTestId('preview-swatch')).toBeTruthy();
+    expect(queryByTestId('preview-match-position')).toBeNull();
   });
 });

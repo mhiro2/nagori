@@ -261,6 +261,7 @@ pub fn run() {
             commands::paste_commands::paste_entry_representation_from_palette,
             commands::paste_commands::list_paste_options,
             commands::paste_commands::copy_entry_from_palette,
+            commands::paste_commands::copy_entry_in_palette,
             commands::paste_commands::copy_text_from_palette,
             commands::paste_commands::paste_text_from_palette,
             commands::paste_commands::notify_paste_failure,

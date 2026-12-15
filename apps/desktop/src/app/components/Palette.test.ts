@@ -24,6 +24,8 @@ vi.mock('../stores/searchActions', () => ({
   confirmSelection: vi.fn(async () => undefined),
   confirmSelectionWithAlternateFormat: vi.fn(async () => undefined),
   copySelection: vi.fn(async () => undefined),
+  copyEntryById: vi.fn(async () => undefined),
+  copyEntryKeepingPalette: vi.fn(async () => true),
   copyMultiSelection: vi.fn(async () => undefined),
   deleteMultiSelection: vi.fn(async () => undefined),
   togglePinSelection: vi.fn(async () => undefined),
@@ -127,6 +129,7 @@ import {
 import {
   confirmSelection,
   confirmSelectionWithAlternateFormat,
+  copyEntryKeepingPalette,
   copyMultiSelection,
   copySelection,
   deleteSelection,
@@ -1174,23 +1177,94 @@ describe('Palette', () => {
     expect(togglePinAt).toHaveBeenCalledWith(1);
   });
 
-  it('opens the inspector from the preview-pane actions button', async () => {
+  it('copies from the preview header and hides that button during multi-selection', async () => {
     const item = resultRow('r1', 'snippet');
     vi.mocked(currentSelection).mockReturnValue(item);
-    searchState.results = [item];
+    searchState.results = [item, resultRow('r2', 'other')];
     settingsState.settings = {
       showPreviewPane: true,
       paletteRowCount: 8,
       paletteHotkeys: {},
     } as unknown as NonNullable<typeof settingsState.settings>;
 
-    const { container } = render(Palette);
-    const btn = container.querySelector('[data-testid="preview-open-actions"]');
-    expect(btn).toBeTruthy();
-    await fireEvent.click(btn as HTMLElement);
-    // The inspector takes the right column and the preview steps aside.
-    expect(container.querySelector('[data-testid="action-inspector"]')).toBeTruthy();
+    const { getByTestId, queryByTestId } = render(Palette);
+    await fireEvent.click(getByTestId('preview-copy'));
+    // The entry on screen is captured at the click, not re-read from the
+    // live selection later.
+    expect(copyEntryKeepingPalette).toHaveBeenCalledWith('r1');
+    expect(confirmSelection).not.toHaveBeenCalled();
+
+    multiSelectState.selected = new Set(['r1', 'r2']);
+    await tick();
+    expect(queryByTestId('preview-copy')).toBeNull();
+  });
+
+  it('keeps focus on a control when collapsing the preview hides its header', async () => {
+    const item = resultRow('r1', 'snippet');
+    vi.mocked(currentSelection).mockReturnValue(item);
+    searchState.results = [item];
+    const { container, getByTestId } = render(Palette);
+    resizeElement(container.querySelector('.palette') as HTMLElement, 480);
+    await tick();
+    await fireEvent.click(getByTestId('status-open-preview'));
+    const collapse = getByTestId('preview-expand');
+    collapse.focus();
+    await fireEvent.click(collapse);
+    await tick();
     expect(container.querySelector('.preview-pane')).toBeNull();
+    expect(document.activeElement).toBe(getByTestId('status-open-preview'));
+  });
+
+  it('keeps focus on a control when collapsing from the footer removes its button', async () => {
+    const item = resultRow('r1', 'snippet');
+    vi.mocked(currentSelection).mockReturnValue(item);
+    searchState.results = [item];
+    const user = userEvent.setup();
+    const { container, getByTestId, queryByTestId } = render(Palette);
+    await fireEvent.click(getByTestId('preview-expand'));
+    const footerToggle = getByTestId('status-open-preview');
+    footerToggle.focus();
+    await fireEvent.click(footerToggle);
+    await tick();
+    await tick();
+    // Two-pane again: the footer button is gone and the header toggle holds focus.
+    expect(container.querySelector('.preview-pane.expanded')).toBeNull();
+    expect(queryByTestId('status-open-preview')).toBeNull();
+    expect(document.activeElement).toBe(getByTestId('preview-expand'));
+    await user.keyboard('{Enter}');
+    expect(confirmSelection).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Escape', '{Escape}'],
+    ['the open-preview chord', '{Meta>}e{/Meta}'],
+  ])('keeps focus on a control when %s collapses the preview', async (_label, keys) => {
+    const item = resultRow('r1', 'snippet');
+    vi.mocked(currentSelection).mockReturnValue(item);
+    searchState.results = [item];
+    const user = userEvent.setup();
+    const { container, getByTestId } = render(Palette);
+    await fireEvent.click(getByTestId('preview-expand'));
+    getByTestId('status-open-preview').focus();
+    await user.keyboard(keys);
+    await tick();
+    await tick();
+    expect(container.querySelector('.preview-pane.expanded')).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(getByTestId('preview-expand'));
+    await user.keyboard('{Enter}');
+    expect(confirmSelection).not.toHaveBeenCalled();
+  });
+
+  it('toggles the full-width preview from the preview header', async () => {
+    const item = resultRow('r1', 'snippet');
+    vi.mocked(currentSelection).mockReturnValue(item);
+    searchState.results = [item];
+    const { container, getByTestId } = render(Palette);
+    await fireEvent.click(getByTestId('preview-expand'));
+    expect(container.querySelector('.preview-pane.expanded')).toBeTruthy();
+    await fireEvent.click(getByTestId('preview-expand'));
+    expect(container.querySelector('.preview-pane.expanded')).toBeNull();
   });
 
   it('triggers Quick Look on Cmd+Y when the capability is available', async () => {

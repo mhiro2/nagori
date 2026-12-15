@@ -138,6 +138,10 @@ export type Messages = {
     pinned: string;
   };
   preview: {
+    // The preview header's copy button: copies the entry and never pastes it,
+    // even with auto-paste on.
+    copy: string;
+    copied: string;
     empty: string;
     loading: string;
     // Offered after a preview fetch fails.
@@ -920,6 +924,8 @@ export const en: Messages = {
     pinned: 'Pinned',
   },
   preview: {
+    copy: 'Copy',
+    copied: 'Copied',
     empty: 'Select an item to preview.',
     loading: 'Loading preview…',
     retry: 'Try again',

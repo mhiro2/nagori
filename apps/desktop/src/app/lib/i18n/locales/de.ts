@@ -115,6 +115,8 @@ export const de: Messages = {
     pinned: 'Angeheftet',
   },
   preview: {
+    copy: 'Kopieren',
+    copied: 'Kopiert',
     empty: 'Eintrag auswählen, um eine Vorschau anzuzeigen.',
     loading: 'Vorschau wird geladen …',
     retry: 'Erneut versuchen',

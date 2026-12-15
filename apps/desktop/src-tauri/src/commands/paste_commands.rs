@@ -670,6 +670,33 @@ async fn copy_from_palette(
     state: &AppState,
     entry_id: EntryId,
 ) -> CommandResult<()> {
+    let session = copy_entry_while_palette_open(state, entry_id).await?;
+    if state.finish_palette_session(session).is_err() {
+        return Err(CommandError::cancelled());
+    }
+    app.hide_palette()
+}
+
+/// Copy an entry and leave the palette open on it, for the preview's copy
+/// button. Same session rule as [`copy_entry_from_palette`], without the hide.
+#[tauri::command]
+pub async fn copy_entry_in_palette(
+    state: State<'_, AppState>,
+    entry_id: String,
+) -> CommandResult<()> {
+    let entry_id = parse_entry_id(&entry_id)?;
+    copy_entry_while_palette_open(&state, entry_id)
+        .await
+        .map(drop)
+}
+
+/// The copy shared by [`copy_from_palette`] and [`copy_entry_in_palette`].
+/// Returns the palette session it copied for, which a caller that goes on to
+/// hide the palette must still find current.
+async fn copy_entry_while_palette_open(
+    state: &AppState,
+    entry_id: EntryId,
+) -> CommandResult<PaletteTicket> {
     let Some(session) = state.palette_ticket() else {
         return Err(CommandError::cancelled());
     };
@@ -688,11 +715,7 @@ async fn copy_from_palette(
         .await
         .map(drop)
         .map_err(|err| copy_failure(state, session, err))?;
-    drop(lease);
-    if state.finish_palette_session(session).is_err() {
-        return Err(CommandError::cancelled());
-    }
-    app.hide_palette()
+    Ok(session)
 }
 
 /// Concatenate the text of the selected entries with newline separators, store
@@ -1322,6 +1345,44 @@ mod palette_session_tests {
         // The combined clip is not stored either.
         let entries = h.state.runtime.list_recent(10).await.expect("list");
         assert_eq!(entries.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn copies_an_entry_and_keeps_the_palette_open() {
+        let h = harness(HeldClipboard::default(), 0).await;
+        let id = h
+            .state
+            .runtime
+            .add_text("kept open".to_owned())
+            .await
+            .expect("add entry");
+        h.state
+            .begin_palette_session_with(Some(target("com.example.editor")));
+
+        copy_entry_while_palette_open(&h.state, id)
+            .await
+            .expect("copy");
+
+        assert_eq!(
+            h.clipboard.inner.current_text().as_deref(),
+            Some("kept open")
+        );
+        assert_eq!(h.window.hidden(), 0);
+        assert!(h.state.palette_ticket().is_some());
+    }
+
+    #[tokio::test]
+    async fn drops_an_in_place_copy_once_the_palette_is_closed() {
+        let h = harness(HeldClipboard::default(), 0).await;
+        let id = h
+            .state
+            .runtime
+            .add_text("late".to_owned())
+            .await
+            .expect("add entry");
+
+        assert_cancelled(copy_entry_while_palette_open(&h.state, id).await.map(drop));
+        assert_eq!(h.clipboard.inner.current_text(), None);
     }
 
     #[tokio::test]

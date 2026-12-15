@@ -114,6 +114,8 @@ export const es: Messages = {
     pinned: 'Fijado',
   },
   preview: {
+    copy: 'Copiar',
+    copied: 'Copiado',
     empty: 'Selecciona un elemento para previsualizar.',
     loading: 'Cargando vista previa…',
     retry: 'Reintentar',

@@ -100,6 +100,8 @@ export const zhHant: Messages = {
     pinned: '已釘選',
   },
   preview: {
+    copy: '複製',
+    copied: '已複製',
     empty: '請選擇一個項目進行預覽。',
     loading: '正在載入預覽…',
     retry: '重試',

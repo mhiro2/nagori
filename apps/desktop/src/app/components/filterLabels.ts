@@ -19,6 +19,8 @@ export const datePresetLabel = (preset: Exclude<DatePreset, 'none'>, f: FilterMe
 export const kindLabel = (kind: ContentKind, f: FilterMessages): string => {
   switch (kind) {
     case 'text':
+    case 'richText':
+    case 'unknown':
       return f.kindText;
     case 'url':
       return f.kindUrl;

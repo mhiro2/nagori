@@ -100,6 +100,8 @@ export const zhHans: Messages = {
     pinned: '已置顶',
   },
   preview: {
+    copy: '复制',
+    copied: '已复制',
     empty: '选择一个项目进行预览。',
     loading: '正在加载预览…',
     retry: '重试',

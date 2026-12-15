@@ -109,6 +109,8 @@ export const ja: Messages = {
     pinned: 'ピン留め',
   },
   preview: {
+    copy: 'コピー',
+    copied: 'コピーしました',
     empty: 'プレビューする項目を選択してください。',
     loading: 'プレビューを読み込み中…',
     retry: '再試行',

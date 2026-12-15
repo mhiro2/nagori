@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
 
   import {
     clearHistory,
@@ -37,6 +37,7 @@
     confirmSelection,
     confirmSelectionWithAlternateFormat,
     copyMultiSelection,
+    copyEntryKeepingPalette,
     copySelection,
     deleteMultiSelection,
     deleteSelection,
@@ -523,9 +524,30 @@
     void expandPreview(id);
   };
 
+  // Every way of opening or closing the full-width preview — the preview
+  // header button, the footer button shown while the side pane is not on
+  // screen, the open-preview chord and Escape — goes through here, because
+  // each can unmount the control that holds focus: collapsing hides the
+  // header in a narrow window, and expanding or collapsing adds or removes the
+  // footer button. When the focused element is gone, focus moves to whichever
+  // toggle remains (or the search box), so it never drops to the page body
+  // where the next Enter would paste a row.
+  const setPreviewExpanded = async (next: boolean): Promise<void> => {
+    const focused = document.activeElement;
+    previewExpanded = next;
+    await tick();
+    if (!(focused instanceof HTMLElement) || focused.isConnected) return;
+    const remaining = paletteEl?.querySelector<HTMLButtonElement>(
+      '[data-testid="preview-expand"], [data-testid="status-open-preview"]',
+    );
+    if (remaining) remaining.focus();
+    else searchBox?.focus();
+  };
+  const togglePreviewFromControl = (): Promise<void> => setPreviewExpanded(!previewExpanded);
+
   // The single entry point that docks the inspector — shared by the keyboard
-  // chord and the mouse affordances (the preview-pane header button and the
-  // status-bar hint). Collapse the full-width preview first: the inspector
+  // chord and the mouse affordances (the status-bar button and the row
+  // context menu). Collapse the full-width preview first: the inspector
   // docks into the right column and the two would otherwise fight over it.
   const openActions = (): void => {
     previewExpanded = false;
@@ -649,7 +671,7 @@
         requestClearHistory();
         break;
       case 'open-preview':
-        previewExpanded = !previewExpanded;
+        void togglePreviewFromControl();
         break;
       case 'preview-quick-look':
         if (quickLookAvailable()) void previewSelection();
@@ -672,7 +694,7 @@
       case 'close':
         if (actionsOpen) actionsOpen = false;
         else if (multiSelectState.selected.size > 0) clearMultiSelect();
-        else if (previewExpanded) previewExpanded = false;
+        else if (previewExpanded) void setPreviewExpanded(false);
         else if (isTauri()) {
           // The palette's own Escape path preempts App.svelte's window
           // listener (matched actions call `preventDefault`), so we must
@@ -826,7 +848,10 @@
         expandedErrorMessage={previewState.expandedErrorMessage}
         onExpandBody={openFullBody}
         onRetry={() => void retryPreview()}
-        onOpenActions={openActions}
+        onCopy={multiSelectState.selected.size > 0
+          ? undefined
+          : (id: string) => copyEntryKeepingPalette(id)}
+        onToggleExpand={() => void togglePreviewFromControl()}
         bind:enterOpensUrl={previewEnterOpensUrl}
         bind:urlConfirmOpen={previewUrlConfirmOpen}
         query={searchState.appliedQuery}
@@ -869,7 +894,7 @@
     onClearSelection={clearSelectionFromBar}
     onOpenPreview={showPreviewPane && !previewExpanded
       ? undefined
-      : () => (previewExpanded = !previewExpanded)}
+      : () => void togglePreviewFromControl()}
     {previewExpanded}
   />
 </section>

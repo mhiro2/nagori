@@ -15,7 +15,11 @@
     | 'file'
     | 'files'
     | 'pin'
-    | 'check';
+    | 'check'
+    | 'copy'
+    | 'expand'
+    | 'collapse'
+    | 'info';
 </script>
 
 <script lang="ts">
@@ -77,6 +81,16 @@
     <path d="M12 13v7" />
   {:else if name === 'check'}
     <path d="m5 12.5 4.5 4.5L19 7.5" />
+  {:else if name === 'copy'}
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3" />
+  {:else if name === 'expand'}
+    <path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5" />
+  {:else if name === 'collapse'}
+    <path d="M20 10h-6V4M4 14h6v6M14 10l6.5-6.5M10 14l-6.5 6.5" />
+  {:else if name === 'info'}
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 11v5M12 8h.01" />
   {/if}
 </svg>
 
