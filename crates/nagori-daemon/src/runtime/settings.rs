@@ -242,6 +242,19 @@ impl NagoriRuntime {
             .map(|_| ())
     }
 
+    /// Record that the user closed the first-run welcome, so it is not shown
+    /// again. Idempotent: an existing `completed_at` is kept. A narrow
+    /// mutation for the same reason as [`Self::set_capture_enabled`] — the
+    /// permissions webview never gets `update_settings`.
+    pub async fn dismiss_onboarding(&self) -> Result<()> {
+        self.mutate_onboarding(|onboarding| {
+            if onboarding.completed_at.is_none() {
+                onboarding.completed_at = Some(OffsetDateTime::now_utc());
+            }
+        })
+        .await
+    }
+
     /// Toggle `capture_enabled` without round-tripping the entire settings
     /// blob — used by the tray menu and the `set_capture_enabled` Tauri
     /// command. Returns the post-update settings.
