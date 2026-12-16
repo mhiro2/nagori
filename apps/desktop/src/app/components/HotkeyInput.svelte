@@ -10,14 +10,15 @@
   //                      Shows the stored value or the placeholder, with a ×
   //                      to clear it. No default/override distinction.
   // `palette`          — an in-palette action that ships with a built-in
-  //                      default. Empty = the default key (shown muted with a
-  //                      "Default" marker); an override shows the custom key
+  //                      default. Empty = the default key (in the normal text
+  //                      colour, since it works, with a muted "Default"
+  //                      marker); an override shows the custom key
   //                      with a ↺ "restore default" control.
   // `palette-optional` — an in-palette action with NO default (today only
   //                      `clear`). Empty = "Not set"; an override shows the
   //                      custom key with a × "remove shortcut" control.
   // `secondary`        — an optional global shortcut with no default. Empty =
-  //                      "Not set" + a "Disabled" marker; an override shows the
+  //                      "Not set"; an override shows the
   //                      custom key with a × "disable" control.
   type HotkeyVariant = 'simple' | 'palette' | 'palette-optional' | 'secondary';
 
@@ -40,7 +41,6 @@
     clearLabel: string;
     // Group-variant state strings — see the variant doc above.
     defaultMarker?: string;
-    disabledMarker?: string;
     notSet?: string;
     // Visible text on the restore control (e.g. "Reset" / 「リセット」). An action
     // word — deliberately NOT `defaultMarker`, so the in-field "Default" status
@@ -70,7 +70,6 @@
     recordingCancelHint,
     clearLabel,
     defaultMarker,
-    disabledMarker,
     notSet,
     restoreText,
     restoreLabel,
@@ -87,20 +86,18 @@
 
   // Showing a real key glyph (vs. a placeholder / "Not set" hint): either the
   // user's override, or — for the `palette` variant only — the built-in
-  // default rendered muted.
+  // default, which is a working binding and so reads like one.
   const showingKey = $derived(hasOverride || (variant === 'palette' && !!defaultDisplay));
   const keyText = $derived(hasOverride ? overrideFormatted : (defaultDisplay ?? ''));
-  // The built-in default is shown muted so it never reads as a custom binding.
-  const defaultShown = $derived(showingKey && !hasOverride);
   const placeholderText = $derived(variant === 'simple' ? (placeholder ?? '') : (notSet ?? ''));
 
   // Muted state marker rendered alongside the value (text, never colour-only):
-  // "Default" for an un-customized palette action, "Disabled" for an unset
-  // secondary shortcut. Empty once the user supplies an override.
+  // "Default" for an un-customized palette action. That is what tells the
+  // default apart from a custom binding; the key itself keeps the normal
+  // colour. Empty once the user supplies an override.
   const stateMarker = $derived.by(() => {
     if (hasOverride) return '';
     if (variant === 'palette' && defaultDisplay) return defaultMarker ?? '';
-    if (variant === 'secondary') return disabledMarker ?? '';
     return '';
   });
 
@@ -234,7 +231,7 @@
         <span class="cancel-hint">{recordingCancelHint}</span>
       {/if}
     {:else if showingKey}
-      <span class="combo" class:muted={defaultShown}>{keyText}</span>
+      <span class="combo">{keyText}</span>
       {#if stateMarker}
         <span class="marker">{stateMarker}</span>
       {/if}
@@ -306,11 +303,7 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     letter-spacing: 0.02em;
   }
-  /* The built-in default is dimmed so it never reads as a custom binding. */
-  .combo.muted {
-    color: var(--muted, rgba(255, 255, 255, 0.55));
-  }
-  /* Muted text marker ("Default" / "Disabled") pushed to the trailing edge —
+  /* Muted text marker ("Default") pushed to the trailing edge —
      mirrors the `.kind-badge` idiom (muted, small, tracked) rather than a
      pill, and stays legible without relying on colour alone. */
   .marker {

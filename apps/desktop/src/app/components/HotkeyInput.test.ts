@@ -184,7 +184,6 @@ describe('HotkeyInput — group variants', () => {
     recordingCancelHint: 'Esc to cancel',
     clearLabel: 'Clear shortcut',
     defaultMarker: 'Default',
-    disabledMarker: 'Disabled',
     notSet: 'Not set',
     restoreText: 'Reset',
     restoreLabel: 'Restore default for Toggle pin',
@@ -192,18 +191,17 @@ describe('HotkeyInput — group variants', () => {
     onChange: () => {},
   };
 
-  it('palette: shows the muted default key + Default marker, no trailing control, when not overridden', () => {
+  it('palette: shows the default key + Default marker, no trailing control, when not overridden', () => {
     const { container } = render(HotkeyInput, {
       props: { ...baseProps, variant: 'palette', defaultDisplay: '⌘P', value: '' },
     });
     const combo = container.querySelector('.combo');
     expect(combo?.textContent).toBe('⌘P');
-    expect(combo?.classList.contains('muted')).toBe(true);
     expect(container.querySelector('.marker')?.textContent).toBe('Default');
     expect(container.querySelector('.clear')).toBeNull();
   });
 
-  it('palette: shows the custom key (not muted) + a restore-default control when overridden', async () => {
+  it('palette: shows the custom key + a restore-default control when overridden', async () => {
     const onChange = vi.fn();
     const { container } = render(HotkeyInput, {
       props: {
@@ -216,7 +214,6 @@ describe('HotkeyInput — group variants', () => {
     });
     const combo = container.querySelector('.combo');
     expect(combo?.textContent).toBe('⇧⌘P');
-    expect(combo?.classList.contains('muted')).toBe(false);
     expect(container.querySelector('.marker')).toBeNull();
     const reset = container.querySelector('.clear') as HTMLButtonElement;
     expect(reset.getAttribute('aria-label')).toBe('Restore default for Toggle pin');
@@ -251,7 +248,7 @@ describe('HotkeyInput — group variants', () => {
     expect(remove.textContent?.trim()).toBe('×');
   });
 
-  it('secondary: shows "Not set" + a Disabled marker, no control, when unset', () => {
+  it('secondary: shows only "Not set", no marker or control, when unset', () => {
     const { container } = render(HotkeyInput, {
       props: {
         ...baseProps,
@@ -262,7 +259,7 @@ describe('HotkeyInput — group variants', () => {
       },
     });
     expect(container.querySelector('.hint')?.textContent).toBe('Not set');
-    expect(container.querySelector('.marker')?.textContent).toBe('Disabled');
+    expect(container.querySelector('.marker')).toBeNull();
     expect(container.querySelector('.clear')).toBeNull();
   });
 
