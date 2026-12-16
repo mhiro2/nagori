@@ -401,6 +401,7 @@ export const ko: Messages = {
     statusSaved: '저장됨',
     statusError: '저장 실패: {error}',
     tauriRequired: '설정 저장에는 Tauri 런타임이 필요합니다.',
+    moreInfo: '자세히 보기',
     tabs: {
       setup: '설정 시작',
       general: '일반',
@@ -426,8 +427,10 @@ export const ko: Messages = {
     shortcuts: {
       openPaletteSection: '팔레트 열기',
     },
+    advanced: {
+      limitsSection: '항목 크기와 붙여넣기',
+    },
     ai: {
-      legend: 'AI',
       enabled: 'AI 동작 사용',
       enabledHelp:
         '요약 같은 모델 기반 동작은 Apple Intelligence를 통해 기기에서 실행됩니다. 기본값은 꺼짐입니다.',
@@ -465,7 +468,6 @@ export const ko: Messages = {
       statusNoProvider: 'AI 동작을 사용하려면 공급자를 선택하세요',
     },
     capture: {
-      legend: '캡처',
       enabled: '기록 저장',
       autoPaste: '자동 붙여넣기',
       autoPasteHelp: '선택한 항목을 사용 중이던 앱에 붙여넣습니다.',
@@ -493,7 +495,6 @@ export const ko: Messages = {
       pasteDelayMs: '붙여넣기 지연(ms)',
     },
     privacy: {
-      legend: '필터',
       appDenylistPasswordManagers: '비밀번호 관리자 차단',
       appDenylistPasswordManagersHelp:
         '번들 프리셋(1Password, Bitwarden, KeePassXC, Apple Passwords)에서의 복사를 정확한 앱 식별자로 차단합니다. 프리셋 내용은 고정되어 편집할 수 없습니다. 비밀번호 관리자에서 클립보드로 붙여넣을 일이 없다면 켜둔 채로 두는 것을 권장합니다.',
@@ -540,7 +541,6 @@ export const ko: Messages = {
       permanentDeleteOnDelete: '삭제한 항목을 즉시 디스크에서 지우기',
       permanentDeleteOnDeleteHelp:
         '활성화하면 항목을 삭제하는 즉시 디스크에서도 지웁니다. 비활성화하면 삭제한 항목이 목록에서는 바로 사라지지만, 디스크에서는 잠시 후 정기 정리 작업에서 지워집니다. Secret 항목은 설정과 관계없이 항상 즉시 지워집니다.',
-      purgeDeletedNow: '삭제된 항목 지금 디스크에서 지우기',
       purgeDeletedRunning: '지우는 중…',
       purgeDeletedDone: '삭제된 항목 {count}개를 디스크에서 지웠습니다.',
       cloudSyncTitle: '데이터 폴더가 동기화 폴더 안에 있습니다',
@@ -558,9 +558,13 @@ export const ko: Messages = {
           '정규식 구문 오류: {error}. 리터럴 메타 문자를 \\\\로 이스케이프하거나 패턴을 수정하세요.',
         empty: '빈 항목입니다. 빈 줄을 제거하거나 패턴을 입력하세요.',
       },
+      recordingSection: '기록 대상과 민감한 정보',
+      exclusionSection: '제외할 앱과 패턴',
+      deletionSection: '삭제',
+      purgeDeletedLabel: '삭제된 항목을 디스크에서 지우기',
+      purgeDeletedButton: '지금 지우기',
     },
     cli: {
-      legend: 'CLI',
       ipcEnabled: 'CLI에서 IPC 연결 허용',
       install: {
         legend: '명령줄 도구',
@@ -582,7 +586,6 @@ export const ko: Messages = {
       },
     },
     appearance: {
-      legend: '표시',
       paletteSection: '팔레트',
       locale: '언어',
       theme: '테마',
@@ -599,7 +602,6 @@ export const ko: Messages = {
       },
     },
     integration: {
-      legend: 'OS 통합',
       autoLaunch: '로그인 시 자동 실행',
       menuBar: '트레이 아이콘 표시',
       menuBarMacos: '메뉴 막대에 표시',
@@ -613,14 +615,12 @@ export const ko: Messages = {
         '지우면 고정하지 않은 항목이 모두 삭제되며 되돌릴 수 없습니다. 끄면 확인 없이 지웁니다.',
     },
     display: {
-      legend: '팔레트 표시',
       rowCount: '표시 행 수',
       rowCountHelp: '스크롤 전 팔레트에 표시할 최대 행 수(3–20).',
       previewPane: '미리보기 패널 표시',
       previewPaneHelp: '끄면 기록 목록이 전체 너비를 사용합니다.',
     },
     hotkeys: {
-      legend: '단축키',
       paletteHeading: '팔레트 단축키',
       secondaryHeading: '전역 단축키',
       secondaryHelp: '팔레트를 열지 않고 실행합니다.',
@@ -675,7 +675,6 @@ export const ko: Messages = {
       platform: '플랫폼',
       tier: '계층',
       openSetup: '설정 열기',
-      columns: { capability: '기능', status: '상태', detail: '세부 정보' },
       statuses: {
         available: '사용 가능',
         unsupported: '미지원',

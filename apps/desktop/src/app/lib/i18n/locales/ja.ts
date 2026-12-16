@@ -402,6 +402,7 @@ export const ja: Messages = {
     statusSaved: '保存しました',
     statusError: '保存に失敗しました: {error}',
     tauriRequired: '設定の保存には Tauri ランタイムが必要です。',
+    moreInfo: '詳しく見る',
     tabs: {
       setup: 'セットアップ',
       general: '一般',
@@ -427,8 +428,10 @@ export const ja: Messages = {
     shortcuts: {
       openPaletteSection: 'パレットを開く',
     },
+    advanced: {
+      limitsSection: '1 件の上限とペースト',
+    },
     ai: {
-      legend: 'AI',
       enabled: 'AI アクションを有効化',
       enabledHelp:
         '要約などのモデル連携アクションは Apple Intelligence によりデバイス上で実行されます。既定では無効です。',
@@ -466,7 +469,6 @@ export const ja: Messages = {
       statusNoProvider: 'AI アクションを使うにはプロバイダを選択してください',
     },
     capture: {
-      legend: 'キャプチャ',
       enabled: '履歴を記録',
       autoPaste: '自動ペースト',
       autoPasteHelp: '選んだ項目を、使用中のアプリに貼り付けます。',
@@ -495,7 +497,6 @@ export const ja: Messages = {
       pasteDelayMs: 'ペースト遅延（ms）',
     },
     privacy: {
-      legend: 'フィルタ',
       appDenylistPasswordManagers: 'パスワードマネージャをブロック',
       appDenylistPasswordManagersHelp:
         '同梱プリセット（1Password / Bitwarden / KeePassXC / Apple Passwords）からのコピーを正確なアプリ識別子で除外します。プリセットの内容は固定で編集できません。クリップボード経由でこれらから貼り付ける必要がない限り、有効のままにしておくことを推奨します。',
@@ -543,7 +544,6 @@ export const ja: Messages = {
       permanentDeleteOnDelete: '削除した項目をすぐにディスクから消去する',
       permanentDeleteOnDeleteHelp:
         '有効にすると、項目を削除した時点でディスクからも消去します。無効のときは、削除した項目は一覧からすぐ消えますが、ディスクからの消去は少しあとの定期処理で行われます。シークレットと判定された項目は、設定に関わらず常にすぐ消去されます。',
-      purgeDeletedNow: '削除済みの項目を今すぐディスクから消去',
       purgeDeletedRunning: '消去中…',
       purgeDeletedDone: '削除済みの項目を {count} 件ディスクから消去しました。',
       cloudSyncTitle: 'データフォルダがクラウド同期フォルダ内にあります',
@@ -561,9 +561,13 @@ export const ja: Messages = {
           '正規表現の構文エラー: {error}。リテラルのメタ文字は \\\\ でエスケープするか、書き直してください。',
         empty: '空のエントリです。空行を削除するか、パターンを入力してください。',
       },
+      recordingSection: '記録対象と機密情報',
+      exclusionSection: '除外するアプリとパターン',
+      deletionSection: '削除',
+      purgeDeletedLabel: '削除済みの項目をディスクから消去',
+      purgeDeletedButton: '今すぐ消去',
     },
     cli: {
-      legend: 'CLI',
       ipcEnabled: 'CLI からの IPC 接続を許可する',
       install: {
         legend: 'コマンドラインツール',
@@ -585,7 +589,6 @@ export const ja: Messages = {
       },
     },
     appearance: {
-      legend: '表示',
       paletteSection: 'パレット',
       locale: '言語',
       theme: 'テーマ',
@@ -602,7 +605,6 @@ export const ja: Messages = {
       },
     },
     integration: {
-      legend: 'OS 連携',
       autoLaunch: 'ログイン時に起動',
       menuBar: 'トレイアイコンを表示',
       menuBarMacos: 'メニューバーに表示',
@@ -616,14 +618,12 @@ export const ja: Messages = {
         '消去するとピン留め以外の項目がすべて削除され、元に戻せません。オフにすると確認なしで消去します。',
     },
     display: {
-      legend: 'パレット表示',
       rowCount: '表示行数',
       rowCountHelp: 'スクロール前にパレットへ表示する最大行数（3〜20）。',
       previewPane: 'プレビューペインを表示',
       previewPaneHelp: 'オフにすると、履歴一覧が横幅いっぱいに広がります。',
     },
     hotkeys: {
-      legend: 'ホットキー',
       paletteHeading: 'パレット内ショートカット',
       secondaryHeading: 'グローバルショートカット',
       secondaryHelp: 'パレットを開かずに実行できます。',
@@ -679,7 +679,6 @@ export const ja: Messages = {
       platform: 'プラットフォーム',
       tier: 'ティア',
       openSetup: 'セットアップを開く',
-      columns: { capability: '機能', status: '状態', detail: '詳細' },
       statuses: {
         available: '利用可能',
         unsupported: '非対応',

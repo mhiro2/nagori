@@ -1,16 +1,18 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../lib/tauri', async () => (await import('../test-helpers/moduleMocks')).tauriMock());
-
-vi.mock('../lib/commands', async () =>
-  (await import('../test-helpers/moduleMocks')).commandsMock(),
+vi.mock('../../lib/tauri', async () =>
+  (await import('../../test-helpers/moduleMocks')).tauriMock(),
 );
 
-import { getAiAvailability } from '../lib/commands';
-import { en } from '../lib/i18n/locales/en';
-import type { AiAvailability, AiProviderKind, AiSettings, AppSettings } from '../lib/types';
-import SettingsTabAi from './SettingsTabAi.svelte';
+vi.mock('../../lib/commands', async () =>
+  (await import('../../test-helpers/moduleMocks')).commandsMock(),
+);
+
+import { getAiAvailability } from '../../lib/commands';
+import { en } from '../../lib/i18n/locales/en';
+import type { AiAvailability, AiProviderKind, AiSettings, AppSettings } from '../../lib/types';
+import AiPage from './AiPage.svelte';
 
 const aiSettings = (overrides: Partial<AiSettings> = {}): AiSettings => ({
   enabled: true,
@@ -35,13 +37,13 @@ const availability = (
 ): AiAvailability => ({ provider, overallStatus, actions: [] });
 
 const renderTab = (ai: AiSettings, savedRevision = 0) =>
-  render(SettingsTabAi, {
+  render(AiPage, {
     props: { settings: settingsWith(ai), t: en, scheduleSave: vi.fn(), savedRevision },
   });
 
 const statusText = (): string => screen.getByTestId('ai-status').textContent?.trim() ?? '';
 
-describe('SettingsTabAi status line', () => {
+describe('AiPage status line', () => {
   beforeEach(() => {
     vi.mocked(getAiAvailability).mockReset();
   });
@@ -51,33 +53,29 @@ describe('SettingsTabAi status line', () => {
 
   it('reads Off without probing while the AI switch is off', () => {
     renderTab(aiSettings({ enabled: false }));
-    expect(statusText()).toBe(`${en.settings.ai.status}: ${en.settings.ai.statusDisabled}`);
+    expect(statusText()).toBe(en.settings.ai.statusDisabled);
     expect(getAiAvailability).not.toHaveBeenCalled();
   });
 
   it('asks for a provider when AI is on but none is selected', async () => {
     vi.mocked(getAiAvailability).mockResolvedValue(availability('disabled', 'unavailable'));
     renderTab(aiSettings({ provider: 'disabled' }));
-    expect(statusText()).toBe(`${en.settings.ai.status}: ${en.settings.ai.statusNoProvider}`);
+    expect(statusText()).toBe(en.settings.ai.statusNoProvider);
   });
 
   it('shows Checking until the probe answers, then the probed state', async () => {
     const probe = Promise.withResolvers<AiAvailability>();
     vi.mocked(getAiAvailability).mockReturnValue(probe.promise);
     renderTab(aiSettings());
-    expect(statusText()).toBe(`${en.settings.ai.status}: ${en.settings.ai.statusChecking}`);
+    expect(statusText()).toBe(en.settings.ai.statusChecking);
     probe.resolve(availability('appleNative', 'available'));
-    await waitFor(() =>
-      expect(statusText()).toBe(`${en.settings.ai.status}: ${en.settings.ai.statusAvailable}`),
-    );
+    await waitFor(() => expect(statusText()).toBe(en.settings.ai.statusAvailable));
   });
 
   it('says the state is unknown when the probe fails', async () => {
     vi.mocked(getAiAvailability).mockRejectedValue(new Error('ipc down'));
     renderTab(aiSettings());
-    await waitFor(() =>
-      expect(statusText()).toBe(`${en.settings.ai.status}: ${en.settings.ai.statusUnknown}`),
-    );
+    await waitFor(() => expect(statusText()).toBe(en.settings.ai.statusUnknown));
   });
 
   it('does not report a probe of the previous settings as off', async () => {
@@ -86,6 +84,6 @@ describe('SettingsTabAi status line', () => {
     vi.mocked(getAiAvailability).mockResolvedValue(availability('appleNative', 'disabled'));
     renderTab(aiSettings());
     await waitFor(() => expect(getAiAvailability).toHaveBeenCalledTimes(1));
-    expect(statusText()).toBe(`${en.settings.ai.status}: ${en.settings.ai.statusChecking}`);
+    expect(statusText()).toBe(en.settings.ai.statusChecking);
   });
 });

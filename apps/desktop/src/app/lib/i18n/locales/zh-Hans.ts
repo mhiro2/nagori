@@ -380,6 +380,7 @@ export const zhHans: Messages = {
     statusSaved: '已保存',
     statusError: '保存失败：{error}',
     tauriRequired: '保存设置需要 Tauri 运行时。',
+    moreInfo: '了解详情',
     tabs: {
       setup: '设置',
       general: '常规',
@@ -405,8 +406,10 @@ export const zhHans: Messages = {
     shortcuts: {
       openPaletteSection: '打开面板',
     },
+    advanced: {
+      limitsSection: '单项大小与粘贴',
+    },
     ai: {
-      legend: 'AI',
       enabled: '启用 AI 操作',
       enabledHelp: '总结等基于模型的操作通过 Apple Intelligence 完全在设备上运行。默认关闭。',
       provider: '提供方',
@@ -442,7 +445,6 @@ export const zhHans: Messages = {
       statusNoProvider: '请选择提供方以使用 AI 操作',
     },
     capture: {
-      legend: '捕获',
       enabled: '记录历史',
       autoPaste: '自动粘贴',
       autoPasteHelp: '将所选项目粘贴到正在使用的应用中。',
@@ -470,7 +472,6 @@ export const zhHans: Messages = {
       pasteDelayMs: '粘贴延迟（ms）',
     },
     privacy: {
-      legend: '过滤器',
       appDenylistPasswordManagers: '屏蔽密码管理器',
       appDenylistPasswordManagersHelp:
         '使用精确的应用标识符屏蔽内置预设(1Password、Bitwarden、KeePassXC、Apple Passwords)的复制。预设内容固定,无法编辑。除非你确实需要从密码管理器通过剪贴板粘贴,否则建议保持开启。',
@@ -516,7 +517,6 @@ export const zhHans: Messages = {
       permanentDeleteOnDelete: '删除条目后立即从磁盘清除',
       permanentDeleteOnDeleteHelp:
         '启用后，删除条目时会立即从磁盘清除。禁用时，删除的条目会立刻从列表中消失，但要稍后在定期清理中才从磁盘清除。Secret 条目始终立即清除。',
-      purgeDeletedNow: '立即从磁盘清除已删除条目',
       purgeDeletedRunning: '正在清除…',
       purgeDeletedDone: '已从磁盘清除 {count} 个已删除条目。',
       cloudSyncTitle: '数据文件夹位于同步文件夹内',
@@ -532,9 +532,13 @@ export const zhHans: Messages = {
         invalidSyntax: '正则语法错误：{error}。请用 \\\\ 转义字面元字符，或改写表达式。',
         empty: '空条目——请删除空行或填写正则。',
       },
+      recordingSection: '记录内容与敏感信息',
+      exclusionSection: '排除的应用与模式',
+      deletionSection: '删除',
+      purgeDeletedLabel: '从磁盘清除已删除的项目',
+      purgeDeletedButton: '立即清除',
     },
     cli: {
-      legend: 'CLI',
       ipcEnabled: '允许来自 CLI 的 IPC 连接',
       install: {
         legend: '命令行工具',
@@ -554,7 +558,6 @@ export const zhHans: Messages = {
       },
     },
     appearance: {
-      legend: '外观',
       paletteSection: '面板',
       locale: '语言',
       theme: '主题',
@@ -571,7 +574,6 @@ export const zhHans: Messages = {
       },
     },
     integration: {
-      legend: '系统集成',
       autoLaunch: '登录时自动启动',
       menuBar: '显示托盘图标',
       menuBarMacos: '在菜单栏中显示',
@@ -583,14 +585,12 @@ export const zhHans: Messages = {
       confirmClearHistoryHelp: '清除会删除所有未固定的项目且无法撤销。关闭后将不再询问。',
     },
     display: {
-      legend: '面板显示',
       rowCount: '可见行数',
       rowCountHelp: '滚动前面板中显示的最大行数（3–20）。',
       previewPane: '显示预览栏',
       previewPaneHelp: '关闭后，历史列表将占满整个宽度。',
     },
     hotkeys: {
-      legend: '快捷键',
       paletteHeading: '面板内快捷键',
       secondaryHeading: '全局快捷键',
       secondaryHelp: '无需打开面板即可执行。',
@@ -645,7 +645,6 @@ export const zhHans: Messages = {
       platform: '平台',
       tier: '层级',
       openSetup: '打开设置',
-      columns: { capability: '功能', status: '状态', detail: '详情' },
       statuses: {
         available: '可用',
         unsupported: '不支持',

@@ -1445,13 +1445,13 @@ const readCapabilityTable = (
     meta?.querySelector('span:nth-of-type(1)')?.textContent?.replace('Platform:', '').trim() ?? '';
   const tier =
     meta?.querySelector('span:nth-of-type(2)')?.textContent?.replace('Tier:', '').trim() ?? '';
-  const rows = Array.from(container.querySelectorAll('.capability-table tbody tr')).map((row) => {
+  const rows = Array.from(container.querySelectorAll('.capability-row')).map((row) => {
     const detailCell = row.querySelector('.capability-detail');
     const setupButton = detailCell?.querySelector('.capability-setup-link') ?? null;
     return {
       label: row.querySelector('.capability-label')?.textContent?.trim() ?? '',
       status: row.querySelector('.capability-status')?.textContent?.trim() ?? '',
-      // When a row routes remediation to the Setup tab the detail cell
+      // When a row routes remediation to the Setup tab the detail line
       // holds only the `Open Setup` button — strip it so `detail` stays a
       // pure free-form-text accessor for the rows that still carry copy.
       detail: setupButton ? '' : (detailCell?.textContent?.trim() ?? ''),

@@ -418,6 +418,7 @@ export const fr: Messages = {
     statusSaved: 'Enregistré',
     statusError: 'Échec de l’enregistrement : {error}',
     tauriRequired: 'L’enregistrement des paramètres nécessite le runtime Tauri.',
+    moreInfo: 'En savoir plus',
     tabs: {
       setup: 'Configuration',
       general: 'Général',
@@ -443,8 +444,10 @@ export const fr: Messages = {
     shortcuts: {
       openPaletteSection: 'Ouvrir la palette',
     },
+    advanced: {
+      limitsSection: 'Taille des éléments et collage',
+    },
     ai: {
-      legend: 'IA',
       enabled: 'Activer les actions IA',
       enabledHelp:
         'Les actions basées sur un modèle comme Résumer s’exécutent entièrement sur l’appareil via Apple Intelligence. Désactivé par défaut.',
@@ -482,7 +485,6 @@ export const fr: Messages = {
       statusNoProvider: 'Choisissez un fournisseur pour utiliser les actions IA',
     },
     capture: {
-      legend: 'Capture',
       enabled: 'Enregistrer l’historique',
       autoPaste: 'Collage automatique',
       autoPasteHelp: 'Colle l’élément choisi dans l’app que vous utilisiez.',
@@ -511,7 +513,6 @@ export const fr: Messages = {
       pasteDelayMs: 'Délai de collage (ms)',
     },
     privacy: {
-      legend: 'Filtres',
       appDenylistPasswordManagers: 'Bloquer les gestionnaires de mots de passe',
       appDenylistPasswordManagersHelp:
         'Rejette les captures provenant des gestionnaires de mots de passe fournis (1Password, Bitwarden, KeePassXC, Apple Passwords) via des identifiants exacts. Le préréglage est figé et non modifiable. Recommandé ; gardez l’option activée sauf si vous devez réellement coller depuis un gestionnaire de mots de passe via le presse-papiers.',
@@ -559,7 +560,6 @@ export const fr: Messages = {
       permanentDeleteOnDelete: 'Effacer du disque les entrées supprimées immédiatement',
       permanentDeleteOnDeleteHelp:
         'Si activé, supprimer une entrée l’efface immédiatement du disque. Sinon, une entrée supprimée disparaît aussitôt de la liste mais n’est effacée du disque qu’un peu plus tard, lors du nettoyage périodique. Les entrées Secret sont toujours effacées immédiatement.',
-      purgeDeletedNow: 'Effacer du disque les entrées supprimées maintenant',
       purgeDeletedRunning: 'Effacement…',
       purgeDeletedDone: '{count} entrées supprimées effacées du disque.',
       cloudSyncTitle: 'Le dossier de données se trouve dans un dossier synchronisé',
@@ -578,9 +578,13 @@ export const fr: Messages = {
           'syntaxe regex invalide : {error}. Échappez les métacaractères littéraux avec \\\\ ou réécrivez le motif.',
         empty: 'entrée vide — supprimez la ligne vide ou saisissez un motif.',
       },
+      recordingSection: 'Ce qui est enregistré',
+      exclusionSection: 'Apps et motifs exclus',
+      deletionSection: 'Suppression',
+      purgeDeletedLabel: 'Effacer du disque les éléments supprimés',
+      purgeDeletedButton: 'Effacer maintenant',
     },
     cli: {
-      legend: 'CLI',
       ipcEnabled: 'Autoriser les connexions IPC du CLI',
       install: {
         legend: 'Outil en ligne de commande',
@@ -603,7 +607,6 @@ export const fr: Messages = {
       },
     },
     appearance: {
-      legend: 'Apparence',
       paletteSection: 'Palette',
       locale: 'Langue',
       theme: 'Thème',
@@ -620,7 +623,6 @@ export const fr: Messages = {
       },
     },
     integration: {
-      legend: 'Intégration OS',
       autoLaunch: 'Lancer à la connexion',
       menuBar: 'Afficher l’icône dans la barre d’état',
       menuBarMacos: 'Afficher dans la barre des menus',
@@ -634,14 +636,12 @@ export const fr: Messages = {
         'Effacer supprime tous les éléments non épinglés et est irréversible. Désactivez cette option pour ignorer la confirmation.',
     },
     display: {
-      legend: 'Affichage de la palette',
       rowCount: 'Lignes visibles',
       rowCountHelp: 'Nombre maximum de lignes de résultats avant le défilement (3–20).',
       previewPane: 'Afficher le volet d’aperçu',
       previewPaneHelp: 'Désactivé, la liste de l’historique occupe toute la largeur.',
     },
     hotkeys: {
-      legend: 'Raccourcis',
       paletteHeading: 'Raccourcis de la palette',
       secondaryHeading: 'Raccourcis globaux',
       secondaryHelp: 'S’exécutent sans ouvrir la palette.',
@@ -697,7 +697,6 @@ export const fr: Messages = {
       platform: 'Plateforme',
       tier: 'Niveau',
       openSetup: 'Ouvrir la configuration',
-      columns: { capability: 'Capacité', status: 'Statut', detail: 'Détail' },
       statuses: {
         available: 'Disponible',
         unsupported: 'Non pris en charge',
