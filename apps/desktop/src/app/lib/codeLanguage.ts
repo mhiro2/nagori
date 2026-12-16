@@ -31,6 +31,31 @@ export const codeLanguageLabel = (id: string | null | undefined): string | undef
   return BADGE_LABELS[lower] ?? id.toUpperCase();
 };
 
+// Canonical id → display name, for the preview header that names the
+// language in full rather than as a badge.
+const DISPLAY_NAMES: Record<string, string> = {
+  json: 'JSON',
+  sql: 'SQL',
+  shell: 'Shell',
+  rust: 'Rust',
+  typescript: 'TypeScript',
+  javascript: 'JavaScript',
+  python: 'Python',
+  go: 'Go',
+  yaml: 'YAML',
+  toml: 'TOML',
+  html: 'HTML',
+  xml: 'XML',
+};
+
+// Map a canonical language id to its display name. Unknown ids fall back to
+// the id itself with its first letter capitalised.
+export const codeLanguageName = (id: string | null | undefined): string | undefined => {
+  if (!id) return undefined;
+  const lower = id.toLowerCase();
+  return DISPLAY_NAMES[lower] ?? `${id.charAt(0).toUpperCase()}${id.slice(1)}`;
+};
+
 // Ordered client-side sniff, used only when the backend `language` is absent
 // (legacy code rows). Returns a canonical id so `codeLanguageLabel` and the
 // preview tokenizer treat it identically to a backend-detected language. Kept

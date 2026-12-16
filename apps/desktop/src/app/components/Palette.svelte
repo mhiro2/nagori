@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
 
   import {
     clearHistory,
@@ -20,6 +20,7 @@
   } from '../lib/keybindings';
   import { offersPasteFormatChoice } from '../lib/representations';
   import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
+  import { tooltip } from '../lib/tooltip';
   import {
     capabilitiesState,
     quickLookAvailable,
@@ -37,6 +38,7 @@
     confirmSelection,
     confirmSelectionWithAlternateFormat,
     copyMultiSelection,
+    copyEntryKeepingPalette,
     copySelection,
     deleteMultiSelection,
     deleteSelection,
@@ -93,6 +95,8 @@
   import ClearHistoryConfirmDialog from './ClearHistoryConfirmDialog.svelte';
   import EntryContextMenu from './EntryContextMenu.svelte';
   import FilterChips from './FilterChips.svelte';
+  import FilterMenu from './FilterMenu.svelte';
+  import Icon from './Icon.svelte';
   import PasteFormatPicker from './PasteFormatPicker.svelte';
   import PreviewPane from './PreviewPane.svelte';
   import { resultOptionId } from './ResultItem.svelte';
@@ -101,10 +105,12 @@
   import SearchEmptyState from './SearchEmptyState.svelte';
   import StatusBar from './StatusBar.svelte';
 
-  // The action inspector is a docked right-panel rather than a modal: when
-  // open it takes the right column in place of the preview pane (see the body
-  // markup below), so it cannot coexist with an expanded full-width preview.
+  // The action menu floats over the palette (and its work view covers it)
+  // rather than taking a column, so the list and the preview stay as they were
+  // underneath. `actionsReturnFocus` is where the focus goes back to when it
+  // closes.
   let actionsOpen = $state(false);
+  let actionsReturnFocus: Element | null = null;
   // Clear-history confirmation. Opened by the palette chord and by the tray
   // item (which has no confirmation surface of its own and defers to this one).
   let clearConfirmOpen = $state(false);
@@ -304,10 +310,10 @@
   };
 
   const handleConfirm = (index: number, event?: MouseEvent): void => {
-    // While the action inspector owns the column the list is a read-only
-    // reference surface, so a click does nothing — matching the frozen hover.
-    // A stray click must never paste-and-dismiss (tearing down the palette) nor
-    // re-target (cancelling a run). Re-target with ↑/↓; Escape returns to live
+    // While the action menu is open the list is a read-only reference
+    // surface, so a click does nothing — matching the frozen hover. A stray
+    // click must never paste-and-dismiss (tearing down the palette) nor
+    // re-target the menu (cancelling a run); closing it returns to live
     // browsing where clicks paste again.
     if (actionsOpen) return;
     selectByIndex(index);
@@ -364,15 +370,12 @@
   };
 
   const handleSelect = (index: number): void => {
-    // While the action inspector owns the right column the preview pane is
-    // hidden (see the body markup below), so a hovered row has nothing to feed
-    // and hover-to-select's only remaining effect would be to silently
-    // re-target the inspector — cancelling an in-flight run or discarding a
-    // just-finished result as the cursor crosses the list. Freeze hover
-    // selection for the whole open session; ↑/↓ still re-target deliberately
-    // (and reset the run) and Escape returns to normal browsing where hover
+    // While the action menu is open, hover-to-select would silently re-target
+    // it — cancelling an in-flight run or discarding a just-finished result as
+    // the cursor crosses the list. Freeze hover selection for the whole open
+    // session; closing the menu returns to normal browsing where hover
     // resumes. Clicks are inert too (`handleConfirm`), so the list is a fully
-    // read-only reference surface while the inspector is open.
+    // read-only reference surface while the menu is open.
     if (actionsOpen) return;
     // Hovering onto another row moves the cursor off the keyboard range, so a
     // following Shift+↑/↓ anchors afresh there. A row taking focus because
@@ -387,9 +390,9 @@
   // preview). The footer hint, by contrast, acts on the current selection via
   // `togglePinSelection`.
   const handleTogglePin = (index: number): void => {
-    // While the inspector is open the list is single-target, so the per-row pin
-    // button is inert, matching the frozen hover/click above: pinning another
-    // row mid-run would reorder the reference list under the inspector. The
+    // While the action menu is open the list is single-target, so the per-row
+    // pin button is inert, matching the frozen hover/click above: pinning
+    // another row mid-run would reorder the reference list under it. The
     // rows are also `pointer-events: none` under `.locked`; ⌘P and the
     // status-bar hint still pin the target.
     if (actionsOpen) return;
@@ -401,9 +404,9 @@
   // depends on the same gate the rest of the row interactions use.
   const handleContextMenu = (index: number, event: MouseEvent): void => {
     event.preventDefault();
-    // While the inspector owns the column the list is a read-only reference
-    // surface (frozen hover/click); a right-click must not open a menu that
-    // could re-target the inspector or mutate an in-flight run.
+    // While the action menu is open the list is a read-only reference surface
+    // (frozen hover/click); a right-click must not open a menu that could
+    // re-target it or mutate an in-flight run.
     if (actionsOpen) return;
     const row = searchState.results[index];
     if (!row) return;
@@ -433,7 +436,7 @@
 
   // The context menu's "Actions…" row. Re-anchor the selection to the captured
   // entry by id (it may have shifted slots since the menu opened) so the
-  // inspector docks against the right row, then open it. Bail if the entry has
+  // actions run on the right row, then open them. Bail if the entry has
   // dropped out of the list.
   const openActionsForEntry = (id: string): void => {
     const index = searchState.results.findIndex((r) => r.id === id);
@@ -443,25 +446,25 @@
   };
 
   // Below this palette width the side-by-side preview would squeeze the list
-  // to a sliver (the pane alone is at least 260px and the window can be
+  // to a sliver (the pane takes 48% and at least 260px, and the window can be
   // 480px), so the list takes the full width and the preview is reached
-  // through the deliberate expanded-preview toggle instead. The filter row collapses its
-  // date presets at the same point. `0` means "not measured yet" (and jsdom),
-  // which keeps the wide layout.
+  // through the deliberate expanded-preview toggle instead. `0` means "not
+  // measured yet" (and jsdom), which keeps the wide layout.
   const NARROW_PALETTE_WIDTH = 680;
   let paletteWidth = $state(0);
   let paletteEl: HTMLElement | undefined = $state();
   let bodyEl: HTMLDivElement | undefined = $state();
   const narrow = $derived(paletteWidth > 0 && paletteWidth < NARROW_PALETTE_WIDTH);
   const showPreviewPane = $derived((settingsState.settings?.showPreviewPane ?? true) && !narrow);
-  const paletteRowCount = $derived(settingsState.settings?.paletteRowCount ?? 8);
+  const paletteRowCount = $derived(settingsState.settings?.paletteRowCount ?? 12);
   // The "visible rows" setting is a height: the window grows or shrinks so the
-  // list shows that many rows (3rem each, matching `.result-list`'s cap) under
-  // the search box, filters and status bar. The backend clamps the request to
-  // the monitor's work area, so a tall setting on a small screen still fits.
-  // Fitted when the palette mounts and when the setting changes, not on every
-  // layout shift, so a notice appearing in the status bar does not resize it.
-  const ROW_HEIGHT_REM = 3;
+  // list shows that many rows (`ROW_HEIGHT_PX` each, matching `.result-list`'s
+  // cap) under the search box, filters and status bar. The backend clamps the
+  // request to the monitor's work area, so a tall setting on a small screen
+  // still fits. Fitted when the palette mounts and when the setting changes,
+  // not on every layout shift, so a notice appearing in the status bar does
+  // not resize it.
+  const ROW_HEIGHT_PX = 37;
   let fittedRowCount: number | undefined;
   // `force` re-requests the same row count: every show does, because the
   // backend clamps the request to the current monitor's work area, so a window
@@ -473,8 +476,7 @@
     // measures nothing; the next show retries.
     if (chrome <= 0) return;
     fittedRowCount = rows;
-    const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    void fitPaletteHeight(chrome + rows * ROW_HEIGHT_REM * rem);
+    void fitPaletteHeight(chrome + rows * ROW_HEIGHT_PX);
   };
   $effect(() => {
     fitToRows(paletteRowCount);
@@ -522,16 +524,54 @@
     void expandPreview(id);
   };
 
-  // The single entry point that docks the inspector — shared by the keyboard
-  // chord and the mouse affordances (the preview-pane header button and the
-  // status-bar hint). Collapse the full-width preview first: the inspector
-  // docks into the right column and the two would otherwise fight over it.
+  // Every way of opening or closing the full-width preview — the preview
+  // header button, the footer button shown while the side pane is not on
+  // screen, the open-preview chord and Escape — goes through here, because
+  // each can unmount the control that holds focus: collapsing hides the
+  // header in a narrow window, and expanding or collapsing adds or removes the
+  // footer button. When the focused element is gone, focus moves to whichever
+  // toggle remains (or the search box), so it never drops to the page body
+  // where the next Enter would paste a row.
+  const setPreviewExpanded = async (next: boolean): Promise<void> => {
+    const focused = document.activeElement;
+    previewExpanded = next;
+    await tick();
+    if (!(focused instanceof HTMLElement) || focused.isConnected) return;
+    const remaining = paletteEl?.querySelector<HTMLButtonElement>(
+      '[data-testid="preview-expand"], [data-testid="status-open-preview"]',
+    );
+    if (remaining) remaining.focus();
+    else searchBox?.focus();
+  };
+  const togglePreviewFromControl = (): Promise<void> => setPreviewExpanded(!previewExpanded);
+
+  // The single entry point that opens the action menu — shared by the
+  // keyboard chord and the mouse affordances (the status-bar button and the
+  // row context menu).
   const openActions = (): void => {
-    previewExpanded = false;
+    if (actionsOpen) return;
+    actionsReturnFocus = document.activeElement;
     actionsOpen = true;
   };
+  // Every way out of the menu hands the focus back to where it was when the
+  // menu opened (the footer button, the search field), or to the search
+  // field: left on the document body, the next Enter would reach the
+  // palette's confirm and paste whatever row is highlighted.
+  const closeActions = async (): Promise<void> => {
+    if (!actionsOpen) return;
+    const back = actionsReturnFocus;
+    actionsReturnFocus = null;
+    actionsOpen = false;
+    await tick();
+    if (back instanceof HTMLElement && back.isConnected && back !== document.body) back.focus();
+    else searchBox?.focus();
+  };
+  const toggleActions = (): void => {
+    if (actionsOpen) void closeActions();
+    else openActions();
+  };
 
-  // True when an event resolves to the `open-actions` chord. The inspector
+  // True when an event resolves to the `open-actions` chord. The action menu
   // owns the keyboard while focused (it stops its keydowns reaching this
   // window handler), so it uses this predicate to recognise the same chord
   // and toggle itself closed — honouring user remaps without hard-coding Cmd+K.
@@ -579,6 +619,18 @@
       event.target instanceof Element &&
       event.target.closest('.result-item[role="option"]') !== null;
     const action = resultSpace ? 'confirm' : resolveAction(event, paletteBindings);
+    // The open actions own the keyboard. A key that reaches the palette from
+    // outside them (focus left on the body by a control that went away, or
+    // moved behind them) only closes or toggles them; anything else, Enter
+    // above all, goes back to them instead of pasting the selected row.
+    if (actionsOpen && action !== 'close' && action !== 'open-actions') {
+      const actionsEl = paletteEl?.querySelector<HTMLElement>('[data-testid="action-inspector"]');
+      if (actionsEl && !(event.target instanceof Node && actionsEl.contains(event.target))) {
+        event.preventDefault();
+        actionsEl.focus();
+        return;
+      }
+    }
     if (!action) return;
     // Like Home / End, the range chord extends the text selection inside a
     // typed query. Checked once the chord resolved to the range, so a remap of
@@ -626,13 +678,12 @@
         else void copySelection();
         break;
       case 'open-actions':
-        // Toggle: the same chord that docks the inspector also dismisses it,
+        // Toggle: the same chord that opens the action menu also dismisses it,
         // so a second press closes (like Cmd+K in a code editor's panels).
-        // When the inspector has focus it swallows its own keydowns and closes
+        // When the menu has focus it swallows its own keydowns and closes
         // itself via `matchesActionsToggle` below; this window-level branch
         // handles the chord when focus sits elsewhere (e.g. the result list).
-        if (actionsOpen) actionsOpen = false;
-        else openActions();
+        toggleActions();
         break;
       case 'toggle-pin':
         void togglePinSelection();
@@ -648,7 +699,7 @@
         requestClearHistory();
         break;
       case 'open-preview':
-        previewExpanded = !previewExpanded;
+        void togglePreviewFromControl();
         break;
       case 'preview-quick-look':
         if (quickLookAvailable()) void previewSelection();
@@ -669,9 +720,9 @@
         extendMultiSelectCurrent(-1, event.repeat);
         break;
       case 'close':
-        if (actionsOpen) actionsOpen = false;
+        if (actionsOpen) void closeActions();
         else if (multiSelectState.selected.size > 0) clearMultiSelect();
-        else if (previewExpanded) previewExpanded = false;
+        else if (previewExpanded) void setPreviewExpanded(false);
         else if (isTauri()) {
           // The palette's own Escape path preempts App.svelte's window
           // listener (matched actions call `preventDefault`), so we must
@@ -694,7 +745,7 @@
   // scroll the list natively instead of moving the selection, and Cmd+K /
   // Cmd+, would stop responding entirely. A window listener keeps navigation
   // and shortcuts working regardless of which element holds focus. The action
-  // inspector stops propagation on its own keydowns while focused, so its
+  // menu stops propagation on its own keydowns while focused, so its
   // shortcuts never leak back here, and matched actions call `preventDefault`,
   // so App.svelte's window-level Escape handler stands down on `close`.
   onMount(() => {
@@ -723,12 +774,13 @@
     searchBox?.focusAndSelect();
     fitToRows(paletteRowCount, true);
   };
-  // Hiding ends the palette session, and with it any action-inspector run:
-  // closing the inspector cancels a stream, fences a pending quick action, and
+  // Hiding ends the palette session, and with it any action run: closing
+  // the action menu cancels a stream, fences a pending quick action, and
   // clears its work area, so a result from this session cannot reappear (or be
   // remembered late) after the user dismissed the palette.
   const handleHidden = (): void => {
     actionsOpen = false;
+    actionsReturnFocus = null;
   };
   onMount(() => {
     window.addEventListener('focus', handleShown);
@@ -743,7 +795,7 @@
 <section
   class="palette"
   class:narrow
-  style="--palette-row-count: {paletteRowCount}"
+  style="--palette-row-count: {paletteRowCount}; --palette-row-height: {ROW_HEIGHT_PX}px"
   bind:clientWidth={paletteWidth}
   bind:this={paletteEl}
 >
@@ -753,12 +805,26 @@
     onInput={handleInput}
     listboxId={RESULT_LISTBOX_ID}
     {activeDescendantId}
-  />
-  <FilterChips compactDates={narrow} />
+  >
+    {#snippet trailing()}
+      <FilterMenu />
+      <button
+        type="button"
+        class="header-tool"
+        data-testid="palette-open-settings"
+        aria-label={t.palette.hints.settings}
+        use:tooltip={t.palette.hints.settings}
+        onclick={openSettings}
+      >
+        <Icon name="settings" size={18} />
+      </button>
+    {/snippet}
+  </SearchBox>
+  <FilterChips onEmptied={() => searchBox?.focus()} />
   <div
     bind:this={bodyEl}
     class="body"
-    class:single-column={!showPreviewPane && !previewExpanded && !actionsOpen}
+    class:single-column={!showPreviewPane && !previewExpanded}
     class:preview-only={previewExpanded}
   >
     {#if !previewExpanded}
@@ -798,9 +864,7 @@
         />
       {/if}
     {/if}
-    <!-- Right column. The inspector wins the slot whenever it is open; the
-         preview pane returns the moment it closes. -->
-    {#if (showPreviewPane || previewExpanded) && !actionsOpen}
+    {#if showPreviewPane || previewExpanded}
       <PreviewPane
         item={selected}
         preview={previewMatchesSelection ? previewState.preview : undefined}
@@ -811,22 +875,29 @@
         expandedErrorMessage={previewState.expandedErrorMessage}
         onExpandBody={openFullBody}
         onRetry={() => void retryPreview()}
-        onOpenActions={openActions}
+        onCopy={multiSelectState.selected.size > 0
+          ? undefined
+          : (id: string) => copyEntryKeepingPalette(id)}
+        onToggleExpand={() => void togglePreviewFromControl()}
         bind:enterOpensUrl={previewEnterOpensUrl}
         bind:urlConfirmOpen={previewUrlConfirmOpen}
         query={searchState.appliedQuery}
         bindings={paletteBindings}
       />
     {/if}
-    <!-- Kept mounted (it renders nothing while closed) so that toggling
-         `open` off can cancel any in-flight AI run and reset its work area. -->
-    <ActionInspector
-      open={actionsOpen}
-      target={selected}
-      matchesToggle={matchesActionsToggle}
-      onClose={() => (actionsOpen = false)}
-    />
   </div>
+  <!-- Kept mounted (it renders nothing while closed) so that toggling `open`
+       off can cancel any in-flight AI run and reset its work area. Placed on
+       the palette rather than in the body: the menu anchors over the footer
+       and the work view covers the whole frame. -->
+  <ActionInspector
+    open={actionsOpen}
+    target={selected}
+    sourceText={previewMatchesSelection ? previewState.preview?.previewText : undefined}
+    sourceTruncated={previewMatchesSelection && previewState.preview?.metadata.truncated === true}
+    matchesToggle={matchesActionsToggle}
+    onClose={() => void closeActions()}
+  />
   {#if clearConfirmOpen}
     <ClearHistoryConfirmDialog
       labels={t.palette.clearHistory}
@@ -843,36 +914,69 @@
   <p class="sr-only" role="status" data-testid="palette-announcer">{announcement}</p>
   <StatusBar
     entryCount={searchState.results.length}
-    elapsedMs={searchState.lastElapsedMs}
     fullHistory={searchState.fullHistory && searchState.results.length > 0}
     loading={searchState.loading}
     errorMessage={searchState.errorMessage ?? settingsState.errorMessage}
     selectedCount={multiSelectState.selected.size}
     bindings={paletteBindings}
     enterOpensUrl={previewExpanded && previewEnterOpensUrl}
-    {previewExpanded}
-    onTogglePin={() => void togglePinSelection()}
-    onOpenActions={openActions}
-    onOpenSettings={openSettings}
-    onOpenPreview={() => (previewExpanded = !previewExpanded)}
+    onOpenActions={toggleActions}
     onCopySelection={() => void copySelectionFromBar()}
     onClearSelection={clearSelectionFromBar}
-    onToggleMultiSelect={toggleMultiSelectCurrent}
+    onOpenPreview={showPreviewPane && !previewExpanded
+      ? undefined
+      : () => void togglePreviewFromControl()}
+    {previewExpanded}
   />
 </section>
 
 <style>
+  /* The window is transparent and undecorated, so the palette draws its own
+     frame: rounded corners and a hairline edge that keeps it apart from a dark
+     wallpaper. The shared tokens are remapped onto the palette's own surface
+     colours for this subtree only, so the Settings window keeps its look. */
   .palette {
+    --bg: var(--palette-bg);
+    --fg: var(--palette-fg);
+    --muted: var(--palette-muted);
+    --border: var(--palette-divider);
+    --bg-selected: var(--palette-selected);
+    position: relative;
     display: flex;
     flex-direction: column;
     height: 100%;
-    background: var(--bg, #14161a);
-    color: var(--fg, #f5f5f5);
+    overflow: hidden;
+    border: 1px solid var(--palette-frame-border);
+    border-radius: 16px;
+    background: var(--bg);
+    color: var(--fg);
+  }
+  .header-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .header-tool:hover {
+    background: color-mix(in srgb, var(--fg) 8%, transparent);
+    color: var(--fg);
+  }
+  .header-tool:focus-visible {
+    outline: 2px solid var(--accent, #6c8dff);
+    outline-offset: 1px;
   }
   .body {
     display: flex;
     flex: 1;
     min-height: 0;
+    border-top: 1px solid var(--border);
   }
   .body.single-column :global(.result-list) {
     flex: 1;

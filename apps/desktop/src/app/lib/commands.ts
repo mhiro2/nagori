@@ -77,6 +77,11 @@ export const pasteTextFromPalette = (text: string): Promise<void> =>
 export const copyEntryFromPalette = (entryId: string): Promise<void> =>
   invoke('copy_entry_from_palette', { entryId });
 
+// Copy an entry and leave the palette open on it: no hide, no paste. Dropped
+// (as cancelled) once the palette has been dismissed.
+export const copyEntryInPalette = (entryId: string): Promise<void> =>
+  invoke('copy_entry_in_palette', { entryId });
+
 export const getEntryPreview = (entryId: string, query?: string): Promise<EntryPreviewDto> =>
   invoke('get_entry_preview', { entryId, query: query?.trim() ? query : undefined });
 

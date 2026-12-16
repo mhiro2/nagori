@@ -8,7 +8,6 @@ export const fr: Messages = {
     searching: 'Recherche…',
     resultCount: (count: number): string =>
       count <= 1 ? `${count} résultat` : `${count.toLocaleString('fr')} résultats`,
-    elapsed: (ms: number): string => `${ms.toFixed(0)} ms`,
     empty: 'Aucun historique pour le moment.',
     emptyStates: {
       start: 'Copiez du texte pour commencer votre historique.',
@@ -35,22 +34,19 @@ export const fr: Messages = {
       allShown: (count: number): string => `Affichage des ${count.toLocaleString('fr')} entrées.`,
     },
     hints: {
-      navigate: 'Naviguer',
       paste: 'Coller',
       copyCombined: (n) => `Copier dans l’ordre de la liste (${n.toLocaleString('fr')})`,
-      multiSelect: 'Sélectionner',
-      pin: 'Épingler',
       actions: 'Actions',
       settings: 'Paramètres',
       preview: 'Aperçu',
     },
     filters: {
-      toolbarLabel: 'Filtres rapides',
+      menuLabel: 'Filtres',
+      menuActive: (n) => `Filtres (${n} actifs)`,
       today: 'Aujourd’hui',
       yesterday: 'Hier',
       last7days: '7 derniers jours',
       last30days: '30 derniers jours',
-      anyTime: 'Toute période',
       pinned: 'Épinglés',
       kindText: 'Texte',
       kindUrl: 'URL',
@@ -60,11 +56,13 @@ export const fr: Messages = {
       dateGroup: 'Date',
       typeGroup: 'Type',
       sourceGroup: 'Application source',
-      sourceShort: 'App',
       allApps: 'Toutes les apps',
+      backToFilters: 'Retour aux filtres',
       searchApps: 'Rechercher des apps',
       noAppMatches: 'Aucune app correspondante',
-      clear: 'Effacer les filtres',
+      appliedLabel: 'Filtres actifs',
+      remove: (label) => `Retirer le filtre : ${label}`,
+      clearAll: 'Tout retirer',
       retained: 'Conservés de la dernière fois',
     },
     clearHistory: {
@@ -116,6 +114,8 @@ export const fr: Messages = {
     pinned: 'Épinglé',
   },
   preview: {
+    copy: 'Copier',
+    copied: 'Copié',
     empty: 'Sélectionnez un élément à prévisualiser.',
     loading: 'Chargement de l’aperçu…',
     retry: 'Réessayer',
@@ -203,7 +203,7 @@ export const fr: Messages = {
     captureOn: 'Capture active',
     capturePaused: 'Capture en pause',
     entryCount: (n: number): string =>
-      n <= 1 ? `${n} élément` : `${n.toLocaleString('fr')} éléments`,
+      n <= 1 ? `${n} élément affiché` : `${n.toLocaleString('fr')} éléments affichés`,
     selectedCount: (n: number): string =>
       n <= 1 ? `${n} sélectionné` : `${n.toLocaleString('fr')} sélectionnés`,
     fullHistorySearch: 'Recherche dans tout l’historique',
@@ -246,6 +246,9 @@ export const fr: Messages = {
   actionMenu: {
     title: 'Actions rapides',
     close: 'Fermer',
+    back: 'Retour aux actions',
+    original: 'Original',
+    originalPartial: 'Affiché en partie',
     actions: {
       SummarizeFirstSentence: 'Résumer (première phrase)',
       FormatJson: 'Formater JSON',

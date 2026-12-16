@@ -1,5 +1,6 @@
 import {
   copyEntriesCombined as copyEntriesCombinedCmd,
+  copyEntryInPalette as copyEntryInPlaceCmd,
   copyEntryFromPalette as copyEntryCmd,
   deleteEntries as deleteEntriesCmd,
   deleteEntry as deleteEntryCmd,
@@ -317,6 +318,30 @@ export const copyEntryById = async (id: string): Promise<void> => {
   } catch (err) {
     reportSessionEndingFailure(err);
   }
+};
+
+// The preview's copy button: the entry goes to the clipboard and the palette
+// stays open on it, so the user can copy another or keep reading. Resolves to
+// whether the copy landed; a failure is shown in the status bar like any
+// other action's, and cleared by the next copy that lands.
+let inPlaceCopyError: string | undefined;
+export const copyEntryKeepingPalette = async (id: string): Promise<boolean> => {
+  if (!isTauri()) return false;
+  const queryBeforeAction = searchState.query;
+  try {
+    await copyEntryInPlaceCmd(id);
+  } catch (err) {
+    // The palette was dismissed before the copy landed: nothing to report.
+    if (isCancelledError(err)) return false;
+    inPlaceCopyError = describeError(err);
+    await refreshPreservingError(inPlaceCopyError, queryBeforeAction);
+    return false;
+  }
+  if (inPlaceCopyError !== undefined && searchState.errorMessage === inPlaceCopyError) {
+    searchState.errorMessage = undefined;
+  }
+  inPlaceCopyError = undefined;
+  return true;
 };
 
 export const pasteEntryById = async (id: string): Promise<void> => {

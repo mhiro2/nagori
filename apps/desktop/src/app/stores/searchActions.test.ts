@@ -12,6 +12,7 @@ vi.mock('../lib/commands', async () => {
 import {
   copyEntriesCombined,
   copyEntryFromPalette,
+  copyEntryInPalette,
   deleteEntries,
   deleteEntry,
   listPasteOptions,
@@ -32,6 +33,7 @@ import {
   confirmSelectionWithAlternateFormat,
   copyEntriesByIds,
   copyEntryById,
+  copyEntryKeepingPalette,
   copyMultiSelection,
   copySelection,
   deleteEntriesByIds,
@@ -494,6 +496,30 @@ describe('multi-select bulk actions', () => {
       throw new Error('clipboard busy');
     });
     await copyMultiSelection();
+    expect(searchState.errorMessage).toBeUndefined();
+  });
+});
+
+describe('copyEntryKeepingPalette', () => {
+  it('copies in place, leaving the palette session open', async () => {
+    vi.mocked(copyEntryInPalette).mockResolvedValue();
+    await expect(copyEntryKeepingPalette('r1')).resolves.toBe(true);
+    expect(copyEntryInPalette).toHaveBeenCalledWith('r1');
+    expect(copyEntryFromPalette).not.toHaveBeenCalled();
+  });
+
+  it('stays quiet when the palette closed before the copy landed', async () => {
+    vi.mocked(copyEntryInPalette).mockRejectedValue({ code: 'cancelled', message: 'cancelled' });
+    await expect(copyEntryKeepingPalette('r1')).resolves.toBe(false);
+    expect(searchState.errorMessage).toBeUndefined();
+  });
+
+  it('reports a failed copy in the status bar until a copy lands', async () => {
+    vi.mocked(copyEntryInPalette).mockRejectedValueOnce(new Error('clipboard busy'));
+    await expect(copyEntryKeepingPalette('r1')).resolves.toBe(false);
+    expect(searchState.errorMessage).toContain('clipboard busy');
+    vi.mocked(copyEntryInPalette).mockResolvedValueOnce();
+    await expect(copyEntryKeepingPalette('r1')).resolves.toBe(true);
     expect(searchState.errorMessage).toBeUndefined();
   });
 });

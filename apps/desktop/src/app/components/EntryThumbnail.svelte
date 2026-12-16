@@ -32,6 +32,10 @@
   let retryTimer: number | undefined = undefined;
 
   const src = $derived(failed ? undefined : buildImageUrl(entryId, true, attempt));
+  // The src the browser last finished loading; a new entry or retry starts
+  // hidden again until its own load lands.
+  let loadedSrc = $state<string | undefined>(undefined);
+  const loaded = $derived(src !== undefined && loadedSrc === src);
 
   // Reset the attempt ladder whenever a different entry is shown, and clear
   // any pending retry so a stale timer can't flip the new entry into a retry
@@ -66,14 +70,21 @@
   }
 </script>
 
+<!-- Until the picture has loaded it stays invisible (and, with a fallback,
+     out of the flow behind it), so the slot shows the fallback rather than a
+     broken-image glyph while the thumbnail is generated or retried. -->
 {#if src}
+  {#if fallback && !loaded}{@render fallback()}{/if}
   <img
     class="thumb {variant}"
+    class:loaded
+    class:behind={fallback !== undefined}
     data-testid={testId}
     {src}
     {alt}
     loading="lazy"
     decoding="async"
+    onload={(event) => (loadedSrc = (event.currentTarget as HTMLImageElement).src)}
     onerror={handleError}
   />
 {:else if fallback}
@@ -84,6 +95,13 @@
   .thumb {
     display: block;
     border: 1px solid var(--border, rgba(128, 128, 128, 0.3));
+  }
+  .thumb:not(.loaded) {
+    opacity: 0;
+  }
+  .thumb.behind:not(.loaded) {
+    position: absolute;
+    pointer-events: none;
   }
   /* Small, supplementary preview of a copied file. Capped tightly so it stays
      an affordance rather than dominating the pane — the file rows and the

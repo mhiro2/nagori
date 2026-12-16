@@ -147,34 +147,20 @@ const summaryText = (container: HTMLElement): string =>
   (container.querySelector('.left .summary')?.textContent ?? '').replaceAll(/\s+/g, ' ').trim();
 
 describe('StatusBar', () => {
-  it('renders the entry count and elapsed time on the happy path', () => {
+  it('renders how many rows are shown, without the search timing', () => {
     const { container } = render(StatusBar, {
       props: {
         entryCount: 7,
-        elapsedMs: 12,
         loading: false,
         errorMessage: undefined,
       },
     });
-    expect(summaryText(container)).toBe('7 items · 12 ms');
+    expect(summaryText(container)).toBe('7 items shown');
   });
 
-  it('hides the elapsed segment when no timing is available', () => {
+  it('shows the loading hint in place of the count while a search is in flight', () => {
     const { container } = render(StatusBar, {
-      props: {
-        entryCount: 0,
-        elapsedMs: undefined,
-        loading: false,
-        errorMessage: undefined,
-      },
-    });
-    // The middle dot separator only renders when an elapsed segment follows.
-    expect(container.querySelector('.left .dot')).toBeNull();
-  });
-
-  it('shows the loading hint in place of the count and timing while a search is in flight', () => {
-    const { container } = render(StatusBar, {
-      props: { entryCount: 7, elapsedMs: 12, loading: true, errorMessage: undefined },
+      props: { entryCount: 7, loading: true, errorMessage: undefined },
     });
     expect(summaryText(container)).toBe('Searching…');
   });
@@ -183,7 +169,6 @@ describe('StatusBar', () => {
     const { getByText } = render(StatusBar, {
       props: {
         entryCount: 99,
-        elapsedMs: 10,
         loading: false,
         errorMessage: 'backend offline',
       },
@@ -197,7 +182,7 @@ describe('StatusBar', () => {
     await refreshSettings();
 
     const { getByText } = render(StatusBar, {
-      props: { entryCount: 0, elapsedMs: undefined, loading: false, errorMessage: undefined },
+      props: { entryCount: 0, loading: false, errorMessage: undefined },
     });
     expect(getByText(/Capture paused/i)).toBeTruthy();
   });
@@ -209,7 +194,7 @@ describe('StatusBar', () => {
     await refreshSettings();
 
     const { getByRole, findByText } = render(StatusBar, {
-      props: { entryCount: 0, elapsedMs: undefined, loading: false, errorMessage: undefined },
+      props: { entryCount: 0, loading: false, errorMessage: undefined },
     });
     const chip = getByRole('button', { name: /Capture on/i });
     expect(chip.getAttribute('aria-pressed')).toBe('true');
@@ -220,88 +205,6 @@ describe('StatusBar', () => {
     expect(await findByText(/Capture paused/i)).toBeTruthy();
   });
 
-  it('renders the pin hint as a button that toggles the selection when wired', async () => {
-    const onTogglePin = vi.fn();
-    const { getByTestId } = render(StatusBar, {
-      props: {
-        entryCount: 3,
-        elapsedMs: undefined,
-        loading: false,
-        errorMessage: undefined,
-        onTogglePin,
-      },
-    });
-    await fireEvent.click(getByTestId('status-toggle-pin'));
-    expect(onTogglePin).toHaveBeenCalledTimes(1);
-  });
-
-  it('renders the preview hint as a button that toggles the expanded preview', async () => {
-    const onOpenPreview = vi.fn();
-    const { getByTestId } = render(StatusBar, {
-      props: {
-        entryCount: 3,
-        elapsedMs: undefined,
-        loading: false,
-        errorMessage: undefined,
-        onOpenPreview,
-      },
-    });
-    await fireEvent.click(getByTestId('status-open-preview'));
-    expect(onOpenPreview).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows the preview hint as static text (with its accelerator) when not wired', () => {
-    capabilitiesState.capabilities = capabilities('macos');
-    const { queryByTestId, container } = render(StatusBar, {
-      props: {
-        entryCount: 3,
-        elapsedMs: undefined,
-        loading: false,
-        errorMessage: undefined,
-        bindings: buildBindings({}, 'macos'),
-      },
-    });
-    expect(queryByTestId('status-open-preview')).toBeNull();
-    // The label keeps the expanded-preview affordance discoverable even without
-    // a click handler wired, and the resolved accelerator shows alongside it.
-    const hints = container.querySelector('.hints')?.textContent ?? '';
-    expect(hints).toMatch(/Preview/);
-    expect(hints).toContain('⌘E');
-  });
-
-  it('exposes the preview toggle state via aria-expanded', async () => {
-    const { getByTestId, rerender } = render(StatusBar, {
-      props: {
-        entryCount: 3,
-        elapsedMs: undefined,
-        loading: false,
-        errorMessage: undefined,
-        onOpenPreview: vi.fn(),
-        previewExpanded: false,
-      },
-    });
-    expect(getByTestId('status-open-preview').getAttribute('aria-expanded')).toBe('false');
-    await rerender({
-      entryCount: 3,
-      elapsedMs: undefined,
-      loading: false,
-      errorMessage: undefined,
-      onOpenPreview: vi.fn(),
-      previewExpanded: true,
-    });
-    expect(getByTestId('status-open-preview').getAttribute('aria-expanded')).toBe('true');
-  });
-
-  it('renders the pin hint as static text when no toggle handler is provided', () => {
-    const { queryByTestId, container } = render(StatusBar, {
-      props: { entryCount: 3, elapsedMs: undefined, loading: false, errorMessage: undefined },
-    });
-    expect(queryByTestId('status-toggle-pin')).toBeNull();
-    // The label still shows in the hints strip so the ⌘P shortcut stays
-    // discoverable even without a click handler wired.
-    expect(container.querySelector('.hints')?.textContent).toMatch(/Pin/);
-  });
-
   it('surfaces a toggle failure on the error channel instead of throwing', async () => {
     vi.mocked(getSettings).mockResolvedValue(baseSettings({ captureEnabled: true }));
     vi.mocked(getPermissions).mockResolvedValue([]);
@@ -309,7 +212,7 @@ describe('StatusBar', () => {
     await refreshSettings();
 
     const { getByRole } = render(StatusBar, {
-      props: { entryCount: 0, elapsedMs: undefined, loading: false, errorMessage: undefined },
+      props: { entryCount: 0, loading: false, errorMessage: undefined },
     });
     await fireEvent.click(getByRole('button', { name: /Capture on/i }));
     // The rejection lands on settingsState.errorMessage (Palette feeds that
@@ -321,7 +224,7 @@ describe('StatusBar', () => {
 });
 
 describe('StatusBar action hints', () => {
-  const props = { entryCount: 5, elapsedMs: undefined, loading: false, errorMessage: undefined };
+  const props = { entryCount: 5, loading: false, errorMessage: undefined };
 
   it('tracks the current confirm behavior across settings, multi-selection, and URL preview', async () => {
     settingsState.settings = baseSettings();
@@ -334,47 +237,68 @@ describe('StatusBar action hints', () => {
     );
     expect(getByTestId('status-confirm-hint').textContent).not.toContain('Paste');
 
-    await rerender({ ...props, selectedCount: 2 });
-    expect(getByTestId('status-confirm-hint').textContent).toContain('Copy in list order (2)');
-
-    await rerender({ ...props, selectedCount: 2, enterOpensUrl: true });
+    await rerender({ ...props, enterOpensUrl: true });
     expect(getByTestId('status-confirm-hint').textContent).toContain('Open');
     expect(getByTestId('status-confirm-hint').textContent).not.toContain('Copy');
   });
 
+  it('swaps the actions for the bulk copy and its way out while rows are selected', async () => {
+    const onCopySelection = vi.fn();
+    const onClearSelection = vi.fn();
+    const { getByTestId, queryByTestId } = render(StatusBar, {
+      props: {
+        ...props,
+        selectedCount: 3,
+        onCopySelection,
+        onClearSelection,
+        onOpenActions: vi.fn(),
+      },
+    });
+    expect(getByTestId('status-selected-count').textContent).toBe('3 selected');
+    expect(queryByTestId('status-confirm-hint')).toBeNull();
+    expect(queryByTestId('status-open-actions')).toBeNull();
+    const copy = getByTestId('status-copy-selection');
+    expect(copy.textContent).toContain('Copy in list order (3)');
+    // What the combined copy produces stays available as its description.
+    const describedBy = copy.getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(describedBy)?.textContent).toBe(
+      'The copied rows are joined and saved as a new item',
+    );
+    await fireEvent.click(copy);
+    expect(onCopySelection).toHaveBeenCalledOnce();
+    await fireEvent.click(getByTestId('status-clear-selection'));
+    expect(onClearSelection).toHaveBeenCalledOnce();
+  });
+
+  it('shows only the confirm and action hints at rest', () => {
+    capabilitiesState.capabilities = capabilities('macos');
+    const { container, getByTestId } = render(StatusBar, {
+      props: { ...props, bindings: buildBindings({}, 'macos'), onOpenActions: vi.fn() },
+    });
+    expect(getByTestId('status-confirm-hint').textContent?.trim()).toBe('↩Paste');
+    expect(getByTestId('status-open-actions').textContent?.trim()).toBe('⌘KActions');
+    expect(container.querySelectorAll('.actions kbd')).toHaveLength(2);
+  });
+
   it.each(['macos', 'windows'] as const)(
-    'removes shortcut hints displaced by remaps on %s while keeping mouse actions',
+    'drops hints whose key a remap took over on %s while keeping the mouse action',
     (platform) => {
       capabilitiesState.capabilities = capabilities(platform);
       const bindings = buildBindings(
-        { pin: 'CmdOrCtrl+K', 'open-preview': 'CmdOrCtrl+,', 'copy-without-paste': 'Enter' },
+        { pin: 'CmdOrCtrl+K', 'copy-without-paste': 'Enter' },
         platform,
       );
       const { getByTestId, queryByTestId } = render(StatusBar, {
-        props: {
-          ...props,
-          bindings,
-          onTogglePin: vi.fn(),
-          onOpenPreview: vi.fn(),
-          onOpenActions: vi.fn(),
-          onOpenSettings: vi.fn(),
-        },
+        props: { ...props, bindings, onOpenActions: vi.fn() },
       });
-      expect(getByTestId('status-toggle-pin').querySelector('kbd')?.textContent).toBe(
-        platform === 'macos' ? '⌘K' : 'Ctrl+K',
-      );
-      expect(getByTestId('status-open-preview').querySelector('kbd')?.textContent).toBe(
-        platform === 'macos' ? '⌘,' : 'Ctrl+,',
-      );
       expect(getByTestId('status-open-actions').querySelector('kbd')).toBeNull();
-      expect(getByTestId('status-open-settings').querySelector('kbd')).toBeNull();
       expect(queryByTestId('status-confirm-hint')).toBeNull();
     },
   );
 });
 
 describe('StatusBar accessibility indicator', () => {
-  const props = { entryCount: 0, elapsedMs: undefined, loading: false, errorMessage: undefined };
+  const props = { entryCount: 0, loading: false, errorMessage: undefined };
 
   // The warning is now a single clickable chip: its visible label is the
   // short "⚠ Auto-paste off", while the "Accessibility …" detail lives in the
@@ -420,12 +344,12 @@ describe('StatusBar accessibility indicator', () => {
     expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
   });
 
-  it('keeps the primary hint and Settings available while permission is missing', () => {
+  it('keeps the primary hint and actions available while permission is missing', () => {
     seedAccessibility({ kind: 'accessibility', state: 'notDetermined' });
-    const onOpenSettings = vi.fn();
-    const { getByTestId } = render(StatusBar, { props: { ...props, onOpenSettings } });
+    const onOpenActions = vi.fn();
+    const { getByTestId } = render(StatusBar, { props: { ...props, onOpenActions } });
     expect(getByTestId('status-confirm-hint')).toBeTruthy();
-    expect(getByTestId('status-open-settings')).toBeTruthy();
+    expect(getByTestId('status-open-actions')).toBeTruthy();
   });
 
   it('opens the Settings window on the Setup tab when the chip is clicked', async () => {
@@ -437,7 +361,7 @@ describe('StatusBar accessibility indicator', () => {
 });
 
 describe('StatusBar paste diagnostic', () => {
-  const props = { entryCount: 5, elapsedMs: undefined, loading: false, errorMessage: undefined };
+  const props = { entryCount: 5, loading: false, errorMessage: undefined };
 
   it('shows the diagnostic chip with a tool-specific hint for a missing tool', () => {
     recordPasteFailure({ reason: 'toolMissing', message: 'raw detail', tool: 'wtype' });
@@ -477,12 +401,12 @@ describe('StatusBar paste diagnostic', () => {
     );
   });
 
-  it('keeps the primary hint and Settings available while a paste diagnostic is showing', () => {
+  it('keeps the primary hint and actions available while a paste diagnostic is showing', () => {
     recordPasteFailure({ reason: 'unknown', message: 'failed' });
-    const onOpenSettings = vi.fn();
-    const { getByTestId } = render(StatusBar, { props: { ...props, onOpenSettings } });
+    const onOpenActions = vi.fn();
+    const { getByTestId } = render(StatusBar, { props: { ...props, onOpenActions } });
     expect(getByTestId('status-confirm-hint')).toBeTruthy();
-    expect(getByTestId('status-open-settings')).toBeTruthy();
+    expect(getByTestId('status-open-actions')).toBeTruthy();
   });
 
   it('folds an accessibilityMissing failure into the accessibility chip (no second chip)', () => {
@@ -497,7 +421,7 @@ describe('StatusBar paste diagnostic', () => {
 });
 
 describe('StatusBar capture-skip notice', () => {
-  const props = { entryCount: 5, elapsedMs: undefined, loading: false, errorMessage: undefined };
+  const props = { entryCount: 5, loading: false, errorMessage: undefined };
 
   it('shows the OTP-specific hint when the reasons include a one-time-code match', () => {
     recordCaptureSkip({

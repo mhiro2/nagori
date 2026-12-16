@@ -11,7 +11,6 @@ export type Messages = {
     resultsLabel: string;
     searching: string;
     resultCount: CountFormatter;
-    elapsed: (ms: number) => string;
     empty: string;
     emptyStates: {
       start: string;
@@ -44,27 +43,26 @@ export type Messages = {
       allShown: CountFormatter;
     };
     hints: {
-      navigate: string;
       paste: string;
       // The combined copy joins rows top to bottom as listed, which can be
       // the reverse of the order they were copied in — the label says so.
       copyCombined: CountFormatter;
-      // Toggles the highlighted row into the multi-selection.
-      multiSelect: string;
-      pin: string;
       actions: string;
       settings: string;
+      // Shown only while the side preview is not on screen (narrow window or
+      // turned off), as the mouse path to the full-width preview.
       preview: string;
     };
     filters: {
-      toolbarLabel: string;
+      // The filter menu at the search field's trailing edge: its name, and
+      // the trigger's name while `n` conditions are in force.
+      menuLabel: string;
+      menuActive: (n: number) => string;
       // Date presets (single-select): clicking the active one clears it.
       today: string;
       yesterday: string;
       last7days: string;
       last30days: string;
-      // Reset row of the date menu a narrow palette shows instead of chips.
-      anyTime: string;
       pinned: string;
       // Content-kind chips (multi-select). Each chip maps to exactly one
       // `ContentKind`; `richText` / `unknown` are intentionally not surfaced.
@@ -73,20 +71,23 @@ export type Messages = {
       kindCode: string;
       kindImage: string;
       kindFiles: string;
-      // Group aria-labels for the chip sub-toolbars.
+      // Section headings in the filter menu.
       dateGroup: string;
       typeGroup: string;
       sourceGroup: string;
-      // Short trigger label for the source-app dropdown when nothing is picked.
-      sourceShort: string;
       // Leading "no app filter" option in the source-app dropdown, so a
       // single-select source app can be cleared without an obscure re-click.
       allApps: string;
-      // Search field atop a long source-app menu, and its empty result.
+      // The source-app list that replaces the filters in the panel: the
+      // button back to the filters, its search field, and its empty result.
+      backToFilters: string;
       searchApps: string;
       noAppMatches: string;
-      // Clears every active filter (shown only when some filter is active).
-      clear: string;
+      // Row of the conditions in force under the search field: its group
+      // name, each chip's remove button, and the button removing them all.
+      appliedLabel: string;
+      remove: (label: string) => string;
+      clearAll: string;
       // Shown beside active filters that survived a reopen, until one changes.
       retained: string;
     };
@@ -137,6 +138,10 @@ export type Messages = {
     pinned: string;
   };
   preview: {
+    // The preview header's copy button: copies the entry and never pastes it,
+    // even with auto-paste on.
+    copy: string;
+    copied: string;
     empty: string;
     loading: string;
     // Offered after a preview fetch fails.
@@ -235,6 +240,8 @@ export type Messages = {
   status: {
     captureOn: string;
     capturePaused: string;
+    // Rows currently listed. Worded as "shown" because the palette only knows
+    // the page it fetched, not the size of the whole history.
     entryCount: CountFormatter;
     selectedCount: CountFormatter;
     // Marks results that came from the full-history search.
@@ -301,6 +308,9 @@ export type Messages = {
     title: string;
     // Accessible name for the panel's × dismiss control.
     close: string;
+    back: string;
+    original: string;
+    originalPartial: string;
     actions: {
       SummarizeFirstSentence: string;
       FormatJson: string;
@@ -815,7 +825,6 @@ export const en: Messages = {
     resultsLabel: 'Clipboard history',
     searching: 'Searching…',
     resultCount: (count) => (count === 1 ? '1 result' : `${count.toLocaleString('en')} results`),
-    elapsed: (ms) => `${ms.toFixed(0)} ms`,
     empty: 'No history yet.',
     emptyStates: {
       start: 'Copy some text to start your history.',
@@ -840,22 +849,19 @@ export const en: Messages = {
       allShown: (count) => `Showing all ${count.toLocaleString('en')} entries.`,
     },
     hints: {
-      navigate: 'Navigate',
       paste: 'Paste',
       copyCombined: (n) => `Copy in list order (${n.toLocaleString('en')})`,
-      multiSelect: 'Select',
-      pin: 'Pin',
       actions: 'Actions',
       settings: 'Settings',
       preview: 'Preview',
     },
     filters: {
-      toolbarLabel: 'Quick filters',
+      menuLabel: 'Filters',
+      menuActive: (n) => `Filters (${n} applied)`,
       today: 'Today',
       yesterday: 'Yesterday',
       last7days: 'Last 7 days',
       last30days: 'Last 30 days',
-      anyTime: 'Any time',
       pinned: 'Pinned',
       kindText: 'Text',
       kindUrl: 'URL',
@@ -865,11 +871,13 @@ export const en: Messages = {
       dateGroup: 'Date',
       typeGroup: 'Type',
       sourceGroup: 'Source app',
-      sourceShort: 'App',
       allApps: 'All apps',
+      backToFilters: 'Back to filters',
       searchApps: 'Search apps',
       noAppMatches: 'No matching apps',
-      clear: 'Clear filters',
+      appliedLabel: 'Applied filters',
+      remove: (label) => `Remove filter: ${label}`,
+      clearAll: 'Clear all',
       retained: 'Kept from last time',
     },
     clearHistory: {
@@ -919,6 +927,8 @@ export const en: Messages = {
     pinned: 'Pinned',
   },
   preview: {
+    copy: 'Copy',
+    copied: 'Copied',
     empty: 'Select an item to preview.',
     loading: 'Loading preview…',
     retry: 'Try again',
@@ -987,7 +997,7 @@ export const en: Messages = {
   status: {
     captureOn: 'Capture on',
     capturePaused: 'Capture paused',
-    entryCount: (n) => (n === 1 ? '1 item' : `${n.toLocaleString('en')} items`),
+    entryCount: (n) => (n === 1 ? '1 item shown' : `${n.toLocaleString('en')} items shown`),
     selectedCount: (n) => (n === 1 ? '1 selected' : `${n.toLocaleString('en')} selected`),
     fullHistorySearch: 'Full-history search',
     combinedCopyHint: 'The copied rows are joined and saved as a new item',
@@ -1027,6 +1037,9 @@ export const en: Messages = {
   actionMenu: {
     title: 'Quick actions',
     close: 'Close',
+    back: 'Back to actions',
+    original: 'Original',
+    originalPartial: 'Partly shown',
     actions: {
       SummarizeFirstSentence: 'Summarize (first sentence)',
       FormatJson: 'Format JSON',

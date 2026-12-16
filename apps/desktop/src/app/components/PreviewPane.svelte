@@ -1,6 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
 
+  import { codeLanguageName } from '../lib/codeLanguage';
+  import { parseHexColor } from '../lib/colorCode';
   import { formatByteCount, formatRelativeTime } from '../lib/formatting';
   import { matchRanges } from '../lib/highlightQuery';
   import { messages } from '../lib/i18n/index.svelte';
@@ -9,14 +11,19 @@
   import { privacyOutcome } from '../lib/privacyOutcome';
   import { primaryRankReason, rankReasonLabel, rankReasonLabels } from '../lib/rankReason';
   import { additionalClipboardCategories, hasAccompanyingImage } from '../lib/representations';
+  import { offersSourceAppIcon } from '../lib/sourceAppIcon';
+  import { tooltip } from '../lib/tooltip';
   import type { EntryPreviewDto, SearchResultDto } from '../lib/types';
   import { capabilitiesState } from '../stores/capabilities.svelte';
+  import { kindLabel } from './filterLabels';
   import HighlightedText from './HighlightedText.svelte';
+  import Icon, { type IconName } from './Icon.svelte';
   import PreviewBodyFileList from './PreviewBodyFileList.svelte';
   import PreviewBodyImage from './PreviewBodyImage.svelte';
   import PreviewBodyText from './PreviewBodyText.svelte';
   import PreviewBodyUrl from './PreviewBodyUrl.svelte';
   import PreviewUrlConfirmDialog from './PreviewUrlConfirmDialog.svelte';
+  import SourceAppIcon from './SourceAppIcon.svelte';
 
   // Renderer-side mirror of the backend `URL_SCHEME_ALLOWLIST`. The
   // `open_url_external` command re-validates this server-side so a
@@ -49,11 +56,13 @@
     onExpandBody?: (entryId: string) => void;
     // Re-fetches a preview whose fetch failed.
     onRetry?: () => void;
-    // Opens the action inspector for the previewed entry. When provided, the
-    // header gains an "Actions" button so the quick actions are reachable by
-    // mouse, not just the keyboard shortcut. Omitted (so the button is hidden)
-    // in contexts that don't host the inspector.
-    onOpenActions?: () => void;
+    // Copies the previewed entry without pasting it, whatever the auto-paste
+    // setting, and leaves the palette open; resolves to whether it landed.
+    // Omitted (so the header button is hidden) while rows are multi-selected,
+    // where a single-entry copy would be ambiguous.
+    onCopy?: ((entryId: string) => Promise<boolean>) | undefined;
+    // Toggles the full-width preview from the header.
+    onToggleExpand?: (() => void) | undefined;
     // Bindable: true while a plain Enter in the expanded preview will open
     // the URL, so the palette can stand down its Enter-to-paste binding and
     // the two handlers don't both fire on the same keystroke.
@@ -79,7 +88,8 @@
     expandedErrorMessage = undefined,
     onExpandBody,
     onRetry,
-    onOpenActions,
+    onCopy,
+    onToggleExpand,
     enterOpensUrl = $bindable(false),
     urlConfirmOpen = $bindable(false),
     query,
@@ -114,7 +124,10 @@
   // Ctrl elsewhere); pinch / Ctrl-wheel / double-click need no platform input.
   const imagePlatform = $derived(capabilitiesState.capabilities?.platform);
 
-  // Head summary chip: kind-specific one-liner that surfaces lineCount /
+  let detailsOpen = $state(false);
+  const detailsId = $props.id();
+
+  // Size summary in Details: kind-specific one-liner that surfaces lineCount /
   // byteCount / dimensions / domain / file count without ever leaking
   // sensitive body bytes.
   const summaryChip = $derived.by((): string | undefined => {
@@ -223,6 +236,52 @@
       : null,
   );
 
+  // Header: the language for code, otherwise the backend's kind title, led
+  // by the same glyph the result row uses for the kind.
+  const HEAD_ICON: Record<string, IconName> = {
+    text: 'text',
+    url: 'link',
+    code: 'code',
+    image: 'image',
+    fileList: 'file',
+  };
+  const headIcon = $derived<IconName>(item ? (HEAD_ICON[item.kind] ?? 'text') : 'text');
+  // Always a localized kind (or the language name): the preview's title is
+  // derived from the body, so it is neither a kind nor safe to repeat here.
+  const headLabel = $derived(
+    codeLanguageName(codeLanguage ?? item?.language) ??
+      (item ? kindLabel(item.kind, t.palette.filters) : ''),
+  );
+  // A lone hex colour is shown as a large swatch with its value. Only for
+  // bodies shown as is: a masked or hidden entry must not reveal its colour.
+  const swatch = $derived(
+    item?.kind === 'text' &&
+      (bodyKind === undefined || bodyKind === 'text') &&
+      (item.sensitivity === 'Public' || item.sensitivity === 'Unknown')
+      ? parseHexColor(bodyText)
+      : undefined,
+  );
+  // Blocked entries cannot be pasted or copied, so they get no copy button.
+  const canCopy = $derived(onCopy !== undefined && item?.sensitivity !== 'Blocked');
+  // The palette stays open after a copy, so the button itself confirms it:
+  // a check for a moment, for the entry that was copied only.
+  const COPIED_FEEDBACK_MS = 1500;
+  let copiedFor = $state<string | undefined>(undefined);
+  let copiedTimer: number | undefined;
+  const copied = $derived(item !== undefined && copiedFor === item.id);
+  let unmounted = false;
+  const copyPreviewed = async (id: string): Promise<void> => {
+    // A copy that lands after the pane is gone has nothing left to confirm.
+    if (!(await onCopy?.(id)) || unmounted) return;
+    copiedFor = id;
+    window.clearTimeout(copiedTimer);
+    copiedTimer = window.setTimeout(() => (copiedFor = undefined), COPIED_FEEDBACK_MS);
+  };
+  $effect(() => () => {
+    unmounted = true;
+    window.clearTimeout(copiedTimer);
+  });
+
   // Text recognized in an image body, joined line by line.
   const recognizedImageText = $derived(
     preview?.body.type === 'image' && preview.body.recognizedLines?.length
@@ -240,8 +299,11 @@
   );
   const matchCount = $derived(textBodyShown ? matchRanges(bodyText, query).length : 0);
   const LONG_BODY_LINES = 20;
+  // A swatch shows the colour, not the text, so it has no marks to step to.
   const showMatchNav = $derived(
-    matchCount > 1 || (matchCount === 1 && (preview?.metadata.lineCount ?? 0) > LONG_BODY_LINES),
+    swatch === undefined &&
+      (matchCount > 1 ||
+        (matchCount === 1 && (preview?.metadata.lineCount ?? 0) > LONG_BODY_LINES)),
   );
   let currentMatch = $state<number | undefined>(undefined);
   let bodyWrapEl: HTMLDivElement | undefined = $state();
@@ -328,7 +390,10 @@
 <aside class="preview-pane" class:expanded>
   {#if item}
     <header class="head">
-      <span class="kind">{preview?.title ?? item.kind}</span>
+      <span class="head-label">
+        <span class="head-glyph"><Icon name={headIcon} size={16} /></span>
+        <span class="kind" data-testid="preview-kind">{headLabel}</span>
+      </span>
       <span class="head-right">
         {#if privacy && (item.sensitivity === 'Secret' || item.sensitivity === 'Blocked')}
           <!-- Resting privacy warning, mirroring the palette row's chip. The raw
@@ -338,32 +403,36 @@
             >{privacy.label}</span
           >
         {/if}
-        {#if onOpenActions}
+        {#if canCopy}
           <button
             type="button"
-            class="actions"
-            data-testid="preview-open-actions"
-            aria-label={t.actionMenu.title}
-            title={t.actionMenu.title}
-            onclick={onOpenActions}
+            class="head-tool"
+            data-testid="preview-copy"
+            class:copied
+            aria-label={copied ? t.preview.copied : t.preview.copy}
+            use:tooltip={copied ? t.preview.copied : t.preview.copy}
+            onclick={() => void copyPreviewed(item.id)}
           >
-            {t.palette.hints.actions}
+            <Icon name={copied ? 'check' : 'copy'} size={17} />
           </button>
         {/if}
-        <span class="time">{formatRelativeTime(item.createdAt)}</span>
+        {#if onToggleExpand}
+          <button
+            type="button"
+            class="head-tool"
+            data-testid="preview-expand"
+            aria-label={t.settings.hotkeys.paletteActions['open-preview']}
+            use:tooltip={t.settings.hotkeys.paletteActions['open-preview']}
+            aria-expanded={expanded}
+            onclick={onToggleExpand}
+          >
+            <Icon name={expanded ? 'collapse' : 'expand'} size={16} />
+          </button>
+        {/if}
       </span>
     </header>
     {#if privacy}
       <p class="privacy-note" data-testid="preview-privacy">{privacy.description}</p>
-    {/if}
-    {#if item.kind !== 'url'}
-      <!-- Reserve the chip's line whenever the kind will carry one (every
-           non-URL body), so the lines·bytes summary fades into pre-allocated
-           space when the debounced preview fetch lands instead of shoving the
-           body down a row. URL kinds intentionally have no chip. -->
-      <p class="summary" class:pending={!summaryChip} data-testid="preview-summary">
-        {summaryChip ?? ''}
-      </p>
     {/if}
     {#if showMatchNav && !loading && !errorMessage}
       <div class="match-nav" role="group" aria-label={t.preview.matches.label}>
@@ -375,13 +444,13 @@
         <button
           type="button"
           aria-label={t.preview.matches.previous}
-          title={t.preview.matches.previous}
+          use:tooltip={t.preview.matches.previous}
           onclick={() => void stepMatch(-1)}>↑</button
         >
         <button
           type="button"
           aria-label={t.preview.matches.next}
-          title={t.preview.matches.next}
+          use:tooltip={t.preview.matches.next}
           onclick={() => void stepMatch(1)}>↓</button
         >
       </div>
@@ -450,6 +519,11 @@
           hasImage={hasAccompanyingImage(item.representationSummary)}
           thumbnailAlt={t.preview.fileList.thumbnailAlt}
         />
+      {:else if swatch}
+        <div class="swatch-body">
+          <div class="swatch" data-testid="preview-swatch" style:background-color={swatch}></div>
+          <p class="swatch-value">{swatch}</p>
+        </div>
       {:else}
         <PreviewBodyText
           text={bodyText}
@@ -491,19 +565,14 @@
           {t.preview.url.openHint}
         </p>
       {/if}
-      {#if item.sourceAppName || matchLabel || additionalData.length > 0}
-        <!-- Resting provenance worth surfacing without opening Details: the
-             source app, the strongest match reason for a search hit, and (when
-             the clip kept more than its primary kind) the extra-format
-             categories. The latter is informational — it reports
-             what the clip carried, not that a paste-format picker will open (the
-             ⇧⌘⏎ picker appears only for ≥2 pasteable formats). Raw diagnostics
-             still fold away below. -->
+      {#if matchLabel || additionalData.length > 0}
+        <!-- Resting detail worth surfacing without opening Details: the
+             strongest match reason for a search hit, and (when the clip kept
+             more than its primary kind) the extra-format categories. The
+             latter is informational — it reports what the clip carried, not
+             that a paste-format picker will open (the ⇧⌘⏎ picker appears only
+             for ≥2 pasteable formats). Raw diagnostics still fold away below. -->
         <dl class="primary">
-          {#if item.sourceAppName}
-            <dt>{t.preview.fields.source}</dt>
-            <dd>{item.sourceAppName}</dd>
-          {/if}
           {#if matchLabel}
             <dt>{t.preview.fields.match}</dt>
             <dd data-testid="preview-match">{matchLabel}</dd>
@@ -516,19 +585,47 @@
           {/if}
         </dl>
       {/if}
-      <details class="details">
-        <summary>{t.preview.details}</summary>
+      <!-- The technical fields (id / sensitivity / size / rank) are opened
+           from the button at the end of the provenance row, so the resting
+           pane shows only the body, where it came from and when. Kept in the
+           DOM while closed so it can be referenced by the button. -->
+      <div class="details" id={detailsId} data-testid="preview-details" hidden={!detailsOpen}>
         <dl>
           <dt>{t.preview.fields.id}</dt>
           <dd>{item.id}</dd>
           <dt>{t.preview.fields.sensitivity}</dt>
           <dd>{item.sensitivity}</dd>
           <dt>{t.preview.fields.size}</dt>
-          <dd>{preview ? formatByteCount(preview.metadata.byteCount) : ''}</dd>
+          <dd data-testid="preview-summary">
+            {summaryChip ?? (preview ? formatByteCount(preview.metadata.byteCount) : '')}
+          </dd>
           <dt>{t.preview.fields.rank}</dt>
           <dd>{rankLabel || t.preview.none}</dd>
         </dl>
-      </details>
+      </div>
+      <!-- Where the entry came from and when, pinned to the bottom of the pane
+           so it sits in the same place whatever the body's length. -->
+      <div class="provenance" data-testid="preview-provenance">
+        <span class="source">
+          {#if offersSourceAppIcon(item, capabilitiesState.capabilities?.platform)}
+            <SourceAppIcon entryId={item.id} source={item.sourceAppName} size={16} />
+          {/if}
+          <span class="source-name">{item.sourceAppName ?? ''}</span>
+        </span>
+        <span class="time">{formatRelativeTime(item.createdAt)}</span>
+        <button
+          type="button"
+          class="head-tool details-toggle"
+          data-testid="preview-details-toggle"
+          aria-label={t.preview.details}
+          use:tooltip={t.preview.details}
+          aria-expanded={detailsOpen}
+          aria-controls={detailsId}
+          onclick={() => (detailsOpen = !detailsOpen)}
+        >
+          <Icon name="info" size={15} />
+        </button>
+      </div>
     </footer>
   {:else}
     <p class="empty">{t.preview.empty}</p>
@@ -555,15 +652,15 @@
   .preview-pane {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
-    /* The list carries the palette, so the side pane takes a share of the
-       width instead of a fixed 320px: ~270px in the default 720px window
-       (the list gains ~50px), never under 260px at the 680px two-column
-       threshold, and up to 360px in a wide window. */
-    width: clamp(260px, 38%, 360px);
+    gap: 0.6rem;
+    /* The list keeps the larger share (52%) since it is where the entry is
+       found; the pane takes the rest, ~355px in the default 740px window and
+       never under 260px at the 680px two-column threshold. */
+    flex: 0 0 48%;
+    min-width: 260px;
     padding: 1rem;
     border-left: 1px solid var(--border, rgba(255, 255, 255, 0.08));
-    background: var(--bg-elevated, rgba(255, 255, 255, 0.02));
+    background: var(--palette-pane-bg, var(--bg-elevated, rgba(255, 255, 255, 0.02)));
     min-height: 0;
     overflow: hidden;
   }
@@ -574,15 +671,54 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    color: var(--muted, rgba(255, 255, 255, 0.5));
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    min-height: 30px;
+    color: var(--fg, #f5f5f5);
+    font-size: 14px;
+  }
+  .head-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .head-glyph {
+    display: flex;
+    color: var(--muted, rgba(255, 255, 255, 0.55));
+  }
+  .kind {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .head-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted, rgba(255, 255, 255, 0.55));
+    cursor: pointer;
+  }
+  .head-tool:hover {
+    background: color-mix(in srgb, var(--fg, #f5f5f5) 8%, transparent);
+    color: var(--fg, #f5f5f5);
+  }
+  .head-tool:focus-visible {
+    outline: 2px solid var(--accent, #6c8dff);
+    outline-offset: 1px;
+  }
+  .head-tool.copied,
+  .head-tool.copied:hover {
+    color: var(--palette-live, #80bd9e);
   }
   .head-right {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.25rem;
   }
   .sens-badge {
     /* Resting privacy warning. Mirrors the palette row's Secret/Blocked cue but
@@ -602,45 +738,63 @@
     font-size: 0.75rem;
     line-height: 1.4;
   }
-  .actions {
-    /* A mouse path to the inspector that mirrors the ⌘K shortcut. Sits in the
-       uppercase head row but renders as a normal-case pill so it reads as an
-       affordance, not a label. */
-    padding: 0.1rem 0.5rem;
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-    border-radius: 999px;
-    background: transparent;
-    color: var(--fg-secondary, rgba(255, 255, 255, 0.72));
-    font: inherit;
-    font-size: 0.75rem;
-    text-transform: none;
-    letter-spacing: 0;
-    cursor: pointer;
-  }
-  .actions:hover {
-    background: color-mix(in srgb, var(--fg, #f5f5f5) 8%, transparent);
-    color: var(--fg, #f5f5f5);
-  }
-  .actions:focus-visible {
-    outline: 2px solid var(--accent, #6c8dff);
-    outline-offset: 1px;
-  }
-  .summary {
-    margin: 0;
-    /* Reserve one line so the empty (pending) chip occupies the same height
-       as the filled one — the lines·bytes value then appears without a shift. */
-    min-height: 1.2em;
-    color: var(--fg-secondary, rgba(255, 255, 255, 0.72));
-    font-size: 0.75rem;
-    font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
-  }
+  /* The body sits straight on the pane, aligned with the header, rather than
+     in a card of its own: a short entry leaves the space below it empty. */
   .body-wrap {
     flex: 1;
     min-height: 0;
     overflow: auto;
-    border-radius: 6px;
-    background: var(--bg-code, rgba(0, 0, 0, 0.25));
+    margin: 0 -0.5rem;
+  }
+  .body-wrap :global(.body) {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .body-wrap :global(.body.prose) {
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .swatch-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0.5rem;
+  }
+  .swatch {
+    width: 100%;
+    height: 7.5rem;
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  }
+  .swatch-value {
+    margin: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 15px;
+  }
+  .provenance {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 22px;
+    color: var(--fg-secondary, rgba(255, 255, 255, 0.72));
+    font-size: 13px;
+  }
+  .provenance .source {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+  .provenance .source-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .provenance .time {
+    flex: none;
+    margin-left: auto;
+    color: var(--muted, rgba(255, 255, 255, 0.55));
   }
   .state,
   .note {
@@ -745,21 +899,10 @@
     margin: 0;
     overflow-wrap: anywhere;
   }
-  /* The technical fields (id / sensitivity / size / rank) live in a collapsed
-     disclosure so the resting pane leads with the body and the resting footer,
-     not a wall of diagnostics. The grid above styles the inner <dl>. */
-  .details summary {
-    color: var(--muted, rgba(255, 255, 255, 0.45));
-    font-size: 0.75rem;
-    cursor: pointer;
-    user-select: none;
-  }
-  .details summary:focus-visible {
-    outline: 2px solid var(--accent, #6c8dff);
-    outline-offset: 1px;
-  }
-  .details[open] summary {
-    margin-bottom: 0.25rem;
+  .details-toggle {
+    flex: none;
+    width: 24px;
+    height: 24px;
   }
   .empty {
     color: var(--muted, rgba(255, 255, 255, 0.4));

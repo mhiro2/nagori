@@ -46,6 +46,7 @@ export const commandsMock = (overrides: Record<string, unknown> = {}): Record<st
   pasteEntryRepresentationFromPalette: vi.fn(),
   listPasteOptions: vi.fn(),
   copyEntryFromPalette: vi.fn(),
+  copyEntryInPalette: vi.fn(async () => undefined),
   copyTextFromPalette: vi.fn(async () => undefined),
   pasteTextFromPalette: vi.fn(async () => undefined),
   getEntryPreview: vi.fn(),

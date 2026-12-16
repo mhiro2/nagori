@@ -15,6 +15,7 @@
     "allow-paste-entry-representation-from-palette",
     "allow-list-paste-options",
     "allow-copy-entry-from-palette",
+    "allow-copy-entry-in-palette",
     "allow-copy-text-from-palette",
     "allow-paste-text-from-palette",
     "allow-notify-paste-failure",

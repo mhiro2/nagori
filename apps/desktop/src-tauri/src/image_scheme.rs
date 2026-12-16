@@ -39,17 +39,21 @@ pub(crate) fn dispatch_image_request(
     });
 }
 
-/// Route `nagori-image://<host>/<path>` requests to the original-payload
-/// or the lazy-thumbnail branch.
+/// Route `nagori-image://<host>/<path>` requests to the original-payload,
+/// the lazy-thumbnail, or the source-app icon branch.
 ///
 /// Thumbnails live under `/thumb/<id>` so the preview pane can request a
 /// downscaled copy on row navigation without paying the full-resolution
-/// cost (see `nagori_daemon::thumbnails`). Anything else falls through to
-/// the original image at `/<id>`.
+/// cost (see `nagori_daemon::thumbnails`), and the icon of the app an entry
+/// was copied from under `/app-icon/<id>` (see [`crate::app_icon`]). Anything
+/// else falls through to the original image at `/<id>`.
 async fn dispatch_image_path(
     runtime: &NagoriRuntime,
     path: &str,
 ) -> tauri::http::Response<Vec<u8>> {
+    if let Some(rest) = path.trim_start_matches('/').strip_prefix("app-icon/") {
+        return crate::app_icon::build_app_icon_response(runtime, rest).await;
+    }
     if let Some(rest) = path
         .trim_start_matches('/')
         .strip_prefix("thumb/")

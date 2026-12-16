@@ -11,6 +11,10 @@ const sample = (overrides: Partial<SearchResultDto> = {}): SearchResultDto =>
 
 afterEach(cleanup);
 
+// The glyph the leading column falls back to when there is no picture.
+const iconOf = (container: HTMLElement): string | null | undefined =>
+  container.querySelector('[data-testid="row-kind-icon"]')?.getAttribute('data-icon');
+
 describe('ResultItem', () => {
   it('leads a named row with its name and marks a name match', () => {
     const { getByTestId, container } = render(ResultItem, {
@@ -229,8 +233,8 @@ describe('ResultItem', () => {
     expect(getByText('SQL')).toBeTruthy();
   });
 
-  it('shows a strong-brand badge for known URL hosts', () => {
-    const { getByTestId } = render(ResultItem, {
+  it('keeps a service name off the row, leaving the host and path', () => {
+    const { container } = render(ResultItem, {
       props: {
         item: sample({ kind: 'url', preview: 'https://www.youtube.com/watch?v=abc' }),
         index: 0,
@@ -239,20 +243,66 @@ describe('ResultItem', () => {
         onConfirm: () => {},
       },
     });
-    expect(getByTestId('url-brand').textContent).toBe('YouTube');
+    expect(container.querySelector('[data-testid="url-brand"]')).toBeNull();
+    expect(container.querySelector('.preview.url')?.textContent).toBe(
+      'www.youtube.com/watch?v=abc',
+    );
+    expect(
+      container.querySelector('[data-testid="row-kind-icon"]')?.getAttribute('data-icon'),
+    ).toBe('link');
   });
 
-  it('omits the brand badge for unknown URL hosts', () => {
+  it('keeps a code row to its first line with text', () => {
     const { container } = render(ResultItem, {
       props: {
-        item: sample({ kind: 'url', preview: 'https://example.com/foo' }),
+        item: sample({ kind: 'code', language: 'rust', preview: '\nfn main() {\n    run();\n}' }),
+        index: 0,
+        selected: false,
+        compact: true,
+        onSelect: () => {},
+        onConfirm: () => {},
+      },
+    });
+    expect(container.querySelector('.preview.code code')?.textContent).toBe('fn main() {');
+    // The preview pane names the language, so the compact row leaves it out.
+    expect(container.querySelector('.lang-badge')).toBeNull();
+  });
+
+  it('paints a swatch for a lone hex colour, but not for a masked row', () => {
+    const { getByTestId, unmount } = render(ResultItem, {
+      props: {
+        item: sample({ preview: '#91b4df' }),
         index: 0,
         selected: false,
         onSelect: () => {},
         onConfirm: () => {},
       },
     });
-    expect(container.querySelector('[data-testid="url-brand"]')).toBeNull();
+    expect(getByTestId('row-swatch').style.backgroundColor).toBe('rgb(145, 180, 223)');
+    unmount();
+    const { container } = render(ResultItem, {
+      props: {
+        item: sample({ preview: '#91b4df', sensitivity: 'Secret' }),
+        index: 0,
+        selected: false,
+        onSelect: () => {},
+        onConfirm: () => {},
+      },
+    });
+    expect(container.querySelector('[data-testid="row-swatch"]')).toBeNull();
+  });
+
+  it('marks a pinned row beside its text', () => {
+    const { getByTestId } = render(ResultItem, {
+      props: {
+        item: sample({ pinned: true, label: 'Release steps' }),
+        index: 0,
+        selected: false,
+        onSelect: () => {},
+        onConfirm: () => {},
+      },
+    });
+    expect(getByTestId('row-pinned')).toBeTruthy();
   });
 
   it('shows dimensions, size, and a screenshot badge for image rows', () => {
@@ -494,7 +544,7 @@ describe('ResultItem', () => {
     expect(getByRole('option').classList.contains('selected')).toBe(true);
   });
 
-  it('renders a single file basename-first with an extension badge and location', () => {
+  it('renders a single file basename-first with a file icon and location', () => {
     const { container } = render(ResultItem, {
       props: {
         item: sample({
@@ -512,15 +562,14 @@ describe('ResultItem', () => {
         onConfirm: () => {},
       },
     });
-    // The extension badge replaces the generic FILES kind-badge.
-    expect(container.querySelector('.kind-badge')?.textContent).toBe('PPTX');
+    expect(iconOf(container)).toBe('file');
     expect(container.querySelector('.preview.file .names')?.textContent).toBe(
       'quarterly-report.pptx',
     );
     expect(container.querySelector('.preview.file .context')?.textContent).toBe('Acme/Reports');
   });
 
-  it('falls back to a generic FILE badge for an unknown extension', () => {
+  it('omits the location when the file has no folder to show', () => {
     const { container } = render(ResultItem, {
       props: {
         item: sample({
@@ -534,11 +583,11 @@ describe('ResultItem', () => {
         onConfirm: () => {},
       },
     });
-    expect(container.querySelector('.kind-badge')?.textContent).toBe('FILE');
+    expect(iconOf(container)).toBe('file');
     expect(container.querySelector('.preview.file .context')).toBeNull();
   });
 
-  it('summarizes multiple files with a count badge, +N, and a common parent', () => {
+  it('summarizes multiple files with a stacked icon, +N, and a common parent', () => {
     const { container } = render(ResultItem, {
       props: {
         item: sample({
@@ -556,7 +605,7 @@ describe('ResultItem', () => {
         onConfirm: () => {},
       },
     });
-    expect(container.querySelector('.kind-badge')?.textContent).toBe('3');
+    expect(iconOf(container)).toBe('files');
     const names = container.querySelector('.preview.file .names')?.textContent ?? '';
     expect(names).toContain('quarterly-report.pptx');
     expect(names).toContain('budget.xlsx');
@@ -581,7 +630,7 @@ describe('ResultItem', () => {
         onConfirm: () => {},
       },
     });
-    expect(container.querySelector('.kind-badge')?.textContent).toBe('4');
+    expect(iconOf(container)).toBe('files');
     expect(container.querySelector('.preview.file .context.locations')?.textContent).toBe(
       '3 locations',
     );
@@ -718,10 +767,10 @@ describe('ResultItem layout', () => {
     const { container, rerender } = render(ResultItem, { props: { ...props, item } });
     expect(container.querySelector('.multi-mark')).toBeNull();
     await rerender({ ...props, item, multiActive: true, marked: true });
-    expect(container.querySelector('.multi-mark')?.textContent).toBe('✓');
+    expect(container.querySelector('.multi-mark.on svg')).toBeTruthy();
   });
 
-  it('shows a thumbnail for public image rows and the text badge otherwise', () => {
+  it('shows a thumbnail for public image rows and the kind icon otherwise', () => {
     const image = sample({ id: 'img-1', kind: 'image', sensitivity: 'Public' });
     const { getByTestId, unmount } = render(ResultItem, { props: { ...props, item: image } });
     const thumb = getByTestId('result-thumb') as HTMLImageElement;
@@ -734,10 +783,21 @@ describe('ResultItem layout', () => {
       props: { ...props, item: { ...image, sensitivity: 'Private' } },
     });
     expect(container.querySelector('[data-testid="result-thumb"]')).toBeNull();
-    expect(container.querySelector('.kind-badge')?.textContent).toBe('IMG');
+    expect(iconOf(container)).toBe('image');
   });
 
-  it('falls back to the text badge when the thumbnail cannot be loaded', async () => {
+  it('keeps the kind icon in the slot until the thumbnail has loaded', async () => {
+    const image = sample({ id: 'img-3', kind: 'image', sensitivity: 'Public' });
+    const { container, getByTestId } = render(ResultItem, { props: { ...props, item: image } });
+    const thumb = getByTestId('result-thumb');
+    expect(thumb.classList.contains('loaded')).toBe(false);
+    expect(iconOf(container)).toBe('image');
+    await fireEvent.load(thumb);
+    expect(thumb.classList.contains('loaded')).toBe(true);
+    expect(container.querySelector('[data-testid="row-kind-icon"]')).toBeNull();
+  });
+
+  it('falls back to the kind icon when the thumbnail cannot be loaded', async () => {
     vi.useFakeTimers();
     try {
       const image = sample({ id: 'img-2', kind: 'image', sensitivity: 'Public' });
@@ -753,7 +813,7 @@ describe('ResultItem layout', () => {
       await failOnce();
       await failOnce();
       expect(container.querySelector('[data-testid="result-thumb"]')).toBeNull();
-      expect(container.querySelector('.kind-badge')?.textContent).toBe('IMG');
+      expect(iconOf(container)).toBe('image');
     } finally {
       vi.useRealTimers();
     }

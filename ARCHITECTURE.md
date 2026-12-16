@@ -681,6 +681,28 @@ the WebView fetches `nagori-image://localhost/<entry_id>` like any other
 `Sensitivity::Private | Secret | Blocked` so secret imagery never
 reaches the WebView.
 
+**Source-app icons.** The palette's leading column and the preview footer
+fetch `nagori-image://localhost/app-icon/<entry_id>`, the icon of the app the
+entry was copied from (`apps/desktop/src-tauri/src/app_icon.rs`). On macOS
+the shell locates the app bundle by the recorded bundle id, or by the
+outermost `.app` around the recorded executable, and renders Finder's icon
+for it to a 44px PNG on a blocking thread (`nagori_platform_macos::app_icon_png`,
+bounded by a 2 s timeout). Each request reads only the entry's source and
+sensitivity (`SqliteStore::get_entry_source`), never its body or search
+document. The result — including "no bundle on disk" — is cached in memory
+per app (bundle id, else executable path) for up to 256 apps in a shared
+slot, so concurrent requests for rows from one app wait on a single render and
+later ones are served without touching `AppKit`; rows request their icon
+lazily, as they scroll into view.
+The icon names only the app, never the entry's content, so it is served
+whatever the sensitivity except for Blocked entries (403); eligibility is
+checked again after a cold render, and responses are `no-store`, so an answer
+never outlives the entry it was given for. Rendering runs inside an
+autorelease pool, since the blocking worker has none of its own. Other platforms
+answer 404, and the frontend does not ask off macOS; until an icon loads, or
+when it cannot, the row keeps its kind glyph in the same 22px slot, so
+rendering a result never waits for an icon.
+
 **Thumbnails.** Inline preview rows fetch
 `nagori-image://localhost/thumb/<entry_id>` instead of the original
 payload — the daemon's `nagori-daemon::thumbnails` module decodes,
@@ -1942,11 +1964,16 @@ not duplicate runtime logic.
 
 **Frontend layout** (`apps/desktop/src/app/components/`):
 
-- `Palette.svelte` — top-level container. Stacks `SearchBox` →
-  `FilterChips` → (`ResultList` + `PreviewPane`) → `StatusBar`. The body's
-  right column is shared: `ActionInspector.svelte` takes it over the preview
-  pane while the action inspector is open (and forces an expanded full-width
-  preview back to the list+panel split first). The selection is an index into
+- `Palette.svelte` — top-level container. Stacks `SearchBox` (with the
+  `FilterMenu` trigger and a settings button at the field's trailing edge) →
+  `FilterChips` → (`ResultList` + `PreviewPane`) → `StatusBar`. The window
+  is transparent and undecorated, so the palette draws its own rounded,
+  hairline-edged frame over an opaque surface; its `--palette-*` colour tokens
+  (one set per theme in `app.css`) are remapped onto the shared tokens for the
+  palette subtree only, leaving the Settings window's look alone. The action
+  menu (`ActionInspector.svelte`) floats over the palette rather than taking
+  a column, and its work view covers the whole frame, so the list and the
+  preview stay as they were underneath. The selection is an index into
   the result list, so each result set decides where the cursor lands
   (`searchQuery.svelte.ts`): a new query starts at the top, while a same-query
   refresh — a background capture's `clipboard_changed`, a pin toggle, a
@@ -1989,61 +2016,85 @@ not duplicate runtime logic.
   one reset that clears both the query and filters and returns focus to search.
   Loading and guidance use
   `role="status"`, while a settled error uses `role="alert"`.
-- `FilterChips.svelte` — single-line quick-filter row directly under the
-  search input. Composite filters that compose freely, split by cardinality:
-  the low-churn axes stay as one-click chips — a single-select date window
-  (*Today* / *Yesterday* / *Last 7 days* / *Last 30 days*) and a *Pinned*
-  toggle — while the high-cardinality axes collapse into `FilterDropdown`
-  menus so the row never wraps: multi-select content kinds (*Text* / *URL* /
-  *Code* / *Image* / *Files*, each mapping to one `ContentKind`) and a
-  single-select source app. The source-app options come from the
+- `FilterMenu.svelte` — one trigger at the search field's trailing edge
+  opens a panel holding every filter, so the resting palette spends no row on
+  them. Filters compose freely: a single-select date window (*Today* /
+  *Yesterday* / *Last 7 days* / *Last 30 days*, re-clicking the active one
+  clears it), multi-select content kinds (*Text* / *URL* / *Code* / *Image* /
+  *Files*, each mapping to one `ContentKind`), a single-select source app, and
+  a *Pinned* toggle. Choosing the source-app row swaps the panel's content for
+  the app list (with a back button, and a search field once there are more
+  than eight apps) instead of opening a second menu below it, so every row
+  stays inside the panel; the panel is capped to the window below the search
+  field and scrolls in a short window. The source-app options come from the
   `list_source_apps` command — every distinct source app in the live
   (non-blocked) history, most recently seen first, grouped over the partial
-  `idx_entries_source_app_name_live` index — rather than from the result page,
-  which only holds the rows that matched and collapses to the active app once
-  the filter applies. The list loads when the palette mounts and refreshes
-  each time the menu opens; the active app and any app on screen that the last
-  fetch predates are folded in. A leading *All apps*
-  row clears the selection, so the single-select axis has a discoverable reset
-  instead of an obscure re-click. Each dropdown folds its selection into the
-  trigger label (none → axis name, one → that value, many → `<axis> <n>`,
-  avoiding per-locale plural forms). A *Clear* control appears only while some
-  filter is active. All feed `currentFilters()` into every `searchClipboard`
-  call; the daemon's search-cache key compares the full `SearchFilters`
-  struct, so each combination caches independently. Re-clicking the active
-  date chip clears it.
-- `FilterDropdown.svelte` — reusable popover used by `FilterChips` for the
-  content-kind and source-app axes. A trigger button (`aria-haspopup="menu"`)
-  opens an opaque `--bg-overlay` menu of `menuitemcheckbox` (multi) or
-  `menuitemradio` (single) rows. It owns its own keyboard handling and stops
-  those keydowns from bubbling — the palette routes arrows / Enter / Escape at
-  the window level, so an un-stopped menu keystroke would otherwise move the
-  result selection or dismiss the palette (mirrors `ActionInspector`). Escape
-  closes only the menu; a click outside dismisses it. A menu longer than eight rows
-  opens with a search field focused (the source-app menu): typing narrows the
-  rows by a case-insensitive substring, rows marked `alwaysShown` (the *All
-  apps* reset) stay listed, ↓ / ↑ move between the field and the rows, and
-  Enter in the field picks the first match. The field stops every keydown so
-  typed characters never reach the palette's window-level shortcuts, and an
-  Enter that commits an IME candidate picks nothing.
-- `StatusBar.svelte` — entry count, last-search elapsed time, capture toggle,
-  diagnostic notices, and a separate persistent action row. Shortcut hints use
-  the same effective `buildBindings` result as the palette matcher, including
-  remaps and collision removal. The confirmation verb follows the current
-  behavior: paste, copy and return, combined copy, or opening a URL confirmation.
-  Preview, pin, actions, and settings remain available while warnings are shown.
-  The Accessibility indicator opens Settings on the Setup tab (`open_settings`
+  `idx_entries_source_app_name_live` index — rather than from the result
+  page, which only holds the rows that matched and collapses to the active app
+  once the filter applies. The list refreshes each time the panel or the app
+  list opens; the active app and any app on screen that the last fetch
+  predates are folded in, and a leading *All apps* row clears the selection.
+  The trigger shows how many conditions are in force. ↓ on the trigger opens
+  the panel on the first condition in force, arrows move between its
+  controls, Escape steps back from the app list and otherwise closes the panel
+  and returns focus to the trigger, and focus or a click leaving it closes
+  it. While open, every keydown in the menu — the trigger included — is
+  stopped so it never reaches the palette's window-level bindings, and an
+  Enter that commits an IME candidate picks nothing. All filters feed
+  `currentFilters()` into every `searchClipboard` call; the daemon's
+  search-cache key compares the full `SearchFilters` struct, so each
+  combination caches independently.
+- `FilterChips.svelte` — the conditions in force, shown under the search
+  field only while there are any: one chip per condition (the date window,
+  *Pinned*, each kind, the source app) with its own remove button, plus a
+  *Clear all* button once there are several and the "kept from last time"
+  note. Removing a chip moves focus to its neighbour; removing the last one
+  returns focus to the search field.
+- `lib/tooltip.ts` — the label for the palette's icon-only buttons (filter
+  menu, settings, pin, preview copy / expand / details, match stepping, chip
+  remove), in place of `title`, whose webview tooltip waits about a second.
+  It shows after 350ms (or on focus reached with Tab), at once for a
+  neighbour right after one was shown, from one body-level element kept
+  inside the window; it hides on scroll or when the window loses focus, and
+  is `aria-hidden` since it repeats the button's accessible name.
+- `StatusBar.svelte` — one 44px line: the recording state (which doubles as
+  the capture toggle, shown as a warning while paused), the number of rows
+  shown (worded as "shown", since the palette only knows the page it fetched,
+  not the size of the history), and diagnostic notices on the left; on the
+  right, what Enter will do and the action menu. The search timing is not
+  shown. Other shortcuts (pin, preview, multi-select, settings) keep working
+  without a hint; the mouse reaches them through the row, the search field's
+  settings button and the action menu, and the full-width preview gets a
+  footer button only while the side preview is not on screen. Shortcut hints
+  use the same effective `buildBindings` result as the palette matcher,
+  including remaps and collision removal. The confirmation verb follows the
+  current behavior: paste, copy and return, or opening a URL confirmation.
+  During multi-selection the right side swaps to the bulk copy (described as
+  saving the joined rows as a new item) and clearing the selection. The
+  Accessibility indicator opens Settings on the Setup tab (`open_settings`
   with a `route` hint → `nagori://navigate`). It uses the shared 5-state
-  `resolvePermissionUiState`, hiding once the grant lands and on `Unavailable`
-  platforms where there is no grant to request. Persistent paste-failure and
-  capture-skipped notices expand to show their localized reason and a settings
-  link; a separate × button dismisses them. Paste diagnostics take priority over
-  Accessibility warnings, followed by capture-skipped notices; an
-  `accessibilityMissing` failure folds into the Accessibility indicator. Warnings
-  never replace the action row.
-- `ResultItem.svelte` — kind-aware row renderer. URL rows emphasise the
-  domain and add a strong-brand badge (GitHub / YouTube / …) derived from
-  the hostname alone (`lib/urlCategory`, no network). Hover selects a row only
+  `resolvePermissionUiState`, hiding once the grant lands and on
+  `Unavailable` platforms where there is no grant to request. Persistent
+  paste-failure and capture-skipped notices expand to show their localized
+  reason and a settings link; a separate × button dismisses them. Paste
+  diagnostics take priority over Accessibility warnings, followed by
+  capture-skipped notices; an `accessibilityMissing` failure folds into the
+  Accessibility indicator. Warnings never hide the actions.
+- `ResultItem.svelte` — kind-aware row renderer. Every row is one 37px line
+  with a 22px leading column, so the text starts at the same x whatever the
+  kind: the column holds a picture when there is one (an image thumbnail, or
+  the swatch of a lone six-digit hex colour on a Public / Unknown row, see
+  `lib/colorCode`), otherwise the icon of the app the entry was copied from
+  (`SourceAppIcon.svelte`, macOS; see *Source-app icons*), and a kind glyph
+  of the same size while that loads or where there is none. The selected
+  row is an inset, rounded band with a hairline edge, distinct from the
+  lighter hover wash and from the focus ring drawn while the list holds
+  keyboard focus. A pinned row carries a gold pin beside its text, and the
+  pin toggle at the end of a row appears only while the pointer is on the
+  selected row, so a row reached with the keyboard stays clean. A named
+  entry leads with its name. URL rows show the host and path only — a
+  service name would read like the app the entry came from. Code rows show
+  their first line with text on it. Hover selects a row only
   when the pointer actually moves over it (`mousemove`, de-duplicated on screen
   position in `ResultList`), never on `mouseenter`: engines dispatch a
   synthetic move at the unchanged position when content scrolls under a
@@ -2052,21 +2103,24 @@ not duplicate runtime logic.
   Focusing a row selects it;
   arrow navigation moves DOM focus with the selection once focus is inside the
   result list, while navigation from search retains input focus. Rows and pin
-  buttons are disabled while the action inspector locks the list. Code rows show
-  a language badge sourced from the backend `language` (the same canonical
+  buttons are disabled while the action inspector locks the list. Without the
+  preview pane, code rows show a language badge sourced from the backend
+  `language` (the same canonical
   id the preview highlighter uses), falling back to a client-side sniff
   (`lib/codeLanguage`) only for legacy rows that predate detection. Image
   rows — which carry no body text — surface the probed `width×height`
   dimensions, the primary payload's byte size, and a *Screenshot* badge
   when the source app looks like a screenshot tool (`lib/screenshotSource`).
-  Public / Unknown image rows also replace the `IMG` badge with a small
-  cropped thumbnail from the same `/thumb/<id>` endpoint the preview uses
+  Public / Unknown image rows show a small cropped thumbnail in the leading
+  column, from the same `/thumb/<id>` endpoint the preview uses
   (`EntryThumbnail.svelte`, shared with the file-list preview): consecutive
   screenshots share a source, size and age, so the picture is the quickest
   way to tell them apart. The image is lazy-loaded, so only rows scrolled
   into view request (and, on a cache miss, generate) a thumbnail; it retries
-  the endpoint's 503 a couple of times and falls back to the text badge.
-  Other sensitivities keep the badge, since the endpoint refuses them.
+  the endpoint's 503 a couple of times and falls back to the kind glyph; the
+  glyph holds the slot until the picture has loaded, so a pending or failed
+  thumbnail never shows a broken-image placeholder.
+  Other sensitivities keep the glyph, since the endpoint refuses them.
   A small reason chip surfaces the strongest *match* signal (*Exact* /
   *Prefix* / *Match* / *Text* / *Fuzzy* / *Semantic*) for query-driven
   rows; recent-listing rows stay chip-free since their only reason is
@@ -2114,10 +2168,9 @@ not duplicate runtime logic.
   version and stay silent) and multi-selection changes. Empty results are left
   to the empty state's own status message, and paging to the list footer, so
   no change is announced twice. While rows are multi-selected, the status bar
-  shows a selection bar with the count, an explicit *Copy in list order (n)*
-  button (the join runs top to bottom as listed, which can be the reverse of
-  copy order) and *Clear selection*, and the footer hints offer the
-  multi-select toggle so the mode is discoverable by mouse.
+  shows the count, an explicit *Copy in list order (n)* button (the join runs
+  top to bottom as listed, which can be the reverse of copy order) and *Clear
+  selection*; each selected row shows a check in its leading column.
 - Placement and size (`commands/window_commands.rs`, `Palette.svelte`). Each
   open centres the palette on the monitor under the cursor — not the active
   window's: that needs per-platform window-list access (and Wayland withholds
@@ -2128,8 +2181,10 @@ not duplicate runtime logic.
   the window (`fit_centered`, unit-tested). The *Visible rows* setting is a
   height: on mount, whenever the setting changes, and on every show the
   palette measures its chrome (search box, filters, status bar) and asks
-  `fit_palette_height` for that plus `rows × 3rem`; the backend clamps it to
-  the work area and re-centres, so the configured rows show without scrolling
+  `fit_palette_height` for that plus `rows × 37px` (twelve rows by default;
+  an upgrade moves a setting still at the old default of eight, sized for
+  48px rows, to twelve); the backend clamps it to the work area and
+  re-centres, so the configured rows show without scrolling
   where the screen has room, a tall setting on a small screen still fits, and
   a window shrunk on a small screen grows back on a larger one. A notice
   appearing in the status bar does not re-fit the window.
@@ -2201,7 +2256,22 @@ not duplicate runtime logic.
   offering the search again.
 - `PreviewPane.svelte` — hydrates full preview lazily through
   `get_entry_preview` (head+tail-truncated at 128 KiB / 4 000 lines so the
-  end of large bodies stays visible). Includes a token-based syntax
+  end of large bodies stays visible). The header names what the body is
+  (the language for code, otherwise the kind) and carries a copy button —
+  copy only, never a paste, whatever the auto-paste setting; it calls
+  `copy_entry_in_palette`, the palette copy without the hide (same session
+  check), so the palette stays open and the button turns into a check for a
+  moment instead; hidden during
+  multi-selection and for Blocked entries — beside the full-width preview
+  toggle. The header names a
+  localized kind rather than the preview's title, which is derived from the
+  body. The body sits on the pane without a card of its own, so a short entry
+  leaves the space below it empty, and the source app and age rest at the
+  bottom of the pane. The technical fields (id, sensitivity, the size summary
+  — lines and bytes, image dimensions and format, file count — and the match
+  reasons) are opened from a button at the end of that row.
+  A lone six-digit hex colour on a Public / Unknown entry is shown as a large
+  swatch with its value. Includes a token-based syntax
   highlighter for `code` kinds. The same query match the result row marks
   is visible in the full body: `lib/highlightQuery` computes the match
   ranges (capping its own scan at 32 KiB so a large body stays bounded),
@@ -2302,47 +2372,69 @@ not duplicate runtime logic.
   frequency / pin boosts the row chip omits is recoverable) — fold into a
   collapsed **Details** disclosure so the resting pane leads with the body
   rather than diagnostics.
-- `ActionInspector.svelte` — a hotkey-triggered **docked panel** that runs
-  actions against the selected entry. It is not a modal: opening it (the
-  `open-actions` binding) takes the palette body's right column in place of
-  `PreviewPane.svelte` and hands it back the moment it closes, so the target
-  stays beside its source row and long results read against full panel height
-  rather than the bottom of an 80vh overlay. While it is open the result list
-  becomes a read-only reference surface — the target row lifts and the rest
-  recede, and hover, row clicks, and the per-row pin button are all inert, so a
-  stray mouse move or click can't silently re-target (and cancel a running
-  action or discard a finished result) or tear down the palette; ↑/↓ stay the
-  deliberate re-target path and Escape returns to live browsing. It composes
-  `CompactPreview.svelte` (the target's kind / source / time and a short
-  snippet, kept visible so the user always sees what they are acting on),
-  `ActionPicker.svelte` (one flat list mixing the deterministic quick actions
-  — Summarize first sentence, Format JSON, Extract tasks, Redact secrets —
-  with the availability-gated, model-backed AI actions — *Summarize*,
-  *Rewrite*, *Format as Markdown*, *Organize tasks*, *Explain code* — each
-  marked with a small `AI` badge instead of a label prefix), and
+- `ActionInspector.svelte` — the actions for the selected entry, in two
+  views of one non-modal surface inside the palette (never a separate
+  window, so the palette's focus, paste target and session stay as they
+  are). The **menu** opens on the `open-actions` binding as a 330px popover
+  in the palette's lower right, free to cover the footer and the end of the
+  search field so a dozen 34px rows fit without scrolling, while the list
+  stays in sight (the menu repeats neither a title nor the target, which
+  the selected row already shows): one column of rows, each with its own
+  line glyph, focused on the first action that can run. ↑/↓, Home and End move between the runnable
+  rows, Enter runs one, Escape or a press outside closes the menu, and
+  closing hands the focus back to where it was when the menu opened (the
+  footer button, the search field), so a following Enter cannot reach the
+  palette's confirm. With a dozen actions at most there is no search
+  field. Once an action has something to show — a run, a result, an
+  error, a form — the **work view** covers the whole palette with a back
+  button and the action's name: a transform result sits beside the
+  original body (the preview's text, or the image for text recognition),
+  while editing the entry's own body, a filled template and the naming
+  form use the full width. The original is the preview's text, so when
+  the preview had to cut the body down it is marked *Partly shown* (the
+  action itself ran on the whole body). Escape in the work view cancels a running
+  stream first, then returns to the menu, focused on the action it came
+  from (a cancelled stream with nothing to show lands there too). Tab
+  cycles within the open view, and a key that still reaches the palette
+  from outside it (focus dropped to the body) is sent back to it rather
+  than moving the selection or pasting; only Escape and the
+  `open-actions` chord act from there. While either view is open the
+  result list is a read-only reference surface — hover, row clicks, and
+  the per-row pin button are inert, so a stray mouse move or click can't
+  silently re-target (and cancel a running action or discard a finished
+  result) or tear down the palette. It
+  composes `CompactPreview.svelte` (the target's localized kind, source and
+  time with a short snippet), `ActionPicker.svelte` (the rows, mixing the
+  deterministic quick actions — Summarize first sentence, Format JSON,
+  Extract tasks, Redact secrets — with the availability-gated,
+  model-backed AI actions — *Summarize*, *Rewrite*, *Format as Markdown*,
+  *Organize tasks*, *Explain code* — each AI row marked with a small `AI`
+  badge). Only actions that apply are listed: one that does not fit the
+  target's content kind is left out, so an image shows image actions and
+  code shows code actions, and the AI actions are left out altogether when
+  AI is turned off (or not set up) in Settings — read from the settings
+  already loaded, so those rows never show as *checking* first and then
+  vanish under the pointer when the availability probe answers. One that applies but cannot
+  run for now — a masked body, AI still getting ready or unavailable on the
+  system — is listed after the rest, disabled, with its reason under its
+  label (said once under the list when every AI row shares it). It also uses
   `ActionRunPanel.svelte` (a single `idle / running / result / error` work
-  area that grows to fill the panel). Streaming AI partials and the final
+  area that grows to fill the view). Streaming AI partials and the final
   result land in that one area, so the output never jumps position on
   completion; the AI actions stream over the `nagori://ai/*` events, and a
   fast deterministic run skips the running indicator (shown only once it
-  outlives ~120 ms). Actions that can run on the target come first and the
-  rest follow, still listed with their reason; while the availability probe
-  is in flight the AI buttons read *checking* and keep their place, so the
-  grid does not reshuffle when it answers. Each AI button is disabled with a
-  reason when its action is unavailable: the backend's remediation hint
-  when there is one, otherwise one derived from the per-action status (off
-  in Settings, the on-device model still getting ready, an unsupported
-  language, or generally unavailable). When nothing in the list applies to
-  the target's content kind (an image or a file list), a visible note says
-  so instead of leaving it to per-button tooltips. The panel is a focusable non-modal
-  `role="dialog"` that stops keydowns from leaking into the palette's
-  window handler while focused. Escape cancels an in-flight stream and
-  otherwise closes the panel; pressing the `open-actions` chord again
-  toggles it shut (cancelling any run, unlike Escape's cancel-then-stay).
-  Opening is not keyboard-only: the *Actions* button in the preview-pane
-  header and the clickable ⌘K hint in the status bar both call the same
-  open path, so the entry gesture matches the mouse-driven action
-  selection. The result shows *Paste*, *Copy* and *Save as new entry*.
+  outlives ~120 ms). While the availability probe is in flight the AI
+  buttons read *checking* and keep their place, so the list does not
+  reshuffle when it answers. An AI button that cannot run gives the
+  backend's remediation hint when there is one, otherwise one derived from
+  the per-action status (the on-device model still getting ready, an
+  unsupported language, or generally unavailable). Either view is a focusable
+  non-modal `role="dialog"` that stops keydowns from leaking into the
+  palette's window handler while focused; pressing the `open-actions` chord
+  again closes it outright (cancelling any run, unlike Escape's step back).
+  Opening is not keyboard-only: the status bar's actions button (which
+  toggles the menu) and the row context menu's *Actions…* item call the same
+  open path. The result shows *Paste*, *Copy* and *Save as new entry*.
   *Paste* (`paste_text_from_palette`) and *Copy* (`copy_text_from_palette`)
   publish the text through the daemon's clipboard lease
   (`ClipboardLease::publish_text`) instead of `navigator.clipboard`: the
@@ -2353,13 +2445,13 @@ not duplicate runtime logic.
   (`save_ai_result`) stays the one way to keep it. On Wayland, where the
   adapter does not track its own writes, the capture loop still records
   the copied result. The last result of the palette session is kept
-  (`stores/actionResult`): closing the inspector or stepping to another row
-  and back restores it under a *Previous result* heading, and the palette
-  forgets it when it hides.
+  (`stores/actionResult`): after closing the menu or stepping to another row
+  and back, the menu offers it as its first row, *Previous result*, which
+  reopens it under that heading; the palette forgets it when it hides.
   Copy/save failures appear as separate inline `role="alert"` messages while
   the result and its buttons stay available for retry. Retrying clears that
-  operation's error; starting another quick/AI action, changing target, or
-  closing the panel clears the feedback. Run and attempt tokens prevent late
+  operation's error; going back to the menu, starting another action,
+  changing target, or closing clears the feedback. Run and attempt tokens prevent late
   copy/save completions or success timers from changing a newer result's state.
   A settled result can be edited in place: *Edit* swaps the result for a
   textarea whose text the result buttons then use, so a translated name or a
@@ -2415,16 +2507,17 @@ not duplicate runtime logic.
   own copy / cut of a filled text is routed through the same path as *Copy*,
   so it is size-checked and kept out of the history like the button; a cut
   removes the selection only after the copy succeeded. Closing the form hands
-  focus to the filled text's editor (or the panel on cancel), so the next
-  Enter stays inside the inspector instead of reaching the palette's paste. Cancelling, re-targeting, or closing the
+  focus to the filled text's editor (or, on cancel, to the menu's first
+  action), so the next Enter stays inside the inspector instead of reaching
+  the palette's paste. Cancelling, re-targeting, or closing the
   inspector drops the typed values.
   Clearing the whole history is not offered here — that destructive action
   lives on the tray menu and the palette's own `clear-history` chord, both
   behind the confirmation dialog described below.
 - `EntryContextMenu.svelte` — a right-click context menu on a result row that
   surfaces the per-entry actions for mouse-driven use: *Paste*, *Copy*, *Paste
-  as…*, *Pin* / *Unpin*, *Actions…* (opens `ActionInspector.svelte` anchored to
-  that row by id), and *Delete*. The *Paste as…* row appears only when the entry
+  as…*, *Pin* / *Unpin*, *Actions…* (opens `ActionInspector.svelte` on that
+  row, re-anchored by id), and *Delete*. The *Paste as…* row appears only when the entry
   has ≥2 distinct pasteable formats (`offersPasteFormatChoice`, derived
   synchronously from the row's `representationSummary` so the menu opens without
   an IPC) and, unlike the ⇧⌘⏎ chord, **always** opens the representation picker
@@ -2443,7 +2536,7 @@ not duplicate runtime logic.
   a matching guard in `App.svelte` as belt-and-suspenders), and dismisses on
   outside click / Escape / blur through document-capture listeners (capture so an
   outside right-click can immediately re-open the menu on another row). While the
-  action inspector owns the column the list is a read-only reference surface, so a
+  action menu is open the list is a read-only reference surface, so a
   right-click there is suppressed entirely (mirrors the frozen hover / click).
   With auto-paste disabled, the output labels become *Copy and return* and
   *Copy as…*; both keep the same format-selection behavior and respect the setting.
@@ -3389,7 +3482,9 @@ under 80 ms for 100k text entries on a developer machine.
   re-asserts the same gate before serving a cached row, and the
   generator refuses to write a thumbnail for non-Public sensitivities,
   so the derived raster cache cannot become a side-channel for
-  classified content.
+  classified content. The `/app-icon/<id>` branch serves only the icon of
+  the source app, which carries nothing of the entry's content, and refuses
+  Blocked entries.
 - **Image payload validation** — external clipboard producers freely
   label arbitrary bytes as `image/*`, so the workspace treats every
   raster payload as untrusted. `nagori_core::image_signature::detect`

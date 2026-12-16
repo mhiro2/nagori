@@ -50,6 +50,7 @@ fn main() {
             "paste_entry_representation_from_palette",
             "list_paste_options",
             "copy_entry_from_palette",
+            "copy_entry_in_palette",
             "copy_text_from_palette",
             "paste_text_from_palette",
             "notify_paste_failure",

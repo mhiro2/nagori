@@ -499,3 +499,37 @@ async fn upgrade_rewrites_timestamps_to_fixed_width() {
         "rewritten rows still parse"
     );
 }
+
+#[tokio::test]
+async fn upgrade_raises_only_the_old_default_palette_row_count() {
+    use nagori_core::{AppSettings, SettingsRepository};
+
+    for (stored, expected) in [(8, 12), (10, 10), (3, 3)] {
+        let temp = tempfile::tempdir().unwrap();
+        let db_path = temp.path().join("nagori.sqlite");
+        {
+            let store = SqliteStore::open(&db_path).unwrap();
+            store
+                .save_settings(AppSettings {
+                    palette_row_count: stored,
+                    ..AppSettings::default()
+                })
+                .await
+                .unwrap();
+            store
+                .conn()
+                .unwrap()
+                .execute_batch("PRAGMA user_version = 110;")
+                .unwrap();
+        }
+
+        let store = SqliteStore::open(&db_path).unwrap();
+        let (settings, revision) = store.get_settings_with_revision().await.unwrap();
+        assert_eq!(settings.palette_row_count, expected, "stored {stored}");
+        assert_eq!(
+            revision,
+            if stored == 8 { 2 } else { 1 },
+            "only a rewritten row moves its revision"
+        );
+    }
+}

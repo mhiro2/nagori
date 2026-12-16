@@ -163,7 +163,10 @@ const availability = (actionsAvailable: boolean): AiAvailability => ({
   actions: TEXT_ACTIONS.map((action) => {
     const entry: AiAvailability['actions'][number] = {
       action,
-      status: actionsAvailable ? 'available' : 'disabled_by_settings',
+      // Unavailable here means the OS side (Apple Intelligence off), which
+      // keeps the actions listed with a reason; turned off in Nagori's own
+      // settings is covered separately.
+      status: actionsAvailable ? 'available' : 'os_unavailable',
       available: actionsAvailable,
     };
     if (!actionsAvailable) {
@@ -246,20 +249,52 @@ describe('ActionInspector', () => {
     expect(getAiAvailability).not.toHaveBeenCalled();
   });
 
-  it('shows the target summary for the selected entry', () => {
-    const { getByTestId } = render(ActionInspector, {
+  it('names the target in a form view, its kind in the interface language', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getEntryLabel).mockResolvedValueOnce(null);
+    const { getByTestId, queryByTestId } = render(ActionInspector, {
       props: { open: true, target: sample({ preview: 'hello there' }), onClose: () => {} },
     });
+    // The menu leaves the target to the list behind it.
+    expect(queryByTestId('action-target')).toBeNull();
+    await user.click(getByTestId('entry-name'));
+    await flush();
     const target = getByTestId('action-target');
     expect(within(target).getByText('hello there')).toBeTruthy();
+    // The kind is named in the interface language, as in the preview.
+    expect(within(target).getByText('Text')).toBeTruthy();
   });
 
-  it('invokes onClose when the close button is clicked', async () => {
+  it('shows a transform result beside the original body', async () => {
+    const user = userEvent.setup();
+    vi.mocked(runQuickAction).mockResolvedValue({ text: '{\n  "a": 1\n}', warnings: [] });
+    const { getByTestId, findByTestId, queryByTestId } = render(ActionInspector, {
+      props: {
+        open: true,
+        target: sample({ preview: '{"a":1}' }),
+        sourceText: '{"a":1}',
+        onClose: () => {},
+      },
+    });
+    await user.click(getByTestId('quick-FormatJson'));
+    await findByTestId('action-result');
+    expect(getByTestId('action-source').textContent).toContain('{"a":1}');
+    // The entry's own body in the editor has no "before" to compare with.
+    await user.click(getByTestId('action-back'));
+    vi.mocked(getEditableEntryText).mockResolvedValueOnce('{"a":1}');
+    await user.click(getByTestId('entry-edit'));
+    await findByTestId('action-result-editor');
+    expect(queryByTestId('action-source')).toBeNull();
+  });
+
+  it('invokes onClose from the close button of the work view', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
+    vi.mocked(runQuickAction).mockResolvedValue({ text: 'done', warnings: [] });
     const { getByTestId, container } = render(ActionInspector, {
       props: { open: true, target: sample(), onClose },
     });
+    await user.click(getByTestId('quick-FormatJson'));
     const closeBtn = container.querySelector('.close');
     expect(closeBtn).toBeTruthy();
     expect(getByTestId('action-inspector')).toBeTruthy();
@@ -403,32 +438,33 @@ describe('ActionInspector', () => {
 
   it('disables the AI button with a reason when it is unavailable', async () => {
     vi.mocked(getAiAvailability).mockResolvedValue(availability(false));
-    const { getByTestId, getByText } = render(ActionInspector, {
+    const { getByTestId } = render(ActionInspector, {
       props: { open: true, target: sample(), onClose: () => {} },
     });
     await flush();
     expect((getByTestId('ai-Summarize') as HTMLButtonElement).disabled).toBe(true);
-    // The remediation hint for the disabled state is surfaced.
-    expect(
-      getByText('Enable Apple Intelligence in System Settings to use AI actions.'),
-    ).toBeTruthy();
+    // The remediation hint for the disabled state is surfaced once under the
+    // list (and as each row's tooltip), not repeated on every row.
+    expect(getByTestId('actions-ai-reason').textContent).toBe(
+      'Enable Apple Intelligence in System Settings to use AI actions.',
+    );
+    expect(within(getByTestId('ai-Summarize')).queryByText(/Enable Apple Intelligence/)).toBeNull();
+    expect(getByTestId('ai-Summarize').getAttribute('title')).toBe(
+      'Enable Apple Intelligence in System Settings to use AI actions.',
+    );
   });
 
-  it('disables every content action with a reason for an image target', async () => {
+  it('lists only the actions that apply to an image target', async () => {
     const { getByTestId } = render(ActionInspector, {
       props: { open: true, target: sample({ kind: 'image' }), onClose: () => {} },
     });
     await flush();
-    const picker = getByTestId('action-picker');
-    const buttons = within(picker)
+    const keys = within(getByTestId('action-picker'))
       .getAllByRole('button')
-      .filter((btn) => btn.dataset.testid !== 'entry-name');
-    expect(buttons.length).toBeGreaterThan(0);
-    for (const btn of buttons) {
-      expect((btn as HTMLButtonElement).disabled).toBe(true);
-      expect(btn.getAttribute('title')).toBe("Actions don't apply to images.");
-    }
-    // Any entry can be named, an image included.
+      .map((btn) => btn.dataset.testid);
+    // Any entry can be named, an image included; the text actions are left
+    // out rather than listed as disabled.
+    expect(keys).toEqual(['entry-name']);
     expect((getByTestId('entry-name') as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -471,6 +507,7 @@ describe('ActionInspector', () => {
     // A transform result is editable too, but it is not the entry's body, so
     // it can only be pasted, copied or saved as a new item.
     vi.mocked(runQuickAction).mockResolvedValue({ text: 'result body', warnings: [] });
+    await user.click(getByTestId('action-back'));
     await user.click(getByTestId('quick-FormatJson'));
     expect(queryByTestId('action-update-entry')).toBeNull();
     await user.click(getByRole('button', { name: /^Edit$/ }));
@@ -490,6 +527,7 @@ describe('ActionInspector', () => {
     vi.mocked(getEditableEntryText).mockImplementationOnce(
       () => new Promise<string>((resolve) => (finish = resolve)),
     );
+    await user.click(getByTestId('action-back'));
     await user.click(getByTestId('entry-edit'));
     expect(queryByTestId('action-result-editor')).toBeNull();
     expect(queryByTestId('action-result')).toBeNull();
@@ -522,7 +560,8 @@ describe('ActionInspector', () => {
     expect(reloadPreview).not.toHaveBeenCalled();
 
     vi.mocked(recognizeImageText).mockResolvedValue({ text: '  ', lines: [], masked: false });
-    await user.click(extract);
+    await user.click(getByTestId('action-back'));
+    await user.click(getByTestId('entry-extract-text'));
     expect(getByRole('alert').textContent).toBe('No text was found in this image.');
 
     // Text that masked the image refreshes the list and the preview.
@@ -531,7 +570,8 @@ describe('ActionInspector', () => {
       lines: [],
       masked: true,
     });
-    await user.click(extract);
+    await user.click(getByTestId('action-back'));
+    await user.click(getByTestId('entry-extract-text'));
     expect(refreshCurrent).toHaveBeenCalled();
     expect(reloadPreview).toHaveBeenCalledWith('entry-id');
     vi.mocked(imageTextRecognitionSupported).mockReturnValue(false);
@@ -539,13 +579,13 @@ describe('ActionInspector', () => {
 
   it('offers text extraction only for readable images on a supporting host', async () => {
     vi.mocked(imageTextRecognitionSupported).mockReturnValue(true);
-    const { getByTestId, rerender } = render(ActionInspector, {
+    const { getByTestId, queryByTestId, rerender } = render(ActionInspector, {
       props: { open: true, target: sample(), onClose: () => {} },
     });
     await flush();
     const extract = (): HTMLButtonElement => getByTestId('entry-extract-text') as HTMLButtonElement;
-    expect(extract().disabled).toBe(true);
-    expect(extract().getAttribute('title')).toBe('Only images carry text to extract.');
+    // Not an image: the action is left out.
+    expect(queryByTestId('entry-extract-text')).toBeNull();
     await rerender({
       open: true,
       target: sample({ kind: 'image', sensitivity: 'Private' }),
@@ -709,6 +749,7 @@ describe('ActionInspector', () => {
       vi.mocked(getEditableEntryText).mockImplementationOnce(
         () => new Promise<string>((resolve) => (finish = resolve)),
       );
+      await user.click(getByTestId('action-back'));
       await user.click(getByTestId('entry-edit'));
       expect(queryByTestId('action-result-editor')).toBeNull();
       expect(queryByRole('button', { name: 'Save as new entry' })).toBeNull();
@@ -840,10 +881,12 @@ describe('ActionInspector', () => {
       await flush();
       expect(document.activeElement).toBe(getByTestId('action-result-editor'));
 
+      await user.click(getByTestId('action-back'));
       await user.click(getByTestId('entry-fill-template'));
       await user.click(getByRole('button', { name: 'Cancel' }));
       await flush();
-      expect(document.activeElement).toBe(getByTestId('action-inspector'));
+      // Cancelling returns to the menu, on its first action.
+      expect(document.activeElement).toBe(getByTestId('entry-name'));
     });
 
     it('accepts a whitespace-only value and clears a stale size error on input', async () => {
@@ -950,18 +993,16 @@ describe('ActionInspector', () => {
   });
 
   it('leaves only Redact secrets runnable for a URL target', async () => {
-    const { getByTestId } = render(ActionInspector, {
+    const { getByTestId, queryByTestId } = render(ActionInspector, {
       props: { open: true, target: sample({ kind: 'url' }), onClose: () => {} },
     });
     await flush();
     // Redacting a token-bearing URL is meaningful, so that one stays enabled.
     expect((getByTestId('quick-RedactSecrets') as HTMLButtonElement).disabled).toBe(false);
-    // The text transforms would mangle a bare URL, so they are gated off.
-    const gated = getByTestId('quick-FormatJson') as HTMLButtonElement;
-    expect(gated.disabled).toBe(true);
-    expect(gated.getAttribute('title')).toBe("This action doesn't apply to URLs.");
+    // The text transforms would mangle a bare URL, so they are left out.
+    expect(queryByTestId('quick-FormatJson')).toBeNull();
     for (const action of TEXT_ACTIONS) {
-      expect((getByTestId(`ai-${action}`) as HTMLButtonElement).disabled).toBe(true);
+      expect(queryByTestId(`ai-${action}`)).toBeNull();
     }
   });
 
@@ -1038,6 +1079,7 @@ describe('ActionInspector', () => {
 
     expect(await findByText('Quick answer')).toBeTruthy();
     // The run is over, so the actions are usable again.
+    await user.click(getByTestId('action-back'));
     expect((getByTestId('ai-Summarize') as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -1059,6 +1101,7 @@ describe('ActionInspector', () => {
     await flush();
 
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('model failed');
+    await user.click(getByTestId('action-back'));
     expect((getByTestId('ai-Summarize') as HTMLButtonElement).disabled).toBe(false);
   });
 
@@ -1077,7 +1120,7 @@ describe('ActionInspector', () => {
 
     expect(queryByText('not mine')).toBeNull();
     // Still waiting on its own run.
-    expect((getByTestId('ai-Summarize') as HTMLButtonElement).disabled).toBe(true);
+    expect(getByTestId('action-run').textContent).toContain('Generating');
     handlers[AI_EVENTS.aiDone]?.({ requestId: 'req-mine', finalText: 'mine', warnings: [] });
     await flush();
     expect(queryByText('mine')).toBeTruthy();
@@ -1191,11 +1234,103 @@ describe('ActionInspector', () => {
     expect(getByText('Quick actions require the Tauri runtime.')).toBeTruthy();
   });
 
-  it('auto-focuses the panel when opened', () => {
+  it('focuses the first action when opened, and walks the rows with the arrow keys', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getAiAvailability).mockResolvedValue(availability(false));
     const { getByTestId } = render(ActionInspector, {
       props: { open: true, target: sample(), onClose: () => {} },
     });
-    expect(document.activeElement).toBe(getByTestId('action-inspector'));
+    await flush();
+    expect(document.activeElement).toBe(getByTestId('entry-name'));
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(getByTestId('entry-edit'));
+    await user.keyboard('{ArrowUp}{ArrowUp}');
+    expect(document.activeElement).toBe(getByTestId('entry-name'));
+    // End stops on the last action that can run: the unavailable AI ones
+    // are listed after it but skipped.
+    await user.keyboard('{End}');
+    expect(document.activeElement).toBe(getByTestId('quick-RedactSecrets'));
+    await user.keyboard('{Home}');
+    expect(document.activeElement).toBe(getByTestId('entry-name'));
+  });
+
+  it('moves into the editor when a result is edited, and keeps Tab inside', async () => {
+    const user = userEvent.setup();
+    vi.mocked(runQuickAction).mockResolvedValue({ text: 'formatted', warnings: [] });
+    const { getByTestId, getByRole, findByText } = render(ActionInspector, {
+      props: { open: true, target: sample(), onClose: () => {} },
+    });
+    await user.click(getByTestId('quick-FormatJson'));
+    await findByText('formatted');
+    getByRole('button', { name: /^Edit$/ }).focus();
+    await user.keyboard('{Enter}');
+    await flush();
+    expect(document.activeElement).toBe(getByTestId('action-result-editor'));
+    // Tab from the last control wraps to the first one in the view.
+    getByRole('button', { name: /^Paste$/ }).focus();
+    await user.tab();
+    expect(document.activeElement).toBe(getByTestId('action-back'));
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(getByRole('button', { name: /^Paste$/ }));
+  });
+
+  it('lets a pending form give way to the previous result', async () => {
+    const user = userEvent.setup();
+    vi.mocked(runQuickAction).mockResolvedValue({ text: 'kept', warnings: [] });
+    let finishLabel: ((label: null) => void) | undefined;
+    vi.mocked(getEntryLabel).mockImplementationOnce(
+      () => new Promise((resolve) => (finishLabel = resolve)),
+    );
+    const { getByTestId, findByText, queryByTestId } = render(ActionInspector, {
+      props: { open: true, target: sample(), onClose: () => {} },
+    });
+    await user.click(getByTestId('quick-FormatJson'));
+    await findByText('kept');
+    await user.click(getByTestId('action-back'));
+    await user.click(getByTestId('entry-name'));
+    await user.click(getByTestId('entry-previous-result'));
+    finishLabel?.(null);
+    await flush();
+    expect(getByTestId('action-result').textContent).toBe('kept');
+    expect(queryByTestId('entry-label-form')).toBeNull();
+  });
+
+  it('comes back to the menu on the AI action whose stream was cancelled', async () => {
+    const user = userEvent.setup();
+    vi.mocked(startAiAction).mockResolvedValue('req-cancel');
+    const { getByTestId } = render(ActionInspector, {
+      props: { open: true, target: sample(), onClose: () => {} },
+    });
+    await flush();
+    await user.click(getByTestId('ai-Rewrite'));
+    await flush();
+    await user.keyboard('{Escape}');
+    expect(cancelAiAction).toHaveBeenCalledWith('req-cancel');
+    handlers[AI_EVENTS.aiCancelled]?.({ requestId: 'req-cancel' });
+    await flush();
+    expect(getByTestId('action-inspector').dataset.view).toBe('menu');
+    expect(document.activeElement).toBe(getByTestId('ai-Rewrite'));
+  });
+
+  it('runs the focused action on Enter and steps back to the menu on Escape', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    vi.mocked(runQuickAction).mockResolvedValue({ text: 'formatted', warnings: [] });
+    const { getByTestId, findByText } = render(ActionInspector, {
+      props: { open: true, target: sample(), onClose },
+    });
+    await flush();
+    getByTestId('quick-FormatJson').focus();
+    await user.keyboard('{Enter}');
+    expect(await findByText('formatted')).toBeTruthy();
+    expect(getByTestId('action-inspector').dataset.view).toBe('work');
+    expect(document.getElementById('action-inspector-title')?.textContent).toBe('Format JSON');
+    await user.keyboard('{Escape}');
+    await flush();
+    expect(getByTestId('action-inspector').dataset.view).toBe('menu');
+    expect(onClose).not.toHaveBeenCalled();
+    // Back on the action it came from.
+    expect(document.activeElement).toBe(getByTestId('quick-FormatJson'));
   });
 
   it('invokes onClose when Escape is pressed while idle', async () => {
@@ -1204,7 +1339,8 @@ describe('ActionInspector', () => {
     const { getByTestId } = render(ActionInspector, {
       props: { open: true, target: sample(), onClose },
     });
-    expect(document.activeElement).toBe(getByTestId('action-inspector'));
+    await flush();
+    expect(getByTestId('action-inspector').contains(document.activeElement)).toBe(true);
     await user.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -1222,7 +1358,8 @@ describe('ActionInspector', () => {
         matchesToggle: (e: KeyboardEvent) => e.key === 'k' && e.metaKey,
       },
     });
-    expect(document.activeElement).toBe(getByTestId('action-inspector'));
+    await flush();
+    expect(getByTestId('action-inspector').contains(document.activeElement)).toBe(true);
     await user.keyboard('{Meta>}k{/Meta}');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -1304,6 +1441,7 @@ describe('ActionInspector', () => {
       await user.click(getByTestId('quick-FormatJson'));
       await user.click(getByRole('button', { name: 'Save as new entry' }));
       await findByRole('alert');
+      await user.click(getByTestId('action-back'));
       await user.click(getByTestId(action));
 
       expect(queryByRole('alert')).toBeNull();
@@ -1398,15 +1536,20 @@ describe('ActionInspector', () => {
     await user.click(getByTestId('quick-FormatJson'));
     await findByText('result body');
 
-    // Closing and reopening on the same entry brings the result back...
+    // Closing and reopening on the same entry offers the result back as the
+    // menu's first row...
     await rerender({ ...props, open: false });
     await rerender(props);
+    expect(queryByTestId('action-result')).toBeNull();
+    await user.click(getByTestId('entry-previous-result'));
     expect(getByTestId('action-result').textContent).toBe('result body');
     expect(getByTestId('action-result-status').textContent).toBe('Previous result');
-    // ...another entry starts clean, and stepping back restores it again.
+    // ...another entry has nothing to offer, and stepping back offers it again.
     await rerender({ ...props, target: sample({ id: 'b' }) });
     expect(queryByTestId('action-result')).toBeNull();
+    expect(queryByTestId('entry-previous-result')).toBeNull();
     await rerender(props);
+    await user.click(getByTestId('entry-previous-result'));
     expect(getByTestId('action-result').textContent).toBe('result body');
 
     await user.click(getByRole('button', { name: /^Copy$/ }));
@@ -1429,16 +1572,19 @@ describe('ActionInspector', () => {
     expect(getByTestId('action-result').textContent).toBe('result body');
   });
 
-  it('explains AI turned off in Settings when the backend gives no remediation', async () => {
+  it('leaves the AI actions out when they are turned off in Settings', async () => {
     const off = availability(false);
-    for (const entry of off.actions) delete entry.remediation;
+    for (const entry of off.actions) {
+      delete entry.remediation;
+      entry.status = 'disabled_by_settings';
+    }
     vi.mocked(getAiAvailability).mockResolvedValue(off);
-    const { findByTestId } = render(ActionInspector, {
+    const { queryByTestId } = render(ActionInspector, {
       props: { open: true, target: sample(), onClose: () => {} },
     });
-    expect((await findByTestId('actions-ai-reason')).textContent).toBe(
-      'AI actions are turned off in Settings.',
-    );
+    await flush();
+    for (const action of TEXT_ACTIONS) expect(queryByTestId(`ai-${action}`)).toBeNull();
+    expect(queryByTestId('actions-ai-reason')).toBeNull();
   });
 
   it('says the AI actions are being checked until the probe answers', async () => {
@@ -1470,14 +1616,52 @@ describe('ActionInspector', () => {
     expect(actions.slice(1).every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
   });
 
-  it('says up front when no action applies to the target', () => {
+  it('leaves AI actions turned off in Settings out before the probe answers', async () => {
+    // The probe never answers here: the rows must not appear as *checking*
+    // and vanish later, shifting the menu under the pointer.
+    vi.mocked(getAiAvailability).mockReturnValue(new Promise(() => {}));
+    settingsState.settings = {
+      ai: { enabled: true, provider: 'appleNative', allowedActions: ['Summarize'] },
+    } as unknown as NonNullable<typeof settingsState.settings>;
     const { getByTestId, queryByTestId } = render(ActionInspector, {
+      props: { open: true, target: sample(), onClose: () => {} },
+    });
+    expect(getByTestId('ai-Summarize')).toBeTruthy();
+    expect(queryByTestId('ai-Rewrite')).toBeNull();
+    settingsState.settings = {
+      ai: { enabled: false, provider: 'appleNative', allowedActions: [] },
+    } as unknown as NonNullable<typeof settingsState.settings>;
+    await flush();
+    expect(queryByTestId('ai-Summarize')).toBeNull();
+    settingsState.settings = undefined;
+  });
+
+  it('adds no note when the actions that do not apply are left out', async () => {
+    const { queryByTestId } = render(ActionInspector, {
       props: { open: true, target: sample({ kind: 'image' }), onClose: () => {} },
     });
-    expect(getByTestId('actions-none-applicable').textContent).toBe(
-      "Actions don't apply to images.",
-    );
+    await flush();
+    expect(queryByTestId('actions-none-applicable')).toBeNull();
     expect(queryByTestId('actions-ai-reason')).toBeNull();
+  });
+
+  it('marks a cut-down original in the work view', async () => {
+    const user = userEvent.setup();
+    vi.mocked(runQuickAction).mockResolvedValue({ text: 'done', warnings: [] });
+    const { getByTestId, findByTestId, queryByTestId, rerender } = render(ActionInspector, {
+      props: { open: true, target: sample(), sourceText: 'whole body', onClose: () => {} },
+    });
+    await user.click(getByTestId('quick-FormatJson'));
+    await findByTestId('action-result');
+    expect(queryByTestId('action-source-partial')).toBeNull();
+    await rerender({
+      open: true,
+      target: sample(),
+      sourceText: 'head … tail',
+      sourceTruncated: true,
+      onClose: () => {},
+    });
+    expect(getByTestId('action-source-partial').textContent).toBe('Partly shown');
   });
 
   it('does not let an old save completion unlock a save for a newer result', async () => {
@@ -1502,6 +1686,7 @@ describe('ActionInspector', () => {
     });
     await user.click(getByTestId('quick-FormatJson'));
     await user.click(getByRole('button', { name: 'Save as new entry' }));
+    await user.click(getByTestId('action-back'));
     await user.click(getByTestId('quick-FormatJson'));
     const save = getByRole('button', { name: 'Save as new entry' }) as HTMLButtonElement;
     expect(save.disabled).toBe(false);

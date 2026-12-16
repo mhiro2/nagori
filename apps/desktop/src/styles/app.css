@@ -54,6 +54,22 @@
   --syntax-punct: rgba(255, 255, 255, 0.55);
   --syntax-comment: rgba(170, 170, 170, 0.7);
   --syntax-link: #7ec8ff;
+  /* Palette surface. Opaque on purpose: the window may be shown over any
+     wallpaper, so legibility must not depend on what shows through. Read by
+     `.palette`, which remaps the shared tokens onto these for its subtree so
+     the Settings window keeps its own look. */
+  --palette-bg: #191a1d;
+  --palette-pane-bg: #202125;
+  --palette-fg: #f0f1f3;
+  --palette-muted: #9a9da6;
+  --palette-frame-border: rgba(255, 255, 255, 0.12);
+  --palette-divider: rgba(255, 255, 255, 0.07);
+  --palette-field-bg: rgba(255, 255, 255, 0.05);
+  --palette-selected: #303d50;
+  --palette-selected-border: rgba(150, 180, 230, 0.28);
+  --palette-hover: rgba(255, 255, 255, 0.04);
+  --palette-pin: #d9b778;
+  --palette-live: #80bd9e;
 }
 
 :root[data-theme='light'] {
@@ -99,6 +115,18 @@
   --syntax-punct: rgba(0, 0, 0, 0.6);
   --syntax-comment: #586069;
   --syntax-link: #0a58ca;
+  --palette-bg: #f6f6f7;
+  --palette-pane-bg: #eeeff1;
+  --palette-fg: #1c1d20;
+  --palette-muted: #5b5e67;
+  --palette-frame-border: rgba(0, 0, 0, 0.14);
+  --palette-divider: rgba(0, 0, 0, 0.08);
+  --palette-field-bg: rgba(0, 0, 0, 0.04);
+  --palette-selected: #d9e2f0;
+  --palette-selected-border: rgba(49, 86, 184, 0.3);
+  --palette-hover: rgba(0, 0, 0, 0.035);
+  --palette-pin: #8a6418;
+  --palette-live: #2c7a52;
 }
 
 :root[data-theme='dark'] {
@@ -144,6 +172,18 @@
     --syntax-punct: rgba(0, 0, 0, 0.6);
     --syntax-comment: #586069;
     --syntax-link: #0a58ca;
+    --palette-bg: #f6f6f7;
+    --palette-pane-bg: #eeeff1;
+    --palette-fg: #1c1d20;
+    --palette-muted: #5b5e67;
+    --palette-frame-border: rgba(0, 0, 0, 0.14);
+    --palette-divider: rgba(0, 0, 0, 0.08);
+    --palette-field-bg: rgba(0, 0, 0, 0.04);
+    --palette-selected: #d9e2f0;
+    --palette-selected-border: rgba(49, 86, 184, 0.3);
+    --palette-hover: rgba(0, 0, 0, 0.035);
+    --palette-pin: #8a6418;
+    --palette-live: #2c7a52;
   }
 }
 
@@ -166,6 +206,38 @@ body {
   height: 100%;
 }
 
+/* The palette window is transparent and undecorated, so the page behind the
+   rounded `.palette` frame stays clear and the corners show the desktop. The
+   attribute is set before the first paint (see main.ts); outside Tauri it is
+   absent and the page keeps its opaque background. */
+:root[data-window='main'],
+:root[data-window='main'] body {
+  background: transparent;
+}
+
 button {
   font-family: inherit;
+}
+
+/* The label shown for icon-only controls (see lib/tooltip.ts). Fixed to the
+   viewport and appended to the body, so no frame's overflow clips it. */
+.nagori-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 260px;
+  padding: 4px 8px;
+  border: 1px solid var(--palette-frame-border);
+  border-radius: 6px;
+  background: var(--palette-pane-bg);
+  color: var(--palette-fg);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.nagori-tooltip[hidden] {
+  display: none;
 }

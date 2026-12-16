@@ -113,31 +113,6 @@
           <span class="status" data-testid="action-result-status"
             >{doneFlash ? labels.done : restored ? labels.previousResult : labels.result}</span
           >
-          <div class="run-actions">
-            {#if !editing && onStartEdit}
-              <button type="button" class="ghost" onclick={onStartEdit}>{labels.edit}</button>
-            {/if}
-            {#if canUpdate && onUpdate}
-              <button
-                type="button"
-                class="ghost"
-                data-testid="action-update-entry"
-                disabled={updating}
-                onclick={onUpdate}>{updateOk ? labels.updated : labels.update}</button
-              >
-            {/if}
-            {#if canPaste && onPaste}
-              <button type="button" class="ghost" onclick={onPaste}>{labels.paste}</button>
-            {/if}
-            <button type="button" class="ghost" onclick={onCopy}>
-              {copyOk ? labels.copied : labels.copy}
-            </button>
-            {#if offerSave}
-              <button type="button" class="ghost" disabled={saving || !canSave} onclick={onSave}>
-                {saveOk ? labels.saved : labels.save}
-              </button>
-            {/if}
-          </div>
         {/if}
       </header>
       {#if phase === 'result' && editing}
@@ -152,6 +127,36 @@
           oncut={(event) => onEditorClipboard?.(event, true)}></textarea>
       {:else if text}
         <pre class="result" data-testid="action-result">{text}</pre>
+      {/if}
+      {#if phase === 'result'}
+        <!-- The result's actions sit under it, as the work view's footer, with
+             the one that finishes the job (paste) last and emphasised. -->
+        <footer class="run-actions">
+          {#if !editing && onStartEdit}
+            <button type="button" class="ghost" onclick={onStartEdit}>{labels.edit}</button>
+          {/if}
+          {#if canUpdate && onUpdate}
+            <button
+              type="button"
+              class="ghost"
+              data-testid="action-update-entry"
+              disabled={updating}
+              onclick={onUpdate}>{updateOk ? labels.updated : labels.update}</button
+            >
+          {/if}
+          <span class="spacer"></span>
+          {#if offerSave}
+            <button type="button" class="ghost" disabled={saving || !canSave} onclick={onSave}>
+              {saveOk ? labels.saved : labels.save}
+            </button>
+          {/if}
+          <button type="button" class="ghost" onclick={onCopy}>
+            {copyOk ? labels.copied : labels.copy}
+          </button>
+          {#if canPaste && onPaste}
+            <button type="button" class="ghost primary" onclick={onPaste}>{labels.paste}</button>
+          {/if}
+        </footer>
       {/if}
     {/if}
   </section>
@@ -207,9 +212,20 @@
   }
   .run-actions {
     display: flex;
+    flex: none;
     flex-wrap: wrap;
-    justify-content: flex-end;
+    align-items: center;
     gap: 0.4rem;
+  }
+  .spacer {
+    flex: 1;
+  }
+  .ghost.primary {
+    border-color: color-mix(in srgb, var(--accent, #6c8dff) 55%, transparent);
+    background: color-mix(in srgb, var(--accent, #6c8dff) 22%, transparent);
+  }
+  .ghost.primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--accent, #6c8dff) 32%, transparent);
   }
   .ghost {
     padding: 0.25rem 0.6rem;
@@ -219,6 +235,7 @@
     color: inherit;
     font: inherit;
     font-size: 0.8125rem;
+    white-space: nowrap;
     cursor: pointer;
   }
   .ghost:hover:not(:disabled) {

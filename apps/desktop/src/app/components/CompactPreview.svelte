@@ -2,6 +2,7 @@
   import { formatRelativeTime } from '../lib/formatting';
   import { messages } from '../lib/i18n/index.svelte';
   import type { SearchResultDto } from '../lib/types';
+  import { kindLabel } from './filterLabels';
 
   // A light-weight summary of the entry an action runs against: kind, source
   // app, and relative time on one line, with a few lines of the captured
@@ -22,9 +23,11 @@
   // so the separators never frame an empty slot.
   const metaParts = $derived(
     item
-      ? [item.kind, item.sourceAppName, formatRelativeTime(item.createdAt)].filter(
-          (part): part is string => Boolean(part),
-        )
+      ? [
+          kindLabel(item.kind, t.palette.filters),
+          item.sourceAppName,
+          formatRelativeTime(item.createdAt),
+        ].filter((part): part is string => Boolean(part))
       : [],
   );
 </script>

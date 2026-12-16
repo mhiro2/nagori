@@ -21,3 +21,12 @@ export function buildImageUrl(id: string, useThumb: boolean, attempt: number): s
   const suffix = attempt > 0 ? `?v=${attempt}` : '';
   return `${origin}/${segment}${suffix}`;
 }
+
+// URL of the icon of the app an entry was copied from (`/app-icon/<id>`),
+// rendered and cached by the desktop shell.
+export function buildAppIconUrl(id: string): string {
+  const isWinAndroid =
+    typeof navigator !== 'undefined' && /Windows|Android/i.test(navigator.userAgent);
+  const origin = isWinAndroid ? 'http://nagori-image.localhost' : 'nagori-image://localhost';
+  return `${origin}/app-icon/${id}`;
+}
