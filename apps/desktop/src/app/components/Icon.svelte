@@ -29,7 +29,11 @@
     | 'braces'
     | 'tasks'
     | 'shield'
-    | 'sparkle';
+    | 'sparkle'
+    | 'appearance'
+    | 'command'
+    | 'terminal'
+    | 'accessibility';
 </script>
 
 <script lang="ts">
@@ -136,6 +140,20 @@
   {:else if name === 'sparkle'}
     <path d="M12 3.5 13.9 9l5.6 1.9-5.6 1.9L12 18.5l-1.9-5.7-5.6-1.9L10.1 9z" />
     <path d="M18.5 16.5v3M17 18h3" />
+  {:else if name === 'appearance'}
+    <circle cx="12" cy="12" r="8" />
+    <path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none" />
+  {:else if name === 'command'}
+    <path
+      d="M9 9V6.5A2.5 2.5 0 1 0 6.5 9H9zm0 0h6m-6 0v6m6-6V6.5A2.5 2.5 0 1 1 17.5 9H15zm0 0v6m0 0h2.5a2.5 2.5 0 1 1-2.5 2.5V15zm0 0H9m0 0v2.5A2.5 2.5 0 1 1 6.5 15H9z"
+    />
+  {:else if name === 'terminal'}
+    <path d="m5 7 5 5-5 5" />
+    <path d="M12.5 17H19" />
+  {:else if name === 'accessibility'}
+    <circle cx="12" cy="5" r="1.6" />
+    <path d="M5 8.5c2.3.6 4.6.9 7 .9s4.7-.3 7-.9" />
+    <path d="M12 9.4v4.1M9 20l3-6.5 3 6.5" />
   {/if}
 </svg>
 

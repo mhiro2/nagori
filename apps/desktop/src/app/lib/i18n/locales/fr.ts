@@ -421,10 +421,27 @@ export const fr: Messages = {
     tabs: {
       setup: 'Configuration',
       general: 'Général',
+      appearance: 'Apparence',
+      shortcuts: 'Raccourcis',
       privacy: 'Confidentialité',
       ai: 'IA',
       cli: 'CLI',
       advanced: 'Avancé',
+    },
+    nav: {
+      label: 'Pages des réglages',
+      pageSelect: 'Page',
+    },
+    general: {
+      recordingSection: 'Historique et collage',
+      startupSection: 'Démarrage et affichage',
+      autoPastePermissionNeeded: 'Nécessite l’autorisation Accessibilité.',
+      autoPastePermissionGrant: 'Autoriser…',
+      autoPastePermissionUnknown: 'Impossible de vérifier l’autorisation.',
+      autoPastePermissionRecheck: 'Vérifier à nouveau',
+    },
+    shortcuts: {
+      openPaletteSection: 'Ouvrir la palette',
     },
     ai: {
       legend: 'IA',
@@ -466,17 +483,16 @@ export const fr: Messages = {
     },
     capture: {
       legend: 'Capture',
-      enabled: 'Activer la capture du presse-papiers',
-      autoPaste: 'Coller automatiquement avec Entrée',
+      enabled: 'Enregistrer l’historique',
+      autoPaste: 'Collage automatique',
+      autoPasteHelp: 'Colle l’élément choisi dans l’app que vous utilisiez.',
       pasteFormatDefault: 'Format de collage par défaut',
       pasteFormatOptions: {
         preserve: 'Conserver',
         plain_text: 'Texte brut',
       },
       hotkey: 'Raccourci global',
-      captureInitialClipboard: 'Capturer le presse-papiers au démarrage',
-      captureInitialClipboardHelp:
-        'Lorsqu’activé, le contenu du presse-papiers au démarrage est ajouté à l’historique. Désactivez pour ignorer ce qui s’y trouvait déjà.',
+      captureInitialClipboard: 'Enregistrer le presse-papiers au lancement',
     },
     retention: {
       legend: 'Conservation',
@@ -588,6 +604,7 @@ export const fr: Messages = {
     },
     appearance: {
       legend: 'Apparence',
+      paletteSection: 'Palette',
       locale: 'Langue',
       theme: 'Thème',
       themeOptions: {
@@ -605,11 +622,8 @@ export const fr: Messages = {
     integration: {
       legend: 'Intégration OS',
       autoLaunch: 'Lancer à la connexion',
-      autoLaunchHelp:
-        'Démarre Nagori à la connexion via le mécanisme natif du système (LaunchAgent sur macOS, clé Run du registre sur Windows, autostart XDG sur Linux).',
       menuBar: 'Afficher l’icône dans la barre d’état',
-      menuBarHelp:
-        'Affiche l’icône de Nagori dans la barre d’état système (macOS : barre des menus, Windows : zone de notification, Linux : indicateur d’état). Désactivez pour une exécution entièrement en arrière-plan.',
+      menuBarMacos: 'Afficher dans la barre des menus',
       menuBarRequired:
         'Aucun raccourci global ne peut ouvrir la palette pour le moment : l’icône reste donc affichée pour revenir à Nagori. Définissez un raccourci fonctionnel pour la masquer.',
       clearOnQuit: 'Effacer l’historique non épinglé à la fermeture',
@@ -624,22 +638,18 @@ export const fr: Messages = {
       rowCount: 'Lignes visibles',
       rowCountHelp: 'Nombre maximum de lignes de résultats avant le défilement (3–20).',
       previewPane: 'Afficher le volet d’aperçu',
-      previewPaneHelp: 'Masquer pour garder la palette compacte ; la liste prend toute la largeur.',
+      previewPaneHelp: 'Désactivé, la liste de l’historique occupe toute la largeur.',
     },
     hotkeys: {
       legend: 'Raccourcis',
       paletteHeading: 'Raccourcis de la palette',
-      paletteHelp:
-        'Raccourcis utilisés au sein de la palette. Les actions non personnalisées utilisent leurs touches par défaut.',
-      secondaryHeading: 'Raccourcis globaux secondaires',
-      secondaryHelp:
-        'Raccourcis globaux optionnels qui fonctionnent sans ouvrir la palette. Ne définissez que les actions nécessaires ; les actions non définies sont désactivées.',
+      secondaryHeading: 'Raccourcis globaux',
+      secondaryHelp: 'S’exécutent sans ouvrir la palette.',
       placeholder: 'Définir le raccourci',
       recordingHint: 'Appuyez sur la combinaison…',
       recordingCancelHint: 'Échap pour annuler',
       clearAriaLabel: 'Effacer le raccourci',
       defaultMarker: 'Par défaut',
-      disabledMarker: 'Désactivé',
       notSet: 'Non défini',
       reset: 'Réinitialiser',
       fieldAriaLabel: 'Raccourci pour {action}',

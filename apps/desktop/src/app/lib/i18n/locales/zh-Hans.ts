@@ -383,10 +383,27 @@ export const zhHans: Messages = {
     tabs: {
       setup: '设置',
       general: '常规',
+      appearance: '外观',
+      shortcuts: '快捷键',
       privacy: '隐私',
       ai: 'AI',
       cli: 'CLI',
       advanced: '高级',
+    },
+    nav: {
+      label: '设置页面',
+      pageSelect: '页面',
+    },
+    general: {
+      recordingSection: '记录与粘贴',
+      startupSection: '启动与显示',
+      autoPastePermissionNeeded: '需要“辅助功能”权限。',
+      autoPastePermissionGrant: '允许…',
+      autoPastePermissionUnknown: '无法确认权限。',
+      autoPastePermissionRecheck: '重新检查',
+    },
+    shortcuts: {
+      openPaletteSection: '打开面板',
     },
     ai: {
       legend: 'AI',
@@ -426,17 +443,16 @@ export const zhHans: Messages = {
     },
     capture: {
       legend: '捕获',
-      enabled: '启用剪贴板捕获',
-      autoPaste: '按 Enter 自动粘贴',
+      enabled: '记录历史',
+      autoPaste: '自动粘贴',
+      autoPasteHelp: '将所选项目粘贴到正在使用的应用中。',
       pasteFormatDefault: '默认粘贴格式',
       pasteFormatOptions: {
         preserve: '保留格式',
         plain_text: '纯文本',
       },
       hotkey: '全局快捷键',
-      captureInitialClipboard: '启动时捕获剪贴板',
-      captureInitialClipboardHelp:
-        '启用后会把启动时的剪贴板内容加入历史。关闭则忽略已经存在的内容。',
+      captureInitialClipboard: '启动时记录剪贴板',
     },
     retention: {
       legend: '保留策略',
@@ -539,6 +555,7 @@ export const zhHans: Messages = {
     },
     appearance: {
       legend: '外观',
+      paletteSection: '面板',
       locale: '语言',
       theme: '主题',
       themeOptions: {
@@ -556,11 +573,8 @@ export const zhHans: Messages = {
     integration: {
       legend: '系统集成',
       autoLaunch: '登录时自动启动',
-      autoLaunchHelp:
-        '通过系统原生机制（macOS: LaunchAgent / Windows: Run 注册表项 / Linux: XDG 自启动）在登录时启动 Nagori。',
       menuBar: '显示托盘图标',
-      menuBarHelp:
-        '在系统托盘显示 Nagori 图标（macOS: 菜单栏 / Windows: 通知区域 / Linux: 状态指示器）。如果只想后台运行，可以关闭。',
+      menuBarMacos: '在菜单栏中显示',
       menuBarRequired:
         '目前没有可以打开面板的全局快捷键，因此托盘图标会保持显示，作为返回 Nagori 的入口。设置一个可用的快捷键后即可隐藏。',
       clearOnQuit: '退出时清除未固定历史',
@@ -573,21 +587,18 @@ export const zhHans: Messages = {
       rowCount: '可见行数',
       rowCountHelp: '滚动前面板中显示的最大行数（3–20）。',
       previewPane: '显示预览栏',
-      previewPaneHelp: '关闭后结果列表占满整个宽度，让面板更紧凑。',
+      previewPaneHelp: '关闭后，历史列表将占满整个宽度。',
     },
     hotkeys: {
       legend: '快捷键',
       paletteHeading: '面板内快捷键',
-      paletteHelp: '在面板内使用的快捷键。未自定义的操作使用其默认按键。',
-      secondaryHeading: '附加全局快捷键',
-      secondaryHelp:
-        '无需打开面板即可触发的可选全局快捷键。仅设置需要的操作；未设置的操作处于禁用状态。',
+      secondaryHeading: '全局快捷键',
+      secondaryHelp: '无需打开面板即可执行。',
       placeholder: '设置快捷键',
       recordingHint: '请按下快捷键…',
       recordingCancelHint: '按 Esc 取消',
       clearAriaLabel: '清除快捷键',
       defaultMarker: '默认',
-      disabledMarker: '已禁用',
       notSet: '未设置',
       reset: '重置',
       fieldAriaLabel: '{action}快捷键',

@@ -70,6 +70,20 @@
   --palette-hover: rgba(255, 255, 255, 0.04);
   --palette-pin: #d9b778;
   --palette-live: #80bd9e;
+  /* Settings window surfaces: the sidebar, the grouped rows on the page and
+     the controls inside them. */
+  --settings-sidebar-bg: #1b1d21;
+  --settings-group-bg: rgba(255, 255, 255, 0.045);
+  --settings-group-border: rgba(255, 255, 255, 0.06);
+  --settings-divider: rgba(255, 255, 255, 0.07);
+  --settings-nav-selected: rgba(255, 255, 255, 0.08);
+  --settings-control-bg: rgba(255, 255, 255, 0.07);
+  --settings-switch-off: rgba(255, 255, 255, 0.18);
+  --settings-switch-knob: #f5f5f5;
+  /* Solid, not translucent: native <select> popups cannot composite a
+     translucent fill. */
+  --settings-control-solid: #2a2c31;
+  --settings-control-solid-hover: #32353b;
 }
 
 :root[data-theme='light'] {
@@ -127,6 +141,16 @@
   --palette-hover: rgba(0, 0, 0, 0.035);
   --palette-pin: #8a6418;
   --palette-live: #2c7a52;
+  --settings-sidebar-bg: #f0f0f2;
+  --settings-group-bg: #ffffff;
+  --settings-group-border: rgba(0, 0, 0, 0.08);
+  --settings-divider: rgba(0, 0, 0, 0.08);
+  --settings-nav-selected: rgba(0, 0, 0, 0.07);
+  --settings-control-bg: rgba(0, 0, 0, 0.05);
+  --settings-switch-off: rgba(0, 0, 0, 0.16);
+  --settings-switch-knob: #ffffff;
+  --settings-control-solid: #ececee;
+  --settings-control-solid-hover: #e3e3e6;
 }
 
 :root[data-theme='dark'] {
@@ -184,6 +208,16 @@
     --palette-hover: rgba(0, 0, 0, 0.035);
     --palette-pin: #8a6418;
     --palette-live: #2c7a52;
+    --settings-sidebar-bg: #f0f0f2;
+    --settings-group-bg: #ffffff;
+    --settings-group-border: rgba(0, 0, 0, 0.08);
+    --settings-divider: rgba(0, 0, 0, 0.08);
+    --settings-nav-selected: rgba(0, 0, 0, 0.07);
+    --settings-control-bg: rgba(0, 0, 0, 0.05);
+    --settings-switch-off: rgba(0, 0, 0, 0.16);
+    --settings-switch-knob: #ffffff;
+    --settings-control-solid: #ececee;
+    --settings-control-solid-hover: #e3e3e6;
   }
 }
 

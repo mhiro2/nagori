@@ -405,10 +405,27 @@ export const ja: Messages = {
     tabs: {
       setup: 'セットアップ',
       general: '一般',
+      appearance: '外観',
+      shortcuts: 'ショートカット',
       privacy: 'プライバシー',
       ai: 'AI',
       cli: 'CLI',
       advanced: '詳細',
+    },
+    nav: {
+      label: '設定のページ',
+      pageSelect: 'ページ',
+    },
+    general: {
+      recordingSection: '記録とペースト',
+      startupSection: '起動と表示',
+      autoPastePermissionNeeded: 'アクセシビリティの許可が必要です。',
+      autoPastePermissionGrant: '許可…',
+      autoPastePermissionUnknown: '権限を確認できませんでした。',
+      autoPastePermissionRecheck: '再確認',
+    },
+    shortcuts: {
+      openPaletteSection: 'パレットを開く',
     },
     ai: {
       legend: 'AI',
@@ -450,17 +467,16 @@ export const ja: Messages = {
     },
     capture: {
       legend: 'キャプチャ',
-      enabled: 'クリップボードの取り込みを有効にする',
-      autoPaste: 'Enter で自動ペーストする',
+      enabled: '履歴を記録',
+      autoPaste: '自動ペースト',
+      autoPasteHelp: '選んだ項目を、使用中のアプリに貼り付けます。',
       pasteFormatDefault: '既定のペースト形式',
       pasteFormatOptions: {
         preserve: '元の形式',
         plain_text: 'プレーンテキスト',
       },
       hotkey: 'グローバルホットキー',
-      captureInitialClipboard: '起動時にクリップボードを取り込む',
-      captureInitialClipboardHelp:
-        '有効にすると起動時点でのクリップボードを履歴に追加します。無効にすると既存の内容は無視されます。',
+      captureInitialClipboard: '起動時のクリップボードを記録',
     },
     retention: {
       legend: '保持ポリシー',
@@ -570,6 +586,7 @@ export const ja: Messages = {
     },
     appearance: {
       legend: '表示',
+      paletteSection: 'パレット',
       locale: '言語',
       theme: 'テーマ',
       themeOptions: {
@@ -586,12 +603,9 @@ export const ja: Messages = {
     },
     integration: {
       legend: 'OS 連携',
-      autoLaunch: 'ログイン時に自動起動',
-      autoLaunchHelp:
-        'OS の自動起動機能 (macOS: LaunchAgent / Windows: Run レジストリ / Linux: XDG autostart) を使ってログイン時に Nagori を起動します。',
+      autoLaunch: 'ログイン時に起動',
       menuBar: 'トレイアイコンを表示',
-      menuBarHelp:
-        'Nagori のトレイアイコンを表示します (macOS: メニューバー / Windows: 通知領域 / Linux: ステータスインジケーター)。バックグラウンド常駐のみで使う場合は無効にできます。',
+      menuBarMacos: 'メニューバーに表示',
       menuBarRequired:
         '現在パレットを開けるグローバルショートカットがないため、Nagori に戻る手段としてトレイアイコンは表示されたままになります。使えるショートカットを設定すると非表示にできます。',
       clearOnQuit: '終了時にピン留め以外を削除',
@@ -606,22 +620,18 @@ export const ja: Messages = {
       rowCount: '表示行数',
       rowCountHelp: 'スクロール前にパレットへ表示する最大行数（3〜20）。',
       previewPane: 'プレビューペインを表示',
-      previewPaneHelp: '無効にするとリストが横幅いっぱいに広がり、パレットがコンパクトになります。',
+      previewPaneHelp: 'オフにすると、履歴一覧が横幅いっぱいに広がります。',
     },
     hotkeys: {
       legend: 'ホットキー',
       paletteHeading: 'パレット内ショートカット',
-      paletteHelp:
-        'パレット内で使用するショートカットです。変更していない項目には既定のキーが使われます。',
-      secondaryHeading: '追加グローバルホットキー',
-      secondaryHelp:
-        'パレットを開かずに実行できる追加のグローバルショートカットです。必要な項目だけ設定してください。未設定の項目は無効です。',
+      secondaryHeading: 'グローバルショートカット',
+      secondaryHelp: 'パレットを開かずに実行できます。',
       placeholder: 'ショートカットを設定',
       recordingHint: 'キーを入力…',
       recordingCancelHint: 'Esc でキャンセル',
       clearAriaLabel: 'ショートカットをクリア',
       defaultMarker: '既定',
-      disabledMarker: '無効',
       notSet: '未設定',
       reset: 'リセット',
       fieldAriaLabel: '{action}のショートカット',

@@ -420,10 +420,27 @@ export const es: Messages = {
     tabs: {
       setup: 'Configuración',
       general: 'General',
+      appearance: 'Apariencia',
+      shortcuts: 'Atajos',
       privacy: 'Privacidad',
       ai: 'IA',
       cli: 'CLI',
       advanced: 'Avanzado',
+    },
+    nav: {
+      label: 'Páginas de ajustes',
+      pageSelect: 'Página',
+    },
+    general: {
+      recordingSection: 'Historial y pegado',
+      startupSection: 'Inicio y visibilidad',
+      autoPastePermissionNeeded: 'Necesita el permiso de Accesibilidad.',
+      autoPastePermissionGrant: 'Permitir…',
+      autoPastePermissionUnknown: 'No se pudo comprobar el permiso.',
+      autoPastePermissionRecheck: 'Volver a comprobar',
+    },
+    shortcuts: {
+      openPaletteSection: 'Abrir la paleta',
     },
     ai: {
       legend: 'IA',
@@ -465,17 +482,16 @@ export const es: Messages = {
     },
     capture: {
       legend: 'Captura',
-      enabled: 'Activar la captura del portapapeles',
-      autoPaste: 'Pegar automáticamente con Intro',
+      enabled: 'Registrar el historial',
+      autoPaste: 'Pegado automático',
+      autoPasteHelp: 'Pega el elemento elegido en la app que estabas usando.',
       pasteFormatDefault: 'Formato de pegado por defecto',
       pasteFormatOptions: {
         preserve: 'Conservar',
         plain_text: 'Texto sin formato',
       },
       hotkey: 'Atajo global',
-      captureInitialClipboard: 'Capturar el portapapeles al iniciar',
-      captureInitialClipboardHelp:
-        'Si está activado, el contenido del portapapeles al iniciar se añade al historial. Desactívalo para ignorar lo que ya estaba en el portapapeles.',
+      captureInitialClipboard: 'Registrar el portapapeles al iniciar',
     },
     retention: {
       legend: 'Retención',
@@ -588,6 +604,7 @@ export const es: Messages = {
     },
     appearance: {
       legend: 'Apariencia',
+      paletteSection: 'Paleta',
       locale: 'Idioma',
       theme: 'Tema',
       themeOptions: {
@@ -605,11 +622,8 @@ export const es: Messages = {
     integration: {
       legend: 'Integración con el SO',
       autoLaunch: 'Iniciar al iniciar sesión',
-      autoLaunchHelp:
-        'Inicia Nagori al iniciar sesión utilizando el mecanismo nativo del sistema (LaunchAgent en macOS, clave Run del registro en Windows, autoarranque XDG en Linux).',
       menuBar: 'Mostrar icono en la bandeja',
-      menuBarHelp:
-        'Muestra el icono de bandeja de Nagori (macOS: barra de menús, Windows: área de notificación, Linux: indicador de estado). Desactívalo para una experiencia totalmente en segundo plano.',
+      menuBarMacos: 'Mostrar en la barra de menús',
       menuBarRequired:
         'Ahora mismo ningún atajo global puede abrir la paleta, así que el icono de bandeja sigue visible como forma de volver a Nagori. Configura un atajo que funcione para ocultarlo.',
       clearOnQuit: 'Borrar historial no fijado al salir',
@@ -624,22 +638,18 @@ export const es: Messages = {
       rowCount: 'Filas visibles',
       rowCountHelp: 'Número máximo de filas de resultados antes de desplazarse (3–20).',
       previewPane: 'Mostrar panel de vista previa',
-      previewPaneHelp: 'Ocúltalo para mantener la paleta compacta; la lista ocupa todo el ancho.',
+      previewPaneHelp: 'Si está desactivado, la lista del historial ocupa todo el ancho.',
     },
     hotkeys: {
       legend: 'Atajos',
       paletteHeading: 'Atajos de la paleta',
-      paletteHelp:
-        'Atajos que se usan dentro de la paleta. Las acciones que no has personalizado usan sus teclas por defecto.',
-      secondaryHeading: 'Atajos globales secundarios',
-      secondaryHelp:
-        'Atajos globales opcionales que funcionan sin abrir la paleta. Configura solo las acciones que necesites; las acciones sin configurar están desactivadas.',
+      secondaryHeading: 'Atajos globales',
+      secondaryHelp: 'Se ejecutan sin abrir la paleta.',
       placeholder: 'Definir atajo',
       recordingHint: 'Pulsa el atajo…',
       recordingCancelHint: 'Esc para cancelar',
       clearAriaLabel: 'Borrar atajo',
       defaultMarker: 'Por defecto',
-      disabledMarker: 'Desactivado',
       notSet: 'Sin definir',
       reset: 'Restablecer',
       fieldAriaLabel: 'Atajo para {action}',
