@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
 
   import {
     checkForUpdates,
@@ -17,6 +17,7 @@
   import { describeError, isSettingsConflict } from '../lib/errors';
   import { i18nState, messages, setLocale } from '../lib/i18n/index.svelte';
   import type { Messages } from '../lib/i18n/locales/en';
+  import { refreshPermissionsOnce } from '../lib/permissions';
   import {
     MAX_USER_REGEX_LEN,
     MAX_USER_REGEX_NESTING,
@@ -98,6 +99,7 @@
     setup: 'accessibility',
   } as const satisfies Record<Tab, SettingsNavItem<Tab>['icon']>;
   const PANEL_ID = 'settings-page';
+  const PAGE_TITLE_ID = 'settings-page-title';
   const tabId = (tab: Tab): string => `settings-tab-${tab}`;
   const PALETTE_HOTKEY_ACTIONS: readonly PaletteHotkeyAction[] = [
     'pin',
@@ -1127,7 +1129,40 @@
     save.noteExternalMerge(remoteJson);
   };
 
+  // Below this width the sidebar gives way to a page menu in the header.
+  // With no visible tab to point at, the page is then named by its heading
+  // instead of being presented as a tab panel.
+  let narrow = $state(false);
+  $effect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(max-width: 679px)');
+    const sync = (): void => {
+      narrow = query.matches;
+    };
+    sync();
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  });
+
+  // Opening Setup from a button on another page removes that button, so
+  // keyboard focus moves to the Setup page rather than falling to <body>.
+  // The page region takes focus from script only (tabindex -1); every page
+  // starts with a control, which is the next Tab stop after the list.
+  const goToSetup = async (): Promise<void> => {
+    activeTab = 'setup';
+    await tick();
+    bodyEl?.focus();
+  };
+
+  // Coming back to the window re-reads the permissions, so a grant revoked
+  // in System Settings meanwhile shows up on the auto-paste row instead of
+  // the snapshot taken when the window opened.
+  const onWindowFocus = (): void => {
+    void refreshPermissionsOnce();
+  };
+
   onMount(() => {
+    window.addEventListener('focus', onWindowFocus);
     // Hotkey-failure subscription has moved to App.svelte (always-on,
     // also re-hydrates from the backend's cached snapshot via
     // `last_hotkey_failure`). This view now derives `hotkeyError` from
@@ -1171,6 +1206,7 @@
       }
     });
     return () => {
+      window.removeEventListener('focus', onWindowFocus);
       offSettings();
       offShortcut();
       offUpdateProgress();
@@ -1235,7 +1271,7 @@
             <option value={tab}>{t.settings.tabs[tab]}</option>
           {/each}
         </select>
-        <h1 class="page-title">{t.settings.tabs[activeTab]}</h1>
+        <h1 class="page-title" id={PAGE_TITLE_ID}>{t.settings.tabs[activeTab]}</h1>
       {:else}
         <h1 class="page-title">{t.settings.title}</h1>
       {/if}
@@ -1268,8 +1304,9 @@
       class="body"
       bind:this={bodyEl}
       id={PANEL_ID}
-      role={settings ? 'tabpanel' : undefined}
-      aria-labelledby={settings ? tabId(activeTab) : undefined}
+      role={settings && !narrow ? 'tabpanel' : undefined}
+      aria-labelledby={settings ? (narrow ? PAGE_TITLE_ID : tabId(activeTab)) : undefined}
+      tabindex="-1"
     >
       {#if settings}
         <form bind:this={formEl} onsubmit={(e) => e.preventDefault()}>
@@ -1284,7 +1321,7 @@
                   {paletteHotkeyFailed}
                   {t}
                   {scheduleSave}
-                  onGrantAccessibility={() => (activeTab = 'setup')}
+                  onGrantAccessibility={() => void goToSetup()}
                 />
               {:else if activeTab === 'appearance'}
                 <AppearancePage
@@ -1366,7 +1403,7 @@
                   {capabilityStatusLabel}
                   {capabilityDetail}
                   {showSetupButton}
-                  onOpenSetup={() => (activeTab = 'setup')}
+                  onOpenSetup={() => void goToSetup()}
                 />
               {/if}
             </div>
@@ -1461,6 +1498,10 @@
   .status.error {
     color: var(--danger);
   }
+  .body:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
   .body {
     flex: 1 1 auto;
     min-height: 0;
@@ -1534,6 +1575,12 @@
     transition:
       background-color 0.12s ease,
       border-color 0.12s ease;
+  }
+  /* Typed fields keep a visible edge at rest; a select is recognisable by
+     its chevron and stays borderless. */
+  .page :global(input[type='number']),
+  .page :global(input[type='text']) {
+    border-color: var(--settings-field-border);
   }
   .page :global(select:hover),
   .page :global(input[type='number']:hover),

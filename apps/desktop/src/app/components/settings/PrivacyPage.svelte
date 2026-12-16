@@ -382,16 +382,22 @@
   </SettingsRow>
 
   <SettingsRow label={t.settings.privacy.purgeDeletedLabel}>
-    <button
-      type="button"
-      class="settings-button"
-      disabled={purgeDeletedBusy}
-      onclick={runPurgeDeletedEntries}
-    >
-      {purgeDeletedBusy
-        ? t.settings.privacy.purgeDeletedRunning
-        : t.settings.privacy.purgeDeletedButton}
-    </button>
+    <!-- The short button text alone does not say what gets erased, so the
+         row label is part of the button's name. -->
+    {#snippet children({ labelId })}
+      <button
+        type="button"
+        id="{uid}-purge"
+        class="settings-button"
+        aria-labelledby="{labelId} {uid}-purge"
+        disabled={purgeDeletedBusy}
+        onclick={runPurgeDeletedEntries}
+      >
+        {purgeDeletedBusy
+          ? t.settings.privacy.purgeDeletedRunning
+          : t.settings.privacy.purgeDeletedButton}
+      </button>
+    {/snippet}
     {#snippet below()}
       {#if purgeDeletedStatus}
         <p
@@ -490,7 +496,7 @@
     width: 100%;
     min-height: 5.5rem;
     padding: 0.4rem 0.55rem;
-    border: 1px solid var(--border);
+    border: 1px solid var(--settings-field-border);
     border-radius: 6px;
     background: var(--settings-control-solid);
     color: var(--fg);

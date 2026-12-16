@@ -1479,6 +1479,18 @@ const trayToggle = async () => {
   return { view, toggle };
 };
 
+describe('SettingsView Privacy page', () => {
+  it('names the erase button after what it erases', async () => {
+    const view = render(SettingsView);
+    await view.findByRole('button', { name: 'Back to palette' });
+    await fireEvent.click(await view.findByRole('tab', { name: 'Privacy' }));
+    const button = await view.findByRole('button', {
+      name: 'Erase deleted items from disk Erase now',
+    });
+    expect(button.textContent?.trim()).toBe('Erase now');
+  });
+});
+
 describe('SettingsView access guards', () => {
   const presetRules: AppDenyRule[] = [
     {
@@ -1589,6 +1601,17 @@ describe('SettingsView access guards', () => {
 });
 
 describe('SettingsView Advanced tab — capability table', () => {
+  it('moves focus to the Setup page when a row sends the user there', async () => {
+    const { container, findByRole } = await openAdvancedTab(macosCapabilities());
+    const setupLink = container.querySelector('.capability-setup-link') as HTMLButtonElement;
+    setupLink.focus();
+    await fireEvent.click(setupLink);
+    const setupTab = await findByRole('tab', { name: 'Setup' });
+    await waitFor(() => expect(setupTab.getAttribute('aria-selected')).toBe('true'));
+    const panel = container.querySelector('.settings .main > .body');
+    await waitFor(() => expect(document.activeElement).toBe(panel));
+  });
+
   it('renders macOS capabilities — every cap available except Accessibility-gated auto-paste', async () => {
     const { container } = await openAdvancedTab(macosCapabilities());
     const table = readCapabilityTable(container);

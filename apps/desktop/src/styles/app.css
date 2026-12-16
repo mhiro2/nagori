@@ -80,6 +80,10 @@
   --settings-control-bg: rgba(255, 255, 255, 0.07);
   --settings-switch-off: rgba(255, 255, 255, 0.18);
   --settings-switch-knob: #f5f5f5;
+  /* Rest-state edges so an off switch and an empty field still read as
+     controls against the row. */
+  --settings-switch-border: rgba(255, 255, 255, 0.16);
+  --settings-field-border: rgba(255, 255, 255, 0.2);
   /* Solid, not translucent: native <select> popups cannot composite a
      translucent fill. */
   --settings-control-solid: #2a2c31;
@@ -147,7 +151,9 @@
   --settings-divider: rgba(0, 0, 0, 0.08);
   --settings-nav-selected: rgba(0, 0, 0, 0.07);
   --settings-control-bg: rgba(0, 0, 0, 0.05);
-  --settings-switch-off: rgba(0, 0, 0, 0.16);
+  --settings-switch-off: rgba(0, 0, 0, 0.2);
+  --settings-switch-border: rgba(0, 0, 0, 0.24);
+  --settings-field-border: rgba(0, 0, 0, 0.28);
   --settings-switch-knob: #ffffff;
   --settings-control-solid: #ececee;
   --settings-control-solid-hover: #e3e3e6;
@@ -214,7 +220,9 @@
     --settings-divider: rgba(0, 0, 0, 0.08);
     --settings-nav-selected: rgba(0, 0, 0, 0.07);
     --settings-control-bg: rgba(0, 0, 0, 0.05);
-    --settings-switch-off: rgba(0, 0, 0, 0.16);
+    --settings-switch-off: rgba(0, 0, 0, 0.2);
+    --settings-switch-border: rgba(0, 0, 0, 0.24);
+    --settings-field-border: rgba(0, 0, 0, 0.28);
     --settings-switch-knob: #ffffff;
     --settings-control-solid: #ececee;
     --settings-control-solid-hover: #e3e3e6;
