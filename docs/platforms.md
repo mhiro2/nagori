@@ -170,7 +170,10 @@ reports trace back to one of them.
   classifies the failure (missing tool vs. timeout vs. …) and leaves a
   StatusBar diagnostic chip whose tooltip names the fix — a missing
   `wtype` reads as "install `wtype`", matching this section and the
-  `nagori doctor` capability row.
+  `nagori doctor` capability row. With auto-paste opted in and on,
+  **Settings → General → Auto-paste** says when `wtype` is missing and
+  offers **Check again** after you install it. Linux gets no
+  permission window: there is nothing to grant.
 - **In-app global shortcuts don't register.**
   `tauri-plugin-global-shortcut` is X11-only upstream; on pure
   Wayland sessions `register_primary_hotkey` fails and the desktop
@@ -198,8 +201,8 @@ transaction so Preserve copy-back keeps every stored representation
 on the clipboard. Auto-paste is `SendInput` Ctrl+V and global
 shortcuts use the Tauri global-shortcut plugin. `SendInput` needs no
 Accessibility-style permission, so auto-paste works out of the box and
-the desktop omits the Settings **Setup** tab entirely on Windows (there
-is nothing to grant or install).
+the desktop shows no permission prompt or grant window on Windows
+(there is nothing to grant or install).
 
 Supported environment:
 
@@ -263,6 +266,25 @@ window. The startup fallback window (shown when `AppState::try_new`
 fails) also keeps the default `Regular` policy so the error window
 remains reachable even though tray installation is skipped in that
 branch.
+
+Auto-paste and Accessibility:
+
+- Auto-paste (⌘V into the app you were using) needs the Accessibility
+  permission. Without it Nagori still works: **Enter** copies the entry
+  and you paste it yourself.
+- On first launch, while auto-paste is on and the permission is
+  missing, a small welcome window appears (once; closing it is
+  remembered). Its **Allow…** opens System Settings on **Privacy &
+  Security → Accessibility** and docks the window beside it: drag the
+  Nagori icon from the window into the list. If Nagori is already in
+  the list, turn its switch on instead. If dragging does not work,
+  **Set it up without dragging** shows the manual route: click **+**
+  below the list, choose Nagori in Applications, and click **Open**.
+- Later, the same window opens from **Settings → General → Auto-paste
+  → Allow…**, the palette's ⚠ chip, and the menu bar's **Allow
+  Accessibility…** (shown only while auto-paste is on and the
+  permission is missing). Turning the switch off in System Settings is
+  picked up the next time Nagori checks.
 
 Known limitations:
 

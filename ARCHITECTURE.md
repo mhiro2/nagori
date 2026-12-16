@@ -1400,17 +1400,19 @@ distinguish `NotDetermined` (we have never asked the OS to surface
 the TCC dialog) from `Denied` (we have asked and `AXIsProcessTrusted`
 still returns `false`). `PermissionStatus` also carries an optional
 `reason_code` / `setup_route` / `docs_url` triplet that downstream
-scripts and Setup cards branch on without parsing the message string.
+scripts and the desktop UI branch on without parsing the message string.
 The capture loop and copy paths only need `Clipboard`. The auto-paste
 path needs `Accessibility`; when it is missing, the desktop and CLI
 both fall back to **copy-only** behaviour (palette `Enter` and
 `nagori paste` write to the clipboard but skip the Cmd+V synthesis).
-The onboarding banner and `nagori doctor` surface the missing
-permission so the user can fix it. On macOS the ⌘V synthesis itself
-only checks the grant (`AXIsProcessTrustedWithOptions(prompt:NO)`) and
-never raises the TCC dialog, so a paste without the grant fails with
-the `accessibilityMissing` reason and the palette points at the Setup
-card; only the explicit `request_accessibility` command prompts.
+The palette's auto-paste chip, Settings' auto-paste row and `nagori
+doctor` surface the missing permission so the user can fix it. On macOS
+the ⌘V synthesis itself only checks the grant
+(`AXIsProcessTrustedWithOptions(prompt:NO)`) and never raises the TCC
+dialog, so a paste without the grant fails with the
+`accessibilityMissing` reason and the palette's chip points at the
+permissions window, which opens System Settings on the Accessibility
+list rather than asking the OS for its dialog.
 
 **Capability model.** Permissions answer "does this work right now";
 capabilities answer "could this OS ever do it". The two are intentionally
@@ -1939,25 +1941,6 @@ focus, not domain logic:
   window without first clicking to re-activate it. Linux Wayland captures no
   frontmost handle, so this is a no-op there and the compositor's own post-hide
   focus handoff returns focus to the source surface.
-- `request_accessibility(prompt: bool) -> PermissionStatus` — on macOS
-  calls `AXIsProcessTrustedWithOptions(kAXTrustedCheckOptionPrompt:
-  prompt)`. When `prompt = true` the runtime stamps
-  `settings.onboarding.accessibilityPromptedAt`. The command also
-  falls back to `open(1)` with the `x-apple.systempreferences:` URL
-  when `prompt = true && !Granted && previously_prompted` — i.e. the
-  user has clicked through the TCC dialog before but is still not
-  trusted, so the OS dialog is suppressed and the Privacy pane is the
-  next actionable step. On the *first* prompt we deliberately skip the
-  `open` fallback so the OS dialog stays foregrounded; once the marker
-  is set, subsequent clicks of the Setup card route to System Settings
-  directly. The fallback first waits up to a second for the OS dialog
-  (a window owned by `universalAccessAuthWarn` that was not on screen
-  before the request) and skips the
-  `open` when it appears: TCC keys its answer on the code signature, so
-  after an update of an ad-hoc signed build the OS asks again despite
-  the marker, and opening the pane as well would stack two windows.
-  Windows/Linux return a synthetic Granted (UIPI caveat) /
-  wtype-presence row.
 
 Both are deliberately scoped to UI focus / shell integration and do
 not duplicate runtime logic.
@@ -2071,10 +2054,14 @@ not duplicate runtime logic.
   current behavior: paste, copy and return, or opening a URL confirmation.
   During multi-selection the right side swaps to the bulk copy (described as
   saving the joined rows as a new item) and clearing the selection. The
-  Accessibility indicator opens Settings on the Setup tab (`open_settings`
-  with a `route` hint → `nagori://navigate`). It uses the shared 5-state
-  `resolvePermissionUiState`, hiding once the grant lands and on
-  `Unavailable` platforms where there is no grant to request. Persistent
+  Accessibility indicator opens the permissions window
+  (`open_permissions_window`; from the palette it only shows the window and
+  never starts the grant). It uses the shared 5-state
+  `resolvePermissionUiState`, shows only while auto-paste is on and the
+  permission read succeeded, and hides once the grant lands and on
+  `Unavailable` platforms (everything but macOS) where there is no grant
+  to request. A paste-failure notice links to *Advanced*, or to *General*
+  when the helper tool is missing. Persistent
   paste-failure and capture-skipped notices expand to show their localized
   reason and a settings link; a separate × button dismisses them. Paste
   diagnostics take priority over Accessibility warnings, followed by
@@ -2583,46 +2570,43 @@ not duplicate runtime logic.
   rebuilt on its next preview.
 - `SettingsView.svelte` — the Settings window: a sidebar of pages
   (*General* / *Appearance* / *Shortcuts*, then *Privacy* / *AI* / *CLI* /
-  *Advanced*, plus *Setup* where auto-paste needs action) that turns into a
-  page menu below 680px, and the selected page built from the grouped-row
-  parts in `components/settings/` (`SettingsSection`, `SettingsRow`,
-  `SettingsToggle`). On *General*, the auto-paste row states when the OS
-  grant is missing (or could not be checked) and its "Allow…" opens the
-  permissions window below. The Setup page mounts `SetupRoute`, which
-  hosts a `PermissionCard` per OS permission and is selected by default
-  on first launch (when both `onboarding.completedAt` and
-  `onboarding.accessibilityFirstGrantedAt` are still `null`) so the user
-  lands directly on the permission grant flow. On the same first-launch
-  condition the backend surfaces the Settings window itself
-  (`surface_first_launch_setup` in `lib.rs` calls `show_settings_window`
-  during `setup()`) so the user does not have to discover the StatusBar
-  indicator on their own; daemon and hotkey registration keep running
-  regardless. Denylists are edited as
+  *Advanced*) that turns into a page menu below 680px, and the selected
+  page built from the grouped-row parts in `components/settings/`
+  (`SettingsSection`, `SettingsRow`, `SettingsToggle`). While auto-paste is
+  on, the *General* auto-paste row says what it still needs: on macOS that
+  the Accessibility grant is missing (or could not be checked), with an
+  "Allow…" that opens the permissions window below and starts the grant;
+  on Linux (Wayland) that the `wtype` helper is missing, with "Check
+  again"; on Windows nothing. *Advanced*'s capability list offers the same
+  "Allow…" on macOS and keeps the install hint as text elsewhere. Denylists are edited as
   multi-line textareas serialised back into `string[]`; capture kinds,
   paste format, recent ordering, total storage limit, and appearance
   are exposed as structured controls.
-- `PermissionCard.svelte` + `lib/permissions.ts` — frontend surface for
-  the OS permission flow. The card derives a 5-value
-  `PermissionUiState` (`NotRequested` / `PromptShownNotGranted` /
-  `Granted` / `RevokedAfterGranted` / `Unavailable`) from the
-  `PermissionStatus` snapshot, the `OnboardingSettings` sticky markers,
-  and the platform tag, then routes the Grant CTA through
-  `request_accessibility(prompt=true)`. A module-scoped refcounted
-  poller in `lib/permissions.ts` re-fetches `getSettings` +
-  `getPermissions` every 2 s while at least one card is mounted, pauses
-  on `visibilitychange: hidden` / `window#blur`, does a one-shot fetch
-  on `window#focus`, and emits a `'timeout'` event after 60 s of
-  ungranted polling so the card can render an inline "Re-check" error.
-  The timeout only caps the wait for the *first* grant: once a poll has
-  observed `accessibilityGranted()`, the poller keeps ticking
-  indefinitely (still bounded by the visibility pause) so a later revoke
-  surfaces while the Setup tab stays in focus.
+- `lib/permissions.ts` — derives the 5-value `PermissionUiState`
+  (`NotRequested` / `PromptShownNotGranted` / `Granted` /
+  `RevokedAfterGranted` / `Unavailable`) from the `PermissionStatus`
+  snapshot, the `OnboardingSettings` sticky markers and the platform tag
+  (only macOS ever leaves `Unavailable`), for the palette chip, the
+  *General* auto-paste row and the palette's grant toast, plus a one-shot
+  `refreshPermissionsOnce` that Settings runs on focus. It holds no poller:
+  the permissions window's watch runs in Rust.
 - Permissions window (`routes/PermissionsRoute.svelte`, Rust in
   `src-tauri/src/permission_assist/`, native parts in
   `nagori-platform-macos::permission_assist`) — a small window, label
   `permissions`, created on first use, that grants Accessibility in one
-  step. `begin_permission_assist` checks without prompting
-  (`request_accessibility(false)`; a `probe_timed_out` answer counts as
+  step. macOS only (`assists_with`: auto-paste must need a permission, not
+  a helper tool); elsewhere every way in is a no-op and no check or watch
+  runs. It opens from *General*'s and *Advanced*'s "Allow…" (assist starts
+  at once), from the palette's chip (window only), from the tray's "Allow
+  Accessibility…" item — present only while auto-paste is on and the last
+  definite check (the window's own, or any `get_permissions` read) found
+  the grant missing — and, as a welcome, on first launch:
+  `surface_first_launch_setup` waits for the persisted settings, and when
+  auto-paste is on and neither `onboarding.completedAt` nor
+  `onboarding.accessibilityFirstGrantedAt` is set, shows the welcome only
+  after a check confirms the grant is missing. Closing the welcome stamps
+  `completedAt`, so it shows once. `begin_permission_assist` checks without prompting
+  (the runtime's `request_accessibility(false)`; a `probe_timed_out` answer counts as
   "could not tell", not "denied"), opens System Settings on the
   Accessibility list when the grant is missing, and starts two tasks: a
   2 s watch capped at 60 s, and a 300 ms docking loop that finds System
@@ -2831,11 +2815,10 @@ also gated by the focused entry's `ContentKind`: `ActionInspector` disables (wit
 a reason hint) every action on an image or file list, and on a bare URL all but
 `RedactSecrets` — the one transform that is meaningful on a token-bearing URL.
 This is a UX layer over the daemon's `actionable_text` refusal, not the safety
-boundary. The Settings
-*Setup* tab is gated independently on whether its lone prerequisite needs
-action (`auto_paste` ∈ {`RequiresPermission`, `RequiresExternalTool`}): shown
-for the macOS Accessibility grant and the Linux `wtype` helper, hidden on
-Windows where auto-paste just works.
+boundary. The auto-paste prerequisite is gated on the `auto_paste`
+capability, not the platform: `RequiresPermission` (macOS) gets the
+permissions window, `RequiresExternalTool` (Linux `wtype`) a hint on the
+*General* auto-paste row, and anything else (Windows) no prompt at all.
 
 **Translation.** `AppleTranslateBackend` wraps the `Translation` framework's
 `TranslationSession`, detecting the source language with `NLLanguageRecognizer`
@@ -3264,17 +3247,11 @@ change.
   fallback arm of `on_run_event` exits the process via
   `handle.exit(0)` when the user closes the window so the hidden main
   window cannot keep the app alive on macOS.
-- **Permissions deep link** — the `request_accessibility` command
-  drives `AXIsProcessTrustedWithOptions(prompt:YES)` on macOS, which
-  surfaces the TCC dialog the first time and otherwise falls back to
-  `open(1)` with the `x-apple.systempreferences:` URL so the Setup card
-  can still hand the user the Accessibility pane. A failed `open(1)`
-  (spawn error or non-zero exit) is propagated as a `CommandError`
-  rather than swallowed, so the Setup card renders it as an inline error
-  instead of silently dropping the user's only remaining route. The
-  runtime also stamps `settings.onboarding.accessibilityPromptedAt`
-  on `prompt = true` so the Setup card can later distinguish "never
-  asked" from "asked and not granted".
+- **Permissions deep link** — the permissions window opens System
+  Settings on the Accessibility list itself (`open(1)` with the
+  `x-apple.systempreferences:` URL) instead of asking the OS for its TCC
+  dialog. A launch that fails is shown in the window with the manual path
+  and a retry rather than swallowed.
 - **Updater (`tauri-plugin-updater`)** — registered on every OS so
   `app.updater()` is always wired. `release.yaml` builds bundles for
   macOS arm64, Windows x86_64 (NSIS), and Linux x86_64
@@ -3668,17 +3645,18 @@ under 80 ms for 100k text entries on a developer machine.
   grants `allow-<command>`. The grants are split per window —
   `capabilities/palette.json` (the `main` palette webview: search,
   paste/copy/delete/pin, preview, the AI action inspector, the
-  status-bar capture toggle, plus the shared read-only stores) and
+  status-bar capture toggle, `open_permissions_window` — which only shows
+  the window for this caller — plus the shared read-only stores) and
   `capabilities/settings.json` (the `settings` webview: `update_settings`,
   the password-manager preset, the updater check, `install_cli`,
-  `request_accessibility`, `open_permissions_window`, the AI/semantic
+  `open_permissions_window` (which may also start the grant), the AI/semantic
   controls, plus the same shared stores) and `capabilities/permissions.json`
   (the `permissions` webview: only its own assist commands and window
   dragging — no settings, history or event access; label-targeted emits are
   not a boundary in Tauri, since a listener registered for any target
   receives them, so the window simply gets no listen permission and reads
   its state from an IPC channel). A compromise of the palette webview therefore cannot reach
-  `update_settings` / `install_cli` / `request_accessibility`, and a
+  `update_settings` / `install_cli` or start the assisted grant, and a
   compromise of the settings webview cannot drive clipboard side effects.
   Commands no webview invokes (`add_entry`, `repaste_last`, the `list_recent_entries` / `list_pinned_entries` /
   `get_entry` / `copy_entry` / `paste_entry` reads-and-headless variants,

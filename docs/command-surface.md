@@ -110,7 +110,6 @@ prompt, the filesystem outside the database, or the network.
 | `repaste_last` | internal | Re-synthesize the most recent paste. |
 | `open_url_external` | palette | Open a `Public` URL entry in the default browser (scheme allowlist + sensitivity gate). |
 | `preview_entry` | palette | Open OS-native Quick Look (macOS only, `Public` only); writes a temp preview file. |
-| `request_accessibility` | settings | Trigger the OS Accessibility prompt / open System Settings. |
 | `begin_permission_assist` | permissions | Check the grant without prompting; if missing, open System Settings on the Accessibility list, dock beside it and offer the app icon as a drag source until the grant lands (60 s watch). |
 | `recheck_permission` | permissions | One non-interactive check; resumes the watch after it timed out. |
 | `install_cli` | settings | Symlink the bundled CLI under `~/.local/bin` (Unix). |
@@ -129,7 +128,7 @@ Shows, hides, or focuses a window. No data effect.
 | `hide_palette` | palette | Hide the palette, clear the frontmost snapshot. |
 | `open_settings` | palette | Show the settings window on a route. |
 | `close_settings` | internal | Hide the settings window. |
-| `open_permissions_window` | settings | Show the permissions window (created on first use); with `start`, begin the assisted grant at once. |
+| `open_permissions_window` | palette, settings | Show the permissions window (created on first use; macOS only, a no-op elsewhere). From settings, `start` begins the assisted grant at once; from the palette `start` is ignored, so it only shows the window. |
 | `watch_permission_assist` | permissions | Return the current snapshot and send later ones on the given channel. |
 | `set_drag_source_rect` | permissions | Place (or remove) the native drag source over the app icon. |
 | `fit_permissions_window` | permissions | Size the window to its content, keeping its top-left corner. |
