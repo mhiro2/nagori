@@ -8,6 +8,8 @@ mod capability;
 mod clipboard;
 mod hotkey;
 mod paste;
+#[cfg(target_os = "macos")]
+pub mod permission_assist;
 mod permissions;
 mod preview;
 #[cfg(target_os = "macos")]
