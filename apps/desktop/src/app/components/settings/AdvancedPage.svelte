@@ -17,6 +17,7 @@
     key: CapabilityRowKey;
     label: string;
     capability: Capability;
+    unchecked?: boolean;
   };
 
   type Props = {
@@ -42,6 +43,7 @@
     capabilityDetail: (capability: Capability) => string;
     showGrantButton: (capability: Capability) => boolean;
     onGrantAccessibility: () => void;
+    onRecheckPermission: () => void;
   };
 
   let {
@@ -67,6 +69,7 @@
     capabilityDetail,
     showGrantButton,
     onGrantAccessibility,
+    onRecheckPermission,
   }: Props = $props();
 
   const uid = $props.id();
@@ -225,7 +228,15 @@
         <div class="capability-text">
           <span class="capability-label">{row.label}</span>
           <span class="capability-detail">
-            {#if showGrantButton(row.capability)}
+            {#if row.unchecked}
+              <button
+                type="button"
+                class="link capability-recheck-link"
+                onclick={onRecheckPermission}
+              >
+                {t.settings.general.autoPastePermissionRecheck}
+              </button>
+            {:else if showGrantButton(row.capability)}
               <button
                 type="button"
                 class="link capability-grant-link"
@@ -238,8 +249,11 @@
             {/if}
           </span>
         </div>
-        <span class="capability-status" data-status={row.capability.status}>
-          {capabilityStatusLabel(row.capability)}
+        <span
+          class="capability-status"
+          data-status={row.unchecked ? 'unchecked' : row.capability.status}
+        >
+          {row.unchecked ? t.permissionsWindow.unknown : capabilityStatusLabel(row.capability)}
         </span>
       </div>
     {/each}
@@ -336,6 +350,7 @@
     color: var(--danger);
   }
   .capability-status[data-status='requiresPermission'],
+  .capability-status[data-status='unchecked'],
   .capability-status[data-status='requiresExternalTool'],
   .capability-status[data-status='experimental'] {
     background: color-mix(in srgb, var(--warning) 14%, transparent);

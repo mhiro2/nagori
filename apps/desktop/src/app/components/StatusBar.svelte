@@ -97,19 +97,21 @@
       capabilitiesState.capabilities?.platform,
     ),
   );
-  // Show the indicator while we genuinely need a grant — `Unavailable`
-  // platforms (Windows, Wayland without `wtype`, etc.) have nothing the
-  // user can act on, so the row would just nag. Gate on the capability
-  // snapshot having loaded so we don't flash the warning on every palette
-  // open before `get_capabilities` resolves (the status defaults to
-  // `NotRequested` until then).
-  // Auto-paste switched off has nothing to grant for, and a failed read or a
-  // timed-out probe is not "not granted".
+  // Show the indicator only when a grant is genuinely, knowably missing: on
+  // macOS (auto-paste waits on a permission), with auto-paste switched on,
+  // and once an Accessibility record has been read that is not a grant.
+  // Before the capability snapshot or the permission record arrives, after
+  // a failed read and for a timed-out probe the answer is unknown, so the
+  // chip stays away rather than flashing "not granted".
+  const accessibility = $derived(accessibilityState());
   const showAccessibilityWarning = $derived(
-    capabilitiesState.capabilities !== undefined &&
+    capabilitiesState.capabilities?.platform === 'macos' &&
+      capabilitiesState.capabilities.autoPaste.status === 'requiresPermission' &&
       settingsState.settings?.autoPasteEnabled === true &&
       settingsState.permissionsErrorMessage === undefined &&
-      accessibilityState()?.reasonCode !== 'probe_timed_out' &&
+      accessibility !== undefined &&
+      accessibility.state !== 'granted' &&
+      accessibility.reasonCode !== 'probe_timed_out' &&
       (accessibilityUiState === 'NotRequested' ||
         accessibilityUiState === 'PromptShownNotGranted' ||
         accessibilityUiState === 'RevokedAfterGranted'),

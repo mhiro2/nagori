@@ -237,6 +237,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   setHotkeyFailure(undefined);
+  settingsState.permissionsErrorMessage = undefined;
 });
 
 // Route the `subscribe` mock so a test can fire a `nagori://settings_changed`
@@ -1606,6 +1607,35 @@ describe('SettingsView Advanced tab — capability table', () => {
     const grant = container.querySelector('.capability-grant-link') as HTMLButtonElement;
     await fireEvent.click(grant);
     await waitFor(() => expect(openPermissionsWindow).toHaveBeenCalledWith(true));
+  });
+
+  it('says it could not check, with a re-check, when the macOS probe timed out', async () => {
+    vi.mocked(getPermissions).mockResolvedValue([
+      { kind: 'accessibility', state: 'denied', reasonCode: 'probe_timed_out' },
+    ]);
+    const { container, findByText } = await openAdvancedTab(macosCapabilities());
+    const status = await findByText('Couldn’t check');
+    expect(status.getAttribute('data-status')).toBe('unchecked');
+    expect(container.querySelector('.capability-grant-link')).toBeNull();
+    const recheck = container.querySelector('.capability-recheck-link') as HTMLButtonElement;
+    vi.mocked(getPermissions).mockResolvedValue([{ kind: 'accessibility', state: 'granted' }]);
+    await fireEvent.click(recheck);
+    await waitFor(() => expect(container.querySelector('.capability-recheck-link')).toBeNull());
+  });
+
+  it('does not keep an earlier grant "Available" once a re-check fails', async () => {
+    vi.mocked(getPermissions).mockResolvedValue([{ kind: 'accessibility', state: 'granted' }]);
+    const { container, findByText } = await openAdvancedTab(macosCapabilities());
+    await waitFor(() =>
+      expect(
+        readCapabilityTable(container).rows.find((r) => r.label === 'Auto-paste')?.status,
+      ).toBe(STATUS_BADGE.available),
+    );
+    // The store keeps the granted snapshot; only the error is new.
+    settingsState.permissionsErrorMessage = 'probe failed';
+    const status = await findByText('Couldn’t check');
+    expect(status.getAttribute('data-status')).toBe('unchecked');
+    expect(container.querySelector('.capability-recheck-link')).not.toBeNull();
   });
 
   it('keeps the wtype install hint as text on Linux, with no grant button', async () => {

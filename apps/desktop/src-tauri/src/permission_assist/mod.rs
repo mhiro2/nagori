@@ -505,15 +505,13 @@ impl PermissionAssist {
                 return;
             }
         }
-        // Already granted (e.g. granted in System Settings meanwhile): do not
-        // open the OS at all.
+        // Open System Settings only for a grant known to be missing: not when
+        // it was granted meanwhile, and not when the check could not tell
+        // (the page then offers "Check again" instead).
         self.check_and_apply(app, generation).await;
         {
             let mut inner = self.lock();
-            if inner.state.generation != generation
-                || inner.state.permission == PermissionView::Granted
-                || inner.state.is_assisting()
-            {
+            if inner.state.generation != generation || !inner.state.may_open_pane() {
                 return;
             }
             inner.state.begin_opening();

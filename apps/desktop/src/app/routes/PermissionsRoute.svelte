@@ -238,6 +238,13 @@
               <span class="granted"><Icon name="check" size={13} />{t.granted}</span>
             {:else if snapshot.permission === 'checking'}
               <span class="muted">{t.checking}</span>
+            {:else if snapshot.permission === 'unknown' && (snapshot.assist === 'assisting' || snapshot.assist === 'openingPane')}
+              <!-- A check failed mid-assist: say so. The drag and the docking
+                   carry on; the watch keeps checking too. -->
+              <span class="muted">{t.unknown}</span>
+              <button type="button" class="pill" disabled={busy} onclick={recheck}>
+                {t.recheck}
+              </button>
             {:else if snapshot.assist === 'assisting' || snapshot.assist === 'openingPane'}
               <!-- Watched automatically: no button to check by hand. -->
               <span class="muted">{t.checking}</span>

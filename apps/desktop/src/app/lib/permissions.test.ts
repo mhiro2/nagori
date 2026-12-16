@@ -37,6 +37,11 @@ describe('resolvePermissionUiState', () => {
     ).toBe('Unavailable');
   });
 
+  it('returns Unavailable off macOS when no record has arrived yet', () => {
+    expect(resolvePermissionUiState(undefined, onboarding(), 'windows')).toBe('Unavailable');
+    expect(resolvePermissionUiState(undefined, onboarding(), 'linuxWayland')).toBe('Unavailable');
+  });
+
   it('returns NotRequested when the backend snapshot is missing', () => {
     expect(resolvePermissionUiState(undefined, onboarding(), 'macos')).toBe('NotRequested');
   });

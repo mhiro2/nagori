@@ -45,7 +45,15 @@ const capabilities = (platform: PlatformCapabilities['platform']): PlatformCapab
     writeText: cap,
     writeImage: cap,
     clipboardMultiRepresentationWrite: cap,
-    autoPaste: cap,
+    // What each platform's auto-paste really reports.
+    autoPaste:
+      platform === 'macos'
+        ? { status: 'requiresPermission', permission: 'accessibility', message: '' }
+        : platform === 'windows'
+          ? { status: 'available' }
+          : platform === 'linuxWayland'
+            ? { status: 'requiresExternalTool', tool: 'wtype' }
+            : cap,
     globalHotkey: cap,
     frontmostApp: cap,
     permissionsUi: cap,
@@ -382,6 +390,28 @@ describe('StatusBar accessibility indicator', () => {
 
   it('hides the warning when the permission probe timed out', () => {
     seedAccessibility({ kind: 'accessibility', state: 'denied', reasonCode: 'probe_timed_out' });
+    const { queryByRole } = render(StatusBar, { props });
+    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+  });
+
+  it('hides the warning on Windows before any permission record arrives', () => {
+    seedAccessibility(undefined, {}, 'windows');
+    const { queryByRole } = render(StatusBar, { props });
+    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+  });
+
+  it('hides the warning on Linux even when wtype is missing', () => {
+    seedAccessibility(
+      { kind: 'accessibility', state: 'denied', reasonCode: 'accessibility_wtype_missing' },
+      {},
+      'linuxWayland',
+    );
+    const { queryByRole } = render(StatusBar, { props });
+    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+  });
+
+  it('waits for the permission record on macOS before warning', () => {
+    seedAccessibility(undefined);
     const { queryByRole } = render(StatusBar, { props });
     expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
   });

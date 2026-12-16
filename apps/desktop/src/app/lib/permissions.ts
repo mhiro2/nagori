@@ -26,7 +26,11 @@ export const resolvePermissionUiState = (
   // Treat a missing capability snapshot the same as an unsupported platform
   // — there is nothing actionable for the user.
   if (platform === 'unsupported') return 'Unavailable';
-  if (status === undefined) return 'NotRequested';
+  // Windows needs no grant and Linux's `wtype` is not one: with no record
+  // yet there is nothing to ask for, so never report `NotRequested` there.
+  if (status === undefined) {
+    return platform === 'windows' || platform === 'linuxWayland' ? 'Unavailable' : 'NotRequested';
+  }
   if (status.state === 'unsupported') return 'Unavailable';
   if (status.state === 'granted') return 'Granted';
   // Non-macOS surfaces never drive the TCC dance: Windows reports a synthetic

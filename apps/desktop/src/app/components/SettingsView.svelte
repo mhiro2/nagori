@@ -44,7 +44,12 @@
   } from '../lib/types';
   import { refreshCapabilities } from '../stores/capabilities.svelte';
   import { hotkeyFailureState } from '../stores/hotkeyFailure.svelte';
-  import { accessibilityGranted, refreshSettings } from '../stores/settings.svelte';
+  import {
+    accessibilityGranted,
+    accessibilityState,
+    refreshSettings,
+    settingsState,
+  } from '../stores/settings.svelte';
   import { showPalette } from '../stores/view.svelte';
   import AdvancedPage from './settings/AdvancedPage.svelte';
   import AiPage from './settings/AiPage.svelte';
@@ -784,6 +789,10 @@
     key: CapabilityRowKey;
     label: string;
     capability: Capability;
+    // The live check behind a permission-gated row could not tell (the read
+    // failed or the probe timed out): show that and a re-check, not
+    // "Needs permission".
+    unchecked?: boolean;
   };
 
   // The backend capability matrix is static ("what the OS could do, given
@@ -791,11 +800,19 @@
   // granted Accessibility. Merge the live `PermissionChecker` result here
   // so a granted permission flips the row from "Needs permission" to
   // "Available", matching what the user observes when Enter triggers a
-  // real paste.
+  // real paste. A read that failed wins over that: the store keeps the last
+  // snapshot when a re-check fails, so an earlier grant must not keep the
+  // row "Available" (the row says it could not check instead).
+  const accessibilityUnchecked = $derived(
+    settingsState.permissionsErrorMessage !== undefined ||
+      accessibilityState()?.reasonCode === 'probe_timed_out',
+  );
+
   const resolveCapability = (cap: Capability): Capability => {
     if (
       cap.status === 'requiresPermission' &&
       cap.permission === 'accessibility' &&
+      !accessibilityUnchecked &&
       accessibilityGranted()
     ) {
       return { status: 'available' };
@@ -805,6 +822,7 @@
 
   const capabilityRows = $derived.by<CapabilityRow[]>(() => {
     if (!capabilities) return [];
+    const autoPaste = resolveCapability(capabilities.autoPaste);
     const rows = t.settings.capabilities.rows;
     return [
       { key: 'captureText', label: rows.captureText, capability: capabilities.captureText },
@@ -820,7 +838,8 @@
       {
         key: 'autoPaste',
         label: rows.autoPaste,
-        capability: resolveCapability(capabilities.autoPaste),
+        capability: autoPaste,
+        unchecked: autoPaste.status === 'requiresPermission' && accessibilityUnchecked,
       },
       { key: 'globalHotkey', label: rows.globalHotkey, capability: capabilities.globalHotkey },
       { key: 'frontmostApp', label: rows.frontmostApp, capability: capabilities.frontmostApp },
@@ -1350,6 +1369,7 @@
                 {capabilityDetail}
                 {showGrantButton}
                 onGrantAccessibility={() => void grantAccessibility()}
+                onRecheckPermission={() => void refreshPermissionsOnce()}
               />
             {/if}
           </div>
