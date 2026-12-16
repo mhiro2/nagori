@@ -3,6 +3,7 @@
 
   import {
     checkForUpdates,
+    openPermissionsWindow,
     cliInstallStatus,
     getCapabilities,
     getSettings,
@@ -1158,11 +1159,27 @@
   // in System Settings meanwhile shows up on the auto-paste row instead of
   // the snapshot taken when the window opened.
   const onWindowFocus = (): void => {
-    void refreshPermissionsOnce();
+    if (document.visibilityState === 'visible') void refreshPermissionsOnce();
+  };
+
+  // "Allow…" on the auto-paste row: open the permissions window and start the
+  // assisted grant in one go. Without the window (no Tauri, or it failed to
+  // open) fall back to the Setup page.
+  const grantAccessibility = async (): Promise<void> => {
+    if (isTauri()) {
+      try {
+        await openPermissionsWindow(true);
+        return;
+      } catch {
+        // fall through to Setup
+      }
+    }
+    await goToSetup();
   };
 
   onMount(() => {
     window.addEventListener('focus', onWindowFocus);
+    document.addEventListener('visibilitychange', onWindowFocus);
     // Hotkey-failure subscription has moved to App.svelte (always-on,
     // also re-hydrates from the backend's cached snapshot via
     // `last_hotkey_failure`). This view now derives `hotkeyError` from
@@ -1207,6 +1224,7 @@
     });
     return () => {
       window.removeEventListener('focus', onWindowFocus);
+      document.removeEventListener('visibilitychange', onWindowFocus);
       offSettings();
       offShortcut();
       offUpdateProgress();
@@ -1321,7 +1339,7 @@
                   {paletteHotkeyFailed}
                   {t}
                   {scheduleSave}
-                  onGrantAccessibility={() => void goToSetup()}
+                  onGrantAccessibility={() => void grantAccessibility()}
                 />
               {:else if activeTab === 'appearance'}
                 <AppearancePage

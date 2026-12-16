@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-recheck-permission"
+description = "Enables the recheck_permission command without any pre-configured scope."
+commands.allow = ["recheck_permission"]
+
+[[permission]]
+identifier = "deny-recheck-permission"
+description = "Denies the recheck_permission command without any pre-configured scope."
+commands.deny = ["recheck_permission"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-watch-permission-assist"
+description = "Enables the watch_permission_assist command without any pre-configured scope."
+commands.allow = ["watch_permission_assist"]
+
+[[permission]]
+identifier = "deny-watch-permission-assist"
+description = "Denies the watch_permission_assist command without any pre-configured scope."
+commands.deny = ["watch_permission_assist"]

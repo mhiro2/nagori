@@ -121,6 +121,8 @@ export const TAURI_EVENTS = {
   // view instead of being silently overwritten by the next full-snapshot
   // autosave. Wire shape: `AppSettings` (`get_settings` payload).
   settingsChanged: 'nagori://settings_changed',
+  // The permissions window saw the permission change; refresh our copy.
+  permissionsChanged: 'nagori://permissions_changed',
   // Streaming AI action lifecycle, all request-scoped by `requestId`. A run
   // begins with `aiStarted`, streams `aiDelta` (appended text) and/or
   // `aiReplace` (full-snapshot reset), and ends with exactly one of `aiDone`,

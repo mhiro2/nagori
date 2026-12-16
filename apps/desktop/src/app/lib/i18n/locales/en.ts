@@ -832,6 +832,36 @@ export type Messages = {
     fr: string;
     es: string;
   };
+  // The permissions window (assisted Accessibility grant).
+  permissionsWindow: {
+    titleWelcome: string;
+    titleManage: string;
+    later: string;
+    done: string;
+    copyOnlyNote: string;
+    bannerTitle: string;
+    bannerNote: string;
+    manualToggle: string;
+    manualSteps: string;
+    manualPath: string;
+    accessibilityTitle: string;
+    accessibilityDescription: string;
+    toolDescription: string;
+    allow: string;
+    checking: string;
+    granted: string;
+    unknown: string;
+    recheck: string;
+    retry: string;
+    paneFailed: string;
+    paneClosed: string;
+    reopen: string;
+    timedOut: string;
+    shortcutTitle: string;
+    shortcutSet: string;
+    shortcutChange: string;
+    windowLabel: string;
+  };
   toasts: {
     autoPasteFailedTitle: string;
     autoPasteFailedFallback: string;
@@ -1582,6 +1612,37 @@ export const en: Messages = {
     de: 'Deutsch',
     fr: 'Français',
     es: 'Español',
+  },
+  permissionsWindow: {
+    titleWelcome: 'Welcome to Nagori',
+    titleManage: 'Auto-paste',
+    later: 'Later',
+    done: 'Done',
+    copyOnlyNote: 'Nagori works for copying even without this.',
+    bannerTitle: 'Drag the icon above into the list in System Settings',
+    bannerNote: 'If Nagori is already there, turn its switch on.',
+    manualToggle: 'Set it up without dragging',
+    manualSteps:
+      'Click + below the list in System Settings, choose Nagori in Applications, and click Open.',
+    manualPath: 'System Settings → Privacy & Security → Accessibility',
+    accessibilityTitle: 'Accessibility',
+    accessibilityDescription: 'Pastes the chosen item into the app you were using.',
+    toolDescription:
+      'Auto-paste on Wayland uses the wtype helper. Install it with your package manager.',
+    allow: 'Allow…',
+    checking: 'Checking…',
+    granted: 'Allowed',
+    unknown: 'Couldn’t check',
+    recheck: 'Check again',
+    retry: 'Try again',
+    paneFailed: 'System Settings didn’t open. Open it here:',
+    paneClosed: 'System Settings was closed.',
+    reopen: 'Open System Settings',
+    timedOut: 'The permission isn’t on yet.',
+    shortcutTitle: 'Open the palette',
+    shortcutSet: 'Set shortcut…',
+    shortcutChange: 'Change…',
+    windowLabel: 'Permissions',
   },
   toasts: {
     autoPasteFailedTitle: 'Auto-paste failed',

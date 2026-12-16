@@ -244,6 +244,13 @@ describe('App routing', () => {
     expect(paletteOnlySubscriptions()).toEqual([]);
   });
 
+  it('refreshes the permission state in the settings window when the permissions window reports a change', () => {
+    vi.mocked(currentWindowLabel).mockReturnValue('settings');
+    render(App);
+    const events = vi.mocked(subscribe).mock.calls.map(([event]) => event as string);
+    expect(events).toContain('nagori://permissions_changed');
+  });
+
   it('keeps hotkey failures out of the settings window as toasts', async () => {
     vi.mocked(currentWindowLabel).mockReturnValue('settings');
     const { fire } = captureHotkeyFailureHandler();

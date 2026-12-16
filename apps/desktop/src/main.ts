@@ -5,6 +5,7 @@ import { getSettings } from './app/lib/commands';
 import { setLocale } from './app/lib/i18n/index.svelte';
 import { currentWindowLabel, isTauri } from './app/lib/tauri';
 import { applyAppearance, watchSystemTheme } from './app/lib/theme';
+import PermissionsRoute from './app/routes/PermissionsRoute.svelte';
 
 import './styles/app.css';
 
@@ -20,7 +21,12 @@ setLocale('system');
 const windowLabel = currentWindowLabel();
 if (windowLabel !== undefined) document.documentElement.dataset.window = windowLabel;
 
-if (isTauri()) {
+// The permissions window is deliberately granted almost nothing: no settings
+// command, no event listener. It gets its theme and language from the
+// snapshots it is sent, and mounts its own root instead of `App`.
+const isPermissionsWindow = windowLabel === 'permissions';
+
+if (isTauri() && !isPermissionsWindow) {
   // Track OS light/dark switches up front so `system` appearance follows the
   // OS even before settings load — and on Windows, where the webview's
   // `prefers-color-scheme` only updates the rendered theme on restart.
@@ -41,4 +47,8 @@ if (!target) {
   throw new Error('Mount target #app missing.');
 }
 
-mount(App, { target });
+if (isPermissionsWindow) {
+  mount(PermissionsRoute, { target });
+} else {
+  mount(App, { target });
+}

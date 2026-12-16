@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-close-permissions-window"
+description = "Enables the close_permissions_window command without any pre-configured scope."
+commands.allow = ["close_permissions_window"]
+
+[[permission]]
+identifier = "deny-close-permissions-window"
+description = "Denies the close_permissions_window command without any pre-configured scope."
+commands.deny = ["close_permissions_window"]
