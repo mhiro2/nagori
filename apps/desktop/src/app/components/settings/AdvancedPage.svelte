@@ -40,8 +40,8 @@
     runInstallUpdate: () => Promise<void>;
     capabilityStatusLabel: (capability: Capability) => string;
     capabilityDetail: (capability: Capability) => string;
-    showSetupButton: (capability: Capability) => boolean;
-    onOpenSetup: () => void;
+    showGrantButton: (capability: Capability) => boolean;
+    onGrantAccessibility: () => void;
   };
 
   let {
@@ -65,8 +65,8 @@
     runInstallUpdate,
     capabilityStatusLabel,
     capabilityDetail,
-    showSetupButton,
-    onOpenSetup,
+    showGrantButton,
+    onGrantAccessibility,
   }: Props = $props();
 
   const uid = $props.id();
@@ -225,9 +225,13 @@
         <div class="capability-text">
           <span class="capability-label">{row.label}</span>
           <span class="capability-detail">
-            {#if showSetupButton(row.capability)}
-              <button type="button" class="link capability-setup-link" onclick={onOpenSetup}>
-                {t.settings.capabilities.openSetup}
+            {#if showGrantButton(row.capability)}
+              <button
+                type="button"
+                class="link capability-grant-link"
+                onclick={onGrantAccessibility}
+              >
+                {t.settings.general.autoPastePermissionGrant}
               </button>
             {:else}
               {capabilityDetail(row.capability)}

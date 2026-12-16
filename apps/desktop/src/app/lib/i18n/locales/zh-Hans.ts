@@ -189,7 +189,7 @@ export const zhHans: Messages = {
     selectionCleared: '已取消选择',
     autoPasteOff: '自动粘贴已关闭 — 未授予 Accessibility',
     autoPasteOffShort: '⚠ 自动粘贴已关闭',
-    autoPasteOffSetupAria: '自动粘贴已关闭：需要 Accessibility 权限。打开设置。',
+    autoPasteOffAria: '自动粘贴已关闭：需要“辅助功能”权限。设置自动粘贴。',
     pasteDiagnostics: {
       label: '⚠ 自动粘贴失败',
       toolFallback: '粘贴工具',
@@ -331,47 +331,6 @@ export const zhHans: Messages = {
     actions: '操作…',
     delete: '删除',
   },
-  setup: {
-    title: '设置 Nagori',
-    intro:
-      '授予 Nagori 向其他应用粘贴所需的权限。你可以稍后在系统设置中更改。即使不授予，也可以搜索历史记录并复制项目后手动粘贴。',
-    accessibility: {
-      title: '辅助功能',
-      required: '自动粘贴所需',
-      description:
-        '启用辅助功能后，Nagori 可直接将历史条目粘贴到当前应用。点击“授予辅助功能…”打开 macOS 对话框，然后开启 Nagori 开关。',
-      descriptionLinux:
-        '在 Wayland 会话中安装 `wtype` 软件包，Nagori 即可向当前焦点应用合成 Ctrl+V。',
-      descriptionWindows:
-        '在 Windows 上，Nagori 无需任何辅助功能类权限即可粘贴到当前焦点应用，这里无需设置。',
-      screenshotAlt: '“系统设置 → 隐私与安全性 → 辅助功能”中突出显示 Nagori 开关的截图。',
-      grantButton: '授予辅助功能…',
-      grantButtonRetry: '打开系统设置',
-      recheckButton: '重新检查',
-      requesting: '请求中…',
-      states: {
-        NotRequested: '未请求',
-        PromptShownNotGranted: '需要操作',
-        Granted: '已授予',
-        RevokedAfterGranted: '重新启用',
-        Unavailable: '不适用',
-      },
-      statusLabel: '状态',
-      messages: {
-        NotRequested: 'Nagori 尚未向 macOS 请求辅助功能。点击下方按钮可显示系统对话框。',
-        PromptShownNotGranted:
-          'macOS 不会再次显示对话框。请在“系统设置”中打开辅助功能列表并启用 Nagori。',
-        Granted: '自动粘贴已就绪。',
-        RevokedAfterGranted: 'Nagori 先前已被授予辅助功能。请在系统设置中重新启用以恢复自动粘贴。',
-        UnavailableMacosFallback: '此版本无法获取辅助功能状态。',
-        UnavailableWindows: 'Windows 上自动粘贴不需要类似辅助功能的权限。',
-        UnavailableLinux: 'Linux 上的自动粘贴依赖于 `wtype` 工具，请通过包管理器安装。',
-      },
-      timeoutError:
-        '60 秒内未检测到授权。请打开“系统设置 → 隐私与安全性 → 辅助功能”确认 Nagori 开关，然后按“重新检查”。',
-      requestError: '无法发起辅助功能请求，详情请查看 Console.app。',
-    },
-  },
   settings: {
     title: '设置',
     backToPalette: '返回面板',
@@ -383,7 +342,6 @@ export const zhHans: Messages = {
     moreInfo: '了解详情',
     unitMib: 'MiB',
     tabs: {
-      setup: '设置',
       general: '常规',
       appearance: '外观',
       shortcuts: '快捷键',
@@ -403,6 +361,7 @@ export const zhHans: Messages = {
       autoPastePermissionGrant: '允许…',
       autoPastePermissionUnknown: '无法确认权限。',
       autoPastePermissionRecheck: '重新检查',
+      autoPasteToolNeeded: '在 Wayland 上自动粘贴需要 wtype，请用软件包管理器安装。',
     },
     shortcuts: {
       openPaletteSection: '打开面板',
@@ -648,7 +607,6 @@ export const zhHans: Messages = {
       help: '列出 Nagori 在当前操作系统中可用的功能。显示为「需要权限」的功能，需要在操作系统的系统设置中授权后才能使用。',
       platform: '平台',
       tier: '层级',
-      openSetup: '打开设置',
       statuses: {
         available: '可用',
         unsupported: '不支持',
@@ -730,7 +688,6 @@ export const zhHans: Messages = {
     manualPath: '系统设置 → 隐私与安全性 → 辅助功能',
     accessibilityTitle: '辅助功能',
     accessibilityDescription: '将所选项目粘贴到正在使用的应用中。',
-    toolDescription: '在 Wayland 上自动粘贴需要 wtype，请用软件包管理器安装。',
     allow: '允许…',
     checking: '正在确认…',
     granted: '已允许',

@@ -21,8 +21,6 @@ pub(crate) enum PermissionView {
     Unknown,
     Missing,
     Granted,
-    /// Linux: auto-paste waits on the `wtype` helper, not a permission.
-    NeedsTool,
     /// Nothing to set up on this host.
     Unavailable,
 }

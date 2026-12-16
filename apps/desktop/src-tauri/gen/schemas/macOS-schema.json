@@ -525,12 +525,6 @@
           "markdownDescription": "Enables the repaste_last command without any pre-configured scope."
         },
         {
-          "description": "Enables the request_accessibility command without any pre-configured scope.",
-          "type": "string",
-          "const": "allow-request-accessibility",
-          "markdownDescription": "Enables the request_accessibility command without any pre-configured scope."
-        },
-        {
           "description": "Enables the run_quick_action command without any pre-configured scope.",
           "type": "string",
           "const": "allow-run-quick-action",
@@ -949,12 +943,6 @@
           "type": "string",
           "const": "deny-repaste-last",
           "markdownDescription": "Denies the repaste_last command without any pre-configured scope."
-        },
-        {
-          "description": "Denies the request_accessibility command without any pre-configured scope.",
-          "type": "string",
-          "const": "deny-request-accessibility",
-          "markdownDescription": "Denies the request_accessibility command without any pre-configured scope."
         },
         {
           "description": "Denies the run_quick_action command without any pre-configured scope.",

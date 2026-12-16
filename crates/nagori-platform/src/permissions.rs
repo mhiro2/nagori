@@ -26,16 +26,16 @@ pub struct PermissionStatus {
     pub state: PermissionState,
     /// Short English diagnostic summary (e.g. `"Accessibility not trusted"`).
     /// Intended for CLI / log consumption; user-facing UI now renders its own
-    /// localized copy from the Setup card, so the message stays terse.
+    /// localized copy, so the message stays terse.
     pub message: Option<String>,
     /// Stable `snake_case` identifier so downstream scripts can branch on
     /// the reason without parsing the message string. Examples:
     /// `"accessibility_not_trusted"`, `"accessibility_not_prompted"`.
     pub reason_code: Option<String>,
-    /// Frontend deep-link hint pointing at the Setup tab card that
-    /// resolves this status (e.g. `"setup/accessibility"`). Ignored by
-    /// the CLI; used by HTML mail templates / support tooling to send
-    /// users straight to the right card.
+    /// Stable diagnostic id of the setup step that resolves this status
+    /// (e.g. `"setup/accessibility"`). Not a UI route name. Ignored by the
+    /// CLI; used by HTML mail templates / support tooling to point users at
+    /// the right step.
     pub setup_route: Option<String>,
     /// Permalink to the relevant docs section, when one exists. Kept
     /// separate from `message` so consumers can render it as a hyperlink

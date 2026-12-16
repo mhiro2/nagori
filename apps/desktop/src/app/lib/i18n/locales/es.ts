@@ -210,8 +210,8 @@ export const es: Messages = {
     selectionCleared: 'Selección borrada',
     autoPasteOff: 'Pegado automático desactivado — Accesibilidad no autorizada',
     autoPasteOffShort: '⚠ Pegado automático desactivado',
-    autoPasteOffSetupAria:
-      'Pegado automático desactivado: se requiere permiso de Accesibilidad. Abrir configuración.',
+    autoPasteOffAria:
+      'Pegado automático desactivado: se requiere permiso de Accesibilidad. Configurar el pegado automático.',
     pasteDiagnostics: {
       label: '⚠ Falló el pegado automático',
       toolFallback: 'la herramienta de pegado',
@@ -361,54 +361,6 @@ export const es: Messages = {
     actions: 'Acciones…',
     delete: 'Eliminar',
   },
-  setup: {
-    title: 'Configurar Nagori',
-    intro:
-      'Concede los permisos que Nagori necesita para pegar en otras apps. Puedes cambiarlos más adelante en Ajustes del Sistema. Sin ellos, puedes buscar en el historial y copiar elementos para pegarlos tú mismo.',
-    accessibility: {
-      title: 'Accesibilidad',
-      required: 'Necesario para el pegado automático',
-      description:
-        'Habilitar Accesibilidad permite que Nagori pegue entradas del historial directamente en la app activa. Pulsa «Conceder Accesibilidad» para abrir el diálogo de macOS y activa el interruptor de Nagori.',
-      descriptionLinux:
-        'Instala el paquete `wtype` en una sesión Wayland para que Nagori pueda sintetizar Ctrl+V en la app activa.',
-      descriptionWindows:
-        'En Windows, Nagori pega en la app activa sin ningún permiso equivalente a Accesibilidad: aquí no hay nada que configurar.',
-      screenshotAlt:
-        'Ajustes del Sistema → Privacidad y seguridad → Accesibilidad con el interruptor de Nagori resaltado.',
-      grantButton: 'Conceder Accesibilidad…',
-      grantButtonRetry: 'Abrir Ajustes del Sistema',
-      recheckButton: 'Volver a comprobar',
-      requesting: 'Solicitando…',
-      states: {
-        NotRequested: 'No solicitado',
-        PromptShownNotGranted: 'Requiere acción',
-        Granted: 'Concedido',
-        RevokedAfterGranted: 'Reactivar',
-        Unavailable: 'No aplicable',
-      },
-      statusLabel: 'Estado',
-      messages: {
-        NotRequested:
-          'Nagori aún no ha pedido permiso de Accesibilidad a macOS. Pulsa el botón para mostrar el diálogo del sistema.',
-        PromptShownNotGranted:
-          'macOS no mostrará el diálogo una segunda vez. Abre Ajustes del Sistema y activa Nagori en la lista de Accesibilidad.',
-        Granted: 'El pegado automático está listo.',
-        RevokedAfterGranted:
-          'A Nagori se le concedió Accesibilidad anteriormente. Reactívala en Ajustes del Sistema para recuperar el pegado automático.',
-        UnavailableMacosFallback:
-          'El estado de Accesibilidad no está disponible en esta compilación.',
-        UnavailableWindows:
-          'Windows no requiere un permiso equivalente a Accesibilidad para el pegado automático.',
-        UnavailableLinux:
-          'El pegado automático en Linux depende del asistente `wtype`. Instálalo mediante tu gestor de paquetes.',
-      },
-      timeoutError:
-        'No se detectó la concesión en 60 s. Abre Ajustes del Sistema → Privacidad y seguridad → Accesibilidad, comprueba el interruptor de Nagori y pulsa «Volver a comprobar».',
-      requestError:
-        'No se pudo iniciar la solicitud de Accesibilidad — consulta Console.app para más detalles.',
-    },
-  },
   settings: {
     title: 'Ajustes',
     backToPalette: 'Volver a la paleta',
@@ -420,7 +372,6 @@ export const es: Messages = {
     moreInfo: 'Más información',
     unitMib: 'MiB',
     tabs: {
-      setup: 'Configuración',
       general: 'General',
       appearance: 'Apariencia',
       shortcuts: 'Atajos',
@@ -440,6 +391,8 @@ export const es: Messages = {
       autoPastePermissionGrant: 'Permitir…',
       autoPastePermissionUnknown: 'No se pudo comprobar el permiso.',
       autoPastePermissionRecheck: 'Volver a comprobar',
+      autoPasteToolNeeded:
+        'El pegado automático en Wayland usa la herramienta wtype. Instálala con tu gestor de paquetes.',
     },
     shortcuts: {
       openPaletteSection: 'Abrir la paleta',
@@ -700,7 +653,6 @@ export const es: Messages = {
       help: 'Lo que Nagori puede usar en tu sistema operativo actual. Las funciones marcadas como «Permiso necesario» quedan disponibles tras conceder acceso en los ajustes del sistema operativo.',
       platform: 'Plataforma',
       tier: 'Nivel',
-      openSetup: 'Abrir configuración',
       statuses: {
         available: 'Disponible',
         unsupported: 'No compatible',
@@ -783,8 +735,6 @@ export const es: Messages = {
     manualPath: 'Ajustes del Sistema → Privacidad y seguridad → Accesibilidad',
     accessibilityTitle: 'Accesibilidad',
     accessibilityDescription: 'Pega el elemento elegido en la app que estabas usando.',
-    toolDescription:
-      'El pegado automático en Wayland usa la herramienta wtype. Instálala con tu gestor de paquetes.',
     allow: 'Permitir…',
     checking: 'Comprobando…',
     granted: 'Permitido',

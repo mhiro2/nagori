@@ -57,9 +57,9 @@ pub struct PermissionStatusDto {
     /// frontend can branch without scraping the message string.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason_code: Option<String>,
-    /// Deep-link target inside the Settings window (e.g.
-    /// `"setup/accessibility"`) used by the `StatusBar` indicator click
-    /// handler.
+    /// Stable diagnostic id of the setup step that resolves this status
+    /// (e.g. `"setup/accessibility"`). Not a Settings page name; the UI
+    /// does not navigate by it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub setup_route: Option<String>,
     /// Permalink to the relevant docs section, when one exists.

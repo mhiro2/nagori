@@ -77,7 +77,7 @@ async fn synthesize(expected_bundle_id: Option<String>) -> Result<PasteResult> {
         // `synthesize_cmd_v` carries the reason so an environment
         // failure during enigo initialisation is not misreported as a
         // missing Accessibility grant, while enigo's own permission check
-        // still routes to the Setup card.
+        // still routes to the permissions window.
         Err((reason, message)) => Err(AppError::Paste { reason, message }),
     }
 }
@@ -88,9 +88,9 @@ async fn synthesize(expected_bundle_id: Option<String>) -> Result<PasteResult> {
 /// enigo *initialisation* (no window-server session, event source could not be
 /// created) from a missing Accessibility grant (enigo's `NoPermission` check,
 /// or a rejected `CGEvent` *post*). Collapsing every failure into
-/// `AccessibilityMissing` would send users to the Setup card even when the
-/// grant was present; collapsing every init failure into `Unknown` would hide
-/// the Setup card exactly when the grant is missing.
+/// `AccessibilityMissing` would send users to the permissions window even
+/// when the grant was present; collapsing every init failure into `Unknown`
+/// would hide it exactly when the grant is missing.
 #[cfg(target_os = "macos")]
 type SynthError = (PasteFailureReason, String);
 
@@ -108,7 +108,7 @@ fn key_post_error(err: &enigo::InputError) -> SynthError {
 /// `open_prompt_to_get_permissions` defaults to `true`, which makes
 /// `Enigo::new` call `AXIsProcessTrustedWithOptions(prompt: true)` and pop the
 /// system TCC dialog on every paste while the grant is missing. Nagori owns
-/// that prompt (the Setup card's explicit request records when it was shown),
+/// how the grant is asked for (the permissions window opens System Settings),
 /// so the paste path only *checks* the grant and lets the UI steer the user.
 #[cfg(target_os = "macos")]
 fn synth_settings() -> Settings {
@@ -122,7 +122,7 @@ fn synth_settings() -> Settings {
 ///
 /// enigo checks the Accessibility grant before opening the event source and
 /// reports a missing grant as `NoPermission`; that is the one initialisation
-/// failure the Setup card can fix. Every other variant is an environment
+/// failure the permissions window can fix. Every other variant is an environment
 /// problem (no window-server session, event source could not be created), so
 /// it stays `Unknown` rather than sending the user to a grant they already
 /// have.
@@ -215,7 +215,7 @@ mod tests {
 
     #[test]
     fn synth_settings_never_opens_the_tcc_prompt() {
-        // The system prompt belongs to the Setup card's explicit request;
+        // Asking for the grant belongs to the permissions window;
         // letting enigo raise it would re-open the dialog on every paste.
         assert!(!synth_settings().open_prompt_to_get_permissions);
     }

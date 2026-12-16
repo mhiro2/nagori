@@ -256,16 +256,16 @@ export type Messages = {
     selectionCleared: string;
     // Compact accessibility indicator surfaced in the palette StatusBar
     // when the OS permission required to drive auto-paste is missing. The
-    // indicator is a single clickable chip that opens the Setup tab:
+    // indicator is a single clickable chip that opens the permissions window:
     //   - `autoPasteOffShort` is the visible chip label (kept short so the
     //     status bar never wraps),
     //   - `autoPasteOff` is the full sentence reused as the chip `title`,
-    //   - `autoPasteOffSetupAria` is the accessible name (reason + action)
+    //   - `autoPasteOffAria` is the accessible name (reason + action)
     //     so screen-reader / keyboard users get the detail the short label
     //     omits.
     autoPasteOff: string;
     autoPasteOffShort: string;
-    autoPasteOffSetupAria: string;
+    autoPasteOffAria: string;
     // Persistent auto-paste failure diagnostic. The daemon classifies why a
     // synthetic paste failed (`PasteFailureReason`); the palette leaves a chip
     // in the StatusBar so the failure outlives the toast. `label` is the chip
@@ -455,41 +455,6 @@ export type Messages = {
     actions: string;
     delete: string;
   };
-  setup: {
-    title: string;
-    intro: string;
-    accessibility: {
-      title: string;
-      required: string;
-      description: string;
-      descriptionLinux: string;
-      descriptionWindows: string;
-      screenshotAlt: string;
-      grantButton: string;
-      grantButtonRetry: string;
-      recheckButton: string;
-      requesting: string;
-      states: {
-        NotRequested: string;
-        PromptShownNotGranted: string;
-        Granted: string;
-        RevokedAfterGranted: string;
-        Unavailable: string;
-      };
-      statusLabel: string;
-      messages: {
-        NotRequested: string;
-        PromptShownNotGranted: string;
-        Granted: string;
-        RevokedAfterGranted: string;
-        UnavailableMacosFallback: string;
-        UnavailableWindows: string;
-        UnavailableLinux: string;
-      };
-      timeoutError: string;
-      requestError: string;
-    };
-  };
   settings: {
     title: string;
     backToPalette: string;
@@ -503,7 +468,6 @@ export type Messages = {
     // Unit shown after size fields.
     unitMib: string;
     tabs: {
-      setup: string;
       general: string;
       appearance: string;
       shortcuts: string;
@@ -527,6 +491,8 @@ export type Messages = {
       autoPastePermissionGrant: string;
       autoPastePermissionUnknown: string;
       autoPastePermissionRecheck: string;
+      // Linux: auto-paste waits on the `wtype` helper, not a permission.
+      autoPasteToolNeeded: string;
     };
     shortcuts: {
       openPaletteSection: string;
@@ -763,7 +729,6 @@ export type Messages = {
       help: string;
       platform: string;
       tier: string;
-      openSetup: string;
       statuses: {
         available: string;
         unsupported: string;
@@ -846,7 +811,6 @@ export type Messages = {
     manualPath: string;
     accessibilityTitle: string;
     accessibilityDescription: string;
-    toolDescription: string;
     allow: string;
     checking: string;
     granted: string;
@@ -871,7 +835,7 @@ export type Messages = {
     dismiss: string;
     // Brief confirmation surfaced on the palette when the Accessibility
     // grant flips from not-granted to granted, so the user gets immediate
-    // feedback that the Setup flow succeeded.
+    // feedback that the grant worked.
     accessibilityGrantedTitle: string;
   };
 };
@@ -1063,7 +1027,7 @@ export const en: Messages = {
     selectionCleared: 'Selection cleared',
     autoPasteOff: 'Auto-paste off — Accessibility not granted',
     autoPasteOffShort: '⚠ Auto-paste off',
-    autoPasteOffSetupAria: 'Auto-paste off: Accessibility permission required. Open Setup.',
+    autoPasteOffAria: 'Auto-paste off: Accessibility permission required. Set up auto-paste.',
     pasteDiagnostics: {
       label: '⚠ Auto-paste failed',
       toolFallback: 'the paste tool',
@@ -1211,52 +1175,6 @@ export const en: Messages = {
     actions: 'Actions…',
     delete: 'Delete',
   },
-  setup: {
-    title: 'Set up Nagori',
-    intro:
-      'Grant the permissions Nagori needs to paste into other apps. You can change these later in System Settings. Without them you can still search your history and copy items to paste yourself.',
-    accessibility: {
-      title: 'Accessibility',
-      required: 'Required for auto-paste',
-      description:
-        'Enabling Accessibility lets Nagori paste history entries directly into the focused app. Click Grant Accessibility to open the macOS dialog, then turn the Nagori switch on.',
-      descriptionLinux:
-        'Install the `wtype` package on a Wayland session so Nagori can synthesize Ctrl+V into the focused app.',
-      descriptionWindows:
-        'On Windows, Nagori pastes into the focused app without any Accessibility-style permission — there is nothing to set up here.',
-      screenshotAlt:
-        'System Settings → Privacy & Security → Accessibility with the Nagori toggle highlighted.',
-      grantButton: 'Grant Accessibility…',
-      grantButtonRetry: 'Open System Settings',
-      recheckButton: 'Re-check',
-      requesting: 'Requesting…',
-      states: {
-        NotRequested: 'Not requested',
-        PromptShownNotGranted: 'Needs action',
-        Granted: 'Granted',
-        RevokedAfterGranted: 'Re-enable',
-        Unavailable: 'Not applicable',
-      },
-      statusLabel: 'Status',
-      messages: {
-        NotRequested:
-          'Nagori has not asked macOS for Accessibility yet. Press the button below to show the system dialog.',
-        PromptShownNotGranted:
-          'macOS will not show the dialog a second time. Open System Settings and turn Nagori on in the Accessibility list.',
-        Granted: 'Auto-paste is ready to go.',
-        RevokedAfterGranted:
-          'Nagori was granted Accessibility before. Re-enable it in System Settings to restore auto-paste.',
-        UnavailableMacosFallback: 'Accessibility status is unavailable on this build.',
-        UnavailableWindows:
-          'Windows does not require an Accessibility-equivalent permission for auto-paste.',
-        UnavailableLinux:
-          'Auto-paste on Linux depends on the `wtype` helper. Install it through your package manager.',
-      },
-      timeoutError:
-        'Did not detect a grant within 60 s. Open System Settings → Privacy & Security → Accessibility, verify the Nagori switch, then press Re-check.',
-      requestError: 'Could not start the Accessibility request — see Console.app for details.',
-    },
-  },
   settings: {
     title: 'Settings',
     backToPalette: 'Back to palette',
@@ -1268,7 +1186,6 @@ export const en: Messages = {
     moreInfo: 'More info',
     unitMib: 'MiB',
     tabs: {
-      setup: 'Setup',
       general: 'General',
       appearance: 'Appearance',
       shortcuts: 'Shortcuts',
@@ -1288,6 +1205,8 @@ export const en: Messages = {
       autoPastePermissionGrant: 'Allow…',
       autoPastePermissionUnknown: 'Couldn’t check the permission.',
       autoPastePermissionRecheck: 'Check again',
+      autoPasteToolNeeded:
+        'Auto-paste on Wayland uses the wtype helper. Install it with your package manager.',
     },
     shortcuts: {
       openPaletteSection: 'Open the palette',
@@ -1544,7 +1463,6 @@ export const en: Messages = {
       help: 'What Nagori can use on your current OS. Features shown as "Needs permission" become available after you grant access in your operating system’s settings.',
       platform: 'Platform',
       tier: 'Tier',
-      openSetup: 'Open Setup',
       statuses: {
         available: 'Available',
         unsupported: 'Unsupported',
@@ -1627,8 +1545,6 @@ export const en: Messages = {
     manualPath: 'System Settings → Privacy & Security → Accessibility',
     accessibilityTitle: 'Accessibility',
     accessibilityDescription: 'Pastes the chosen item into the app you were using.',
-    toolDescription:
-      'Auto-paste on Wayland uses the wtype helper. Install it with your package manager.',
     allow: 'Allow…',
     checking: 'Checking…',
     granted: 'Allowed',

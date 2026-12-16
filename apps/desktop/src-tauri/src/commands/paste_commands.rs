@@ -173,7 +173,7 @@ pub async fn paste_entry(
 /// hotkey (`dispatch_secondary_hotkey` in `lib.rs`) takes the same path.
 ///
 /// Toasts are palette-only: the Settings window surfaces permission and
-/// error state through its own inline surfaces (the Setup tab, the
+/// error state through its own inline surfaces (the auto-paste row, the
 /// Capability table) and deliberately renders no toast stack. So route
 /// the emit to the main palette webview unconditionally — it is hidden
 /// between sessions but never destroyed, so the toast surfaces on the

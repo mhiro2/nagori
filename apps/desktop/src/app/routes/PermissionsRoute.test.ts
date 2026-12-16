@@ -166,11 +166,4 @@ describe('PermissionsRoute', () => {
     expect(view.getByText(t.unknown)).toBeTruthy();
     expect(view.queryByRole('button', { name: t.allow })).toBeNull();
   });
-
-  it('explains the wtype helper on Linux and only offers Check again', async () => {
-    const view = await mount(snapshot({ platform: 'linuxWayland', permission: 'needsTool' }));
-    expect(view.getByText(t.toolDescription)).toBeTruthy();
-    expect(view.queryByRole('button', { name: t.allow })).toBeNull();
-    expect(view.getByRole('button', { name: t.recheck })).toBeTruthy();
-  });
 });

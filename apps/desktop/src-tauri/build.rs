@@ -87,7 +87,6 @@ fn main() {
             "get_capabilities",
             "last_hotkey_failure",
             "palette_shortcut_bound",
-            "request_accessibility",
             "open_url_external",
             "toggle_palette",
             "hide_palette",

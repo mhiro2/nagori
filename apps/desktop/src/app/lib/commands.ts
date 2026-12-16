@@ -226,18 +226,10 @@ export const setConfirmClearHistory = (confirm: boolean): Promise<AppSettings> =
 
 export const saveAiResult = (text: string): Promise<EntryDto> => invoke('save_ai_result', { text });
 
-// Replaces `open_accessibility_settings`. When `prompt` is true the
-// macOS backend triggers `AXIsProcessTrustedWithOptions(prompt:YES)` which
-// surfaces the system dialog the first time it's called; on subsequent calls
-// the daemon falls back to opening the Privacy → Accessibility pane via
-// `open(1)` so the user still has a one-click route. Other platforms return
-// a synthetic Granted/Denied row.
-export const requestAccessibility = (prompt: boolean): Promise<PermissionStatus> =>
-  invoke('request_accessibility', { prompt });
-
 // ---- Permissions window ----------------------------------------------------
 //
-// Settings opens the window (and with `start` begins the assisted grant). The
+// Settings opens the window (and with `start` begins the assisted grant); the
+// palette's chip may only bring it up — Rust ignores `start` there. The
 // window itself follows its session over a channel — it has no event
 // permission — and tags every state-changing call with the session
 // `generation` so a call left over from an earlier showing is ignored.

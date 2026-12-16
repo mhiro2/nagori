@@ -620,13 +620,7 @@ export type AiActionResult = {
 export type AssistMode = 'welcome' | 'manage';
 // What the OS reports, as the permissions window shows it. `unknown` is a
 // failed or timed-out check, never "not granted".
-export type AssistPermission =
-  | 'checking'
-  | 'unknown'
-  | 'missing'
-  | 'granted'
-  | 'needsTool'
-  | 'unavailable';
+export type AssistPermission = 'checking' | 'unknown' | 'missing' | 'granted' | 'unavailable';
 export type AssistPhase =
   | 'idle'
   | 'openingPane'

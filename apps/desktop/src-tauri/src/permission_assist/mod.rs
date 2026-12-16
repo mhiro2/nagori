@@ -186,14 +186,10 @@ impl PermissionAssist {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Whether this host has anything for the window to set up.
-    fn setup_kind(app: &AppHandle) -> Option<SetupKind> {
-        let state = app.try_state::<AppState>()?;
-        match state.runtime.capabilities().auto_paste {
-            Capability::RequiresPermission { .. } => Some(SetupKind::Permission),
-            Capability::RequiresExternalTool { .. } => Some(SetupKind::Tool),
-            _ => None,
-        }
+    /// Whether this host has a grant for the window to assist with.
+    fn assists(app: &AppHandle) -> bool {
+        app.try_state::<AppState>()
+            .is_some_and(|state| assists_with(&state.runtime.capabilities().auto_paste))
     }
 
     /// Read the window's frame. Blocks on the main thread: never call it
@@ -286,7 +282,7 @@ impl PermissionAssist {
         mode: AssistMode,
         start: bool,
     ) -> CommandResult<()> {
-        if Self::setup_kind(app).is_none() {
+        if !Self::assists(app) {
             return Ok(());
         }
         self.ensure_drag_consumer(app);
@@ -343,6 +339,29 @@ impl PermissionAssist {
             }
         });
         Ok(())
+    }
+
+    /// First launch: show the welcome only once a check confirms that auto-paste
+    /// still needs the grant. A granted host, a check that cannot tell and a
+    /// host with no grant to assist with get no window.
+    /// `still_wanted` is asked again once the check returns, so turning
+    /// auto-paste off while it runs keeps the welcome away.
+    pub(crate) async fn show_welcome_if_needed(
+        &self,
+        app: &AppHandle,
+        still_wanted: impl Fn() -> bool + Send,
+    ) {
+        if self.check(app).await != PermissionView::Missing || !still_wanted() {
+            return;
+        }
+        if let Err(err) = self.show(app, AssistMode::Welcome, false).await {
+            tracing::warn!(error = ?err, "first_launch_welcome_failed");
+        }
+    }
+
+    /// Check once so the tray's grant item matches the current permission.
+    pub(crate) async fn refresh_tray(&self, app: &AppHandle) {
+        self.check(app).await;
     }
 
     // ---- snapshots ----------------------------------------------------------
@@ -409,30 +428,39 @@ impl PermissionAssist {
     // ---- permission checks ----------------------------------------------------
 
     async fn check(&self, app: &AppHandle) -> PermissionView {
-        let Some(kind) = Self::setup_kind(app) else {
+        if !Self::assists(app) {
             return PermissionView::Unavailable;
-        };
+        }
         let _serial = self.check_lock.lock().await;
+        let sample = crate::tray::begin_permission_sample();
         let runtime = app.state::<AppState>().runtime.clone();
         let result =
             tokio::time::timeout(CHECK_TIMEOUT, runtime.request_accessibility(false)).await;
-        match result {
+        let view = match result {
             Ok(Ok(status)) if status.state == PermissionState::Granted => PermissionView::Granted,
             // The macOS probe reports its own timeout as `Denied` with this
             // code; it means "could not tell", never "not granted".
             Ok(Ok(status)) if status.reason_code.as_deref() == Some("probe_timed_out") => {
                 PermissionView::Unknown
             }
-            Ok(Ok(_)) => match kind {
-                SetupKind::Permission => PermissionView::Missing,
-                SetupKind::Tool => PermissionView::NeedsTool,
-            },
+            Ok(Ok(_)) => PermissionView::Missing,
             Ok(Err(err)) => {
                 tracing::warn!(error = %err, "permission_assist_check_failed");
                 PermissionView::Unknown
             }
             Err(_) => PermissionView::Unknown,
+        };
+        // The tray follows definite answers only: a check that could not
+        // tell leaves its grant item as it was.
+        let missing = match view {
+            PermissionView::Missing => Some(true),
+            PermissionView::Granted | PermissionView::Unavailable => Some(false),
+            PermissionView::Checking | PermissionView::Unknown => None,
+        };
+        if let Some(missing) = missing {
+            crate::tray::set_accessibility_missing(app, sample, missing);
         }
+        view
     }
 
     async fn check_and_apply(&self, app: &AppHandle, generation: u64) {
@@ -472,7 +500,7 @@ impl PermissionAssist {
             let inner = self.lock();
             if inner.state.generation != generation
                 || inner.state.is_assisting()
-                || Self::setup_kind(app) != Some(SetupKind::Permission)
+                || !Self::assists(app)
             {
                 return;
             }
@@ -945,13 +973,44 @@ impl PermissionAssist {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SetupKind {
-    Permission,
-    Tool,
+/// The window assists with one thing: the macOS Accessibility grant. Linux
+/// auto-paste waits on installing the `wtype` helper, which Settings explains
+/// on the auto-paste row; Windows needs nothing.
+pub(crate) const fn assists_with(auto_paste: &Capability) -> bool {
+    matches!(auto_paste, Capability::RequiresPermission { .. })
 }
 
 enum DockStep {
     Continue,
     Stop,
+}
+
+#[cfg(test)]
+mod tests {
+    use nagori_platform::{Capability, PermissionKind};
+
+    use super::assists_with;
+
+    #[test]
+    fn only_the_macos_accessibility_grant_is_assisted() {
+        // macOS: auto-paste waits on the Accessibility grant.
+        assert!(assists_with(&Capability::RequiresPermission {
+            permission: PermissionKind::Accessibility,
+            message: String::new(),
+        }));
+        // Linux (Wayland): installing `wtype` is not a grant; Settings
+        // explains it on the auto-paste row.
+        assert!(!assists_with(&Capability::RequiresExternalTool {
+            tool: "wtype".to_owned(),
+            install_hint: None,
+        }));
+        // Windows and hosts without auto-paste: nothing to assist with.
+        assert!(!assists_with(&Capability::Available));
+        assert!(!assists_with(&Capability::Unsupported {
+            reason: String::new(),
+        }));
+        assert!(!assists_with(&Capability::Experimental {
+            message: String::new(),
+        }));
+    }
 }

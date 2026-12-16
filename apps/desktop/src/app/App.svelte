@@ -109,7 +109,7 @@
     // The Settings window runs in a separate webview with its own store, so a
     // grant made there never reaches this palette webview's
     // `settingsState`. Re-fetch when the palette regains focus (the natural
-    // moment the user returns after using the Setup tab) so the StatusBar
+    // moment the user returns after granting in System Settings) so the StatusBar
     // accessibility indicator clears and the success toast can fire on the
     // resulting NotGranted→Granted transition.
     void refreshSettings();
@@ -135,7 +135,7 @@
 
     if (isSettingsWindow) {
       // No paste-failed subscription here: toasts are palette-only. The
-      // Settings window surfaces permission state through the Setup tab
+      // Settings window surfaces permission state on the auto-paste row
       // and the Capability table instead.
       return () => {
         offHotkeyFailure();
@@ -244,7 +244,7 @@
     };
   });
 
-  // 5-state permission model shared with the SetupRoute card and the
+  // 5-state permission model shared with the Settings auto-paste row and the
   // StatusBar indicator. Drives both the paste-failure suppression above
   // and the success-confirmation toast below.
   const accessibilityUiState = $derived(
@@ -273,7 +273,7 @@
 
   // Brief success confirmation: when the grant flips to `Granted` from a
   // not-yet-granted state, flash a ✓ toast for 2 s so the user gets
-  // immediate feedback that the Setup flow worked. Seeded from the first
+  // immediate feedback that the grant worked. Seeded from the first
   // observed state so an already-granted launch does not toast, and only
   // fires on a genuine transition (not a re-render at the same state).
   const ACCESSIBILITY_CONFIRM_MS = 2000;

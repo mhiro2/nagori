@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
 
   import {
     checkForUpdates,
@@ -42,7 +42,6 @@
     type SecondaryHotkeyAction,
     type UpdateProgress,
   } from '../lib/types';
-  import SetupRoute from '../routes/SetupRoute.svelte';
   import { refreshCapabilities } from '../stores/capabilities.svelte';
   import { hotkeyFailureState } from '../stores/hotkeyFailure.svelte';
   import { accessibilityGranted, refreshSettings } from '../stores/settings.svelte';
@@ -56,15 +55,7 @@
   import SettingsSidebar, { type SettingsNavItem } from './settings/SettingsSidebar.svelte';
   import ShortcutsPage from './settings/ShortcutsPage.svelte';
 
-  type Tab =
-    | 'setup'
-    | 'general'
-    | 'appearance'
-    | 'shortcuts'
-    | 'privacy'
-    | 'ai'
-    | 'cli'
-    | 'advanced';
+  type Tab = 'general' | 'appearance' | 'shortcuts' | 'privacy' | 'ai' | 'cli' | 'advanced';
 
   // Standalone Settings window: the OS supplies the close button via its
   // native title bar, so the in-app "Back to palette" affordance is
@@ -80,14 +71,12 @@
     'ai',
     'cli',
     'advanced',
-    'setup',
   ];
   // Sidebar groups, top to bottom. The first holds what most people change,
   // the second the data / integration pages.
   const TAB_GROUPS: readonly (readonly Tab[])[] = [
     ['general', 'appearance', 'shortcuts'],
     ['privacy', 'ai', 'cli', 'advanced'],
-    ['setup'],
   ];
   const TAB_ICONS = {
     general: 'settings',
@@ -97,7 +86,6 @@
     ai: 'sparkle',
     cli: 'terminal',
     advanced: 'sliders',
-    setup: 'accessibility',
   } as const satisfies Record<Tab, SettingsNavItem<Tab>['icon']>;
   const PANEL_ID = 'settings-page';
   const PAGE_TITLE_ID = 'settings-page-title';
@@ -320,9 +308,8 @@
     void activeTab;
     if (bodyEl) bodyEl.scrollTop = 0;
   });
-  // Pull the scroll offset back into range whenever the content shrinks (the
-  // Setup card drops its screenshot and buttons once the permission is
-  // granted) and whenever the window is shown again: the window is hidden
+  // Pull the scroll offset back into range whenever the content shrinks (a
+  // row's notice or button goes away) and whenever the window is shown again: the window is hidden
   // rather than destroyed on close, so an offset left beyond the content
   // would otherwise survive every re-open with nothing left to scroll.
   const clampBodyScroll = (): void => {
@@ -345,8 +332,8 @@
     document.addEventListener('visibilitychange', clampBodyScrollWhenShown);
     return () => document.removeEventListener('visibilitychange', clampBodyScrollWhenShown);
   });
-  // A tab asked for before the capability snapshot loaded — by the
-  // first-launch Setup heuristic or a `navigate` hint. It is parked here
+  // A tab asked for before the capability snapshot loaded — by a
+  // `navigate` hint. It is parked here
   // and applied once capabilities arrive, so (a) a gated tab never flashes
   // its content before its capability is known (e.g. Windows must not show
   // the macOS Accessibility copy for even a frame), and (b) a hint for a
@@ -362,23 +349,9 @@
     if (!capabilities) return false;
     return capabilities.aiActions.status !== 'unsupported';
   });
-  // Setup hosts only the auto-paste prerequisite card today, so it is worth
-  // a tab only where that prerequisite needs user action: the macOS
-  // Accessibility grant (`requiresPermission`) or the Linux `wtype` helper
-  // (`requiresExternalTool`). Where auto-paste just works (Windows) there is
-  // nothing to set up. Capability-gated, not platform-hardcoded, so the tab
-  // returns automatically if a host ever grows a real prerequisite. The
-  // static capability (not the live grant) is intentional: macOS keeps the
-  // tab after granting so the user can revisit / re-grant.
-  const setupNeeded = $derived.by(() => {
-    if (!capabilities) return false;
-    const status = capabilities.autoPaste.status;
-    return status === 'requiresPermission' || status === 'requiresExternalTool';
-  });
   const visibleTabs = $derived(
     TABS.filter((tab) => {
       if (tab === 'ai') return aiSupported;
-      if (tab === 'setup') return setupNeeded;
       return true;
     }),
   );
@@ -391,8 +364,8 @@
   );
   // Apply a parked tab request once capabilities are known: switch to it if
   // it proved visible, otherwise drop it (a hidden tab simply leaves the
-  // user on the default). This is what makes the deferred Setup heuristic
-  // and a raced `navigate` hint land correctly without ever flashing a
+  // user on the default). This is what makes a raced `navigate` hint land
+  // correctly without ever flashing a
   // gated tab's content. Clearing `requestedTab` makes it one-shot, so a
   // later manual tab click is never second-guessed.
   $effect(() => {
@@ -408,10 +381,6 @@
     if (!capabilities) return;
     if (!(visibleTabs as readonly Tab[]).includes(activeTab)) activeTab = 'general';
   });
-  // Flips true once the initial-tab heuristic has run so a later
-  // `onboarding.completedAt` change (e.g. the user clicked through Setup
-  // mid-session) does not rip them back to the Setup tab.
-  let initialTabResolved = false;
   let loading = $state(false);
   let error: string | undefined = $state(undefined);
   // App-denylist UI is split into three pieces:
@@ -748,26 +717,6 @@
         settings = s;
         // Seed the compare-and-swap base from the freshly loaded snapshot.
         settingsRevision = s.revision ?? 0;
-        // First-launch heuristic: surface the Setup tab when the user has
-        // never reached a successful Accessibility grant. Today the daemon
-        // only stamps `accessibilityPromptedAt` / `accessibilityFirstGrantedAt`
-        // — `completedAt` is reserved for a future explicit dismissal — so we
-        // gate on both fields rather than `completedAt` alone (otherwise every
-        // launch lands on Setup even after the user is fully onboarded).
-        // Only runs once per Settings session so we never override an
-        // explicit tab click later in the same window. We *request* Setup
-        // rather than switch to it directly: the resolver applies it only
-        // once capabilities confirm Setup is visible, so a host with nothing
-        // to set up (Windows) never even briefly renders the card.
-        if (!initialTabResolved) {
-          initialTabResolved = true;
-          if (
-            s.onboarding.completedAt === null &&
-            s.onboarding.accessibilityFirstGrantedAt === null
-          ) {
-            requestedTab = 'setup';
-          }
-        }
         appDenylistPresetEnabled = presetEnabled(s.appDenylist);
         appDenylistExtraRules = extraRules(s.appDenylist);
         appDenylistPatternsText = patternRules(s.appDenylist).join('\n');
@@ -823,10 +772,9 @@
     // the user has actually granted the permission, and the Auto-paste
     // row sticks on "Needs permission" while auto-paste itself works.
     void refreshSettings();
-    // PermissionCard reads `capabilitiesState` to drive the macOS
-    // screenshot and the non-macOS short-circuit in the UI resolver. The
-    // standalone Settings webview never mounts the Palette so the shared
-    // store stays empty otherwise — populate it explicitly here.
+    // The auto-paste row reads `capabilitiesState` through the permission
+    // resolver. The standalone Settings webview never mounts the Palette so
+    // the shared store stays empty otherwise — populate it explicitly here.
     void refreshCapabilities();
   });
 
@@ -909,23 +857,23 @@
       case 'unsupported':
         return capability.reason;
       case 'requiresPermission':
-      case 'requiresExternalTool':
-        // Detail text is intentionally empty for these statuses. The Setup
-        // tab carries the localised description, screenshot, and CTA so the
-        // capability row stays a single-glance diagnostic readout and the
-        // `[Open Setup]` button (rendered alongside this cell) is the only
-        // affordance on the row.
+        // The row shows the "Allow…" button instead (see `showGrantButton`).
         return '';
+      case 'requiresExternalTool':
+        // A helper only the user can install (Linux `wtype`): name it, like
+        // `nagori doctor` does.
+        return capability.installHint ?? capability.tool;
       case 'experimental':
         return capability.message;
     }
   };
 
-  // True for rows whose remediation lives on the Setup tab. The detail cell
-  // renders an `Open Setup` button instead of free-form text, switching the
-  // active tab in the same Settings window.
-  const showSetupButton = (capability: Capability): boolean =>
-    capability.status === 'requiresPermission' || capability.status === 'requiresExternalTool';
+  // True for rows whose remediation is the macOS Accessibility grant: the
+  // detail cell renders an "Allow…" button that opens the permissions window
+  // instead of free-form text. A missing Linux helper keeps its install hint
+  // as text.
+  const showGrantButton = (capability: Capability): boolean =>
+    capability.status === 'requiresPermission';
 
   // Assemble the settings payload from the current form state. Splitting
   // the payload out from the JSON round-trip lets `commitSave` and
@@ -1145,16 +1093,6 @@
     return () => query.removeEventListener('change', sync);
   });
 
-  // Opening Setup from a button on another page removes that button, so
-  // keyboard focus moves to the Setup page rather than falling to <body>.
-  // The page region takes focus from script only (tabindex -1); every page
-  // starts with a control, which is the next Tab stop after the list.
-  const goToSetup = async (): Promise<void> => {
-    activeTab = 'setup';
-    await tick();
-    bodyEl?.focus();
-  };
-
   // Coming back to the window re-reads the permissions, so a grant revoked
   // in System Settings meanwhile shows up on the auto-paste row instead of
   // the snapshot taken when the window opened.
@@ -1162,19 +1100,16 @@
     if (document.visibilityState === 'visible') void refreshPermissionsOnce();
   };
 
-  // "Allow…" on the auto-paste row: open the permissions window and start the
-  // assisted grant in one go. Without the window (no Tauri, or it failed to
-  // open) fall back to the Setup page.
+  // "Allow…" on the auto-paste row (and on Advanced's capability list): open
+  // the permissions window and start the assisted grant in one go. A window
+  // that fails to open says so where the row is.
   const grantAccessibility = async (): Promise<void> => {
-    if (isTauri()) {
-      try {
-        await openPermissionsWindow(true);
-        return;
-      } catch {
-        // fall through to Setup
-      }
+    if (!isTauri()) return;
+    try {
+      await openPermissionsWindow(true);
+    } catch (err: unknown) {
+      error = describeError(err);
     }
-    await goToSetup();
   };
 
   onMount(() => {
@@ -1216,10 +1151,6 @@
       // — it applies the moment the snapshot lands.
       if ((TABS as readonly string[]).includes(tab)) {
         requestedTab = tab;
-        // Mark the initial-tab heuristic resolved so a later
-        // `getSettings` callback inside the same Settings session does
-        // not snap the user back to its default selection.
-        initialTabResolved = true;
       }
     });
     return () => {
@@ -1328,104 +1259,100 @@
     >
       {#if settings}
         <form bind:this={formEl} onsubmit={(e) => e.preventDefault()}>
-          {#if activeTab === 'setup'}
-            <SetupRoute />
-          {:else}
-            <div class="page">
-              {#if activeTab === 'general'}
-                <GeneralPage
-                  bind:settings
-                  {capabilities}
-                  {paletteHotkeyFailed}
-                  {t}
-                  {scheduleSave}
-                  onGrantAccessibility={() => void grantAccessibility()}
-                />
-              {:else if activeTab === 'appearance'}
-                <AppearancePage
-                  bind:settings
-                  {t}
-                  debounceNumberMs={DEBOUNCE_NUMBER_MS}
-                  {scheduleSave}
-                  {clampRowCount}
-                  {onLocaleChange}
-                  {onAppearanceChange}
-                />
-              {:else if activeTab === 'shortcuts'}
-                <ShortcutsPage
-                  {settings}
-                  {capabilities}
-                  {hotkeyError}
-                  {t}
-                  paletteHotkeyActions={PALETTE_HOTKEY_ACTIONS}
-                  secondaryHotkeyActions={SECONDARY_HOTKEY_ACTIONS}
-                  {onGlobalHotkeyChange}
-                  {onPaletteHotkeyChange}
-                  {onSecondaryHotkeyChange}
-                />
-              {:else if activeTab === 'privacy'}
-                <PrivacyPage
-                  bind:settings
-                  {t}
-                  frontmostAppCapability={capabilities?.frontmostApp}
-                  bind:appDenylistPresetEnabled
-                  {passwordManagerPresetStatus}
-                  onRetryPasswordManagerPreset={retryPasswordManagerPreset}
-                  bind:appDenylistPatternsText
-                  bind:regexDenylistText
-                  {regexDenylistErrors}
-                  {purgeDeletedBusy}
-                  {purgeDeletedStatus}
-                  {purgeDeletedStatusKind}
-                  debounceNumberMs={DEBOUNCE_NUMBER_MS}
-                  debounceTextareaMs={DEBOUNCE_TEXTAREA_MS}
-                  {scheduleSave}
-                  {onPasswordManagerPresetToggle}
-                  {describeRegexError}
-                  {toggleCaptureKind}
-                  {runPurgeDeletedEntries}
-                />
-              {:else if activeTab === 'ai'}
-                <AiPage bind:settings {t} {scheduleSave} {savedRevision} />
-              {:else if activeTab === 'cli'}
-                <CliPage
-                  bind:settings
-                  {t}
-                  {cliStatus}
-                  {cliInstalling}
-                  {cliStatusMessage}
-                  {cliStatusKind}
-                  {scheduleSave}
-                  {runCliInstall}
-                />
-              {:else if activeTab === 'advanced'}
-                <AdvancedPage
-                  bind:settings
-                  {t}
-                  {capabilities}
-                  {capabilityRows}
-                  {updateChecking}
-                  {updateStatus}
-                  {updateStatusKind}
-                  {updateReleaseVersion}
-                  {updateReleaseOpenError}
-                  {updateDownloadSupported}
-                  {updateInstalling}
-                  {updateInstallProgress}
-                  {updateInstallError}
-                  debounceNumberMs={DEBOUNCE_NUMBER_MS}
-                  {scheduleSave}
-                  {runUpdateCheck}
-                  {openUpdateReleasePage}
-                  {runInstallUpdate}
-                  {capabilityStatusLabel}
-                  {capabilityDetail}
-                  {showSetupButton}
-                  onOpenSetup={() => void goToSetup()}
-                />
-              {/if}
-            </div>
-          {/if}
+          <div class="page">
+            {#if activeTab === 'general'}
+              <GeneralPage
+                bind:settings
+                {capabilities}
+                {paletteHotkeyFailed}
+                {t}
+                {scheduleSave}
+                onGrantAccessibility={() => void grantAccessibility()}
+              />
+            {:else if activeTab === 'appearance'}
+              <AppearancePage
+                bind:settings
+                {t}
+                debounceNumberMs={DEBOUNCE_NUMBER_MS}
+                {scheduleSave}
+                {clampRowCount}
+                {onLocaleChange}
+                {onAppearanceChange}
+              />
+            {:else if activeTab === 'shortcuts'}
+              <ShortcutsPage
+                {settings}
+                {capabilities}
+                {hotkeyError}
+                {t}
+                paletteHotkeyActions={PALETTE_HOTKEY_ACTIONS}
+                secondaryHotkeyActions={SECONDARY_HOTKEY_ACTIONS}
+                {onGlobalHotkeyChange}
+                {onPaletteHotkeyChange}
+                {onSecondaryHotkeyChange}
+              />
+            {:else if activeTab === 'privacy'}
+              <PrivacyPage
+                bind:settings
+                {t}
+                frontmostAppCapability={capabilities?.frontmostApp}
+                bind:appDenylistPresetEnabled
+                {passwordManagerPresetStatus}
+                onRetryPasswordManagerPreset={retryPasswordManagerPreset}
+                bind:appDenylistPatternsText
+                bind:regexDenylistText
+                {regexDenylistErrors}
+                {purgeDeletedBusy}
+                {purgeDeletedStatus}
+                {purgeDeletedStatusKind}
+                debounceNumberMs={DEBOUNCE_NUMBER_MS}
+                debounceTextareaMs={DEBOUNCE_TEXTAREA_MS}
+                {scheduleSave}
+                {onPasswordManagerPresetToggle}
+                {describeRegexError}
+                {toggleCaptureKind}
+                {runPurgeDeletedEntries}
+              />
+            {:else if activeTab === 'ai'}
+              <AiPage bind:settings {t} {scheduleSave} {savedRevision} />
+            {:else if activeTab === 'cli'}
+              <CliPage
+                bind:settings
+                {t}
+                {cliStatus}
+                {cliInstalling}
+                {cliStatusMessage}
+                {cliStatusKind}
+                {scheduleSave}
+                {runCliInstall}
+              />
+            {:else if activeTab === 'advanced'}
+              <AdvancedPage
+                bind:settings
+                {t}
+                {capabilities}
+                {capabilityRows}
+                {updateChecking}
+                {updateStatus}
+                {updateStatusKind}
+                {updateReleaseVersion}
+                {updateReleaseOpenError}
+                {updateDownloadSupported}
+                {updateInstalling}
+                {updateInstallProgress}
+                {updateInstallError}
+                debounceNumberMs={DEBOUNCE_NUMBER_MS}
+                {scheduleSave}
+                {runUpdateCheck}
+                {openUpdateReleasePage}
+                {runInstallUpdate}
+                {capabilityStatusLabel}
+                {capabilityDetail}
+                {showGrantButton}
+                onGrantAccessibility={() => void grantAccessibility()}
+              />
+            {/if}
+          </div>
         </form>
       {:else if !loading && !error}
         <p class="status hint">{t.settings.tauriRequired}</p>

@@ -64,7 +64,6 @@
   const generation = $derived(snapshot?.generation ?? 0);
   const welcome = $derived(snapshot?.mode === 'welcome');
   const granted = $derived(snapshot?.permission === 'granted');
-  const needsTool = $derived(snapshot?.permission === 'needsTool');
   // The icon drags while assisting, and still after the watch timed out;
   // once System Settings is closed there is nothing to drop onto.
   const dragPhase = $derived(
@@ -232,19 +231,13 @@
           <span class="tile"><Icon name="accessibility" size={16} /></span>
           <div class="text">
             <span class="title">{t.accessibilityTitle}</span>
-            <span class="description">
-              {needsTool ? t.toolDescription : t.accessibilityDescription}
-            </span>
+            <span class="description">{t.accessibilityDescription}</span>
           </div>
           <div class="trailing" data-testid="permission-trailing">
             {#if granted}
               <span class="granted"><Icon name="check" size={13} />{t.granted}</span>
             {:else if snapshot.permission === 'checking'}
               <span class="muted">{t.checking}</span>
-            {:else if needsTool}
-              <button type="button" class="pill" disabled={busy} onclick={recheck}>
-                {t.recheck}
-              </button>
             {:else if snapshot.assist === 'assisting' || snapshot.assist === 'openingPane'}
               <!-- Watched automatically: no button to check by hand. -->
               <span class="muted">{t.checking}</span>

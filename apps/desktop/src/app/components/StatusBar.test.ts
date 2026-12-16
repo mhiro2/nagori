@@ -5,12 +5,16 @@ vi.mock('../lib/tauri', async () => (await import('../test-helpers/moduleMocks')
 
 vi.mock('../lib/commands', async () => {
   const { commandsMock } = await import('../test-helpers/moduleMocks');
-  return commandsMock({ openSettingsWindow: vi.fn(async () => undefined) });
+  return commandsMock({
+    openSettingsWindow: vi.fn(async () => undefined),
+    openPermissionsWindow: vi.fn(async () => undefined),
+  });
 });
 
 import {
   getPermissions,
   getSettings,
+  openPermissionsWindow,
   openSettingsWindow,
   setCaptureEnabled,
 } from '../lib/commands';
@@ -133,6 +137,7 @@ beforeEach(() => {
   settingsState.permissions = [];
   settingsState.loaded = false;
   settingsState.errorMessage = undefined;
+  settingsState.permissionsErrorMessage = undefined;
   capabilitiesState.capabilities = undefined;
   capabilitiesState.loaded = false;
   clearPasteDiagnostics();
@@ -352,11 +357,39 @@ describe('StatusBar accessibility indicator', () => {
     expect(getByTestId('status-open-actions')).toBeTruthy();
   });
 
-  it('opens the Settings window on the Setup tab when the chip is clicked', async () => {
+  it('opens the permissions window without starting the grant when the chip is clicked', async () => {
     seedAccessibility({ kind: 'accessibility', state: 'notDetermined' });
+    vi.mocked(openSettingsWindow).mockClear();
     const { getByRole } = render(StatusBar, { props });
     await fireEvent.click(getByRole('button', { name: /Accessibility permission required/ }));
-    expect(openSettingsWindow).toHaveBeenCalledWith('setup');
+    expect(openPermissionsWindow).toHaveBeenCalledWith(false);
+    expect(openSettingsWindow).not.toHaveBeenCalled();
+  });
+
+  it('hides the warning while auto-paste is switched off', () => {
+    seedAccessibility({ kind: 'accessibility', state: 'notDetermined' });
+    if (settingsState.settings) settingsState.settings.autoPasteEnabled = false;
+    const { queryByRole } = render(StatusBar, { props });
+    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+  });
+
+  it('hides the warning when the permission read failed', () => {
+    seedAccessibility({ kind: 'accessibility', state: 'notDetermined' });
+    settingsState.permissionsErrorMessage = 'probe failed';
+    const { queryByRole } = render(StatusBar, { props });
+    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+  });
+
+  it('hides the warning when the permission probe timed out', () => {
+    seedAccessibility({ kind: 'accessibility', state: 'denied', reasonCode: 'probe_timed_out' });
+    const { queryByRole } = render(StatusBar, { props });
+    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+  });
+
+  it('hides the warning on Windows, which needs no grant', () => {
+    seedAccessibility({ kind: 'accessibility', state: 'denied' }, {}, 'windows');
+    const { queryByRole } = render(StatusBar, { props });
+    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
   });
 });
 
@@ -380,7 +413,15 @@ describe('StatusBar paste diagnostic', () => {
     expect(getByTestId('paste-diagnostic-chip').getAttribute('aria-expanded')).toBe('true');
     expect(getByText(/Auto-paste timed out/)).toBeTruthy();
     await fireEvent.click(getByRole('button', { name: 'Settings' }));
-    expect(openSettingsWindow).toHaveBeenCalledWith('setup');
+    expect(openSettingsWindow).toHaveBeenCalledWith('advanced');
+  });
+
+  it('sends a missing helper tool to the auto-paste row on General', async () => {
+    recordPasteFailure({ reason: 'toolMissing', message: 'no wtype', tool: 'wtype' });
+    const { getByTestId, getByRole } = render(StatusBar, { props });
+    await fireEvent.click(getByTestId('paste-diagnostic-chip'));
+    await fireEvent.click(getByRole('button', { name: 'Settings' }));
+    expect(openSettingsWindow).toHaveBeenCalledWith('general');
   });
 
   it('dismisses a diagnostic only through its explicit dismiss control', async () => {

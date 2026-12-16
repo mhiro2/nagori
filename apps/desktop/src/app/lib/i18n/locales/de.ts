@@ -211,8 +211,8 @@ export const de: Messages = {
     selectionCleared: 'Auswahl aufgehoben',
     autoPasteOff: 'Auto-Einfügen aus — Accessibility nicht erteilt',
     autoPasteOffShort: '⚠ Auto-Einfügen aus',
-    autoPasteOffSetupAria:
-      'Auto-Einfügen aus: Accessibility-Berechtigung erforderlich. Einrichtung öffnen.',
+    autoPasteOffAria:
+      'Auto-Einfügen aus: Bedienungshilfen-Berechtigung erforderlich. Auto-Einfügen einrichten.',
     pasteDiagnostics: {
       label: '⚠ Auto-Einfügen fehlgeschlagen',
       toolFallback: 'das Einfüge-Tool',
@@ -363,54 +363,6 @@ export const de: Messages = {
     actions: 'Aktionen…',
     delete: 'Löschen',
   },
-  setup: {
-    title: 'Nagori einrichten',
-    intro:
-      'Erteilen Sie die Berechtigungen, die Nagori zum Einfügen in andere Apps benötigt. Sie können sie später in den Systemeinstellungen ändern. Auch ohne sie können Sie den Verlauf durchsuchen und Einträge kopieren, um sie selbst einzufügen.',
-    accessibility: {
-      title: 'Bedienungshilfen',
-      required: 'Für automatisches Einfügen erforderlich',
-      description:
-        'Mit aktivierten Bedienungshilfen kann Nagori Verlaufseinträge direkt in die aktive App einfügen. Klicken Sie auf „Bedienungshilfen erteilen“, um den macOS-Dialog zu öffnen, und aktivieren Sie den Schalter für Nagori.',
-      descriptionLinux:
-        'Installieren Sie das Paket `wtype` in einer Wayland-Sitzung, damit Nagori Strg+V in die aktive App senden kann.',
-      descriptionWindows:
-        'Unter Windows fügt Nagori ohne eine Berechtigung à la Bedienungshilfen in die aktive App ein – hier ist nichts einzurichten.',
-      screenshotAlt:
-        'Systemeinstellungen → Datenschutz & Sicherheit → Bedienungshilfen mit hervorgehobenem Nagori-Schalter.',
-      grantButton: 'Bedienungshilfen erteilen…',
-      grantButtonRetry: 'Systemeinstellungen öffnen',
-      recheckButton: 'Erneut prüfen',
-      requesting: 'Anfrage läuft…',
-      states: {
-        NotRequested: 'Nicht angefragt',
-        PromptShownNotGranted: 'Aktion erforderlich',
-        Granted: 'Erteilt',
-        RevokedAfterGranted: 'Erneut aktivieren',
-        Unavailable: 'Nicht relevant',
-      },
-      statusLabel: 'Status',
-      messages: {
-        NotRequested:
-          'Nagori hat macOS noch nicht um Bedienungshilfen gebeten. Klicken Sie auf die Schaltfläche, um den Systemdialog anzuzeigen.',
-        PromptShownNotGranted:
-          'macOS zeigt den Dialog kein zweites Mal an. Öffnen Sie die Systemeinstellungen und aktivieren Sie Nagori in der Liste der Bedienungshilfen.',
-        Granted: 'Automatisches Einfügen ist einsatzbereit.',
-        RevokedAfterGranted:
-          'Nagori wurden zuvor Bedienungshilfen erteilt. Aktivieren Sie sie in den Systemeinstellungen erneut, um das automatische Einfügen wiederherzustellen.',
-        UnavailableMacosFallback:
-          'Der Status der Bedienungshilfen ist in dieser Build-Version nicht verfügbar.',
-        UnavailableWindows:
-          'Windows benötigt für automatisches Einfügen keine vergleichbare Berechtigung.',
-        UnavailableLinux:
-          'Automatisches Einfügen unter Linux benötigt das Hilfsprogramm `wtype`. Installieren Sie es über Ihren Paketmanager.',
-      },
-      timeoutError:
-        'Innerhalb von 60 s wurde keine Freigabe erkannt. Öffnen Sie Systemeinstellungen → Datenschutz & Sicherheit → Bedienungshilfen, prüfen Sie den Nagori-Schalter und drücken Sie „Erneut prüfen“.',
-      requestError:
-        'Die Anfrage nach Bedienungshilfen konnte nicht gestartet werden – Details siehe Konsole.',
-    },
-  },
   settings: {
     title: 'Einstellungen',
     backToPalette: 'Zurück zur Palette',
@@ -422,7 +374,6 @@ export const de: Messages = {
     moreInfo: 'Mehr erfahren',
     unitMib: 'MiB',
     tabs: {
-      setup: 'Einrichtung',
       general: 'Allgemein',
       appearance: 'Darstellung',
       shortcuts: 'Tastenkürzel',
@@ -442,6 +393,8 @@ export const de: Messages = {
       autoPastePermissionGrant: 'Erlauben …',
       autoPastePermissionUnknown: 'Die Berechtigung konnte nicht geprüft werden.',
       autoPastePermissionRecheck: 'Erneut prüfen',
+      autoPasteToolNeeded:
+        'Automatisches Einfügen unter Wayland nutzt das Hilfsprogramm wtype. Installiere es mit deinem Paketmanager.',
     },
     shortcuts: {
       openPaletteSection: 'Palette öffnen',
@@ -702,7 +655,6 @@ export const de: Messages = {
       help: 'Was Nagori auf deinem aktuellen Betriebssystem nutzen kann. Funktionen mit dem Status „Berechtigung erforderlich" werden verfügbar, sobald du in den Systemeinstellungen deines Betriebssystems den Zugriff erlaubst.',
       platform: 'Plattform',
       tier: 'Stufe',
-      openSetup: 'Einrichtung öffnen',
       statuses: {
         available: 'Verfügbar',
         unsupported: 'Nicht unterstützt',
@@ -785,8 +737,6 @@ export const de: Messages = {
     manualPath: 'Systemeinstellungen → Datenschutz & Sicherheit → Bedienungshilfen',
     accessibilityTitle: 'Bedienungshilfen',
     accessibilityDescription: 'Fügt das gewählte Element in die zuletzt benutzte App ein.',
-    toolDescription:
-      'Automatisches Einfügen unter Wayland nutzt das Hilfsprogramm wtype. Installiere es mit deinem Paketmanager.',
     allow: 'Erlauben …',
     checking: 'Wird geprüft …',
     granted: 'Erlaubt',

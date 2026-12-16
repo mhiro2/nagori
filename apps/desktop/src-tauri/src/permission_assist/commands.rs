@@ -21,8 +21,10 @@ fn require_label(window: &WebviewWindow, label: &str) -> CommandResult<()> {
     }
 }
 
-/// Settings: open the permissions window, and with `start` begin the
-/// assisted grant right away.
+/// Open the permissions window. From Settings, `start` begins the assisted
+/// grant right away; the palette may only bring the window up (its chip is
+/// a pointer to the window, not a request to open System Settings), so
+/// `start` is ignored there.
 #[tauri::command]
 pub async fn open_permissions_window(
     app: AppHandle,
@@ -30,7 +32,15 @@ pub async fn open_permissions_window(
     assist: State<'_, PermissionAssist>,
     start: bool,
 ) -> CommandResult<()> {
-    require_label(&window, "settings")?;
+    let start = match window.label() {
+        "settings" => start,
+        "main" => false,
+        other => {
+            return Err(CommandError::forbidden(format!(
+                "this command is not available to the `{other}` window"
+            )));
+        }
+    };
     assist.show(&app, AssistMode::Manage, start).await
 }
 

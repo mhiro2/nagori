@@ -79,7 +79,6 @@ export const commandsMock = (overrides: Record<string, unknown> = {}): Record<st
   setCaptureEnabled: vi.fn(),
   setConfirmClearHistory: vi.fn(),
   saveAiResult: vi.fn(),
-  requestAccessibility: vi.fn(),
   openPermissionsWindow: vi.fn(async () => undefined),
   watchPermissionAssist: vi.fn(),
   beginPermissionAssist: vi.fn(async () => undefined),

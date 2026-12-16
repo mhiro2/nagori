@@ -60,7 +60,7 @@ impl NagoriRuntime {
     /// Side effect: when the checker reports `Accessibility = Granted`
     /// for the first time on this install, the runtime stamps
     /// `settings.onboarding.accessibility_first_granted_at`. The marker
-    /// is sticky (a later revoke does not clear it) so the Setup card
+    /// is sticky (a later revoke does not clear it) so the permission UI
     /// can distinguish `RevokedAfterGranted` from a fresh
     /// `PromptShownNotGranted` state.
     pub async fn permission_check(&self) -> Result<Vec<PermissionStatus>> {

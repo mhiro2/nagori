@@ -59,15 +59,12 @@ const SETTINGS_CHANGED_EVENT: &str = "nagori://settings_changed";
 /// is the only way back into the app.
 const PALETTE_SHORTCUT_CHANGED_EVENT: &str = "nagori://palette_shortcut_changed";
 
-/// Event used to hand the Settings webview an initial tab / route hint
-/// after `open_settings` shows the window. Payload is the desired
-/// `SettingsView` tab name (currently `"setup"`); the `SettingsView`
-/// subscribes via `TAURI_EVENTS.navigate` and swaps `activeTab` so a
-/// caller that already knows where the user needs to land (e.g. the
-/// Palette accessibility indicator) can jump straight to that tab
-/// instead of relying on the first-launch onboarding heuristic. Keep
-/// the literal in lockstep with `TAURI_EVENTS.navigate` in
-/// `lib/tauri.ts`.
+/// Event used to hand the Settings webview an initial page after
+/// `open_settings` shows the window. Payload is a `SettingsView` page name
+/// (e.g. `"privacy"` from the palette's notice chip, `"shortcuts"` from the
+/// permissions window); the `SettingsView` subscribes via
+/// `TAURI_EVENTS.navigate` and switches to it. Keep the literal in lockstep
+/// with `TAURI_EVENTS.navigate` in `lib/tauri.ts`.
 pub(crate) const NAVIGATE_EVENT: &str = "nagori://navigate";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -301,7 +298,6 @@ pub fn run() {
             commands::settings_commands::get_capabilities,
             commands::settings_commands::last_hotkey_failure,
             commands::settings_commands::palette_shortcut_bound,
-            commands::settings_commands::request_accessibility,
             commands::settings_commands::open_url_external,
             commands::window_commands::toggle_palette,
             commands::window_commands::hide_palette,
@@ -734,6 +730,9 @@ fn spawn_settings_subscribers(handle: &tauri::AppHandle) {
                 }
             }
 
+            // Idempotent: the tray edits its menu only when this flips.
+            tray::set_auto_paste(&app, snapshot.auto_paste_enabled);
+
             if snapshot.capture_enabled != current_capture {
                 current_capture = snapshot.capture_enabled;
                 let body = if current_capture {
@@ -856,21 +855,15 @@ fn spawn_tray_health_refresher(handle: &tauri::AppHandle) {
     });
 }
 
-/// First launch: bring the Settings window forward on the Setup tab so the
-/// user lands directly on the Accessibility grant flow instead of discovering
-/// the `StatusBar` indicator on their own. Gates on the same markers
-/// `SettingsView` uses for its default tab (`completed_at` +
-/// `accessibility_first_granted_at` both unset) rather than `completed_at`
-/// alone — `completed_at` is reserved for a future explicit dismissal, so
-/// keying on it would re-pop the window on every launch until then.
+/// First launch: show the permissions window's welcome so the user meets the
+/// auto-paste grant without having to find it in Settings.
 ///
-/// Also gated on the host actually having a setup step: the Setup tab only
-/// exists where auto-paste needs user action (macOS Accessibility, Linux
-/// `wtype`), so a host where it just works (Windows) would otherwise pop an
-/// empty Settings window on every fresh launch. This mirrors `SettingsView`'s
-/// `setupNeeded` gate so the window-surface and the tab-visibility decisions
-/// stay in sync. The daemon / hotkey registration is intentionally left
-/// running (§3.1); this only surfaces the window.
+/// macOS only: the window assists with the Accessibility grant alone (Linux
+/// explains its `wtype` helper on Settings' auto-paste row, and Windows needs
+/// nothing). Further gated on [`wants_first_launch_welcome`] and finally on a
+/// check that confirms the grant is still missing — see
+/// `PermissionAssist::show_welcome_if_needed`. The daemon / hotkey
+/// registration keeps running either way; this only surfaces the window.
 ///
 /// The onboarding markers live in `AppSettings`, whose watch channel starts
 /// at the compiled-in default until the coordinator's one-shot startup load
@@ -884,14 +877,7 @@ fn surface_first_launch_setup(handle: &tauri::AppHandle) {
         // No state means setup() bailed before `manage(state)` ran.
         return;
     };
-    // Nothing to set up means no Setup tab to land on — don't surface the
-    // window. Matches `SettingsView`'s capability-driven Setup gate.
-    let setup_needed = matches!(
-        state.runtime.capabilities().auto_paste,
-        nagori_platform::Capability::RequiresPermission { .. }
-            | nagori_platform::Capability::RequiresExternalTool { .. }
-    );
-    if !setup_needed {
+    if !permission_assist::assists_with(&state.runtime.capabilities().auto_paste) {
         return;
     }
     let runtime = state.runtime.clone();
@@ -902,15 +888,30 @@ fn surface_first_launch_setup(handle: &tauri::AppHandle) {
         if !state::settings_loaded_or_shutdown(&mut settings_gate, &mut shutdown).await {
             return;
         }
-        let onboarding = runtime.current_settings().onboarding;
-        if onboarding.completed_at.is_some() || onboarding.accessibility_first_granted_at.is_some()
-        {
-            return;
-        }
-        if let Err(err) = commands::show_settings_window(&app) {
-            tracing::warn!(error = ?err, "first_launch_setup_window_failed");
+        let assist = app.state::<permission_assist::PermissionAssist>();
+        if wants_first_launch_welcome(&runtime.current_settings()) {
+            let runtime = runtime.clone();
+            assist
+                .show_welcome_if_needed(&app, move || {
+                    wants_first_launch_welcome(&runtime.current_settings())
+                })
+                .await;
+        } else {
+            // No welcome, but the tray still learns whether to offer the
+            // grant.
+            assist.refresh_tray(&app).await;
         }
     });
+}
+
+/// Whether the persisted settings still call for the first-launch welcome:
+/// never closed, never granted, and auto-paste — the only thing the grant is
+/// for — switched on. `completed_at` is stamped when the welcome is closed,
+/// so it shows once rather than on every launch.
+const fn wants_first_launch_welcome(settings: &nagori_core::AppSettings) -> bool {
+    settings.auto_paste_enabled
+        && settings.onboarding.completed_at.is_none()
+        && settings.onboarding.accessibility_first_granted_at.is_none()
 }
 
 pub(crate) fn toggle_main_palette(app: &tauri::AppHandle) {
@@ -952,8 +953,26 @@ pub(crate) fn show_main_palette(app: &tauri::AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::tray_should_be_visible;
+    use super::{tray_should_be_visible, wants_first_launch_welcome};
     use std::collections::BTreeMap;
+
+    #[test]
+    fn first_launch_welcome_needs_a_fresh_profile_with_auto_paste_on() {
+        let fresh = nagori_core::AppSettings::default();
+        assert!(wants_first_launch_welcome(&fresh));
+
+        let mut paste_off = fresh.clone();
+        paste_off.auto_paste_enabled = false;
+        assert!(!wants_first_launch_welcome(&paste_off));
+
+        let mut closed = fresh.clone();
+        closed.onboarding.completed_at = Some(time::OffsetDateTime::UNIX_EPOCH);
+        assert!(!wants_first_launch_welcome(&closed));
+
+        let mut granted = fresh;
+        granted.onboarding.accessibility_first_granted_at = Some(time::OffsetDateTime::UNIX_EPOCH);
+        assert!(!wants_first_launch_welcome(&granted));
+    }
 
     /// Drops `//` and `/* */` comments from TypeScript source while leaving
     /// string literals intact, so an event URL's `nagori://` survives.

@@ -22,6 +22,7 @@ import {
   getSettings,
   installCli,
   installUpdate,
+  openPermissionsWindow,
   openReleasePage,
   paletteShortcutBound,
   passwordManagerPreset,
@@ -337,10 +338,10 @@ describe('SettingsView', () => {
     await waitFor(() => expect(body.scrollTop).toBe(0));
   });
 
-  it('lands on the Setup tab on first launch where setup is needed (macOS)', async () => {
-    // Onboarding incomplete + macOS auto-paste needs Accessibility, so the
-    // first-launch heuristic should resolve onto the Setup tab once the
-    // capability snapshot confirms it is visible.
+  it('opens on General on first launch — the welcome lives in the permissions window', async () => {
+    // A fresh profile used to land on a Setup tab. That tab is gone: the
+    // first-launch welcome is the permissions window, so Settings simply
+    // opens on its first page and offers no Setup page at all.
     vi.mocked(getSettings).mockResolvedValue({
       ...baseSettings(),
       onboarding: {
@@ -349,14 +350,13 @@ describe('SettingsView', () => {
         completedAt: null,
       },
     });
-    const { findByRole } = render(SettingsView);
-    const setupTab = await findByRole('tab', { name: 'Setup' });
-    await waitFor(() => {
-      expect(setupTab.getAttribute('aria-selected')).toBe('true');
-    });
+    const { findByRole, queryByRole } = render(SettingsView);
+    const generalTab = await findByRole('tab', { name: 'General' });
+    await waitFor(() => expect(generalTab.getAttribute('aria-selected')).toBe('true'));
+    expect(queryByRole('tab', { name: 'Setup' })).toBeNull();
   });
 
-  it('never shows the Setup tab on a host with no setup step (Windows)', async () => {
+  it('stays on General on a host with nothing to set up (Windows)', async () => {
     // Same incomplete onboarding, but Windows auto-paste just works — the
     // Setup tab (and its macOS Accessibility copy) must never render, and the
     // first-launch request must not land there. Regression guard: the
@@ -1438,7 +1438,7 @@ const readCapabilityTable = (
 ): {
   platform: string;
   tier: string;
-  rows: { label: string; status: string; detail: string; hasSetupButton: boolean }[];
+  rows: { label: string; status: string; detail: string; hasGrantButton: boolean }[];
 } => {
   const meta = container.querySelector('.capability-meta');
   const platform =
@@ -1447,15 +1447,15 @@ const readCapabilityTable = (
     meta?.querySelector('span:nth-of-type(2)')?.textContent?.replace('Tier:', '').trim() ?? '';
   const rows = Array.from(container.querySelectorAll('.capability-row')).map((row) => {
     const detailCell = row.querySelector('.capability-detail');
-    const setupButton = detailCell?.querySelector('.capability-setup-link') ?? null;
+    const grantButton = detailCell?.querySelector('.capability-grant-link') ?? null;
     return {
       label: row.querySelector('.capability-label')?.textContent?.trim() ?? '',
       status: row.querySelector('.capability-status')?.textContent?.trim() ?? '',
-      // When a row routes remediation to the Setup tab the detail line
-      // holds only the `Open Setup` button — strip it so `detail` stays a
-      // pure free-form-text accessor for the rows that still carry copy.
-      detail: setupButton ? '' : (detailCell?.textContent?.trim() ?? ''),
-      hasSetupButton: setupButton !== null,
+      // When a row's remediation is the Accessibility grant the detail line
+      // holds only the "Allow…" button — strip it so `detail` stays a pure
+      // free-form-text accessor for the rows that still carry copy.
+      detail: grantButton ? '' : (detailCell?.textContent?.trim() ?? ''),
+      hasGrantButton: grantButton !== null,
     };
   });
   return { platform, tier, rows };
@@ -1601,15 +1601,26 @@ describe('SettingsView access guards', () => {
 });
 
 describe('SettingsView Advanced tab — capability table', () => {
-  it('moves focus to the Setup page when a row sends the user there', async () => {
-    const { container, findByRole } = await openAdvancedTab(macosCapabilities());
-    const setupLink = container.querySelector('.capability-setup-link') as HTMLButtonElement;
-    setupLink.focus();
-    await fireEvent.click(setupLink);
-    const setupTab = await findByRole('tab', { name: 'Setup' });
-    await waitFor(() => expect(setupTab.getAttribute('aria-selected')).toBe('true'));
-    const panel = container.querySelector('.settings .main > .body');
-    await waitFor(() => expect(document.activeElement).toBe(panel));
+  it('starts the assisted grant from the auto-paste row on macOS', async () => {
+    const { container } = await openAdvancedTab(macosCapabilities());
+    const grant = container.querySelector('.capability-grant-link') as HTMLButtonElement;
+    await fireEvent.click(grant);
+    await waitFor(() => expect(openPermissionsWindow).toHaveBeenCalledWith(true));
+  });
+
+  it('keeps the wtype install hint as text on Linux, with no grant button', async () => {
+    const { container } = await openAdvancedTab({
+      ...linuxWaylandCapabilities(),
+      autoPaste: {
+        status: 'requiresExternalTool',
+        tool: 'wtype',
+        installHint: 'Install the wtype package',
+      },
+    });
+    const autoPaste = readCapabilityTable(container).rows.find((r) => r.label === 'Auto-paste');
+    expect(autoPaste?.hasGrantButton).toBe(false);
+    expect(autoPaste?.status).toBe(STATUS_BADGE.requiresExternalTool);
+    expect(autoPaste?.detail).toBe('Install the wtype package');
   });
 
   it('renders macOS capabilities — every cap available except Accessibility-gated auto-paste', async () => {
@@ -1620,13 +1631,13 @@ describe('SettingsView Advanced tab — capability table', () => {
     expect(table.tier).toBe('supported');
     expect(table.rows.map((r) => r.label)).toEqual([...CAPABILITY_LABELS]);
 
-    // Auto-paste is the only Permission-gated cap on macOS. The detail
-    // copy now lives on the Setup tab, so the row carries no free-form
-    // text — just the `Open Setup` button that switches to it.
+    // Auto-paste is the only Permission-gated cap on macOS. The row carries
+    // no free-form text — just the "Allow…" button that opens the
+    // permissions window.
     const autoPaste = table.rows.find((r) => r.label === 'Auto-paste');
     expect(autoPaste?.status).toBe(STATUS_BADGE.requiresPermission);
     expect(autoPaste?.detail).toBe('');
-    expect(autoPaste?.hasSetupButton).toBe(true);
+    expect(autoPaste?.hasGrantButton).toBe(true);
 
     // Every other cap should be `Available`.
     const others = table.rows.filter((r) => r.label !== 'Auto-paste');
@@ -1723,11 +1734,11 @@ describe('SettingsView Advanced tab — capability table', () => {
     }
 
     // Auto-paste is off by default on Linux: the row explains the opt-in
-    // instead of offering the wtype Setup flow, which only applies once
-    // the process opted in.
+    // instead of the wtype hint, which only applies once the process opted
+    // in.
     const autoPaste = table.rows.find((r) => r.label === 'Auto-paste');
     expect(autoPaste?.detail).toContain('NAGORI_LINUX_AUTO_PASTE');
-    expect(autoPaste?.hasSetupButton).toBe(false);
+    expect(autoPaste?.hasGrantButton).toBe(false);
 
     // Global hotkey explanation covers the X11-only upstream constraint
     // that motivates the README's Linux footnote.

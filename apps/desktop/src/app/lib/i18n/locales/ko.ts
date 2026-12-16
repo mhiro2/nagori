@@ -198,7 +198,7 @@ export const ko: Messages = {
     selectionCleared: '선택 해제됨',
     autoPasteOff: '자동 붙여넣기 꺼짐 — Accessibility 권한 없음',
     autoPasteOffShort: '⚠ 자동 붙여넣기 꺼짐',
-    autoPasteOffSetupAria: '자동 붙여넣기 꺼짐: Accessibility 권한이 필요합니다. 설정 열기.',
+    autoPasteOffAria: '자동 붙여넣기 꺼짐: 손쉬운 사용 권한이 필요합니다. 자동 붙여넣기 설정.',
     pasteDiagnostics: {
       label: '⚠ 자동 붙여넣기 실패',
       toolFallback: '붙여넣기 도구',
@@ -347,52 +347,6 @@ export const ko: Messages = {
     actions: '동작…',
     delete: '삭제',
   },
-  setup: {
-    title: 'Nagori 설정',
-    intro:
-      'Nagori가 다른 앱에 붙여넣기 위해 필요한 권한을 허용하세요. 시스템 설정에서 나중에 변경할 수 있습니다. 허용하지 않아도 기록을 검색하고 항목을 복사해 직접 붙여넣을 수 있습니다.',
-    accessibility: {
-      title: '접근성',
-      required: '자동 붙여넣기에 필요',
-      description:
-        '접근성을 허용하면 Nagori가 기록을 포커스된 앱에 직접 붙여넣을 수 있습니다. “접근성 허용…”을 눌러 macOS 대화상자를 열고 Nagori 스위치를 켜세요.',
-      descriptionLinux:
-        'Wayland 세션에서 `wtype` 패키지를 설치하면 Nagori가 포커스된 앱에 Ctrl+V를 합성할 수 있습니다.',
-      descriptionWindows:
-        'Windows에서는 접근성에 해당하는 권한 없이도 Nagori가 포커스된 앱에 붙여넣을 수 있습니다. 여기서 설정할 항목은 없습니다.',
-      screenshotAlt:
-        '시스템 설정 → 개인 정보 보호 및 보안 → 접근성에서 Nagori 토글을 강조 표시한 스크린샷.',
-      grantButton: '접근성 허용…',
-      grantButtonRetry: '시스템 설정 열기',
-      recheckButton: '다시 확인',
-      requesting: '요청 중…',
-      states: {
-        NotRequested: '요청 안 됨',
-        PromptShownNotGranted: '조치 필요',
-        Granted: '허용됨',
-        RevokedAfterGranted: '다시 활성화',
-        Unavailable: '해당 없음',
-      },
-      statusLabel: '상태',
-      messages: {
-        NotRequested:
-          'Nagori는 아직 macOS에 접근성을 요청하지 않았습니다. 아래 버튼을 누르면 시스템 대화상자가 표시됩니다.',
-        PromptShownNotGranted:
-          'macOS는 대화상자를 두 번 표시하지 않습니다. 시스템 설정을 열고 접근성 목록에서 Nagori를 켜세요.',
-        Granted: '자동 붙여넣기를 사용할 수 있습니다.',
-        RevokedAfterGranted:
-          'Nagori는 이전에 접근성 권한을 받았습니다. 시스템 설정에서 다시 활성화하면 자동 붙여넣기를 복원할 수 있습니다.',
-        UnavailableMacosFallback: '이 빌드에서는 접근성 상태를 사용할 수 없습니다.',
-        UnavailableWindows:
-          'Windows에서는 자동 붙여넣기에 접근성에 해당하는 권한이 필요하지 않습니다.',
-        UnavailableLinux:
-          'Linux의 자동 붙여넣기는 `wtype` 도우미에 의존합니다. 패키지 관리자를 통해 설치하세요.',
-      },
-      timeoutError:
-        '60초 이내에 권한 허용을 감지하지 못했습니다. 시스템 설정 → 개인 정보 보호 및 보안 → 접근성에서 Nagori 스위치를 확인한 뒤 “다시 확인”을 누르세요.',
-      requestError: '접근성 요청을 시작할 수 없습니다. 자세한 내용은 Console.app을 확인하세요.',
-    },
-  },
   settings: {
     title: '설정',
     backToPalette: '팔레트로 돌아가기',
@@ -404,7 +358,6 @@ export const ko: Messages = {
     moreInfo: '자세히 보기',
     unitMib: 'MiB',
     tabs: {
-      setup: '설정 시작',
       general: '일반',
       appearance: '모양',
       shortcuts: '단축키',
@@ -424,6 +377,8 @@ export const ko: Messages = {
       autoPastePermissionGrant: '허용…',
       autoPastePermissionUnknown: '권한을 확인하지 못했습니다.',
       autoPastePermissionRecheck: '다시 확인',
+      autoPasteToolNeeded:
+        'Wayland에서 자동 붙여넣기에는 wtype이 필요합니다. 패키지 관리자로 설치하세요.',
     },
     shortcuts: {
       openPaletteSection: '팔레트 열기',
@@ -678,7 +633,6 @@ export const ko: Messages = {
       help: 'Nagori가 현재 OS에서 사용할 수 있는 기능 목록입니다. "권한 필요"로 표시된 기능은 OS의 시스템 설정에서 액세스를 허용하면 사용할 수 있습니다.',
       platform: '플랫폼',
       tier: '계층',
-      openSetup: '설정 열기',
       statuses: {
         available: '사용 가능',
         unsupported: '미지원',
@@ -761,8 +715,6 @@ export const ko: Messages = {
     manualPath: '시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용',
     accessibilityTitle: '손쉬운 사용',
     accessibilityDescription: '선택한 항목을 사용 중이던 앱에 붙여넣습니다.',
-    toolDescription:
-      'Wayland에서 자동 붙여넣기에는 wtype이 필요합니다. 패키지 관리자로 설치하세요.',
     allow: '허용…',
     checking: '확인 중…',
     granted: '허용됨',
