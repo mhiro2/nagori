@@ -418,6 +418,7 @@ export const es: Messages = {
     statusError: 'Error al guardar: {error}',
     tauriRequired: 'Guardar los ajustes requiere el runtime de Tauri.',
     moreInfo: 'Más información',
+    unitMib: 'MiB',
     tabs: {
       setup: 'Configuración',
       general: 'General',
@@ -482,6 +483,7 @@ export const es: Messages = {
       statusChecking: 'Comprobando…',
       statusUnknown: 'No se pudo comprobar',
       statusNoProvider: 'Elige un proveedor para usar las acciones de IA',
+      indexEnable: 'Activar el índice',
     },
     capture: {
       enabled: 'Registrar el historial',
@@ -505,8 +507,8 @@ export const es: Messages = {
       maxTotalBytesPlaceholder: '0 = ilimitado',
       maxTotalBytesHelp:
         'Las entradas fijadas no cuentan para este límite y nunca se eliminan por él.',
-      maxBytes: 'Bytes máx. por entrada',
-      maxImageBytes: 'Bytes máx. por imagen',
+      maxBytes: 'Tamaño máximo por elemento',
+      maxImageBytes: 'Tamaño máximo por imagen',
       maxImageBytesHelp:
         'Las imágenes se guardan aparte del límite de texto, por lo que también se registran las capturas grandes. Los valores más altos usan más memoria al capturar.',
       pasteDelayMs: 'Retardo de pegado (ms)',
@@ -583,9 +585,12 @@ export const es: Messages = {
       deletionSection: 'Eliminación',
       purgeDeletedLabel: 'Borrar del disco los elementos eliminados',
       purgeDeletedButton: 'Borrar ahora',
+      appDenylistPatternsShort: 'Un nombre de app, ID de paquete o parte de ruta por línea.',
+      regexDenylistShort:
+        'Una expresión regular por línea. El contenido que coincida no se guarda.',
     },
     cli: {
-      ipcEnabled: 'Permitir conexiones IPC desde la CLI',
+      ipcEnabled: 'Permitir conexiones desde la CLI',
       install: {
         legend: 'Herramienta de línea de comandos',
         help: 'Instala la herramienta de línea de comandos `nagori` incluida en ~/.local/bin para buscar y pegar el historial desde una terminal.',

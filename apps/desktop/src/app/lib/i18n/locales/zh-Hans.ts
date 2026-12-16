@@ -381,6 +381,7 @@ export const zhHans: Messages = {
     statusError: '保存失败：{error}',
     tauriRequired: '保存设置需要 Tauri 运行时。',
     moreInfo: '了解详情',
+    unitMib: 'MiB',
     tabs: {
       setup: '设置',
       general: '常规',
@@ -443,6 +444,7 @@ export const zhHans: Messages = {
       statusChecking: '正在检查…',
       statusUnknown: '无法检查',
       statusNoProvider: '请选择提供方以使用 AI 操作',
+      indexEnable: '启用索引',
     },
     capture: {
       enabled: '记录历史',
@@ -465,8 +467,8 @@ export const zhHans: Messages = {
       maxTotalBytes: '总存储上限',
       maxTotalBytesPlaceholder: '0 = 无限制',
       maxTotalBytesHelp: '固定条目不计入此上限，也不会因此被删除。',
-      maxBytes: '每条最大字节数',
-      maxImageBytes: '每张图片最大字节数',
+      maxBytes: '单项最大大小',
+      maxImageBytes: '单张图片最大大小',
       maxImageBytesHelp:
         '图片与文本上限分开保存，因此较大的截图也会被记录。数值越大，捕获时占用的内存越多。',
       pasteDelayMs: '粘贴延迟（ms）',
@@ -537,9 +539,11 @@ export const zhHans: Messages = {
       deletionSection: '删除',
       purgeDeletedLabel: '从磁盘清除已删除的项目',
       purgeDeletedButton: '立即清除',
+      appDenylistPatternsShort: '每行一个应用名称、Bundle ID 或路径片段。',
+      regexDenylistShort: '每行一个正则表达式，匹配的内容不会被保存。',
     },
     cli: {
-      ipcEnabled: '允许来自 CLI 的 IPC 连接',
+      ipcEnabled: '允许来自 CLI 的连接',
       install: {
         legend: '命令行工具',
         help: '将随附的 `nagori` 命令行工具安装到 ~/.local/bin，即可在终端中搜索和粘贴历史记录。',

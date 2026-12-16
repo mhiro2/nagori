@@ -402,6 +402,7 @@ export const ko: Messages = {
     statusError: '저장 실패: {error}',
     tauriRequired: '설정 저장에는 Tauri 런타임이 필요합니다.',
     moreInfo: '자세히 보기',
+    unitMib: 'MiB',
     tabs: {
       setup: '설정 시작',
       general: '일반',
@@ -466,6 +467,7 @@ export const ko: Messages = {
       statusChecking: '확인 중…',
       statusUnknown: '확인할 수 없음',
       statusNoProvider: 'AI 동작을 사용하려면 공급자를 선택하세요',
+      indexEnable: '인덱스 사용',
     },
     capture: {
       enabled: '기록 저장',
@@ -488,8 +490,8 @@ export const ko: Messages = {
       maxTotalBytes: '전체 저장 용량 제한',
       maxTotalBytesPlaceholder: '0 = 무제한',
       maxTotalBytesHelp: '고정된 항목은 이 제한에 포함되지 않으며 제한 때문에 삭제되지 않습니다.',
-      maxBytes: '항목당 최대 바이트',
-      maxImageBytes: '이미지당 최대 바이트',
+      maxBytes: '항목당 최대 크기',
+      maxImageBytes: '이미지당 최대 크기',
       maxImageBytesHelp:
         '이미지는 텍스트 한도와 별도로 보관되어 큰 스크린샷도 기록됩니다. 값이 클수록 캡처 시 메모리를 더 사용합니다.',
       pasteDelayMs: '붙여넣기 지연(ms)',
@@ -563,9 +565,11 @@ export const ko: Messages = {
       deletionSection: '삭제',
       purgeDeletedLabel: '삭제된 항목을 디스크에서 지우기',
       purgeDeletedButton: '지금 지우기',
+      appDenylistPatternsShort: '한 줄에 하나씩 앱 이름, 번들 ID 또는 경로 일부를 입력합니다.',
+      regexDenylistShort: '한 줄에 정규식 하나씩 입력합니다. 일치하는 내용은 저장되지 않습니다.',
     },
     cli: {
-      ipcEnabled: 'CLI에서 IPC 연결 허용',
+      ipcEnabled: 'CLI 연결 허용',
       install: {
         legend: '명령줄 도구',
         help: '번들된 `nagori` 명령줄 도구를 ~/.local/bin에 설치하면 터미널에서 기록을 검색하고 붙여넣을 수 있습니다.',

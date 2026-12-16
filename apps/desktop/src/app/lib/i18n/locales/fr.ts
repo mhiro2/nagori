@@ -419,6 +419,7 @@ export const fr: Messages = {
     statusError: 'Échec de l’enregistrement : {error}',
     tauriRequired: 'L’enregistrement des paramètres nécessite le runtime Tauri.',
     moreInfo: 'En savoir plus',
+    unitMib: 'MiB',
     tabs: {
       setup: 'Configuration',
       general: 'Général',
@@ -483,6 +484,7 @@ export const fr: Messages = {
       statusChecking: 'Vérification…',
       statusUnknown: 'Vérification impossible',
       statusNoProvider: 'Choisissez un fournisseur pour utiliser les actions IA',
+      indexEnable: 'Activer l’index',
     },
     capture: {
       enabled: 'Enregistrer l’historique',
@@ -506,8 +508,8 @@ export const fr: Messages = {
       maxTotalBytesPlaceholder: '0 = illimité',
       maxTotalBytesHelp:
         'Les entrées épinglées ne comptent pas dans cette limite et ne sont jamais supprimées par elle.',
-      maxBytes: 'Octets max. par entrée',
-      maxImageBytes: 'Octets max. par image',
+      maxBytes: 'Taille maximale par élément',
+      maxImageBytes: 'Taille maximale par image',
       maxImageBytesHelp:
         "Les images sont conservées séparément de la limite de texte, donc les grandes captures d'écran sont enregistrées. Des valeurs plus élevées utilisent plus de mémoire lors de la capture.",
       pasteDelayMs: 'Délai de collage (ms)',
@@ -583,9 +585,13 @@ export const fr: Messages = {
       deletionSection: 'Suppression',
       purgeDeletedLabel: 'Effacer du disque les éléments supprimés',
       purgeDeletedButton: 'Effacer maintenant',
+      appDenylistPatternsShort:
+        'Un nom d’app, identifiant de bundle ou fragment de chemin par ligne.',
+      regexDenylistShort:
+        'Une expression régulière par ligne. Le contenu correspondant n’est pas enregistré.',
     },
     cli: {
-      ipcEnabled: 'Autoriser les connexions IPC du CLI',
+      ipcEnabled: 'Autoriser les connexions depuis la CLI',
       install: {
         legend: 'Outil en ligne de commande',
         help: 'Installez l’outil en ligne de commande `nagori` fourni dans ~/.local/bin pour rechercher et coller l’historique depuis un terminal.',

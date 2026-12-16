@@ -6,6 +6,7 @@
     PlatformCapabilities,
     UpdateProgress,
   } from '../../lib/types';
+  import { bytesToMib, mibToBytes } from './bytes';
   import SettingsRow from './SettingsRow.svelte';
   import SettingsSection from './SettingsSection.svelte';
   import SettingsToggle from './SettingsToggle.svelte';
@@ -74,6 +75,15 @@
     maxBytes: `${uid}-max-bytes`,
     maxImageBytes: `${uid}-max-image-bytes`,
     pasteDelay: `${uid}-paste-delay`,
+  };
+
+  // Size fields take MiB; a value that is not a number yet (an empty field
+  // mid-edit) leaves the stored byte count alone.
+  const onMibInput = (event: Event, store: (bytes: number) => void): void => {
+    const next = Number((event.target as HTMLInputElement).value);
+    if (!Number.isFinite(next) || next < 0) return;
+    store(mibToBytes(next));
+    scheduleSave(debounceNumberMs);
   };
 
   const updateInstallStatus = $derived.by((): string => {
@@ -161,10 +171,11 @@
       class="wide"
       type="number"
       min="0"
-      step="1024"
-      bind:value={settings.maxEntrySizeBytes}
-      oninput={() => scheduleSave(debounceNumberMs)}
+      step="any"
+      value={bytesToMib(settings.maxEntrySizeBytes)}
+      oninput={(e) => onMibInput(e, (bytes) => (settings.maxEntrySizeBytes = bytes))}
     />
+    <span class="unit">{t.settings.unitMib}</span>
   </SettingsRow>
   <SettingsRow
     label={t.settings.retention.maxImageBytes}
@@ -177,11 +188,12 @@
         class="wide"
         type="number"
         min="0"
-        step="1048576"
+        step="any"
         aria-describedby={descriptionId}
-        bind:value={settings.maxImageEntrySizeBytes}
-        oninput={() => scheduleSave(debounceNumberMs)}
+        value={bytesToMib(settings.maxImageEntrySizeBytes)}
+        oninput={(e) => onMibInput(e, (bytes) => (settings.maxImageEntrySizeBytes = bytes))}
       />
+      <span class="unit">{t.settings.unitMib}</span>
     {/snippet}
   </SettingsRow>
   <SettingsRow label={t.settings.retention.pasteDelayMs} controlId={ids.pasteDelay}>

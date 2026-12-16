@@ -417,9 +417,9 @@ describe('SettingsView', () => {
     expect(maxBytes).toBeTruthy();
 
     // Three rapid edits — only the final value should reach the backend.
-    await fireEvent.input(maxBytes, { target: { value: '2048' } });
-    await fireEvent.input(maxBytes, { target: { value: '3072' } });
-    await fireEvent.input(maxBytes, { target: { value: '4096' } });
+    await fireEvent.input(maxBytes, { target: { value: '2' } });
+    await fireEvent.input(maxBytes, { target: { value: '3' } });
+    await fireEvent.input(maxBytes, { target: { value: '4' } });
 
     // Before the debounce window elapses, no save has fired.
     expect(updateSettings).not.toHaveBeenCalled();
@@ -430,7 +430,7 @@ describe('SettingsView', () => {
       expect(updateSettings).toHaveBeenCalledTimes(1);
     });
     const sent = vi.mocked(updateSettings).mock.calls[0]?.[0];
-    expect(sent?.maxEntrySizeBytes).toBe(4096);
+    expect(sent?.maxEntrySizeBytes).toBe(4 * 1024 * 1024);
   });
 
   it('does not save while a regex denylist entry is invalid', async () => {
@@ -516,7 +516,7 @@ describe('SettingsView', () => {
     await fireEvent.click(advanced);
 
     const maxBytes = container.querySelectorAll('input[type="number"]')[0] as HTMLInputElement;
-    await fireEvent.input(maxBytes, { target: { value: '8192' } });
+    await fireEvent.input(maxBytes, { target: { value: '8' } });
     // Mid-debounce: nothing has reached the backend yet.
     expect(updateSettings).not.toHaveBeenCalled();
 
@@ -525,7 +525,7 @@ describe('SettingsView', () => {
       expect(updateSettings).toHaveBeenCalledTimes(1);
     });
     const sent = vi.mocked(updateSettings).mock.calls[0]?.[0];
-    expect(sent?.maxEntrySizeBytes).toBe(8192);
+    expect(sent?.maxEntrySizeBytes).toBe(8 * 1024 * 1024);
   });
 
   it('flushes a textarea edit on unmount even without a blur event', async () => {
@@ -805,7 +805,7 @@ describe('SettingsView', () => {
     const numberInputs = container.querySelectorAll('input[type="number"]');
     // Inputs order: max bytes / max image bytes / paste delay.
     const [maxBytes, , pasteDelay] = Array.from(numberInputs);
-    if (maxBytes) await fireEvent.input(maxBytes, { target: { value: '4096' } });
+    if (maxBytes) await fireEvent.input(maxBytes, { target: { value: '4' } });
     if (pasteDelay) await fireEvent.input(pasteDelay, { target: { value: '120' } });
 
     await vi.advanceTimersByTimeAsync(600);
@@ -813,7 +813,7 @@ describe('SettingsView', () => {
       expect(updateSettings).toHaveBeenCalled();
     });
     const last = vi.mocked(updateSettings).mock.calls.at(-1)?.[0];
-    expect(last?.maxEntrySizeBytes).toBe(4096);
+    expect(last?.maxEntrySizeBytes).toBe(4 * 1024 * 1024);
     expect(last?.pasteDelayMs).toBe(120);
   });
 
@@ -1045,7 +1045,7 @@ describe('SettingsView', () => {
     // debounce window so the save has not fired yet.
     const maxBytes = container.querySelector('input[type="number"]') as HTMLInputElement;
     expect(maxBytes).toBeTruthy();
-    await fireEvent.input(maxBytes, { target: { value: '4096' } });
+    await fireEvent.input(maxBytes, { target: { value: '4' } });
     expect(updateSettings).not.toHaveBeenCalled();
 
     // External event mid-debounce. The merge preserves the dirty number
@@ -1059,7 +1059,7 @@ describe('SettingsView', () => {
       expect(updateSettings).toHaveBeenCalledTimes(1);
     });
     const sent = vi.mocked(updateSettings).mock.calls[0]?.[0];
-    expect(sent?.maxEntrySizeBytes).toBe(4096);
+    expect(sent?.maxEntrySizeBytes).toBe(4 * 1024 * 1024);
     expect(sent?.captureEnabled).toBe(false);
   });
 

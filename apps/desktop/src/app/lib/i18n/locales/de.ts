@@ -420,6 +420,7 @@ export const de: Messages = {
     statusError: 'Speichern fehlgeschlagen: {error}',
     tauriRequired: 'Zum Speichern der Einstellungen wird die Tauri-Laufzeit benötigt.',
     moreInfo: 'Mehr erfahren',
+    unitMib: 'MiB',
     tabs: {
       setup: 'Einrichtung',
       general: 'Allgemein',
@@ -484,6 +485,7 @@ export const de: Messages = {
       statusChecking: 'Wird geprüft …',
       statusUnknown: 'Konnte nicht geprüft werden',
       statusNoProvider: 'Wählen Sie einen Anbieter, um KI-Aktionen zu nutzen',
+      indexEnable: 'Index aktivieren',
     },
     capture: {
       enabled: 'Verlauf aufzeichnen',
@@ -507,8 +509,8 @@ export const de: Messages = {
       maxTotalBytesPlaceholder: '0 = unbegrenzt',
       maxTotalBytesHelp:
         'Angeheftete Einträge zählen nicht zu diesem Limit und werden dadurch nie entfernt.',
-      maxBytes: 'Max. Bytes pro Eintrag',
-      maxImageBytes: 'Max. Bytes pro Bild',
+      maxBytes: 'Maximale Größe pro Element',
+      maxImageBytes: 'Maximale Größe pro Bild',
       maxImageBytesHelp:
         'Bilder werden getrennt vom Textlimit gespeichert, sodass auch große Screenshots erfasst werden. Höhere Werte benötigen beim Erfassen mehr Speicher.',
       pasteDelayMs: 'Einfügeverzögerung (ms)',
@@ -584,9 +586,12 @@ export const de: Messages = {
       deletionSection: 'Löschen',
       purgeDeletedLabel: 'Gelöschte Elemente vom Datenträger entfernen',
       purgeDeletedButton: 'Jetzt entfernen',
+      appDenylistPatternsShort: 'Pro Zeile ein App-Name, eine Bundle-ID oder ein Pfadteil.',
+      regexDenylistShort:
+        'Ein regulärer Ausdruck pro Zeile. Passende Inhalte werden nicht gespeichert.',
     },
     cli: {
-      ipcEnabled: 'CLI-IPC-Verbindungen erlauben',
+      ipcEnabled: 'Verbindungen von der CLI erlauben',
       install: {
         legend: 'Kommandozeilen-Tool',
         help: 'Installiere das mitgelieferte `nagori`-Kommandozeilen-Tool nach ~/.local/bin, um den Verlauf vom Terminal aus zu durchsuchen und einzufügen.',

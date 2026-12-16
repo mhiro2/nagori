@@ -198,7 +198,7 @@
 
 <SettingsSection title={t.settings.ai.semanticIndex}>
   <SettingsRow
-    label={t.settings.ai.semanticIndex}
+    label={t.settings.ai.indexEnable}
     description={t.settings.ai.semanticIndexHelp}
     controlId={ids.semantic}
   >
@@ -243,7 +243,7 @@
 {#if imageTextRecognitionSupported()}
   <SettingsSection title={t.settings.ai.imageTextIndex}>
     <SettingsRow
-      label={t.settings.ai.imageTextIndex}
+      label={t.settings.ai.indexEnable}
       description={t.settings.ai.imageTextIndexHelp}
       controlId={ids.imageText}
     >

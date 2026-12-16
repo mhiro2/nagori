@@ -403,6 +403,7 @@ export const ja: Messages = {
     statusError: '保存に失敗しました: {error}',
     tauriRequired: '設定の保存には Tauri ランタイムが必要です。',
     moreInfo: '詳しく見る',
+    unitMib: 'MiB',
     tabs: {
       setup: 'セットアップ',
       general: '一般',
@@ -467,6 +468,7 @@ export const ja: Messages = {
       statusChecking: '確認中…',
       statusUnknown: '確認できませんでした',
       statusNoProvider: 'AI アクションを使うにはプロバイダを選択してください',
+      indexEnable: 'インデックスを有効にする',
     },
     capture: {
       enabled: '履歴を記録',
@@ -490,8 +492,8 @@ export const ja: Messages = {
       maxTotalBytesPlaceholder: '0 で無制限',
       maxTotalBytesHelp:
         'ピン留めした項目はこの上限に含まれず、上限による削除の対象にもなりません。',
-      maxBytes: '1 件あたりの最大バイト数',
-      maxImageBytes: '画像 1 件あたりの最大バイト数',
+      maxBytes: '1 件あたりの最大サイズ',
+      maxImageBytes: '画像 1 件あたりの最大サイズ',
       maxImageBytesHelp:
         '画像はテキストの上限とは別に保持されるため、大きなスクリーンショットも記録されます。値を大きくすると取り込み時のメモリ使用量が増えます。',
       pasteDelayMs: 'ペースト遅延（ms）',
@@ -566,9 +568,11 @@ export const ja: Messages = {
       deletionSection: '削除',
       purgeDeletedLabel: '削除済みの項目をディスクから消去',
       purgeDeletedButton: '今すぐ消去',
+      appDenylistPatternsShort: '1 行に 1 つ、アプリ名・バンドル ID・パスの一部を書きます。',
+      regexDenylistShort: '1 行に 1 つ正規表現を書きます。一致した内容は保存されません。',
     },
     cli: {
-      ipcEnabled: 'CLI からの IPC 接続を許可する',
+      ipcEnabled: 'CLI からの接続を許可',
       install: {
         legend: 'コマンドラインツール',
         help: '同梱の `nagori` コマンドラインツールを ~/.local/bin にインストールすると、ターミナルから履歴の検索・貼り付けができます。',

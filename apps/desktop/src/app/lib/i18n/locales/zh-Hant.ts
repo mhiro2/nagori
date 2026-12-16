@@ -382,6 +382,7 @@ export const zhHant: Messages = {
     statusError: '儲存失敗：{error}',
     tauriRequired: '儲存設定需要 Tauri 執行階段。',
     moreInfo: '了解詳情',
+    unitMib: 'MiB',
     tabs: {
       setup: '設定流程',
       general: '一般',
@@ -445,6 +446,7 @@ export const zhHant: Messages = {
       statusChecking: '正在檢查…',
       statusUnknown: '無法檢查',
       statusNoProvider: '請選擇提供者以使用 AI 動作',
+      indexEnable: '啟用索引',
     },
     capture: {
       enabled: '記錄歷史',
@@ -467,8 +469,8 @@ export const zhHant: Messages = {
       maxTotalBytes: '總儲存上限',
       maxTotalBytesPlaceholder: '0 = 不限',
       maxTotalBytesHelp: '釘選的項目不計入此上限，也不會因此被刪除。',
-      maxBytes: '每項最大位元組數',
-      maxImageBytes: '每張圖片最大位元組數',
+      maxBytes: '單項最大大小',
+      maxImageBytes: '單張圖片最大大小',
       maxImageBytesHelp:
         '圖片與文字上限分開保存，因此較大的截圖也會被記錄。數值越大，擷取時佔用的記憶體越多。',
       pasteDelayMs: '貼上延遲（ms）',
@@ -539,9 +541,11 @@ export const zhHant: Messages = {
       deletionSection: '刪除',
       purgeDeletedLabel: '從磁碟清除已刪除的項目',
       purgeDeletedButton: '立即清除',
+      appDenylistPatternsShort: '每行一個 App 名稱、Bundle ID 或路徑片段。',
+      regexDenylistShort: '每行一個正規表示式，符合的內容不會被儲存。',
     },
     cli: {
-      ipcEnabled: '允許來自 CLI 的 IPC 連線',
+      ipcEnabled: '允許來自 CLI 的連線',
       install: {
         legend: '命令列工具',
         help: '將隨附的 `nagori` 命令列工具安裝到 ~/.local/bin，即可在終端機中搜尋與貼上歷史記錄。',

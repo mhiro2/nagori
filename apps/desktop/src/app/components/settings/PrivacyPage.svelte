@@ -12,6 +12,7 @@
     type DataDirSyncWarning,
     type SecretHandling,
   } from '../../lib/types';
+  import { bytesToMib, mibToBytes } from './bytes';
   import SettingsCallout from './SettingsCallout.svelte';
   import SettingsMore from './SettingsMore.svelte';
   import SettingsRow from './SettingsRow.svelte';
@@ -255,7 +256,7 @@
 
   <SettingsRow
     label={t.settings.privacy.appDenylistPatterns}
-    description={t.settings.privacy.appDenylistPatternsHelp}
+    description={t.settings.privacy.appDenylistPatternsShort}
     controlId={ids.patterns}
     disabled={denylistDisabled}
     stacked
@@ -269,12 +270,15 @@
         aria-describedby={descriptionId}
         oninput={() => scheduleSave(debounceTextareaMs)}></textarea>
     {/snippet}
+    {#snippet below()}
+      <SettingsMore label={t.settings.moreInfo} text={t.settings.privacy.appDenylistPatternsHelp} />
+    {/snippet}
   </SettingsRow>
 
   <SettingsRow label={t.settings.privacy.regexDenylist} controlId={ids.regex} stacked>
     <!-- The help keeps its own id: the errors and the autosave note below
          extend the description while the pattern list is invalid. -->
-    <p class="description" id="regex-denylist-help">{t.settings.privacy.regexDenylistHelp}</p>
+    <p class="description" id="regex-denylist-help">{t.settings.privacy.regexDenylistShort}</p>
     <textarea
       id={ids.regex}
       rows="4"
@@ -285,6 +289,7 @@
         ? 'regex-denylist-help regex-denylist-errors regex-denylist-autosave'
         : 'regex-denylist-help regex-denylist-autosave'}></textarea>
     {#snippet below()}
+      <SettingsMore label={t.settings.moreInfo} text={t.settings.privacy.regexDenylistHelp} />
       {#if regexHasErrors}
         <ul id="regex-denylist-errors" class="regex-errors" role="alert">
           {#each regexDenylistErrors as err (`${err.index}:${err.kind}`)}
@@ -352,16 +357,17 @@
         class="wide"
         type="number"
         min="0"
-        step="1048576"
+        step="any"
         placeholder={t.settings.retention.maxTotalBytesPlaceholder}
         aria-describedby={descriptionId}
-        value={settings.maxTotalBytes ?? 0}
+        value={bytesToMib(settings.maxTotalBytes ?? 0)}
         oninput={(e) => {
           const next = Number((e.target as HTMLInputElement).value);
-          settings.maxTotalBytes = Number.isFinite(next) && next > 0 ? next : null;
+          settings.maxTotalBytes = Number.isFinite(next) && next > 0 ? mibToBytes(next) : null;
           scheduleSave(debounceNumberMs);
         }}
       />
+      <span class="unit">{t.settings.unitMib}</span>
     {/snippet}
   </SettingsRow>
 </SettingsSection>

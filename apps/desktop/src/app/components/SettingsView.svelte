@@ -1600,9 +1600,13 @@
     width: 5.5rem;
     text-align: right;
   }
-  /* Byte counts and history sizes need room for eight or more digits. */
+  /* History counts need room for more digits than a row count. */
   .page :global(input[type='number'].wide) {
-    width: 8.5rem;
+    width: 7rem;
+  }
+  .page :global(.unit) {
+    color: var(--muted);
+    font-size: 0.8571rem;
   }
   .page :global(select:focus-visible),
   .page :global(input:focus-visible),

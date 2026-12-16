@@ -500,6 +500,8 @@ export type Messages = {
     tauriRequired: string;
     // Opens the longer explanation folded under a settings row.
     moreInfo: string;
+    // Unit shown after size fields.
+    unitMib: string;
     tabs: {
       setup: string;
       general: string;
@@ -574,6 +576,8 @@ export type Messages = {
       statusUnknown: string;
       // AI is on but no provider is selected, so no action can run.
       statusNoProvider: string;
+      // Switch row inside an index section, whose heading names the index.
+      indexEnable: string;
     };
     capture: {
       enabled: string;
@@ -653,6 +657,10 @@ export type Messages = {
       deletionSection: string;
       purgeDeletedLabel: string;
       purgeDeletedButton: string;
+      // One-line summaries shown above the pattern lists; the full rules
+      // fold behind "More info".
+      appDenylistPatternsShort: string;
+      regexDenylistShort: string;
     };
     cli: {
       ipcEnabled: string;
@@ -1228,6 +1236,7 @@ export const en: Messages = {
     statusError: 'Save failed: {error}',
     tauriRequired: 'Saving settings requires the Tauri runtime.',
     moreInfo: 'More info',
+    unitMib: 'MiB',
     tabs: {
       setup: 'Setup',
       general: 'General',
@@ -1292,6 +1301,7 @@ export const en: Messages = {
       statusChecking: 'Checking…',
       statusUnknown: 'Could not check',
       statusNoProvider: 'Choose a provider to use AI actions',
+      indexEnable: 'Enable the index',
     },
     capture: {
       enabled: 'Record clipboard history',
@@ -1315,8 +1325,8 @@ export const en: Messages = {
       maxTotalBytesPlaceholder: '0 = unlimited',
       maxTotalBytesHelp:
         'Pinned entries do not count toward this limit and are never removed by it.',
-      maxBytes: 'Max bytes per entry',
-      maxImageBytes: 'Max bytes per image',
+      maxBytes: 'Maximum size per item',
+      maxImageBytes: 'Maximum size per image',
       maxImageBytesHelp:
         'Images are kept separately from the text limit, so large screenshots are still recorded. Higher values use more memory while capturing.',
       pasteDelayMs: 'Paste delay (ms)',
@@ -1391,9 +1401,11 @@ export const en: Messages = {
       deletionSection: 'Deleting',
       purgeDeletedLabel: 'Erase deleted items from disk',
       purgeDeletedButton: 'Erase now',
+      appDenylistPatternsShort: 'One app name, bundle ID or path fragment per line.',
+      regexDenylistShort: 'One regular expression per line. Matching content is not saved.',
     },
     cli: {
-      ipcEnabled: 'Allow CLI IPC connections',
+      ipcEnabled: 'Allow connections from the CLI',
       install: {
         legend: 'Command-line tool',
         help: 'Install the bundled `nagori` command-line tool into ~/.local/bin so you can search and paste history from a terminal.',
