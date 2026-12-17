@@ -5,6 +5,7 @@
     clearHistory,
     closePalette,
     fitPaletteHeight,
+    fitPaletteWidth,
     openSettingsWindow,
   } from '../lib/commands';
   import { describeError } from '../lib/errors';
@@ -538,8 +539,41 @@
   let paletteWidth = $state(0);
   let paletteEl: HTMLElement | undefined = $state();
   let bodyEl: HTMLDivElement | undefined = $state();
-  const narrow = $derived(paletteWidth > 0 && paletteWidth < NARROW_PALETTE_WIDTH);
-  const showPreviewPane = $derived((settingsState.settings?.showPreviewPane ?? true) && !narrow);
+  // The compact layout keeps a narrow list and widens the window to the
+  // right for the preview only while it is asked for (the open-preview chord
+  // or the footer toggle) or rows are multi-selected (the combined preview).
+  // The list keeps its width and the window its left edge, so opening the
+  // pane never moves what the user is looking at.
+  // The list alone matches the window's minimum width (`tauri.conf.json`), so
+  // the window is never held wider than the layout asked for.
+  const COMPACT_LIST_WIDTH = 480;
+  const COMPACT_PANE_WIDTH = 320;
+  // The split layout's width (`tauri.conf.json`), restored on leaving compact.
+  const SPLIT_WIDTH = 740;
+  const compactLayout = $derived(settingsState.settings?.paletteLayout === 'compact');
+  let sidePaneOpen = $state(false);
+  const compactPaneOpen = $derived(
+    compactLayout && (sidePaneOpen || multiSelectState.selected.size > 0),
+  );
+  const narrow = $derived(
+    !compactLayout && paletteWidth > 0 && paletteWidth < NARROW_PALETTE_WIDTH,
+  );
+  const showPreviewPane = $derived(
+    compactLayout ? compactPaneOpen : (settingsState.settings?.showPreviewPane ?? true) && !narrow,
+  );
+  const compactWidth = (): number =>
+    COMPACT_LIST_WIDTH + (compactPaneOpen ? COMPACT_PANE_WIDTH : 0);
+  // The width last asked of the window in the compact layout; `undefined`
+  // while the split layout owns it.
+  let fittedWidth: number | undefined;
+  $effect(() => {
+    if (!isTauri()) return;
+    const width = compactLayout ? compactWidth() : undefined;
+    if (width === fittedWidth) return;
+    fittedWidth = width;
+    if (width === undefined) void fitPaletteWidth(SPLIT_WIDTH, true);
+    else void fitPaletteWidth(width, false);
+  });
   const paletteRowCount = $derived(settingsState.settings?.paletteRowCount ?? 12);
   // The "visible rows" setting is a height: the window grows or shrinks so the
   // list shows that many rows (`ROW_HEIGHT_PX` each, matching `.result-list`'s
@@ -608,17 +642,18 @@
     void expandPreview(id);
   };
 
-  // Every way of opening or closing the full-width preview — the preview
-  // header button, the footer button shown while the side pane is not on
-  // screen, the open-preview chord and Escape — goes through here, because
+  // Every way of opening or closing a preview — the full-width one and the
+  // compact layout's side pane, from the preview header button, the footer
+  // button, the open-preview chord or Escape — goes through here, because
   // each can unmount the control that holds focus: collapsing hides the
-  // header in a narrow window, and expanding or collapsing adds or removes the
-  // footer button. When the focused element is gone, focus moves to whichever
-  // toggle remains (or the search box), so it never drops to the page body
-  // where the next Enter would paste a row.
-  const setPreviewExpanded = async (next: boolean): Promise<void> => {
+  // header in a narrow window, closing the side pane removes the header, and
+  // expanding or collapsing adds or removes the footer button. When the
+  // focused element is gone, focus moves to whichever toggle remains (or the
+  // search box), so it never drops to the page body where the next Enter
+  // would paste a row.
+  const changePreview = async (change: () => void): Promise<void> => {
     const focused = document.activeElement;
-    previewExpanded = next;
+    change();
     await tick();
     if (!(focused instanceof HTMLElement) || focused.isConnected) return;
     const remaining = paletteEl?.querySelector<HTMLButtonElement>(
@@ -627,7 +662,21 @@
     if (remaining) remaining.focus();
     else searchBox?.focus();
   };
-  const togglePreviewFromControl = (): Promise<void> => setPreviewExpanded(!previewExpanded);
+  const setPreviewExpanded = (next: boolean): Promise<void> =>
+    changePreview(() => {
+      previewExpanded = next;
+    });
+  const setSidePaneOpen = (next: boolean): Promise<void> =>
+    changePreview(() => {
+      sidePaneOpen = next;
+    });
+  // The footer button and the open-preview chord: in the compact layout they
+  // open and close the side pane; the pane's own header button still toggles
+  // the full-width view.
+  const togglePreviewFromControl = async (): Promise<void> => {
+    if (compactLayout && !previewExpanded) await setSidePaneOpen(!sidePaneOpen);
+    else await setPreviewExpanded(!previewExpanded);
+  };
 
   // The single entry point that opens the action menu — shared by the
   // keyboard chord and the mouse affordances (the status-bar button and the
@@ -809,6 +858,7 @@
         if (actionsOpen) void closeActions();
         else if (multiSelectState.selected.size > 0) clearMultiSelect();
         else if (previewExpanded) void setPreviewExpanded(false);
+        else if (compactLayout && sidePaneOpen) void setSidePaneOpen(false);
         else if (isTauri()) {
           // The palette's own Escape path preempts App.svelte's window
           // listener (matched actions call `preventDefault`), so we must
@@ -859,6 +909,16 @@
     resultList?.scrollToTop();
     searchBox?.focusAndSelect();
     fitToRows(paletteRowCount, true);
+    if (compactLayout && isTauri()) {
+      // Every showing starts with the list alone, centred like the split
+      // layout; the pane opens to the right from there. A full-width preview
+      // left open would hide the list behind a different entry now that the
+      // cursor is back at the top.
+      sidePaneOpen = false;
+      previewExpanded = false;
+      fittedWidth = compactWidth();
+      void fitPaletteWidth(fittedWidth, true);
+    }
   };
   // Hiding ends the palette session, and with it any action run: closing
   // the action menu cancels a stream, fences a pending quick action, and
@@ -911,6 +971,8 @@
     bind:this={bodyEl}
     class="body"
     class:single-column={!showPreviewPane && !previewExpanded}
+    class:compact={compactLayout}
+    style:--compact-list-width="{COMPACT_LIST_WIDTH}px"
     class:preview-only={previewExpanded}
   >
     {#if !previewExpanded}
@@ -974,7 +1036,7 @@
         onCopy={multiSelectState.selected.size > 0
           ? undefined
           : (id: string) => copyEntryKeepingPalette(id)}
-        onToggleExpand={() => void togglePreviewFromControl()}
+        onToggleExpand={() => void setPreviewExpanded(!previewExpanded)}
         bind:enterOpensUrl={previewEnterOpensUrl}
         bind:urlConfirmOpen={previewUrlConfirmOpen}
         query={searchState.appliedQuery}
@@ -1024,10 +1086,11 @@
     combineBlocked={selectionBlocked}
     onCopySelection={() => void copySelectionFromBar()}
     onClearSelection={clearSelectionFromBar}
-    onOpenPreview={showPreviewPane && !previewExpanded
-      ? undefined
-      : () => void togglePreviewFromControl()}
-    {previewExpanded}
+    onOpenPreview={compactLayout || !showPreviewPane || previewExpanded
+      ? () => void togglePreviewFromControl()
+      : undefined}
+    previewExpanded={previewExpanded || (compactLayout && sidePaneOpen)}
+    compact={compactLayout}
   />
 </section>
 
@@ -1081,6 +1144,16 @@
   }
   .body.single-column :global(.result-list) {
     flex: 1;
+  }
+  /* Compact layout: the list keeps its width while the pane opens beside it,
+     and the pane takes whatever the window grew by. */
+  .body.compact:not(.single-column):not(.preview-only) > :global(:first-child) {
+    flex: 0 0 var(--compact-list-width);
+  }
+  .body.compact :global(.preview-pane),
+  .body.compact :global(.combined-preview) {
+    flex: 1 1 auto;
+    min-width: 0;
   }
   .body.preview-only :global(.preview-pane),
   .body.preview-only :global(.combined-preview) {

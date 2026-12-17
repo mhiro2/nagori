@@ -242,6 +242,7 @@ export const de: Messages = {
     capturePaused: 'Erfassung pausiert',
     entryCount: (n: number): string =>
       n === 1 ? '1 Eintrag angezeigt' : `${n.toLocaleString('de')} Einträge angezeigt`,
+    entryCountShort: (n) => n.toLocaleString('de'),
     selectedCount: (n: number): string =>
       n === 1 ? '1 ausgewählt' : `${n.toLocaleString('de')} ausgewählt`,
     fullHistorySearch: 'Suche im gesamten Verlauf',
@@ -643,6 +644,15 @@ export const de: Messages = {
       rowCountHelp: 'Maximale Anzahl an Ergebniszeilen vor dem Scrollen (3–20).',
       previewPane: 'Vorschaubereich anzeigen',
       previewPaneHelp: 'Wenn aus, nutzt die Verlaufsliste die volle Breite.',
+      previewPaneCompactNote:
+        'Das kompakte Layout öffnet die Vorschau auf Wunsch; diese Einstellung gilt nur nebeneinander.',
+      paletteLayout: 'Palettenlayout',
+      paletteLayoutHelp:
+        'Kompakt zeigt eine schmale Liste und öffnet die Vorschau rechts davon nur auf Wunsch oder bei Mehrfachauswahl.',
+      paletteLayoutOptions: {
+        split: 'Nebeneinander',
+        compact: 'Kompakt',
+      },
     },
     hotkeys: {
       paletteHeading: 'Paletten-Tastenkürzel',

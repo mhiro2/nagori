@@ -10,6 +10,7 @@
     "allow-close-palette",
     "allow-fit-palette-height",
     "allow-current-palette-session",
+    "allow-fit-palette-width",
     "allow-hide-palette",
     "allow-open-settings",
     "allow-open-permissions-window",

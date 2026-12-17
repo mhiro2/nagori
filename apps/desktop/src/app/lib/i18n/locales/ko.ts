@@ -226,6 +226,7 @@ export const ko: Messages = {
     capturePaused: '캡처 일시 중지',
     entryCount: (n: number): string => `${n.toLocaleString('ko')}개 표시 중`,
     selectedCount: (n: number): string => `${n.toLocaleString('ko')}개 선택됨`,
+    entryCountShort: (n) => `${n.toLocaleString('ko')}개`,
     fullHistorySearch: '전체 기록 검색',
     combinedCopyHint: '복사한 내용은 합쳐서 새 항목으로 저장됩니다',
     clearSelection: '선택 해제',
@@ -617,6 +618,15 @@ export const ko: Messages = {
       rowCountHelp: '스크롤 전 팔레트에 표시할 최대 행 수(3–20).',
       previewPane: '미리보기 패널 표시',
       previewPaneHelp: '끄면 기록 목록이 전체 너비를 사용합니다.',
+      previewPaneCompactNote:
+        '간결하게 보기에서는 미리보기를 필요할 때만 엽니다. 이 설정은 나란히 보기에서만 적용됩니다.',
+      paletteLayout: '팔레트 레이아웃',
+      paletteLayoutHelp:
+        '간결하게는 좁은 목록만 보여 주고, 미리보기를 열거나 여러 항목을 선택할 때만 오른쪽으로 넓힙니다.',
+      paletteLayoutOptions: {
+        split: '나란히 보기',
+        compact: '간결하게',
+      },
     },
     hotkeys: {
       paletteHeading: '팔레트 단축키',

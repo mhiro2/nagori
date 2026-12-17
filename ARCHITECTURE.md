@@ -2251,6 +2251,22 @@ not duplicate runtime logic.
   translations (German / French date labels). The *Kept from last time* note
   is the first thing to shrink when the row is full. An unmeasured width (0)
   keeps the wide layout.
+- Compact layout (`paletteLayout: compact`, `Palette.svelte`,
+  `fit_palette_width`). An opt-in alternative to the side-by-side default:
+  the palette shows a 480px list alone (the window's minimum width) and widens
+  the window by 320px to the right while the preview is asked for (the
+  `open-preview` chord or the status-bar *Preview* toggle, closed again by
+  Escape; the pane's own header button still opens the full-width view) or
+  rows are multi-selected (the combined preview). The window keeps its left edge
+  (`resize_from_left`, shifting left only to stay in the work area) and the
+  list keeps its width, so opening the pane never moves the rows. Every
+  showing starts with the list alone, centred, and without a full-width preview left over; leaving the layout restores the
+  740px split width, centred. The action menu is an overlay and needs no pane.
+  The footer stays one 44px line at 480px: live capture shows as its dot (a
+  pause keeps its words), the count is short (the full wording is its
+  tooltip), and secondary actions show their keys with the names as tooltips
+  and accessible names. *Show preview pane* is disabled in this layout, with
+  a note why, and keeps its value for the side-by-side layout.
 - Reopen behaviour (`stores/paletteSession`, `Palette.svelte`). The palette
   window hides on blur, so a window `focus` means it was shown again, and how
   the previous showing ended decides what the new one does. One that ended

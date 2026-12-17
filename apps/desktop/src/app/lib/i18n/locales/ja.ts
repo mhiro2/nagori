@@ -229,6 +229,7 @@ export const ja: Messages = {
     capturePaused: '記録を一時停止中',
     entryCount: (n: number): string => `${n.toLocaleString('ja')} 件を表示中`,
     selectedCount: (n: number): string => `${n.toLocaleString('ja')} 件選択中`,
+    entryCountShort: (n: number): string => `${n.toLocaleString('ja')} 件`,
     fullHistorySearch: '全履歴を検索',
     combinedCopyHint: 'コピーした内容はつなげて新しい項目として保存されます',
     clearSelection: '選択を解除',
@@ -623,6 +624,15 @@ export const ja: Messages = {
       rowCountHelp: 'スクロール前にパレットへ表示する最大行数（3〜20）。',
       previewPane: 'プレビューペインを表示',
       previewPaneHelp: 'オフにすると、履歴一覧が横幅いっぱいに広がります。',
+      previewPaneCompactNote:
+        'コンパクト表示ではプレビューを必要なときだけ開くため、この設定は「一覧とプレビューを並べる」でのみ使われます。',
+      paletteLayout: 'パレットのレイアウト',
+      paletteLayoutHelp:
+        'コンパクトでは細い一覧だけを表示し、プレビューを開いたときや複数選択したときだけ右に広げます。',
+      paletteLayoutOptions: {
+        split: '一覧とプレビューを並べる',
+        compact: 'コンパクト',
+      },
     },
     hotkeys: {
       paletteHeading: 'パレット内ショートカット',

@@ -240,6 +240,7 @@ export const es: Messages = {
     capturePaused: 'Captura en pausa',
     entryCount: (n: number): string =>
       n === 1 ? '1 elemento mostrado' : `${n.toLocaleString('es')} elementos mostrados`,
+    entryCountShort: (n) => n.toLocaleString('es'),
     selectedCount: (n: number): string =>
       n === 1 ? '1 seleccionado' : `${n.toLocaleString('es')} seleccionados`,
     fullHistorySearch: 'Búsqueda en todo el historial',
@@ -642,6 +643,15 @@ export const es: Messages = {
       rowCountHelp: 'Número máximo de filas de resultados antes de desplazarse (3–20).',
       previewPane: 'Mostrar panel de vista previa',
       previewPaneHelp: 'Si está desactivado, la lista del historial ocupa todo el ancho.',
+      previewPaneCompactNote:
+        'El diseño compacto abre la vista previa cuando la pides; esto solo se aplica lado a lado.',
+      paletteLayout: 'Diseño de la paleta',
+      paletteLayoutHelp:
+        'Compacto muestra una lista estrecha y abre la vista previa a su derecha solo cuando la pides o seleccionas varias entradas.',
+      paletteLayoutOptions: {
+        split: 'Lado a lado',
+        compact: 'Compacto',
+      },
     },
     hotkeys: {
       paletteHeading: 'Atajos de la paleta',

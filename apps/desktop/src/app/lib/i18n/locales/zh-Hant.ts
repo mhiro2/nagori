@@ -216,6 +216,7 @@ export const zhHant: Messages = {
     capturePaused: '擷取已暫停',
     entryCount: (n: number): string => `顯示 ${n.toLocaleString('zh-Hant')} 項`,
     selectedCount: (n: number): string => `已選取 ${n.toLocaleString('zh-Hant')} 項`,
+    entryCountShort: (n) => `${n.toLocaleString('zh-Hant')} 項`,
     fullHistorySearch: '全部紀錄搜尋',
     combinedCopyHint: '複製的內容會合併後儲存為新項目',
     clearSelection: '取消選取',
@@ -591,6 +592,13 @@ export const zhHant: Messages = {
       rowCountHelp: '捲動前面板顯示的最大列數（3–20）。',
       previewPane: '顯示預覽窗格',
       previewPaneHelp: '關閉後，歷史清單會佔滿整個寬度。',
+      previewPaneCompactNote: '精簡模式僅在需要時開啟預覽，此設定僅適用於並排顯示。',
+      paletteLayout: '面板配置',
+      paletteLayoutHelp: '精簡模式只顯示窄清單，僅在開啟預覽或多選時向右展開。',
+      paletteLayoutOptions: {
+        split: '並排顯示',
+        compact: '精簡',
+      },
     },
     hotkeys: {
       paletteHeading: '面板內快速鍵',
