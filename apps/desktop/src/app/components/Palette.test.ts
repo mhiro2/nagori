@@ -73,6 +73,7 @@ vi.mock('../stores/searchQuery.svelte', () => ({
   canSearchFullHistory: vi.fn(() => false),
   searchFullHistory: vi.fn(async () => undefined),
   togglePinnedSection: vi.fn(),
+  pinnedSectionHeld: vi.fn(() => false),
   MAX_RESULT_LIMIT: 200,
   searchState: {
     query: '',
@@ -157,6 +158,7 @@ import {
   scheduleQuery,
   searchFullHistory,
   searchState,
+  togglePinnedSection,
 } from '../stores/searchQuery.svelte';
 import {
   currentSelection,
@@ -883,6 +885,21 @@ describe('Palette', () => {
   // but a key can still reach the window listener when focus is not inside
   // one (e.g. the focused button disabled itself mid-request). Dispatching on
   // `window` directly models that: none of these may act on the entry behind.
+  it('opens the pin section from its header at the first pin', async () => {
+    searchState.results = [resultRow('h1', 'history')];
+    searchState.pinned = [resultRow('p1', 'pin')];
+    searchState.pinnedExpanded = false;
+    vi.mocked(togglePinnedSection).mockImplementation(() => {
+      searchState.pinnedExpanded = true;
+    });
+    const { getByTestId } = render(Palette);
+    await fireEvent.click(getByTestId('pinned-section-toggle'));
+    expect(togglePinnedSection).toHaveBeenCalledOnce();
+    expect(selectFirst).toHaveBeenCalled();
+    searchState.pinned = [];
+    searchState.pinnedExpanded = false;
+  });
+
   it('pastes the row a pointer click lands on, by its id', async () => {
     searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
     const { getAllByRole } = render(Palette);

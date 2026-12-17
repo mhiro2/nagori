@@ -30,6 +30,7 @@ export const de: Messages = {
     pinnedSection: {
       title: 'Angeheftet',
       history: 'Verlauf',
+      held: 'Ausgewählte angeheftete Einträge halten diesen Bereich offen. Hebe die Auswahl auf, um ihn einzuklappen.',
       capped: (count) =>
         `Die ersten ${count.toLocaleString('de')} angehefteten Einträge werden angezeigt. Suche nach den übrigen.`,
     },

@@ -30,6 +30,7 @@ export const fr: Messages = {
     pinnedSection: {
       title: 'Épinglés',
       history: 'Historique',
+      held: 'Des éléments épinglés sélectionnés gardent cette section ouverte. Effacez la sélection pour la replier.',
       capped: (count) =>
         `Affichage des ${count.toLocaleString('fr')} premiers éléments épinglés. Recherchez pour trouver les autres.`,
     },

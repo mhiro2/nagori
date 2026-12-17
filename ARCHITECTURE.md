@@ -873,7 +873,10 @@ in that order, so `limit` pages only the
 history and a long pin list never pushes the newest copies off the page. The
 palette keeps the pins in a folded section above the history: opening the
 palette lands on the newest copy, and arrow-up from it (or the section header)
-unfolds the pins. An open section that reached the cap says so and points to
+unfolds the pins (the header starts at the first pin, so dozens of pins are
+not scrolled past; arrow-up lands on the last one). The section cannot fold
+while the multi-selection holds one of its pins, and its header says why.
+An open section that reached the cap says so and points to
 search for the rest. Typed queries and filtered listings rank pins with every
 other row instead.
 

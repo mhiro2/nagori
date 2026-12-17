@@ -19,6 +19,7 @@ import {
   collapsePinnedSection,
   expandPinnedSection,
   historyResultCount,
+  pinnedSectionHeld,
   resumePendingQuery,
   loadMoreResults,
   MAX_RESULT_LIMIT,
@@ -713,11 +714,37 @@ describe('pinned section', () => {
     vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1', 'p2'], ['h1', 'h2']));
     await refreshRecent();
     selectPrev();
-    toggleMultiSelect('p2');
     toggleMultiSelect('h1');
     collapsePinnedSection();
     expect(searchState.results[searchState.selectedIndex]?.id).toBe('h1');
     expect([...multiSelectState.selected]).toEqual(['h1']);
+  });
+
+  it('stays open while the multi-selection holds a pin', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1', 'p2'], ['h1', 'h2']));
+    await refreshRecent();
+    expandPinnedSection();
+    toggleMultiSelect('p2');
+    toggleMultiSelect('h1');
+    expect(pinnedSectionHeld()).toBe(true);
+    collapsePinnedSection();
+    expect(searchState.pinnedExpanded).toBe(true);
+    expect([...multiSelectState.selected].toSorted()).toEqual(['h1', 'p2']);
+    // Once the pin leaves the selection the section folds again.
+    toggleMultiSelect('p2');
+    expect(pinnedSectionHeld()).toBe(false);
+    collapsePinnedSection();
+    expect(searchState.pinnedExpanded).toBe(false);
+  });
+
+  it('still drops selected pins that a new search leaves out', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1'], ['h1']));
+    await refreshRecent();
+    expandPinnedSection();
+    toggleMultiSelect('p1');
+    vi.mocked(searchClipboard).mockResolvedValue(response({ results: [result('h1')] }));
+    await runQuery('h');
+    expect(multiSelectState.selected.size).toBe(0);
   });
 
   it('keeps the section open across a refresh and folds it when the palette reopens', async () => {

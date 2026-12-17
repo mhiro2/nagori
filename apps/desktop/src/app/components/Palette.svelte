@@ -82,6 +82,7 @@
     scheduleQuery,
     searchFullHistory,
     searchState,
+    pinnedSectionHeld,
     togglePinnedSection,
   } from '../stores/searchQuery.svelte';
   import {
@@ -299,9 +300,14 @@
 
   // The header click folds or unfolds the pin section; typing carries on in
   // the search box rather than on the header button.
+  // Opening from the header starts at the first pin, so the list scrolls up
+  // to the pins just revealed rather than following the history row the
+  // cursor was on (with dozens of pins that row lands far below them).
   const handleTogglePinned = (): void => {
     endKeyboardRange();
+    const opening = !searchState.pinnedExpanded;
     togglePinnedSection();
+    if (opening && searchState.pinnedExpanded) selectFirst();
     searchBox?.focus();
   };
 
@@ -883,6 +889,7 @@
           pinnedCount={searchState.pinned.length}
           pinnedExpanded={searchState.pinnedExpanded}
           pinnedCapped={searchState.pinned.length >= MAX_RESULT_LIMIT}
+          pinnedHeld={pinnedSectionHeld()}
           onTogglePinned={handleTogglePinned}
         />
       {/if}

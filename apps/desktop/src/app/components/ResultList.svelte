@@ -51,6 +51,9 @@
     // The section holds as many pins as the backend lists; an open section
     // says so and points to search for the rest.
     pinnedCapped?: boolean;
+    // The open section cannot fold because the multi-selection holds one of
+    // its pins; the header says why instead of folding.
+    pinnedHeld?: boolean;
     onTogglePinned?: () => void;
   };
 
@@ -76,10 +79,21 @@
     pinnedCount = 0,
     pinnedExpanded = false,
     pinnedCapped = false,
+    pinnedHeld = false,
     onTogglePinned,
   }: Props = $props();
 
   const pinnedCapNoteId = $props.id();
+  const pinnedHeldNoteId = `${pinnedCapNoteId}-held`;
+  const headerHeld = $derived(pinnedExpanded && pinnedHeld);
+  const headerDescribedBy = $derived(
+    [
+      pinnedExpanded && pinnedCapped ? pinnedCapNoteId : undefined,
+      headerHeld ? pinnedHeldNoteId : undefined,
+    ]
+      .filter((id) => id !== undefined)
+      .join(' ') || undefined,
+  );
 
   const visiblePins = $derived(pinnedExpanded ? pinnedCount : 0);
   // The page-limit footer counts the history page, not the pins above it.
@@ -194,7 +208,10 @@
       data-testid="pinned-section-toggle"
       aria-expanded={pinnedExpanded}
       aria-controls={listboxId}
-      aria-describedby={pinnedExpanded && pinnedCapped ? pinnedCapNoteId : undefined}
+      aria-describedby={headerDescribedBy}
+      aria-disabled={headerHeld ? 'true' : undefined}
+      class:held={headerHeld}
+      title={headerHeld ? t.palette.pinnedSection.held : undefined}
       disabled={locked}
       onclick={onTogglePinned}
       onfocus={() => (sectionToggleFocused = true)}
@@ -209,6 +226,9 @@
         <Icon name="chevron" size={14} />
       </span>
     </button>
+    {#if headerHeld}
+      <span class="sr-only" id={pinnedHeldNoteId}>{t.palette.pinnedSection.held}</span>
+    {/if}
     {#if pinnedExpanded && pinnedCapped}
       <p class="section-note" id={pinnedCapNoteId} data-testid="pinned-section-capped">
         {t.palette.pinnedSection.capped(pinnedCount)}
@@ -333,8 +353,22 @@
     outline: 2px solid var(--accent);
     outline-offset: -2px;
   }
-  .section-toggle:disabled {
+  .section-toggle:disabled,
+  .section-toggle.held {
     cursor: default;
+  }
+  .section-toggle.held .section-chevron {
+    opacity: 0.35;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .section-toggle :global(svg:first-child) {
     color: var(--palette-pin, #d9b778);

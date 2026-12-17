@@ -26,6 +26,7 @@ export const zhHant: Messages = {
     pinnedSection: {
       title: '已釘選',
       history: '歷史記錄',
+      held: '有已選取的釘選項目，因此無法收合。取消選取後即可收合。',
       capped: (count) =>
         `僅顯示前 ${count.toLocaleString('zh-Hant')} 個釘選項目。請搜尋以尋找其餘項目。`,
     },

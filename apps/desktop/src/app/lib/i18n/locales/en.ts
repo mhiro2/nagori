@@ -40,6 +40,8 @@ export type Messages = {
     pinnedSection: {
       title: string;
       history: string;
+      // Header tooltip while selected pins keep the section open.
+      held: string;
       // Shown under the header once the section reaches the backend cap.
       capped: CountFormatter;
     };
@@ -879,6 +881,7 @@ export const en: Messages = {
     pinnedSection: {
       title: 'Pinned',
       history: 'History',
+      held: 'Selected pins keep this section open. Clear the selection to fold it.',
       capped: (count) =>
         `Showing the first ${count.toLocaleString('en')} pins. Search to find the others.`,
     },

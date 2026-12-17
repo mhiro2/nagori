@@ -27,6 +27,7 @@ export const ko: Messages = {
     pinnedSection: {
       title: '고정됨',
       history: '기록',
+      held: '선택한 고정 항목이 있어 접을 수 없습니다. 선택을 해제하면 접을 수 있습니다.',
       capped: (count) =>
         `고정 항목은 처음 ${count.toLocaleString('ko')}개까지 표시합니다. 나머지는 검색하세요.`,
     },

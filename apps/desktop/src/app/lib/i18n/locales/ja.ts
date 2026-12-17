@@ -28,6 +28,7 @@ export const ja: Messages = {
     pinnedSection: {
       title: 'ピン留め',
       history: '履歴',
+      held: '選択中のピンがあるため折りたためません。選択を解除すると折りたためます。',
       capped: (count: number): string =>
         `ピンは最初の ${count.toLocaleString('ja')} 件まで表示しています。ほかのピンは検索してください。`,
     },

@@ -26,6 +26,7 @@ export const zhHans: Messages = {
     pinnedSection: {
       title: '已固定',
       history: '历史记录',
+      held: '有已选择的固定条目，因此无法折叠。取消选择后即可折叠。',
       capped: (count) =>
         `仅显示前 ${count.toLocaleString('zh-Hans')} 个固定条目。请搜索查找其余条目。`,
     },

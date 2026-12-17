@@ -219,12 +219,17 @@ export const expandPinnedSection = (): boolean => {
   return true;
 };
 
+/// Whether the open pin section must stay open because the multi-selection
+/// holds one of its pins: folding would drop the pin from the selection.
+export const pinnedSectionHeld = (): boolean =>
+  searchState.pinnedExpanded && searchState.pinned.some((r) => multiSelectState.selected.has(r.id));
+
 /// Fold the pin section away. A cursor on a pin moves to the newest history
-/// row; one in the history stays on its row. Pins drop out of a multi-selection
-/// along with the rows, since bulk actions act on what is listed. The section
-/// stays open when there is no history to fall back to.
+/// row; one in the history stays on its row. The section stays open while the
+/// multi-selection holds a pin (see `pinnedSectionHeld`) and when there is no
+/// history to fall back to.
 export const collapsePinnedSection = (): void => {
-  if (!searchState.pinnedExpanded) return;
+  if (!searchState.pinnedExpanded || pinnedSectionHeld()) return;
   const count = searchState.pinned.length;
   const history = searchState.results.slice(count);
   if (history.length === 0) return;
@@ -530,11 +535,9 @@ const resultsSettled = (): boolean =>
 /// starts on the first row.
 export const resumePendingQuery = async (): Promise<void> => {
   if (resultsSettled()) {
-    // Fold the pins as a fresh listing would, unless the kept multi-selection
-    // holds one: folding would drop it from the selection.
-    if (!searchState.pinned.some((r) => multiSelectState.selected.has(r.id))) {
-      collapsePinnedSection();
-    }
+    // Fold the pins as a fresh listing would (kept open while the kept
+    // multi-selection holds one).
+    collapsePinnedSection();
     searchState.selectedIndex = 0;
     return;
   }

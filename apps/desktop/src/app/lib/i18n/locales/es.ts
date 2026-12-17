@@ -30,6 +30,7 @@ export const es: Messages = {
     pinnedSection: {
       title: 'Fijados',
       history: 'Historial',
+      held: 'Las entradas fijadas seleccionadas mantienen esta sección abierta. Borra la selección para plegarla.',
       capped: (count) =>
         `Se muestran las primeras ${count.toLocaleString('es')} entradas fijadas. Busca para encontrar las demás.`,
     },

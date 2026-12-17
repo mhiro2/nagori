@@ -438,4 +438,22 @@ describe('ResultList pin section', () => {
     const note = getByTestId('pinned-section-capped');
     expect(getByTestId('pinned-section-toggle').getAttribute('aria-describedby')).toBe(note.id);
   });
+  it('explains instead of folding while selected pins hold the section open', () => {
+    const { getByTestId } = render(ResultList, {
+      props: {
+        items: [sample({ id: 'p1', pinned: true }), sample({ id: 'h1' })],
+        selectedIndex: 0,
+        onSelect: () => {},
+        onConfirm: () => {},
+        pinnedCount: 1,
+        pinnedExpanded: true,
+        pinnedHeld: true,
+      },
+    });
+    const toggle = getByTestId('pinned-section-toggle');
+    expect(toggle.getAttribute('aria-disabled')).toBe('true');
+    expect(toggle.getAttribute('title')).toContain('Clear the selection');
+    const describedBy = toggle.getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(describedBy)?.textContent).toContain('Clear the selection');
+  });
 });
