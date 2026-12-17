@@ -430,7 +430,7 @@ where
             query.recent_order,
         );
         // `slice::sort_by` is stable, so ties preserve provider ordering
-        // (pinned-first chronological for Recent).
+        // (the recent order the SQL applied, for Recent).
         results.sort_by(|left, right| {
             right
                 .score

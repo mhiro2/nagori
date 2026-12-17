@@ -565,7 +565,6 @@ export const ko: Messages = {
       recentOrderOptions: {
         by_recency: '최근순',
         by_use_count: '사용 횟수순',
-        pinned_first_then_recency: '고정 항목 우선',
       },
     },
     integration: {

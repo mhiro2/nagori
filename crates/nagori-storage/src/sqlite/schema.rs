@@ -233,9 +233,9 @@ CREATE INDEX IF NOT EXISTS idx_entries_live_created_at
     ON entries(created_at DESC)
     WHERE deleted_at IS NULL AND sensitivity != 'blocked';
 
--- `recent_entries` with PinnedFirstThenRecency and the
--- `recent_live` CTE in `substring_candidates` both order by
--- (pinned DESC, created_at DESC). A composite over live, non-blocked
+-- The pinned half of the palette's pinned section (`pinned = 1`, newest
+-- first) and the `recent_live` CTE in `substring_candidates` (ordered by
+-- pinned DESC, created_at DESC) both walk this composite. A composite over live, non-blocked
 -- rows lets the planner walk the index forward and stop after LIMIT.
 CREATE INDEX IF NOT EXISTS idx_entries_recent_live
     ON entries(pinned DESC, created_at DESC)

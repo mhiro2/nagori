@@ -638,30 +638,6 @@ async fn insert_with_source(store: &SqliteStore, text: &str, bundle: &str) -> En
 }
 
 #[tokio::test]
-async fn recent_mode_returns_pinned_first_then_chronological() {
-    let store = SqliteStore::open_memory().unwrap();
-    let now = OffsetDateTime::now_utc();
-    let oldest = insert_text(&store, "alpha row").await;
-    let middle = insert_text(&store, "bravo row").await;
-    let newest = insert_text(&store, "charlie row").await;
-    backdate_entry(&store, oldest, now - time::Duration::hours(3));
-    backdate_entry(&store, middle, now - time::Duration::hours(2));
-    backdate_entry(&store, newest, now - time::Duration::hours(1));
-    store.set_pinned(oldest, true).await.unwrap();
-
-    let mut query = SearchQuery::new("", String::new(), 10);
-    query.mode = SearchMode::Recent;
-    query.recent_order = RecentOrder::PinnedFirstThenRecency;
-    let results = store.search(query).await.unwrap();
-    let ids = results.iter().map(|r| r.entry_id).collect::<Vec<_>>();
-    assert_eq!(
-        ids,
-        vec![oldest, newest, middle],
-        "the pinned row leads, then unpinned rows run newest to oldest",
-    );
-}
-
-#[tokio::test]
 async fn pinned_section_lists_pins_ahead_of_a_full_history_page() {
     let store = SqliteStore::open_memory().unwrap();
     let now = OffsetDateTime::now_utc();

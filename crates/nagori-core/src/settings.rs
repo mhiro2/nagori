@@ -625,7 +625,6 @@ pub enum RecentOrder {
     #[default]
     ByRecency,
     ByUseCount,
-    PinnedFirstThenRecency,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

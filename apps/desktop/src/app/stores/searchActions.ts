@@ -225,8 +225,8 @@ const applyPinToggle = async (target: { id: string; pinned: boolean }): Promise<
     return;
   }
   // The same-query refresh keeps the cursor on the selected entry by id, so it
-  // follows a toggled row to its new slot when a pinned-first ordering floats
-  // it up, and toggling some other row's pin leaves the selection alone.
+  // follows a toggled row into (or out of) the pin section, and toggling some
+  // other row's pin leaves the selection alone.
   await runQuery(searchState.query);
 };
 

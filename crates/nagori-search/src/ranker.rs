@@ -163,12 +163,6 @@ fn rank_recent(candidate: SearchCandidate, recent_order: RecentOrder) -> SearchR
                 reasons.push(RankReason::FrequentlyUsed);
             }
         }
-        RecentOrder::PinnedFirstThenRecency => {
-            if candidate.pinned {
-                score += 25.0;
-                reasons.push(RankReason::Pinned);
-            }
-        }
     }
     result(candidate, score, reasons)
 }
