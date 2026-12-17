@@ -10,8 +10,8 @@ catalogs:
       specifier: 7.3.3
       version: 7.3.3
     svelte:
-      specifier: 5.60.0
-      version: 5.60.0
+      specifier: 5.60.2
+      version: 5.60.2
     svelte-check:
       specifier: 4.7.9
       version: 4.7.9
@@ -82,11 +82,11 @@ importers:
         version: 2.13.0
       svelte:
         specifier: catalog:frontend
-        version: 5.60.0
+        version: 5.60.2
     devDependencies:
       '@sveltejs/vite-plugin-svelte':
         specifier: catalog:frontend
-        version: 7.3.3(svelte@5.60.0)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2))
+        version: 7.3.3(svelte@5.60.2)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2))
       '@tauri-apps/cli':
         specifier: catalog:tauri
         version: 2.13.0
@@ -95,7 +95,7 @@ importers:
         version: 8.0.0(@testing-library/dom@10.4.1)(vitest@5.1.2)
       '@testing-library/svelte':
         specifier: catalog:testing
-        version: 5.4.2(svelte@5.60.0)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2))(vitest@5.1.2)
+        version: 5.4.2(svelte@5.60.2)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2))(vitest@5.1.2)
       '@testing-library/user-event':
         specifier: catalog:testing
         version: 14.6.14(@testing-library/dom@10.4.1)
@@ -113,7 +113,7 @@ importers:
         version: 31.0.1
       oxfmt:
         specifier: catalog:tooling
-        version: 0.81.0(svelte@5.60.0)
+        version: 0.81.0(svelte@5.60.2)
       oxlint:
         specifier: catalog:tooling
         version: 1.96.0(oxlint-tsgolint@7.0.2009)
@@ -122,7 +122,7 @@ importers:
         version: 7.0.2009
       svelte-check:
         specifier: catalog:frontend
-        version: 4.7.9(picomatch@4.0.7)(svelte@5.60.0)(typescript@6.0.3)
+        version: 4.7.9(picomatch@4.0.7)(svelte@5.60.2)(typescript@6.0.3)
       vite:
         specifier: catalog:frontend
         version: 8.4.1(@types/node@24.19.4)(esbuild@0.28.2)
@@ -1535,8 +1535,8 @@ packages:
       svelte: ^4.0.0 || ^5.0.0
       typescript: ^5.0.0 || ^6.0.0
 
-  svelte@5.60.0:
-    resolution: {integrity: sha512-bDTfmx+ShVS/q+spRLZ5DEHGzdOivIMlWzapnDO/SonFmL5QhRPhs6E/RsnkIyjLYwFCctXlre0uFLFUQGoKmQ==}
+  svelte@5.60.2:
+    resolution: {integrity: sha512-AlsscDbX17QNh1MV4ZO/7a8XpjDrWTDX8Wv3QjHzFATvC7NL+z/PRvu0poBAkVZe8dvpvieGBqcJio7aopkh0A==}
     engines: {node: '>=18'}
 
   tinybench@6.2.3:
@@ -2032,10 +2032,10 @@ snapshots:
 
   '@sveltejs/load-config@0.2.3': {}
 
-  '@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.0)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2))':
+  '@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2))':
     dependencies:
       obug: 3.0.0
-      svelte: 5.60.0
+      svelte: 5.60.2
       vite: 8.4.1(@types/node@24.19.4)(esbuild@0.28.2)
       vitefu: 1.1.3(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2))
 
@@ -2111,15 +2111,15 @@ snapshots:
     optionalDependencies:
       vitest: 5.1.2(@types/node@24.19.4)(@vitest/coverage-v8@5.1.2)(jsdom@31.0.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2))
 
-  '@testing-library/svelte-core@1.1.3(svelte@5.60.0)':
+  '@testing-library/svelte-core@1.1.3(svelte@5.60.2)':
     dependencies:
-      svelte: 5.60.0
+      svelte: 5.60.2
 
-  '@testing-library/svelte@5.4.2(svelte@5.60.0)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2))(vitest@5.1.2)':
+  '@testing-library/svelte@5.4.2(svelte@5.60.2)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2))(vitest@5.1.2)':
     dependencies:
       '@testing-library/dom': 10.4.1
-      '@testing-library/svelte-core': 1.1.3(svelte@5.60.0)
-      svelte: 5.60.0
+      '@testing-library/svelte-core': 1.1.3(svelte@5.60.2)
+      svelte: 5.60.2
     optionalDependencies:
       vite: 8.4.1(@types/node@24.19.4)(esbuild@0.28.2)
       vitest: 5.1.2(@types/node@24.19.4)(@vitest/coverage-v8@5.1.2)(jsdom@31.0.1)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2))
@@ -2475,7 +2475,7 @@ snapshots:
 
   obug@3.0.0: {}
 
-  oxfmt@0.81.0(svelte@5.60.0):
+  oxfmt@0.81.0(svelte@5.60.2):
     dependencies:
       tinypool: 2.2.0
     optionalDependencies:
@@ -2498,7 +2498,7 @@ snapshots:
       '@oxfmt/binding-win32-arm64-msvc': 0.81.0
       '@oxfmt/binding-win32-ia32-msvc': 0.81.0
       '@oxfmt/binding-win32-x64-msvc': 0.81.0
-      svelte: 5.60.0
+      svelte: 5.60.2
 
   oxlint-tsgolint@7.0.2009:
     optionalDependencies:
@@ -2605,7 +2605,7 @@ snapshots:
     dependencies:
       min-indent: 1.0.1
 
-  svelte-check@4.7.9(picomatch@4.0.7)(svelte@5.60.0)(typescript@6.0.3):
+  svelte-check@4.7.9(picomatch@4.0.7)(svelte@5.60.2)(typescript@6.0.3):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@sveltejs/load-config': 0.2.3
@@ -2613,12 +2613,12 @@ snapshots:
       fdir: 6.5.0(picomatch@4.0.7)
       picocolors: 1.1.1
       sade: 1.8.1
-      svelte: 5.60.0
+      svelte: 5.60.2
       typescript: 6.0.3
     transitivePeerDependencies:
       - picomatch
 
-  svelte@5.60.0:
+  svelte@5.60.2:
     dependencies:
       '@jridgewell/remapping': 2.3.5
       '@jridgewell/sourcemap-codec': 1.6.0
