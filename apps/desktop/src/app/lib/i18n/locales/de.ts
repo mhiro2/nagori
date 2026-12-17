@@ -422,10 +422,27 @@ export const de: Messages = {
     tabs: {
       setup: 'Einrichtung',
       general: 'Allgemein',
+      appearance: 'Darstellung',
+      shortcuts: 'Tastenkürzel',
       privacy: 'Datenschutz',
       ai: 'KI',
       cli: 'CLI',
       advanced: 'Erweitert',
+    },
+    nav: {
+      label: 'Einstellungsseiten',
+      pageSelect: 'Seite',
+    },
+    general: {
+      recordingSection: 'Verlauf und Einfügen',
+      startupSection: 'Start und Anzeige',
+      autoPastePermissionNeeded: 'Benötigt die Bedienungshilfen-Berechtigung.',
+      autoPastePermissionGrant: 'Erlauben …',
+      autoPastePermissionUnknown: 'Die Berechtigung konnte nicht geprüft werden.',
+      autoPastePermissionRecheck: 'Erneut prüfen',
+    },
+    shortcuts: {
+      openPaletteSection: 'Palette öffnen',
     },
     ai: {
       legend: 'KI',
@@ -467,17 +484,16 @@ export const de: Messages = {
     },
     capture: {
       legend: 'Erfassung',
-      enabled: 'Zwischenablage-Erfassung aktivieren',
-      autoPaste: 'Mit Enter automatisch einfügen',
+      enabled: 'Verlauf aufzeichnen',
+      autoPaste: 'Automatisch einfügen',
+      autoPasteHelp: 'Fügt das gewählte Element in die zuletzt benutzte App ein.',
       pasteFormatDefault: 'Standard-Einfügeformat',
       pasteFormatOptions: {
         preserve: 'Format beibehalten',
         plain_text: 'Nur Text',
       },
       hotkey: 'Globaler Hotkey',
-      captureInitialClipboard: 'Zwischenablage beim Start erfassen',
-      captureInitialClipboardHelp:
-        'Wenn aktiviert, wird der Inhalt der Zwischenablage beim Start zum Verlauf hinzugefügt. Deaktivieren, um bereits vorhandene Inhalte zu ignorieren.',
+      captureInitialClipboard: 'Zwischenablage beim Start aufzeichnen',
     },
     retention: {
       legend: 'Aufbewahrung',
@@ -589,6 +605,7 @@ export const de: Messages = {
     },
     appearance: {
       legend: 'Darstellung',
+      paletteSection: 'Palette',
       locale: 'Sprache',
       theme: 'Erscheinungsbild',
       themeOptions: {
@@ -606,11 +623,8 @@ export const de: Messages = {
     integration: {
       legend: 'OS-Integration',
       autoLaunch: 'Bei Anmeldung starten',
-      autoLaunchHelp:
-        'Startet Nagori bei der Anmeldung über das OS-eigene Verfahren (macOS LaunchAgent, Windows Run-Registry-Eintrag, Linux XDG-Autostart).',
       menuBar: 'Tray-Symbol anzeigen',
-      menuBarHelp:
-        'Zeigt das Nagori-Tray-Symbol im System-Tray an (macOS: Menüleiste, Windows: Infobereich, Linux: Statusanzeige). Deaktivieren für reinen Hintergrundbetrieb.',
+      menuBarMacos: 'In der Menüleiste anzeigen',
       menuBarRequired:
         'Derzeit kann kein globales Tastenkürzel die Palette öffnen, daher bleibt das Tray-Symbol als Weg zurück zu Nagori sichtbar. Lege ein funktionierendes Tastenkürzel fest, um es auszublenden.',
       clearOnQuit: 'Nicht angeheftete Einträge beim Beenden löschen',
@@ -625,23 +639,18 @@ export const de: Messages = {
       rowCount: 'Sichtbare Zeilen',
       rowCountHelp: 'Maximale Anzahl an Ergebniszeilen vor dem Scrollen (3–20).',
       previewPane: 'Vorschaubereich anzeigen',
-      previewPaneHelp:
-        'Ausblenden, um die Palette kompakt zu halten; die Liste nutzt die volle Breite.',
+      previewPaneHelp: 'Wenn aus, nutzt die Verlaufsliste die volle Breite.',
     },
     hotkeys: {
       legend: 'Tastenkürzel',
       paletteHeading: 'Paletten-Tastenkürzel',
-      paletteHelp:
-        'Tastenkürzel, die innerhalb der Palette verwendet werden. Nicht angepasste Aktionen nutzen ihre Standardtasten.',
-      secondaryHeading: 'Zusätzliche globale Tastenkürzel',
-      secondaryHelp:
-        'Optionale globale Tastenkürzel, die ohne Öffnen der Palette funktionieren. Lege nur die benötigten Aktionen fest; nicht festgelegte Aktionen sind deaktiviert.',
+      secondaryHeading: 'Globale Tastenkürzel',
+      secondaryHelp: 'Funktionieren, ohne die Palette zu öffnen.',
       placeholder: 'Tastenkürzel festlegen',
       recordingHint: 'Tastenkürzel drücken…',
       recordingCancelHint: 'Esc zum Abbrechen',
       clearAriaLabel: 'Tastenkürzel löschen',
       defaultMarker: 'Standard',
-      disabledMarker: 'Deaktiviert',
       notSet: 'Nicht festgelegt',
       reset: 'Zurücksetzen',
       fieldAriaLabel: 'Tastenkürzel für {action}',

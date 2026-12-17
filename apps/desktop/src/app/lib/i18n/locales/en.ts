@@ -501,10 +501,31 @@ export type Messages = {
     tabs: {
       setup: string;
       general: string;
+      appearance: string;
+      shortcuts: string;
       privacy: string;
       ai: string;
       cli: string;
       advanced: string;
+    };
+    // Page list: its accessible name, and the label of the page menu that
+    // replaces it when the window is too narrow for the sidebar.
+    nav: {
+      label: string;
+      pageSelect: string;
+    };
+    general: {
+      recordingSection: string;
+      startupSection: string;
+      // Shown under the auto-paste row while it is on but the OS has not
+      // granted what it needs.
+      autoPastePermissionNeeded: string;
+      autoPastePermissionGrant: string;
+      autoPastePermissionUnknown: string;
+      autoPastePermissionRecheck: string;
+    };
+    shortcuts: {
+      openPaletteSection: string;
     };
     ai: {
       legend: string;
@@ -554,11 +575,11 @@ export type Messages = {
       legend: string;
       enabled: string;
       autoPaste: string;
+      autoPasteHelp: string;
       pasteFormatDefault: string;
       pasteFormatOptions: { preserve: string; plain_text: string };
       hotkey: string;
       captureInitialClipboard: string;
-      captureInitialClipboardHelp: string;
     };
     retention: {
       legend: string;
@@ -648,6 +669,7 @@ export type Messages = {
     };
     appearance: {
       legend: string;
+      paletteSection: string;
       locale: string;
       theme: string;
       themeOptions: { system: string; light: string; dark: string };
@@ -661,9 +683,9 @@ export type Messages = {
     integration: {
       legend: string;
       autoLaunch: string;
-      autoLaunchHelp: string;
       menuBar: string;
-      menuBarHelp: string;
+      // macOS calls the tray the menu bar.
+      menuBarMacos: string;
       menuBarRequired: string;
       clearOnQuit: string;
       clearOnQuitHelp: string;
@@ -682,7 +704,6 @@ export type Messages = {
     hotkeys: {
       legend: string;
       paletteHeading: string;
-      paletteHelp: string;
       secondaryHeading: string;
       secondaryHelp: string;
       placeholder: string;
@@ -690,7 +711,6 @@ export type Messages = {
       recordingCancelHint: string;
       clearAriaLabel: string;
       defaultMarker: string;
-      disabledMarker: string;
       notSet: string;
       reset: string;
       fieldAriaLabel: string;
@@ -1210,10 +1230,27 @@ export const en: Messages = {
     tabs: {
       setup: 'Setup',
       general: 'General',
+      appearance: 'Appearance',
+      shortcuts: 'Shortcuts',
       privacy: 'Privacy',
       ai: 'AI',
       cli: 'CLI',
       advanced: 'Advanced',
+    },
+    nav: {
+      label: 'Settings pages',
+      pageSelect: 'Page',
+    },
+    general: {
+      recordingSection: 'History and pasting',
+      startupSection: 'Startup and visibility',
+      autoPastePermissionNeeded: 'Needs Accessibility permission.',
+      autoPastePermissionGrant: 'Allow…',
+      autoPastePermissionUnknown: 'Couldn’t check the permission.',
+      autoPastePermissionRecheck: 'Check again',
+    },
+    shortcuts: {
+      openPaletteSection: 'Open the palette',
     },
     ai: {
       legend: 'AI',
@@ -1255,17 +1292,16 @@ export const en: Messages = {
     },
     capture: {
       legend: 'Capture',
-      enabled: 'Enable clipboard capture',
-      autoPaste: 'Auto-paste on Enter',
+      enabled: 'Record clipboard history',
+      autoPaste: 'Auto-paste',
+      autoPasteHelp: 'Pastes the chosen item into the app you were using.',
       pasteFormatDefault: 'Default paste format',
       pasteFormatOptions: {
         preserve: 'Preserve',
         plain_text: 'Plain text',
       },
       hotkey: 'Global hotkey',
-      captureInitialClipboard: 'Capture clipboard at launch',
-      captureInitialClipboardHelp:
-        'When enabled, the contents of the clipboard at startup are added to history. Disable to ignore whatever was already on the clipboard.',
+      captureInitialClipboard: 'Record the clipboard at launch',
     },
     retention: {
       legend: 'Retention',
@@ -1375,6 +1411,7 @@ export const en: Messages = {
     },
     appearance: {
       legend: 'Appearance',
+      paletteSection: 'Palette',
       locale: 'Language',
       theme: 'Theme',
       themeOptions: {
@@ -1392,11 +1429,8 @@ export const en: Messages = {
     integration: {
       legend: 'OS integration',
       autoLaunch: 'Launch at login',
-      autoLaunchHelp:
-        'Start Nagori at login using the OS-native launcher (macOS LaunchAgent, Windows Run registry key, Linux XDG autostart).',
       menuBar: 'Show tray icon',
-      menuBarHelp:
-        'Display the Nagori tray icon in the system tray (macOS menu bar, Windows notification area, Linux status indicator). Disable for a fully background experience.',
+      menuBarMacos: 'Show in menu bar',
       menuBarRequired:
         'No global shortcut can open the palette right now, so the tray icon stays visible as the way back into Nagori. Set a shortcut that works to hide it.',
       clearOnQuit: 'Clear non-pinned history on quit',
@@ -1411,22 +1445,18 @@ export const en: Messages = {
       rowCount: 'Visible rows',
       rowCountHelp: 'Maximum number of result rows shown before scrolling (3–20).',
       previewPane: 'Show preview pane',
-      previewPaneHelp: 'Hide to keep the palette compact; the result list takes the full width.',
+      previewPaneHelp: 'When off, the history list uses the full width.',
     },
     hotkeys: {
       legend: 'Hotkeys',
       paletteHeading: 'Palette shortcuts',
-      paletteHelp:
-        'Shortcuts used within the palette. Actions you have not customized use their default keys.',
-      secondaryHeading: 'Secondary global hotkeys',
-      secondaryHelp:
-        'Optional global shortcuts that work without opening the palette. Set only the actions you need; unset actions are disabled.',
+      secondaryHeading: 'Global shortcuts',
+      secondaryHelp: 'Run these without opening the palette.',
       placeholder: 'Set shortcut',
       recordingHint: 'Press shortcut…',
       recordingCancelHint: 'Esc to cancel',
       clearAriaLabel: 'Clear shortcut',
       defaultMarker: 'Default',
-      disabledMarker: 'Disabled',
       notSet: 'Not set',
       reset: 'Reset',
       fieldAriaLabel: '{action} shortcut',

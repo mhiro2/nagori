@@ -384,10 +384,27 @@ export const zhHant: Messages = {
     tabs: {
       setup: '設定流程',
       general: '一般',
+      appearance: '外觀',
+      shortcuts: '快速鍵',
       privacy: '隱私',
       ai: 'AI',
       cli: 'CLI',
       advanced: '進階',
+    },
+    nav: {
+      label: '設定頁面',
+      pageSelect: '頁面',
+    },
+    general: {
+      recordingSection: '記錄與貼上',
+      startupSection: '啟動與顯示',
+      autoPastePermissionNeeded: '需要「輔助使用」權限。',
+      autoPastePermissionGrant: '允許…',
+      autoPastePermissionUnknown: '無法確認權限。',
+      autoPastePermissionRecheck: '重新檢查',
+    },
+    shortcuts: {
+      openPaletteSection: '開啟面板',
     },
     ai: {
       legend: 'AI',
@@ -428,16 +445,16 @@ export const zhHant: Messages = {
     },
     capture: {
       legend: '擷取',
-      enabled: '啟用剪貼簿擷取',
-      autoPaste: '按 Enter 自動貼上',
+      enabled: '記錄歷史',
+      autoPaste: '自動貼上',
+      autoPasteHelp: '將所選項目貼到正在使用的 App 中。',
       pasteFormatDefault: '預設貼上格式',
       pasteFormatOptions: {
         preserve: '保留格式',
         plain_text: '純文字',
       },
       hotkey: '全域快速鍵',
-      captureInitialClipboard: '啟動時擷取剪貼簿',
-      captureInitialClipboardHelp: '啟用後會將啟動時剪貼簿的內容加入歷史。關閉則忽略已存在的內容。',
+      captureInitialClipboard: '啟動時記錄剪貼簿',
     },
     retention: {
       legend: '保留策略',
@@ -540,6 +557,7 @@ export const zhHant: Messages = {
     },
     appearance: {
       legend: '外觀',
+      paletteSection: '面板',
       locale: '語言',
       theme: '主題',
       themeOptions: {
@@ -557,11 +575,8 @@ export const zhHant: Messages = {
     integration: {
       legend: '系統整合',
       autoLaunch: '登入時自動啟動',
-      autoLaunchHelp:
-        '透過系統原生機制（macOS：LaunchAgent / Windows：Run 登錄機碼 / Linux：XDG 自動啟動）在登入時啟動 Nagori。',
       menuBar: '顯示常駐圖示',
-      menuBarHelp:
-        '在系統列顯示 Nagori 圖示（macOS：選單列 / Windows：通知區域 / Linux：狀態列）。若僅需背景執行可關閉。',
+      menuBarMacos: '在選單列中顯示',
       menuBarRequired:
         '目前沒有可開啟面板的全域快速鍵，因此常駐圖示會保持顯示，作為回到 Nagori 的入口。設定可用的快速鍵後即可隱藏。',
       clearOnQuit: '結束時清除未釘選的歷史',
@@ -574,20 +589,18 @@ export const zhHant: Messages = {
       rowCount: '可見列數',
       rowCountHelp: '捲動前面板顯示的最大列數（3–20）。',
       previewPane: '顯示預覽窗格',
-      previewPaneHelp: '關閉後結果清單會填滿整個寬度，讓面板更緊湊。',
+      previewPaneHelp: '關閉後，歷史清單會佔滿整個寬度。',
     },
     hotkeys: {
       legend: '快速鍵',
       paletteHeading: '面板內快速鍵',
-      paletteHelp: '在面板內使用的快速鍵。未自訂的操作會使用其預設按鍵。',
-      secondaryHeading: '附加全域快速鍵',
-      secondaryHelp: '無需開啟面板即可觸發的可選全域快速鍵。只設定需要的操作；未設定的操作會停用。',
+      secondaryHeading: '全域快速鍵',
+      secondaryHelp: '無需開啟面板即可執行。',
       placeholder: '設定快速鍵',
       recordingHint: '請按下快速鍵…',
       recordingCancelHint: '按 Esc 取消',
       clearAriaLabel: '清除快速鍵',
       defaultMarker: '預設',
-      disabledMarker: '已停用',
       notSet: '未設定',
       reset: '重設',
       fieldAriaLabel: '{action}快速鍵',

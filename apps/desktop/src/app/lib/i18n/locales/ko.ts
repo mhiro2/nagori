@@ -404,10 +404,27 @@ export const ko: Messages = {
     tabs: {
       setup: '설정 시작',
       general: '일반',
+      appearance: '모양',
+      shortcuts: '단축키',
       privacy: '개인 정보',
       ai: 'AI',
       cli: 'CLI',
       advanced: '고급',
+    },
+    nav: {
+      label: '설정 페이지',
+      pageSelect: '페이지',
+    },
+    general: {
+      recordingSection: '기록 및 붙여넣기',
+      startupSection: '시작 및 표시',
+      autoPastePermissionNeeded: '손쉬운 사용 권한이 필요합니다.',
+      autoPastePermissionGrant: '허용…',
+      autoPastePermissionUnknown: '권한을 확인하지 못했습니다.',
+      autoPastePermissionRecheck: '다시 확인',
+    },
+    shortcuts: {
+      openPaletteSection: '팔레트 열기',
     },
     ai: {
       legend: 'AI',
@@ -449,17 +466,16 @@ export const ko: Messages = {
     },
     capture: {
       legend: '캡처',
-      enabled: '클립보드 캡처 사용',
-      autoPaste: 'Enter에서 자동 붙여넣기',
+      enabled: '기록 저장',
+      autoPaste: '자동 붙여넣기',
+      autoPasteHelp: '선택한 항목을 사용 중이던 앱에 붙여넣습니다.',
       pasteFormatDefault: '기본 붙여넣기 형식',
       pasteFormatOptions: {
         preserve: '원본 형식',
         plain_text: '일반 텍스트',
       },
       hotkey: '전역 단축키',
-      captureInitialClipboard: '시작 시 클립보드 캡처',
-      captureInitialClipboardHelp:
-        '활성화하면 시작 시점의 클립보드 내용을 기록에 추가합니다. 비활성화하면 기존 내용은 무시됩니다.',
+      captureInitialClipboard: '시작 시 클립보드 기록',
     },
     retention: {
       legend: '보존',
@@ -567,6 +583,7 @@ export const ko: Messages = {
     },
     appearance: {
       legend: '표시',
+      paletteSection: '팔레트',
       locale: '언어',
       theme: '테마',
       themeOptions: {
@@ -584,11 +601,8 @@ export const ko: Messages = {
     integration: {
       legend: 'OS 통합',
       autoLaunch: '로그인 시 자동 실행',
-      autoLaunchHelp:
-        '운영체제 기본 기능(macOS: LaunchAgent / Windows: Run 레지스트리 / Linux: XDG 자동 시작)을 통해 로그인 시 Nagori를 실행합니다.',
       menuBar: '트레이 아이콘 표시',
-      menuBarHelp:
-        '시스템 트레이에 Nagori 아이콘을 표시합니다 (macOS: 메뉴 막대 / Windows: 알림 영역 / Linux: 상태 표시기). 백그라운드 전용으로 사용하려면 비활성화하세요.',
+      menuBarMacos: '메뉴 막대에 표시',
       menuBarRequired:
         '지금은 팔레트를 여는 전역 단축키가 없어 Nagori로 돌아오는 방법으로 트레이 아이콘이 계속 표시됩니다. 작동하는 단축키를 설정하면 숨길 수 있습니다.',
       clearOnQuit: '종료 시 고정되지 않은 기록 삭제',
@@ -603,22 +617,18 @@ export const ko: Messages = {
       rowCount: '표시 행 수',
       rowCountHelp: '스크롤 전 팔레트에 표시할 최대 행 수(3–20).',
       previewPane: '미리보기 패널 표시',
-      previewPaneHelp: '비활성화하면 결과 목록이 전체 너비를 차지해 팔레트가 컴팩트해집니다.',
+      previewPaneHelp: '끄면 기록 목록이 전체 너비를 사용합니다.',
     },
     hotkeys: {
       legend: '단축키',
       paletteHeading: '팔레트 단축키',
-      paletteHelp:
-        '팔레트 안에서 사용하는 단축키입니다. 변경하지 않은 항목은 기본 키를 사용합니다.',
-      secondaryHeading: '보조 전역 단축키',
-      secondaryHelp:
-        '팔레트를 열지 않고도 동작하는 선택적 전역 단축키입니다. 필요한 항목만 설정하세요. 설정하지 않은 항목은 비활성화됩니다.',
+      secondaryHeading: '전역 단축키',
+      secondaryHelp: '팔레트를 열지 않고 실행합니다.',
       placeholder: '단축키 설정',
       recordingHint: '단축키를 누르세요…',
       recordingCancelHint: 'Esc로 취소',
       clearAriaLabel: '단축키 지우기',
       defaultMarker: '기본값',
-      disabledMarker: '비활성화됨',
       notSet: '설정 안 됨',
       reset: '재설정',
       fieldAriaLabel: '{action} 단축키',

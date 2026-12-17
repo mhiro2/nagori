@@ -281,7 +281,8 @@ describe('SettingsView', () => {
     // the appearance of the Back-to-palette button.
     await findByRole('button', { name: 'Back to palette' });
     expect(getSettings).toHaveBeenCalled();
-    // The hotkey input on the General tab reflects the loaded settings.
+    // The hotkey input on the Shortcuts page reflects the loaded settings.
+    await fireEvent.click(await findByRole('tab', { name: 'Shortcuts' }));
     // Rendered as a record-style button showing the OS-formatted accelerator
     // (⌘⇧V on macOS) rather than the raw `Cmd+Shift+V` wire format.
     const hotkeyButton = container.querySelector('.hotkey-input .display') as HTMLButtonElement;
@@ -319,7 +320,7 @@ describe('SettingsView', () => {
   it('keeps the header and the tab bar outside the scrolling region', async () => {
     const { container, findByRole } = render(SettingsView);
     const tab = await findByRole('tab', { name: 'Privacy' });
-    const body = container.querySelector<HTMLElement>('.settings > .body');
+    const body = container.querySelector<HTMLElement>('.settings .main > .body');
     expect(body).toBeTruthy();
     expect(body?.contains(tab)).toBe(false);
     expect(body?.contains(container.querySelector('.settings h1'))).toBe(false);
@@ -329,7 +330,7 @@ describe('SettingsView', () => {
   it('returns to the top of the scrolling region when the tab changes', async () => {
     const { container, findByRole } = render(SettingsView);
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
-    const body = container.querySelector<HTMLElement>('.settings > .body');
+    const body = container.querySelector<HTMLElement>('.settings .main > .body');
     if (!body) throw new Error('scrolling region missing');
     body.scrollTop = 180;
     await fireEvent.click(privacyTab);
@@ -659,6 +660,7 @@ describe('SettingsView', () => {
     vi.mocked(updateSettings).mockResolvedValue();
     const { findByRole, container } = render(SettingsView);
     await findByRole('button', { name: 'Back to palette' });
+    await fireEvent.click(await findByRole('tab', { name: 'Shortcuts' }));
 
     const hotkeyButton = container.querySelector('.hotkey-input .display') as HTMLButtonElement;
     expect(hotkeyButton).toBeTruthy();
@@ -818,7 +820,7 @@ describe('SettingsView', () => {
   it('updates the active locale when the language picker changes', async () => {
     vi.mocked(updateSettings).mockResolvedValue();
     const { findByRole, container } = render(SettingsView);
-    await findByRole('tab', { name: 'General' });
+    await fireEvent.click(await findByRole('tab', { name: 'Appearance' }));
     const select = Array.from(container.querySelectorAll('select')).find((candidate) =>
       Array.from(candidate.options).some((option) => option.value === 'ja'),
     );
@@ -848,12 +850,13 @@ describe('SettingsView', () => {
     });
 
     try {
-      const { findByText, container } = render(SettingsView);
+      const { findByText, findByRole, container } = render(SettingsView);
 
       // The back-to-palette button renders the German label, proving
       // setLocale('system') routed through navigator.languages to the
       // de dictionary.
       expect(await findByText('Zurück zur Palette')).toBeTruthy();
+      await fireEvent.click(await findByRole('tab', { name: 'Darstellung' }));
 
       // The dropdown keeps the 'system' preference selected rather than
       // collapsing into the concrete resolved locale.
@@ -1469,7 +1472,10 @@ const openPrivacy = async () => {
 const trayToggle = async () => {
   const view = render(SettingsView);
   await view.findByRole('button', { name: 'Back to palette' });
-  const toggle = (await view.findByLabelText('Show tray icon')) as HTMLInputElement;
+  // macOS calls the tray the menu bar; the label follows the host.
+  const toggle = (await view.findByLabelText(
+    /^(Show tray icon|Show in menu bar)$/,
+  )) as HTMLInputElement;
   return { view, toggle };
 };
 

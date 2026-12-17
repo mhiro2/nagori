@@ -45,13 +45,24 @@
   import { hotkeyFailureState } from '../stores/hotkeyFailure.svelte';
   import { accessibilityGranted, refreshSettings } from '../stores/settings.svelte';
   import { showPalette } from '../stores/view.svelte';
+  import AppearancePage from './settings/AppearancePage.svelte';
+  import GeneralPage from './settings/GeneralPage.svelte';
+  import SettingsSidebar, { type SettingsNavItem } from './settings/SettingsSidebar.svelte';
+  import ShortcutsPage from './settings/ShortcutsPage.svelte';
   import SettingsTabAdvanced from './SettingsTabAdvanced.svelte';
   import SettingsTabAi from './SettingsTabAi.svelte';
   import SettingsTabCli from './SettingsTabCli.svelte';
-  import SettingsTabGeneral from './SettingsTabGeneral.svelte';
   import SettingsTabPrivacy from './SettingsTabPrivacy.svelte';
 
-  type Tab = 'setup' | 'general' | 'privacy' | 'ai' | 'cli' | 'advanced';
+  type Tab =
+    | 'setup'
+    | 'general'
+    | 'appearance'
+    | 'shortcuts'
+    | 'privacy'
+    | 'ai'
+    | 'cli'
+    | 'advanced';
 
   // Standalone Settings window: the OS supplies the close button via its
   // native title bar, so the in-app "Back to palette" affordance is
@@ -59,7 +70,35 @@
   // shows the button.
   const isStandaloneSettingsWindow = currentWindowLabel() === 'settings';
 
-  const TABS: readonly Tab[] = ['setup', 'general', 'privacy', 'ai', 'cli', 'advanced'];
+  const TABS: readonly Tab[] = [
+    'general',
+    'appearance',
+    'shortcuts',
+    'privacy',
+    'ai',
+    'cli',
+    'advanced',
+    'setup',
+  ];
+  // Sidebar groups, top to bottom. The first holds what most people change,
+  // the second the data / integration pages.
+  const TAB_GROUPS: readonly (readonly Tab[])[] = [
+    ['general', 'appearance', 'shortcuts'],
+    ['privacy', 'ai', 'cli', 'advanced'],
+    ['setup'],
+  ];
+  const TAB_ICONS = {
+    general: 'settings',
+    appearance: 'appearance',
+    shortcuts: 'command',
+    privacy: 'shield',
+    ai: 'sparkle',
+    cli: 'terminal',
+    advanced: 'sliders',
+    setup: 'accessibility',
+  } as const satisfies Record<Tab, SettingsNavItem<Tab>['icon']>;
+  const PANEL_ID = 'settings-page';
+  const tabId = (tab: Tab): string => `settings-tab-${tab}`;
   const PALETTE_HOTKEY_ACTIONS: readonly PaletteHotkeyAction[] = [
     'pin',
     'delete',
@@ -339,6 +378,13 @@
       if (tab === 'setup') return setupNeeded;
       return true;
     }),
+  );
+  const navGroups = $derived(
+    TAB_GROUPS.map((group) =>
+      group
+        .filter((tab) => (visibleTabs as readonly Tab[]).includes(tab))
+        .map((tab) => ({ page: tab, label: t.settings.tabs[tab], icon: TAB_ICONS[tab] })),
+    ).filter((group) => group.length > 0),
   );
   // Apply a parked tab request once capabilities are known: switch to it if
   // it proved visible, otherwise drop it (a hidden tab simply leaves the
@@ -1163,233 +1209,258 @@
   });
 </script>
 
-<section class="settings">
-  <header class="head">
-    <h1>{t.settings.title}</h1>
-    <div class="head-trailing">
-      {#if save.saveStatus !== 'idle'}
-        <span class="save-status" data-status={save.saveStatus} aria-live="polite">
-          {saveStatusLabel}
-        </span>
-      {/if}
-      {#if !isStandaloneSettingsWindow}
-        <button type="button" class="close" onclick={showPalette}>
-          {t.settings.backToPalette}
-        </button>
-      {/if}
-    </div>
-  </header>
-
-  {#if loading}
-    <p class="status">{t.settings.loading}</p>
-  {/if}
-  {#if error}
-    <p class="status error">{error}</p>
-  {/if}
-
+<section class="settings" class:standalone={isStandaloneSettingsWindow}>
   {#if settings}
-    <div class="tabs" role="tablist">
-      {#each visibleTabs as tab (tab)}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === tab}
-          class:active={activeTab === tab}
-          onclick={() => (activeTab = tab)}
-        >
-          {t.settings.tabs[tab]}
-        </button>
-      {/each}
-    </div>
+    <SettingsSidebar
+      groups={navGroups}
+      active={activeTab}
+      label={t.settings.nav.label}
+      panelId={PANEL_ID}
+      {tabId}
+      onSelect={(tab) => (activeTab = tab)}
+    />
   {/if}
 
-  <!--
-    Only this region scrolls. The header and the tab bar stay outside it so
-    they remain visible and clickable whatever the scroll offset is.
-  -->
-  <div class="body" bind:this={bodyEl}>
-    {#if settings}
-      <form bind:this={formEl} onsubmit={(e) => e.preventDefault()}>
-        {#if activeTab === 'setup'}
-          <SetupRoute />
-        {:else}
-          <!--
-            Wrapper that anchors the shared form-control CSS to the non-Setup
-            tabs only. `:global(...)` selectors below traverse into the tab
-            child components, so anchoring on `.settings` would also reach
-            into `PermissionCard` (rendered by SetupRoute) and override its
-            button styling. The setup branch never renders this wrapper, so
-            its scoped CSS stays isolated.
-          -->
-          <div class="tab-content">
-            {#if activeTab === 'general'}
-              <SettingsTabGeneral
-                bind:settings
-                {capabilities}
-                {hotkeyError}
-                {paletteHotkeyFailed}
-                {t}
-                debounceNumberMs={DEBOUNCE_NUMBER_MS}
-                paletteHotkeyActions={PALETTE_HOTKEY_ACTIONS}
-                secondaryHotkeyActions={SECONDARY_HOTKEY_ACTIONS}
-                {scheduleSave}
-                {clampRowCount}
-                {onLocaleChange}
-                {onAppearanceChange}
-                {onGlobalHotkeyChange}
-                {onPaletteHotkeyChange}
-                {onSecondaryHotkeyChange}
-              />
-            {/if}
-
-            {#if activeTab === 'privacy'}
-              <SettingsTabPrivacy
-                bind:settings
-                {t}
-                frontmostAppCapability={capabilities?.frontmostApp}
-                bind:appDenylistPresetEnabled
-                {passwordManagerPresetStatus}
-                onRetryPasswordManagerPreset={retryPasswordManagerPreset}
-                bind:appDenylistPatternsText
-                bind:regexDenylistText
-                {regexDenylistErrors}
-                {purgeDeletedBusy}
-                {purgeDeletedStatus}
-                {purgeDeletedStatusKind}
-                debounceNumberMs={DEBOUNCE_NUMBER_MS}
-                debounceTextareaMs={DEBOUNCE_TEXTAREA_MS}
-                {scheduleSave}
-                {onPasswordManagerPresetToggle}
-                {describeRegexError}
-                {toggleCaptureKind}
-                {runPurgeDeletedEntries}
-              />
-            {/if}
-
-            {#if activeTab === 'ai'}
-              <SettingsTabAi bind:settings {t} {scheduleSave} {savedRevision} />
-            {/if}
-
-            {#if activeTab === 'cli'}
-              <SettingsTabCli
-                bind:settings
-                {t}
-                {cliStatus}
-                {cliInstalling}
-                {cliStatusMessage}
-                {cliStatusKind}
-                {scheduleSave}
-                {runCliInstall}
-              />
-            {/if}
-
-            {#if activeTab === 'advanced'}
-              <SettingsTabAdvanced
-                bind:settings
-                {t}
-                {capabilities}
-                {capabilityRows}
-                {updateChecking}
-                {updateStatus}
-                {updateStatusKind}
-                {updateReleaseVersion}
-                {updateReleaseOpenError}
-                {updateDownloadSupported}
-                {updateInstalling}
-                {updateInstallProgress}
-                {updateInstallError}
-                debounceNumberMs={DEBOUNCE_NUMBER_MS}
-                {scheduleSave}
-                {runUpdateCheck}
-                {openUpdateReleasePage}
-                {runInstallUpdate}
-                {capabilityStatusLabel}
-                {capabilityDetail}
-                {showSetupButton}
-                onOpenSetup={() => (activeTab = 'setup')}
-              />
-            {/if}
-          </div>
+  <div class="main">
+    <header class="head">
+      {#if settings}
+        <!-- Replaces the sidebar when the window is too narrow for it. -->
+        <select
+          class="page-select"
+          aria-label={t.settings.nav.pageSelect}
+          value={activeTab}
+          onchange={(e) => (activeTab = (e.target as HTMLSelectElement).value as Tab)}
+        >
+          {#each visibleTabs as tab (tab)}
+            <option value={tab}>{t.settings.tabs[tab]}</option>
+          {/each}
+        </select>
+        <h1 class="page-title">{t.settings.tabs[activeTab]}</h1>
+      {:else}
+        <h1 class="page-title">{t.settings.title}</h1>
+      {/if}
+      <div class="head-trailing">
+        {#if save.saveStatus !== 'idle'}
+          <span class="save-status" data-status={save.saveStatus} aria-live="polite">
+            {saveStatusLabel}
+          </span>
         {/if}
-      </form>
-    {:else if !loading && !error}
-      <p class="status hint">{t.settings.tauriRequired}</p>
+        {#if !isStandaloneSettingsWindow}
+          <button type="button" class="close" onclick={showPalette}>
+            {t.settings.backToPalette}
+          </button>
+        {/if}
+      </div>
+    </header>
+
+    {#if loading}
+      <p class="status">{t.settings.loading}</p>
     {/if}
+    {#if error}
+      <p class="status error">{error}</p>
+    {/if}
+
+    <!--
+      Only this region scrolls. The header stays outside it so the page name
+      and save state remain visible whatever the scroll offset is.
+    -->
+    <div
+      class="body"
+      bind:this={bodyEl}
+      id={PANEL_ID}
+      role={settings ? 'tabpanel' : undefined}
+      aria-labelledby={settings ? tabId(activeTab) : undefined}
+    >
+      {#if settings}
+        <form bind:this={formEl} onsubmit={(e) => e.preventDefault()}>
+          {#if activeTab === 'general' || activeTab === 'appearance' || activeTab === 'shortcuts'}
+            <div class="page">
+              {#if activeTab === 'general'}
+                <GeneralPage
+                  bind:settings
+                  {capabilities}
+                  {paletteHotkeyFailed}
+                  {t}
+                  {scheduleSave}
+                  onGrantAccessibility={() => (activeTab = 'setup')}
+                />
+              {:else if activeTab === 'appearance'}
+                <AppearancePage
+                  bind:settings
+                  {t}
+                  debounceNumberMs={DEBOUNCE_NUMBER_MS}
+                  {scheduleSave}
+                  {clampRowCount}
+                  {onLocaleChange}
+                  {onAppearanceChange}
+                />
+              {:else}
+                <ShortcutsPage
+                  {settings}
+                  {capabilities}
+                  {hotkeyError}
+                  {t}
+                  paletteHotkeyActions={PALETTE_HOTKEY_ACTIONS}
+                  secondaryHotkeyActions={SECONDARY_HOTKEY_ACTIONS}
+                  {onGlobalHotkeyChange}
+                  {onPaletteHotkeyChange}
+                  {onSecondaryHotkeyChange}
+                />
+              {/if}
+            </div>
+          {:else if activeTab === 'setup'}
+            <SetupRoute />
+          {:else}
+            <!--
+              Wrapper that anchors the shared form-control CSS to the pages
+              still laid out as fieldsets. `:global(...)` selectors below
+              traverse into the page components, so anchoring on `.settings`
+              would also reach into `PermissionCard` (rendered by SetupRoute)
+              and override its button styling.
+            -->
+            <div class="tab-content">
+              {#if activeTab === 'privacy'}
+                <SettingsTabPrivacy
+                  bind:settings
+                  {t}
+                  frontmostAppCapability={capabilities?.frontmostApp}
+                  bind:appDenylistPresetEnabled
+                  {passwordManagerPresetStatus}
+                  onRetryPasswordManagerPreset={retryPasswordManagerPreset}
+                  bind:appDenylistPatternsText
+                  bind:regexDenylistText
+                  {regexDenylistErrors}
+                  {purgeDeletedBusy}
+                  {purgeDeletedStatus}
+                  {purgeDeletedStatusKind}
+                  debounceNumberMs={DEBOUNCE_NUMBER_MS}
+                  debounceTextareaMs={DEBOUNCE_TEXTAREA_MS}
+                  {scheduleSave}
+                  {onPasswordManagerPresetToggle}
+                  {describeRegexError}
+                  {toggleCaptureKind}
+                  {runPurgeDeletedEntries}
+                />
+              {/if}
+
+              {#if activeTab === 'ai'}
+                <SettingsTabAi bind:settings {t} {scheduleSave} {savedRevision} />
+              {/if}
+
+              {#if activeTab === 'cli'}
+                <SettingsTabCli
+                  bind:settings
+                  {t}
+                  {cliStatus}
+                  {cliInstalling}
+                  {cliStatusMessage}
+                  {cliStatusKind}
+                  {scheduleSave}
+                  {runCliInstall}
+                />
+              {/if}
+
+              {#if activeTab === 'advanced'}
+                <SettingsTabAdvanced
+                  bind:settings
+                  {t}
+                  {capabilities}
+                  {capabilityRows}
+                  {updateChecking}
+                  {updateStatus}
+                  {updateStatusKind}
+                  {updateReleaseVersion}
+                  {updateReleaseOpenError}
+                  {updateDownloadSupported}
+                  {updateInstalling}
+                  {updateInstallProgress}
+                  {updateInstallError}
+                  debounceNumberMs={DEBOUNCE_NUMBER_MS}
+                  {scheduleSave}
+                  {runUpdateCheck}
+                  {openUpdateReleasePage}
+                  {runInstallUpdate}
+                  {capabilityStatusLabel}
+                  {capabilityDetail}
+                  {showSetupButton}
+                  onOpenSetup={() => (activeTab = 'setup')}
+                />
+              {/if}
+            </div>
+          {/if}
+        </form>
+      {:else if !loading && !error}
+        <p class="status hint">{t.settings.tauriRequired}</p>
+      {/if}
+    </div>
   </div>
 </section>
 
 <style>
+  /* Two columns: the page list on the left, the selected page on the
+     right. Only `.body` scrolls; the sidebar scrolls on its own when the
+     window is short. */
   .settings {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 1rem;
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr);
     height: 100%;
-    padding-top: 1.5rem;
-    background: var(--bg, #14161a);
-    color: var(--fg, #f5f5f5);
+    background: var(--bg);
+    color: var(--fg);
     /* `clip`, not `hidden`: the section itself must never become a scroll
-       container. Scrolling belongs to `.body` alone. */
+       container. */
     overflow: clip;
   }
-  /* The one scrolling region. It spans the full window width so the
-     scrollbar sits at the window edge; the negative margin swallows the
-     flex gap so content scrolls away directly under the tab bar. */
-  .body {
-    flex: 1 1 auto;
+  .settings > :global(.sidebar) {
+    grid-column: 1;
     min-height: 0;
-    margin-top: -1rem;
-    padding: 1rem 1.5rem 1.5rem;
-    overflow: auto;
   }
-  /* On wide windows the form would otherwise stretch edge-to-edge,
-     leaving selects and inputs awkwardly long. Cap the readable width
-     and center the content so each row stays scannable. */
-  .settings > .head,
-  .settings > .tabs,
-  .settings > .status {
-    width: calc(100% - 3rem);
-    max-width: 52rem;
-    margin-inline: auto;
-  }
-  .body > form,
-  .body > .status {
-    width: 100%;
-    max-width: 52rem;
-    margin-inline: auto;
+  .main {
+    grid-column: 2;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
   }
   .head {
     display: flex;
+    flex: none;
     align-items: center;
-    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 3rem;
+    padding: 0.6rem 1.5rem 0.4rem;
   }
-  .head h1 {
+  .page-title {
+    flex: 1 1 auto;
+    min-width: 0;
     margin: 0;
-    font-size: 1.125rem;
+    font-size: 1.15rem;
+    font-weight: 700;
+  }
+  .page-select {
+    display: none;
   }
   .head-trailing {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 0.75rem;
   }
-  /* Right-aligned status pill in the header. Reserving a min-width keeps
-     the back-to-palette button locked in place when the label flickers
-     between "Saving…" / "Saved" / hidden between edits. */
+  /* Saving state at the trailing end of the header. Positioned so it never
+     pushes the title or the button around while it comes and goes. */
   .save-status {
-    font-size: 0.75rem;
-    color: var(--muted, rgba(255, 255, 255, 0.55));
-    min-width: 9rem;
+    font-size: 0.8571rem;
+    color: var(--muted);
     text-align: right;
   }
   .save-status[data-status='saved'] {
-    color: var(--success, #34c759);
+    color: var(--success);
   }
   .save-status[data-status='error'] {
-    color: var(--danger, #f87171);
+    color: var(--danger);
   }
   .close {
-    padding: 0.45rem 0.9rem;
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+    padding: 0.3rem 0.8rem;
+    border: 1px solid var(--border);
     border-radius: 6px;
     background: transparent;
     color: inherit;
@@ -1397,41 +1468,151 @@
     cursor: pointer;
   }
   .close:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--card-hover);
   }
   .status {
-    color: var(--muted, rgba(255, 255, 255, 0.5));
+    margin: 0;
+    padding: 0 1.5rem;
+    color: var(--muted);
   }
   .status.error {
-    color: var(--danger, #f87171);
+    color: var(--danger);
   }
-  .tabs {
-    display: flex;
-    gap: 0.25rem;
-    border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  .body {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 0.5rem 1.5rem 1.5rem;
+    overflow: auto;
   }
-  /* Fieldsets are direct children of the form (Setup branch) or of the
-     `.tab-content` wrapper (non-Setup tabs). Both layers use a column
-     flex layout so the gap between CAPTURE / PALETTE DISPLAY / HOTKEYS / …
-     applies regardless of which level renders the fieldsets. */
+  .body > form,
+  .body > .status {
+    width: 100%;
+    max-width: 40rem;
+    margin-inline: auto;
+  }
   form,
-  .tab-content {
+  .tab-content,
+  .page {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 1.4rem;
   }
-  .tabs button {
-    padding: 0.45rem 0.9rem;
-    border: none;
-    background: transparent;
-    color: var(--muted, rgba(255, 255, 255, 0.55));
+  /* Narrow window: the page list becomes a menu in the header so the page
+     keeps its width. Both stay mounted, so a resize never rebuilds the form
+     or loses what is being typed. */
+  @media (max-width: 679px) {
+    .settings {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .settings > :global(.sidebar) {
+      display: none;
+    }
+    .main {
+      grid-column: 1;
+    }
+    .page-select {
+      display: block;
+      flex: 0 1 auto;
+      min-width: 0;
+      padding: 0.3rem 0.5rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg-overlay);
+      color: var(--fg);
+      font: inherit;
+    }
+    .page-title {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .head {
+      justify-content: space-between;
+    }
+  }
+  /* Native controls inside the grouped-row pages. Kept here, scoped to
+     `.page`, because the rows render them as children of other components. */
+  /* Controls sit quietly in the row (a faint filled surface, no outline) and
+     show they can be operated on hover and focus. */
+  .page :global(select),
+  .page :global(input[type='number']),
+  .page :global(input[type='text']) {
+    min-width: 0;
+    max-width: 100%;
+    padding: 0.2rem 0.55rem;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: var(--settings-control-solid);
+    color: var(--fg);
     font: inherit;
-    cursor: pointer;
-    border-bottom: 2px solid transparent;
+    font-size: 0.9286rem;
+    transition:
+      background-color 0.12s ease,
+      border-color 0.12s ease;
   }
-  .tabs button.active {
-    color: var(--fg, #f5f5f5);
-    border-bottom-color: var(--accent, #6c8dff);
+  .page :global(select:hover),
+  .page :global(input[type='number']:hover),
+  .page :global(input[type='text']:hover) {
+    border-color: var(--border);
+    background: var(--settings-control-solid-hover);
+  }
+  .page :global(input[type='number']:focus),
+  .page :global(input[type='text']:focus) {
+    border-color: var(--accent);
+  }
+  .page :global(select option) {
+    background: var(--bg-overlay);
+    color: var(--fg);
+  }
+  .page :global(input[type='number']) {
+    width: 5.5rem;
+    text-align: right;
+  }
+  .page :global(select:focus-visible),
+  .page :global(input:focus-visible),
+  .page :global(.settings-button:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .page :global(.settings-button) {
+    flex: none;
+    padding: 0.25rem 0.8rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--settings-control-bg);
+    color: var(--fg);
+    font: inherit;
+    font-size: 0.9286rem;
+    cursor: pointer;
+  }
+  .page :global(.settings-button.primary) {
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--accent-fg);
+    font-weight: 600;
+  }
+  /* Small neutral pill for a secondary action inside a row; the strong
+     call to action belongs to the window that does the work. */
+  .page :global(.settings-button.pill) {
+    padding: 0.15rem 0.7rem;
+    border-color: transparent;
+    border-radius: 999px;
+    background: var(--settings-control-solid);
+    font-size: 0.8571rem;
+  }
+  .page :global(.settings-button.pill:not(:disabled):hover) {
+    background: var(--settings-control-solid-hover);
+    filter: none;
+  }
+  .page :global(.settings-button:not(:disabled):hover) {
+    filter: brightness(1.08);
+  }
+  .page :global(.settings-button:disabled) {
+    cursor: not-allowed;
+    opacity: 0.5;
   }
   /* Shared form-control rules are hoisted to `:global(.settings …)` so
      they reach into the per-tab child components. Svelte scoped CSS does
