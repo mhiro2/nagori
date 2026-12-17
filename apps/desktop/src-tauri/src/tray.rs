@@ -222,10 +222,9 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     // without re-decoding the PNG on every capture toggle.
     let icon = Image::new_owned(active_rgba.clone(), width, height);
     let builder = TrayIconBuilder::with_id(TRAY_ID)
-        .icon(icon)
-        // No-op on Windows / Linux; on macOS this flags the image as a
-        // template so the system renders it with the menubar tint.
-        .icon_as_template(true)
+        // On macOS the image is drawn as a template so the system renders
+        // it with the menubar tint; Windows / Linux use it as-is.
+        .icon_templated(icon)
         // Intentionally no `.title(...)` — on macOS that would render a
         // text label to the right of the icon in the menu bar, which
         // we don't want. Windows' notification area does not surface a
@@ -288,10 +287,10 @@ pub fn refresh(app: &AppHandle, capture_enabled: bool) {
 
     // Swap the menu-bar glyph so the state is legible without opening the
     // menu: the active icon while capturing, the dimmed variant while
-    // paused. `set_icon_with_as_template` re-asserts the macOS template
-    // flag atomically (a bare `set_icon` would drop it, rendering the
-    // swapped glyph as an untinted image), and falls back to `set_icon`
-    // on Windows / Linux.
+    // paused. `set_icon_templated` sets the icon and the macOS template
+    // flag in one call (a bare `set_icon` would drop it, rendering the
+    // swapped glyph as an untinted image), and is plain `set_icon` on
+    // Windows / Linux.
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return;
     };
@@ -301,7 +300,7 @@ pub fn refresh(app: &AppHandle, capture_enabled: bool) {
         &handles.paused_rgba
     };
     let icon = Image::new(rgba, handles.icon_width, handles.icon_height);
-    if let Err(err) = tray.set_icon_with_as_template(Some(icon), true) {
+    if let Err(err) = tray.set_icon_templated(Some(icon)) {
         tracing::warn!(error = %err, "tray_set_icon_failed");
     }
 }
