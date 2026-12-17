@@ -207,3 +207,61 @@ fn palette_cannot_invoke_privileged_settings_commands() {
         );
     }
 }
+
+#[test]
+fn permissions_window_reaches_only_the_assist_commands() {
+    let reachable = commands_for_window("permissions");
+    let expected: BTreeSet<String> = [
+        "watch_permission_assist",
+        "begin_permission_assist",
+        "recheck_permission",
+        "set_drag_source_rect",
+        "fit_permissions_window",
+        "close_permissions_window",
+        "open_shortcut_settings",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    assert_eq!(reachable, expected);
+}
+
+#[test]
+fn permissions_window_gets_no_core_permissions_but_window_dragging() {
+    // Without `core:event:allow-listen` no app-wide broadcast can reach the
+    // webview; label-targeted emits are not a boundary, since a listener
+    // registered for any target receives them.
+    for entry in fs::read_dir(manifest_dir().join("capabilities")).expect("read capabilities dir") {
+        let path = entry.expect("capabilities dir entry").path();
+        let raw = fs::read_to_string(&path).expect("read capability");
+        let json: serde_json::Value = serde_json::from_str(&raw).expect("parse capability");
+        let binds_permissions = json["windows"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|w| w.as_str() == Some("permissions"));
+        if !binds_permissions {
+            continue;
+        }
+        let core = json["permissions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .filter(|perm| perm.starts_with("core:"))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            core,
+            ["core:window:allow-start-dragging"],
+            "{} may grant the permissions window only window dragging",
+            path.display()
+        );
+    }
+}
+
+#[test]
+fn only_settings_opens_the_permissions_window() {
+    assert!(commands_for_window("settings").contains("open_permissions_window"));
+    assert!(!commands_for_window("main").contains("open_permissions_window"));
+    assert!(!commands_for_window("permissions").contains("open_permissions_window"));
+}

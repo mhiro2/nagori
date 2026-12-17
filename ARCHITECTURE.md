@@ -2581,8 +2581,14 @@ not duplicate runtime logic.
   `clear_on_quit` exit path purges it again. A regenerate-on-demand cache
   means a pinned entry's temp file removed by `clear_history` is simply
   rebuilt on its next preview.
-- `SettingsView.svelte` — tabbed *Setup* / *General* / *Privacy* / *CLI* /
-  *Advanced* settings panel. The Setup tab mounts `SetupRoute`, which
+- `SettingsView.svelte` — the Settings window: a sidebar of pages
+  (*General* / *Appearance* / *Shortcuts*, then *Privacy* / *AI* / *CLI* /
+  *Advanced*, plus *Setup* where auto-paste needs action) that turns into a
+  page menu below 680px, and the selected page built from the grouped-row
+  parts in `components/settings/` (`SettingsSection`, `SettingsRow`,
+  `SettingsToggle`). On *General*, the auto-paste row states when the OS
+  grant is missing (or could not be checked) and its "Allow…" opens the
+  permissions window below. The Setup page mounts `SetupRoute`, which
   hosts a `PermissionCard` per OS permission and is selected by default
   on first launch (when both `onboarding.completedAt` and
   `onboarding.accessibilityFirstGrantedAt` are still `null`) so the user
@@ -2611,6 +2617,28 @@ not duplicate runtime logic.
   observed `accessibilityGranted()`, the poller keeps ticking
   indefinitely (still bounded by the visibility pause) so a later revoke
   surfaces while the Setup tab stays in focus.
+- Permissions window (`routes/PermissionsRoute.svelte`, Rust in
+  `src-tauri/src/permission_assist/`, native parts in
+  `nagori-platform-macos::permission_assist`) — a small window, label
+  `permissions`, created on first use, that grants Accessibility in one
+  step. `begin_permission_assist` checks without prompting
+  (`request_accessibility(false)`; a `probe_timed_out` answer counts as
+  "could not tell", not "denied"), opens System Settings on the
+  Accessibility list when the grant is missing, and starts two tasks: a
+  2 s watch capped at 60 s, and a 300 ms docking loop that finds System
+  Settings' main window from the window list (owner pid, layer and bounds
+  only — no Screen Recording), keeps the permissions window beside it in the
+  screen's visible frame (right, else left, top-aligned), floats it only
+  while System Settings or Nagori is in front, and stops following once the
+  user moves it or System Settings closes. A transparent `NSView` laid over
+  the page's app icon starts a real drag of the `.app` bundle from
+  `mouseDragged:` (dropping it on the Accessibility list adds and enables
+  the app); the grant is judged by polling, never by the drop. All state
+  lives in a Rust session (`SessionState`), and the page only renders the
+  snapshots it receives on a `tauri::ipc::Channel` — the webview has no event
+  permission — while every command it sends carries the session
+  `generation`. Closing (buttons, Esc, the window's close button) ends the
+  session: tasks cancelled, drag source removed, always-on-top cleared.
 
 The `stores/settings.svelte.ts` store is the single source for
 `captureEnabled()`, `accessibilityState()`, and
@@ -3643,8 +3671,13 @@ under 80 ms for 100k text entries on a developer machine.
   status-bar capture toggle, plus the shared read-only stores) and
   `capabilities/settings.json` (the `settings` webview: `update_settings`,
   the password-manager preset, the updater check, `install_cli`,
-  `request_accessibility`, the AI/semantic controls, plus the same shared
-  stores). A compromise of the palette webview therefore cannot reach
+  `request_accessibility`, `open_permissions_window`, the AI/semantic
+  controls, plus the same shared stores) and `capabilities/permissions.json`
+  (the `permissions` webview: only its own assist commands and window
+  dragging — no settings, history or event access; label-targeted emits are
+  not a boundary in Tauri, since a listener registered for any target
+  receives them, so the window simply gets no listen permission and reads
+  its state from an IPC channel). A compromise of the palette webview therefore cannot reach
   `update_settings` / `install_cli` / `request_accessibility`, and a
   compromise of the settings webview cannot drive clipboard side effects.
   Commands no webview invokes (`add_entry`, `repaste_last`, the `list_recent_entries` / `list_pinned_entries` /

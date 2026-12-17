@@ -188,3 +188,30 @@ async fn request_accessibility_stamps_first_granted_on_grant() {
         "first_granted_at must be sticky across later Denied results",
     );
 }
+
+#[tokio::test]
+async fn dismiss_onboarding_stamps_completed_at_once() {
+    let store = SqliteStore::open_memory().expect("memory store should open");
+    let runtime = NagoriRuntime::builder(store).build_for_test();
+    assert!(runtime.current_settings().onboarding.completed_at.is_none());
+
+    runtime
+        .dismiss_onboarding()
+        .await
+        .expect("dismiss_onboarding");
+    let first = runtime
+        .current_settings()
+        .onboarding
+        .completed_at
+        .expect("closing the welcome records completed_at");
+
+    // A second close keeps the original time.
+    runtime
+        .dismiss_onboarding()
+        .await
+        .expect("dismiss_onboarding");
+    assert_eq!(
+        runtime.current_settings().onboarding.completed_at,
+        Some(first)
+    );
+}

@@ -98,6 +98,14 @@ fn main() {
             "install_update",
             "cli_install_status",
             "install_cli",
+            "open_permissions_window",
+            "watch_permission_assist",
+            "begin_permission_assist",
+            "recheck_permission",
+            "set_drag_source_rect",
+            "fit_permissions_window",
+            "close_permissions_window",
+            "open_shortcut_settings",
         ]));
     tauri_build::try_build(attributes).expect("failed to run tauri-build");
 }

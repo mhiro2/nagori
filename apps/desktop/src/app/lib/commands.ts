@@ -1,6 +1,8 @@
 // Typed bindings for the Tauri command surface. The Rust side exposes the
 // same names via `#[tauri::command]`.
 
+import { Channel } from '@tauri-apps/api/core';
+
 import { invoke } from './tauri';
 import type {
   AiActionId,
@@ -16,8 +18,11 @@ import type {
   RecognizedText,
   EntryPreviewDto,
   HotkeyFailure,
+  IconRect,
   PasteFormat,
   PasteOption,
+  PermissionAssistSnapshot,
+  PermissionsCloseReason,
   PermissionStatus,
   PlatformCapabilities,
   QuickActionId,
@@ -229,6 +234,45 @@ export const saveAiResult = (text: string): Promise<EntryDto> => invoke('save_ai
 // a synthetic Granted/Denied row.
 export const requestAccessibility = (prompt: boolean): Promise<PermissionStatus> =>
   invoke('request_accessibility', { prompt });
+
+// ---- Permissions window ----------------------------------------------------
+//
+// Settings opens the window (and with `start` begins the assisted grant). The
+// window itself follows its session over a channel — it has no event
+// permission — and tags every state-changing call with the session
+// `generation` so a call left over from an earlier showing is ignored.
+
+export const openPermissionsWindow = (start: boolean): Promise<void> =>
+  invoke('open_permissions_window', { start });
+
+export const watchPermissionAssist = (
+  onUpdate: (snapshot: PermissionAssistSnapshot) => void,
+): Promise<PermissionAssistSnapshot> => {
+  const channel = new Channel<PermissionAssistSnapshot>(onUpdate);
+  return invoke('watch_permission_assist', { onUpdate: channel });
+};
+
+export const beginPermissionAssist = (generation: number): Promise<void> =>
+  invoke('begin_permission_assist', { generation });
+
+// `resume`: after the watch timed out, start it (and the docking) again —
+// what "Check again" does; a check on refocus passes false.
+export const recheckPermission = (generation: number, resume: boolean): Promise<void> =>
+  invoke('recheck_permission', { generation, resume });
+
+export const setDragSourceRect = (generation: number, rect: IconRect | null): Promise<void> =>
+  invoke('set_drag_source_rect', { generation, rect });
+
+export const fitPermissionsWindow = (generation: number, height: number): Promise<void> =>
+  invoke('fit_permissions_window', { generation, height });
+
+export const closePermissionsWindow = (
+  generation: number,
+  reason: PermissionsCloseReason,
+): Promise<void> => invoke('close_permissions_window', { generation, reason });
+
+export const openShortcutSettings = (generation: number): Promise<void> =>
+  invoke('open_shortcut_settings', { generation });
 
 // Public-only external URL open. Backend verifies sensitivity, entry-id
 // vs. URL match, and scheme allowlist (https/http) before handing the

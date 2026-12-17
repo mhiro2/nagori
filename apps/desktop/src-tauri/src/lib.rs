@@ -5,6 +5,7 @@ mod error;
 mod fallback;
 mod hotkey;
 mod image_scheme;
+mod permission_assist;
 mod startup;
 mod state;
 mod tray;
@@ -79,6 +80,7 @@ pub(crate) const NAVIGATE_EVENT: &str = "nagori://navigate";
 pub fn run() {
     nagori_core::panic_report::install_hook();
     let builder = tauri::Builder::default()
+        .manage(permission_assist::PermissionAssist::new())
         // The sole log sink for this binary: it captures `log`-crate records,
         // and `tracing` events reach it via the `tracing/log` bridge (enabled
         // in Cargo.toml) since no `tracing` subscriber is installed here. That
@@ -310,6 +312,14 @@ pub fn run() {
             commands::updater::install_update,
             commands::installer::cli_install_status,
             commands::installer::install_cli,
+            permission_assist::commands::open_permissions_window,
+            permission_assist::commands::watch_permission_assist,
+            permission_assist::commands::begin_permission_assist,
+            permission_assist::commands::recheck_permission,
+            permission_assist::commands::set_drag_source_rect,
+            permission_assist::commands::fit_permissions_window,
+            permission_assist::commands::close_permissions_window,
+            permission_assist::commands::open_shortcut_settings,
         ])
         .build(tauri::generate_context!())
         .unwrap_or_else(|err| {
@@ -411,6 +421,23 @@ fn on_run_event(handle: &tauri::AppHandle, event: &tauri::RunEvent) {
             if let Some(window) = handle.get_webview_window("settings") {
                 let _ = window.hide();
             }
+        }
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::CloseRequested { api, .. },
+            ..
+        } if label == permission_assist::WINDOW_LABEL => {
+            // Hide rather than destroy, and end the session the same way the
+            // page's own buttons do.
+            api.prevent_close();
+            permission_assist::commands::on_close_requested(handle);
+        }
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } if label == permission_assist::WINDOW_LABEL => {
+            permission_assist::commands::on_destroyed(handle);
         }
         tauri::RunEvent::WindowEvent {
             label,
@@ -1051,6 +1078,10 @@ mod tests {
                 super::PALETTE_SHORTCUT_CHANGED_EVENT,
             ),
             ("settingsChanged", super::SETTINGS_CHANGED_EVENT),
+            (
+                "permissionsChanged",
+                crate::permission_assist::PERMISSIONS_CHANGED_EVENT,
+            ),
             ("aiStarted", AI_STARTED_EVENT),
             ("aiDelta", AI_DELTA_EVENT),
             ("aiReplace", AI_REPLACE_EVENT),

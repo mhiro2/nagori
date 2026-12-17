@@ -5,8 +5,8 @@ This is the audit companion to the per-window ACL described in
 [ARCHITECTURE.md §19](../ARCHITECTURE.md#19-threat-model--security-decisions):
 `build.rs` declares the manifest (deny-by-default), `generate_handler!` in
 `apps/desktop/src-tauri/src/lib.rs` registers the handlers, and
-`capabilities/palette.json` / `capabilities/settings.json` grant a subset per
-window.
+`capabilities/palette.json` / `capabilities/settings.json` /
+`capabilities/permissions.json` grant a subset per window.
 
 The command **set** and the per-window split are guarded mechanically:
 `apps/desktop/src-tauri/tests/command_surface.rs` asserts that the manifest and
@@ -21,6 +21,12 @@ surface.
 
 - **palette** — the `main` palette webview (`capabilities/palette.json`).
 - **settings** — the `settings` webview (`capabilities/settings.json`).
+- **permissions** — the `permissions` webview that walks the user through the
+  Accessibility grant (`capabilities/permissions.json`). It gets no core
+  plugin permission except window dragging — in particular no event listen,
+  so app-wide broadcasts cannot reach it; its state arrives on the channel
+  `watch_permission_assist` takes. Every state-changing command carries the
+  session `generation` and is ignored when it is stale.
 - **internal** — in the manifest but granted to no webview: invoked only from
   Rust (hotkeys, tray, IPC, the embedded daemon) and shipped with no
   `commands.ts` binding, so the JS invoke surface matches the granted set.
@@ -105,6 +111,8 @@ prompt, the filesystem outside the database, or the network.
 | `open_url_external` | palette | Open a `Public` URL entry in the default browser (scheme allowlist + sensitivity gate). |
 | `preview_entry` | palette | Open OS-native Quick Look (macOS only, `Public` only); writes a temp preview file. |
 | `request_accessibility` | settings | Trigger the OS Accessibility prompt / open System Settings. |
+| `begin_permission_assist` | permissions | Check the grant without prompting; if missing, open System Settings on the Accessibility list, dock beside it and offer the app icon as a drag source until the grant lands (60 s watch). |
+| `recheck_permission` | permissions | One non-interactive check; resumes the watch after it timed out. |
 | `install_cli` | settings | Symlink the bundled CLI under `~/.local/bin` (Unix). |
 | `check_for_updates` | settings | Probe the update endpoint (network GET). |
 
@@ -121,3 +129,9 @@ Shows, hides, or focuses a window. No data effect.
 | `hide_palette` | palette | Hide the palette, clear the frontmost snapshot. |
 | `open_settings` | palette | Show the settings window on a route. |
 | `close_settings` | internal | Hide the settings window. |
+| `open_permissions_window` | settings | Show the permissions window (created on first use); with `start`, begin the assisted grant at once. |
+| `watch_permission_assist` | permissions | Return the current snapshot and send later ones on the given channel. |
+| `set_drag_source_rect` | permissions | Place (or remove) the native drag source over the app icon. |
+| `fit_permissions_window` | permissions | Size the window to its content, keeping its top-left corner. |
+| `close_permissions_window` | permissions | End the session (stop watching, docking, the drag source) and hide; closing the first-run welcome records `onboarding.completedAt`. |
+| `open_shortcut_settings` | permissions | Open Settings on its Shortcuts page (fixed destination). |

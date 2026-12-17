@@ -183,6 +183,12 @@
           "markdownDescription": "Enables the add_entry command without any pre-configured scope."
         },
         {
+          "description": "Enables the begin_permission_assist command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-begin-permission-assist",
+          "markdownDescription": "Enables the begin_permission_assist command without any pre-configured scope."
+        },
+        {
           "description": "Enables the cancel_ai_action command without any pre-configured scope.",
           "type": "string",
           "const": "allow-cancel-ai-action",
@@ -217,6 +223,12 @@
           "type": "string",
           "const": "allow-close-palette",
           "markdownDescription": "Enables the close_palette command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the close_permissions_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-close-permissions-window",
+          "markdownDescription": "Enables the close_permissions_window command without any pre-configured scope."
         },
         {
           "description": "Enables the close_settings command without any pre-configured scope.",
@@ -277,6 +289,12 @@
           "type": "string",
           "const": "allow-fit-palette-height",
           "markdownDescription": "Enables the fit_palette_height command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the fit_permissions_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-fit-permissions-window",
+          "markdownDescription": "Enables the fit_permissions_window command without any pre-configured scope."
         },
         {
           "description": "Enables the get_ai_availability command without any pre-configured scope.",
@@ -399,6 +417,12 @@
           "markdownDescription": "Enables the open_palette command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_permissions_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-permissions-window",
+          "markdownDescription": "Enables the open_permissions_window command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_release_page command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-release-page",
@@ -409,6 +433,12 @@
           "type": "string",
           "const": "allow-open-settings",
           "markdownDescription": "Enables the open_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_shortcut_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-shortcut-settings",
+          "markdownDescription": "Enables the open_shortcut_settings command without any pre-configured scope."
         },
         {
           "description": "Enables the open_url_external command without any pre-configured scope.",
@@ -477,6 +507,12 @@
           "markdownDescription": "Enables the rebuild_semantic_index command without any pre-configured scope."
         },
         {
+          "description": "Enables the recheck_permission command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recheck-permission",
+          "markdownDescription": "Enables the recheck_permission command without any pre-configured scope."
+        },
+        {
           "description": "Enables the recognize_image_text command without any pre-configured scope.",
           "type": "string",
           "const": "allow-recognize-image-text",
@@ -525,6 +561,12 @@
           "markdownDescription": "Enables the set_confirm_clear_history command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_drag_source_rect command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-drag-source-rect",
+          "markdownDescription": "Enables the set_drag_source_rect command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_entry_label command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-entry-label",
@@ -555,10 +597,22 @@
           "markdownDescription": "Enables the update_settings command without any pre-configured scope."
         },
         {
+          "description": "Enables the watch_permission_assist command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-watch-permission-assist",
+          "markdownDescription": "Enables the watch_permission_assist command without any pre-configured scope."
+        },
+        {
           "description": "Denies the add_entry command without any pre-configured scope.",
           "type": "string",
           "const": "deny-add-entry",
           "markdownDescription": "Denies the add_entry command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the begin_permission_assist command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-begin-permission-assist",
+          "markdownDescription": "Denies the begin_permission_assist command without any pre-configured scope."
         },
         {
           "description": "Denies the cancel_ai_action command without any pre-configured scope.",
@@ -595,6 +649,12 @@
           "type": "string",
           "const": "deny-close-palette",
           "markdownDescription": "Denies the close_palette command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the close_permissions_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-close-permissions-window",
+          "markdownDescription": "Denies the close_permissions_window command without any pre-configured scope."
         },
         {
           "description": "Denies the close_settings command without any pre-configured scope.",
@@ -655,6 +715,12 @@
           "type": "string",
           "const": "deny-fit-palette-height",
           "markdownDescription": "Denies the fit_palette_height command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the fit_permissions_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-fit-permissions-window",
+          "markdownDescription": "Denies the fit_permissions_window command without any pre-configured scope."
         },
         {
           "description": "Denies the get_ai_availability command without any pre-configured scope.",
@@ -777,6 +843,12 @@
           "markdownDescription": "Denies the open_palette command without any pre-configured scope."
         },
         {
+          "description": "Denies the open_permissions_window command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-permissions-window",
+          "markdownDescription": "Denies the open_permissions_window command without any pre-configured scope."
+        },
+        {
           "description": "Denies the open_release_page command without any pre-configured scope.",
           "type": "string",
           "const": "deny-open-release-page",
@@ -787,6 +859,12 @@
           "type": "string",
           "const": "deny-open-settings",
           "markdownDescription": "Denies the open_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_shortcut_settings command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-shortcut-settings",
+          "markdownDescription": "Denies the open_shortcut_settings command without any pre-configured scope."
         },
         {
           "description": "Denies the open_url_external command without any pre-configured scope.",
@@ -855,6 +933,12 @@
           "markdownDescription": "Denies the rebuild_semantic_index command without any pre-configured scope."
         },
         {
+          "description": "Denies the recheck_permission command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recheck-permission",
+          "markdownDescription": "Denies the recheck_permission command without any pre-configured scope."
+        },
+        {
           "description": "Denies the recognize_image_text command without any pre-configured scope.",
           "type": "string",
           "const": "deny-recognize-image-text",
@@ -903,6 +987,12 @@
           "markdownDescription": "Denies the set_confirm_clear_history command without any pre-configured scope."
         },
         {
+          "description": "Denies the set_drag_source_rect command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-drag-source-rect",
+          "markdownDescription": "Denies the set_drag_source_rect command without any pre-configured scope."
+        },
+        {
           "description": "Denies the set_entry_label command without any pre-configured scope.",
           "type": "string",
           "const": "deny-set-entry-label",
@@ -931,6 +1021,12 @@
           "type": "string",
           "const": "deny-update-settings",
           "markdownDescription": "Denies the update_settings command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the watch_permission_assist command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-watch-permission-assist",
+          "markdownDescription": "Denies the watch_permission_assist command without any pre-configured scope."
         },
         {
           "description": "This permission set configures if your\napplication can enable or disable auto\nstarting the application on boot.\n\n#### Granted Permissions\n\nIt allows all to check, enable and\ndisable the automatic start on boot.\n\n\n#### This default permission set includes:\n\n- `allow-enable`\n- `allow-disable`\n- `allow-is-enabled`",

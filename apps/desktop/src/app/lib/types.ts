@@ -614,3 +614,45 @@ export type AiActionResult = {
   createdEntryId?: string;
   warnings: string[];
 };
+
+// ---- Permissions window ----------------------------------------------------
+
+export type AssistMode = 'welcome' | 'manage';
+// What the OS reports, as the permissions window shows it. `unknown` is a
+// failed or timed-out check, never "not granted".
+export type AssistPermission =
+  | 'checking'
+  | 'unknown'
+  | 'missing'
+  | 'granted'
+  | 'needsTool'
+  | 'unavailable';
+export type AssistPhase =
+  | 'idle'
+  | 'openingPane'
+  | 'assisting'
+  | 'paneFailed'
+  | 'paneClosed'
+  | 'timedOut';
+
+export type PermissionAssistSnapshot = {
+  // A new session (each time the window is shown from hidden) bumps
+  // `generation`; every change bumps `revision`. Compare the pair.
+  generation: number;
+  revision: number;
+  mode: AssistMode;
+  platform: Platform;
+  permission: AssistPermission;
+  assist: AssistPhase;
+  docked: boolean;
+  dragAvailable: boolean;
+  expandManual: boolean;
+  paletteShortcut: string | null;
+  locale: LocaleSetting;
+  appearance: Appearance;
+};
+
+// The app icon's rectangle in CSS pixels from the top-left of the page.
+export type IconRect = { x: number; y: number; width: number; height: number };
+
+export type PermissionsCloseReason = 'later' | 'done' | 'close';

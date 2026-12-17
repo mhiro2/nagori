@@ -126,12 +126,20 @@
     // has its own inline surfaces and never shows a toast (§3.4).
     const offHotkeyFailure = startHotkeyFailureWatcher();
 
+    // The permissions window saw the grant change; re-read it so the
+    // StatusBar chip and the Settings auto-paste row follow at once. Both
+    // windows listen.
+    const offPermissions = subscribe(TAURI_EVENTS.permissionsChanged, () => {
+      void refreshSettings();
+    });
+
     if (isSettingsWindow) {
       // No paste-failed subscription here: toasts are palette-only. The
       // Settings window surfaces permission state through the Setup tab
       // and the Capability table instead.
       return () => {
         offHotkeyFailure();
+        offPermissions();
       };
     }
 
@@ -231,6 +239,7 @@
       offPasteFailed();
       offCaptureSkipped();
       offSettings();
+      offPermissions();
       offHotkeyFailure();
     };
   });

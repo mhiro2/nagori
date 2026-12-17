@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "permissions-commands",
+  "description": "App commands the permissions (`permissions`) webview may invoke: following and driving the assisted Accessibility grant (watch, begin, re-check, drag-source placement, sizing, closing) and opening Settings on its Shortcuts page. Of the core plugins only window dragging (the overlay title bar's drag strip) — in particular no event listen, so no app-wide broadcast (settings, clipboard, AI output) can reach this webview; its updates arrive on the IPC channel `watch_permission_assist` takes. No settings writes, history access, paste, URLs or installer.",
+  "windows": ["permissions"],
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "allow-watch-permission-assist",
+    "allow-begin-permission-assist",
+    "allow-recheck-permission",
+    "allow-set-drag-source-rect",
+    "allow-fit-permissions-window",
+    "allow-close-permissions-window",
+    "allow-open-shortcut-settings"
+  ]
+}
