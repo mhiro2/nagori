@@ -28,6 +28,20 @@ pub const RESTORE_TARGET_EXPECTED: bool = cfg!(any(target_os = "macos", target_o
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PaletteTicket(u64);
 
+impl PaletteTicket {
+    /// The showing's number, which the palette learns when it is shown
+    /// (`current_palette_session`) and which ties a paste failure notice or a
+    /// placement request back to the showing it belongs to.
+    pub const fn id(self) -> u64 {
+        self.0
+    }
+
+    /// The ticket for the showing the palette names by [`Self::id`].
+    pub const fn from_id(id: u64) -> Self {
+        Self(id)
+    }
+}
+
 /// The showing a [`PaletteTicket`] belongs to is no longer the open one: the
 /// palette was dismissed, or dismissed and shown again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

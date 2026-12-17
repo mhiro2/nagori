@@ -27,6 +27,7 @@ import {
   isPaletteSessionCurrent,
   paletteSessionToken,
   runSessionEndingAction,
+  showingNumber,
 } from './paletteSession.svelte';
 import { clearPasteDiagnostics } from './pasteDiagnostics.svelte';
 import {
@@ -101,7 +102,7 @@ const pasteEntryId = async (id: string, format?: PasteFormat): Promise<void> => 
   // the paste doesn't land a runQuery against the now-hidden webview.
   cancelPendingQuery();
   try {
-    await runSessionEndingAction(() => pasteEntryCmd(id, format));
+    await runSessionEndingAction((session) => pasteEntryCmd(id, format, session));
     // A clean paste makes any prior failure diagnostic stale — drop the
     // StatusBar chip so it doesn't linger across a now-working paste.
     clearPasteDiagnostics();
@@ -192,7 +193,9 @@ export const confirmPasteFormat = async (option: PasteOption | undefined): Promi
   }
   cancelPendingQuery();
   try {
-    await runSessionEndingAction(() => pasteEntryRepresentationCmd(targetId, option.mime));
+    await runSessionEndingAction((session) =>
+      pasteEntryRepresentationCmd(targetId, option.mime, session),
+    );
     clearPasteDiagnostics();
   } catch (err) {
     reportSessionEndingFailure(err);
@@ -214,7 +217,7 @@ export const copySelection = async (): Promise<void> => {
   // the IPC so the throttled search can't fire post-hide.
   cancelPendingQuery();
   try {
-    await runSessionEndingAction(() => copyEntryCmd(target.id));
+    await runSessionEndingAction((session) => copyEntryCmd(target.id, session));
   } catch (err) {
     reportSessionEndingFailure(err);
   }
@@ -392,7 +395,7 @@ const runBulkAction = async (
 // The combined copy / paste join the selection in the chosen order with the
 // chosen separator (see `combine.svelte`).
 const copyCombined = (ids: string[]): Promise<void> =>
-  copyEntriesCombinedCmd(orderForCombine(ids), combineState.separator);
+  copyEntriesCombinedCmd(orderForCombine(ids), combineState.separator, showingNumber());
 
 // Joined like the combined copy, then pasted into the app the palette came
 // from. Ends the palette session like a single paste, so the selection is
@@ -406,8 +409,8 @@ const pasteCombined = async (ids: string[]): Promise<void> => {
   cancelPendingQuery();
   const showing = currentShowing();
   try {
-    await runSessionEndingAction(() =>
-      pasteEntriesCombinedCmd(orderForCombine(ids), combineState.separator),
+    await runSessionEndingAction((session) =>
+      pasteEntriesCombinedCmd(orderForCombine(ids), combineState.separator, session),
     );
     clearPasteDiagnostics();
     // A success that comes back once the palette was shown again belongs to
@@ -445,7 +448,7 @@ export const copyEntryById = async (id: string): Promise<void> => {
   // before the IPC so it can't fire a query post-hide.
   cancelPendingQuery();
   try {
-    await runSessionEndingAction(() => copyEntryCmd(id));
+    await runSessionEndingAction((session) => copyEntryCmd(id, session));
   } catch (err) {
     reportSessionEndingFailure(err);
   }
@@ -460,7 +463,7 @@ export const copyEntryKeepingPalette = async (id: string): Promise<boolean> => {
   if (!isTauri()) return false;
   const queryBeforeAction = searchState.query;
   try {
-    await copyEntryInPlaceCmd(id);
+    await copyEntryInPlaceCmd(id, showingNumber());
   } catch (err) {
     // The palette was dismissed before the copy landed: nothing to report.
     if (isCancelledError(err)) return false;

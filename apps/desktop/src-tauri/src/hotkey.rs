@@ -406,7 +406,12 @@ pub(crate) fn dispatch_secondary_hotkey(handle: &tauri::AppHandle, action: Secon
                         // than the raw `AppError` Display.
                         let reason = commands::paste_failure_reason(&err);
                         let cmd_err: crate::error::CommandError = err.into();
-                        commands::emit_paste_failed_with_reason(&app, &cmd_err.message, &reason);
+                        commands::emit_paste_failed_with_reason(
+                            &app,
+                            &cmd_err.message,
+                            &reason,
+                            None,
+                        );
                     }
                 }
             }

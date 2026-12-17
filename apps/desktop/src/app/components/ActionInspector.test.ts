@@ -482,7 +482,10 @@ describe('ActionInspector', () => {
     await user.clear(editor);
     await user.type(editor, 'SELECT * FROM t WHERE id = 42');
     await user.click(getByRole('button', { name: /^Paste$/ }));
-    expect(pasteTextFromPalette).toHaveBeenLastCalledWith('SELECT * FROM t WHERE id = 42');
+    expect(pasteTextFromPalette).toHaveBeenLastCalledWith(
+      'SELECT * FROM t WHERE id = 42',
+      undefined,
+    );
     expect(updateEntryText).not.toHaveBeenCalled();
 
     await user.click(getByTestId('action-update-entry'));
@@ -554,7 +557,7 @@ describe('ActionInspector', () => {
     expect(recognizeImageText).toHaveBeenCalledWith('entry-id');
     expect(getByTestId('action-result').textContent).toBe('error: connection refused');
     await user.click(getByRole('button', { name: /^Copy$/ }));
-    expect(copyTextFromPalette).toHaveBeenLastCalledWith('error: connection refused');
+    expect(copyTextFromPalette).toHaveBeenLastCalledWith('error: connection refused', undefined);
 
     // An image with no text says so instead of showing an empty result.
     expect(reloadPreview).not.toHaveBeenCalled();
@@ -636,9 +639,9 @@ describe('ActionInspector', () => {
       expect(queryByRole('button', { name: 'Save as new entry' })).toBeNull();
 
       await user.click(getByRole('button', { name: /^Copy$/ }));
-      expect(copyTextFromPalette).toHaveBeenLastCalledWith(editor.value);
+      expect(copyTextFromPalette).toHaveBeenLastCalledWith(editor.value, undefined);
       await user.click(getByRole('button', { name: /^Paste$/ }));
-      expect(pasteTextFromPalette).toHaveBeenLastCalledWith(editor.value);
+      expect(pasteTextFromPalette).toHaveBeenLastCalledWith(editor.value, undefined);
       expect(updateEntryText).not.toHaveBeenCalled();
       expect(saveAiResult).not.toHaveBeenCalled();
     });
@@ -807,10 +810,10 @@ describe('ActionInspector', () => {
       const copy = new Event('copy', { bubbles: true, cancelable: true });
       editor.dispatchEvent(copy);
       expect(copy.defaultPrevented).toBe(true);
-      expect(copyTextFromPalette).toHaveBeenLastCalledWith('Ada');
+      expect(copyTextFromPalette).toHaveBeenLastCalledWith('Ada', undefined);
       editor.setSelectionRange(0, 3);
       editor.dispatchEvent(new Event('cut', { bubbles: true, cancelable: true }));
-      expect(copyTextFromPalette).toHaveBeenLastCalledWith('Hi ');
+      expect(copyTextFromPalette).toHaveBeenLastCalledWith('Hi ', undefined);
       await flush();
       expect(editor.value).toBe('Ada!');
     });
@@ -1399,7 +1402,7 @@ describe('ActionInspector', () => {
 
     expect(await findByRole('button', { name: /^Copied$/ })).toBeTruthy();
     expect(queryByRole('alert')).toBeNull();
-    expect(writeText).toHaveBeenLastCalledWith('result body');
+    expect(writeText).toHaveBeenLastCalledWith('result body', undefined);
   });
 
   it('keeps the result visible after a save failure and allows saving it again', async () => {
@@ -1495,7 +1498,7 @@ describe('ActionInspector', () => {
     await user.click(getByRole('button', { name: /^Copy$/ }));
     await flush();
 
-    expect(copyTextFromPalette).toHaveBeenLastCalledWith('result body');
+    expect(copyTextFromPalette).toHaveBeenLastCalledWith('result body', undefined);
     expect(queryByRole('alert')).toBeNull();
   });
 
@@ -1553,9 +1556,9 @@ describe('ActionInspector', () => {
     expect(getByTestId('action-result').textContent).toBe('result body');
 
     await user.click(getByRole('button', { name: /^Copy$/ }));
-    expect(copyTextFromPalette).toHaveBeenLastCalledWith('result body');
+    expect(copyTextFromPalette).toHaveBeenLastCalledWith('result body', undefined);
     await user.click(getByRole('button', { name: /^Paste$/ }));
-    expect(pasteTextFromPalette).toHaveBeenLastCalledWith('result body');
+    expect(pasteTextFromPalette).toHaveBeenLastCalledWith('result body', undefined);
     expect(saveAiResult).not.toHaveBeenCalled();
   });
 

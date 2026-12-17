@@ -46,6 +46,7 @@ fn main() {
             "open_palette",
             "close_palette",
             "fit_palette_height",
+            "current_palette_session",
             "paste_entry_from_palette",
             "paste_entry_representation_from_palette",
             "list_paste_options",

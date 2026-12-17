@@ -125,7 +125,7 @@ describe('confirmSelection', () => {
   it('pastes the current selection through the palette command (honouring auto-paste)', async () => {
     vi.mocked(pasteEntryFromPalette).mockResolvedValue();
     await confirmSelection();
-    expect(pasteEntryFromPalette).toHaveBeenCalledWith('r1', undefined);
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('r1', undefined, undefined);
   });
 
   it('records an errorMessage when the paste command rejects', async () => {
@@ -161,7 +161,7 @@ describe('confirmClickedEntry', () => {
     searchState.results = [result({ id: 'a' }), result({ id: 'b' })];
     searchState.query = 'typed-but-not-searched';
     await confirmClickedEntry('b');
-    expect(pasteEntryFromPalette).toHaveBeenCalledWith('b', undefined);
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('b', undefined, undefined);
     expect(searchClipboard).not.toHaveBeenCalled();
   });
 
@@ -200,7 +200,7 @@ describe('selection-based actions during a refresh', () => {
     const refresh = runQuery('');
     await confirmSelection();
     await refresh;
-    expect(pasteEntryFromPalette).toHaveBeenCalledWith('b', undefined);
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('b', undefined, undefined);
   });
 
   it('targets the new list when a filter changed and its results had not landed', async () => {
@@ -238,7 +238,7 @@ describe('selection-based actions during a refresh', () => {
     searchState.query = 'x';
     refreshReturning('x1');
     await confirmSelection();
-    expect(pasteEntryFromPalette).toHaveBeenCalledWith('x1', undefined);
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('x1', undefined, undefined);
   });
 });
 
@@ -266,7 +266,7 @@ describe('confirmSelectionWithAlternateFormat', () => {
     vi.mocked(pasteEntryFromPalette).mockResolvedValue();
     await confirmSelectionWithAlternateFormat();
     expect(pasteFormatPickerState.open).toBe(false);
-    expect(pasteEntryFromPalette).toHaveBeenCalledWith('r1', undefined);
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('r1', undefined, undefined);
   });
 
   it('falls back to the plain alternate paste when listing options fails', async () => {
@@ -302,7 +302,7 @@ describe('confirmPasteFormat', () => {
     vi.mocked(pasteEntryFromPalette).mockResolvedValue();
     await confirmPasteFormat(undefined);
     // "Keep original" changes only the format; the backend applies auto-paste settings.
-    expect(pasteEntryFromPalette).toHaveBeenCalledWith('r1', 'preserve');
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('r1', 'preserve', undefined);
     expect(pasteEntryRepresentationFromPalette).not.toHaveBeenCalled();
     expect(pasteFormatPickerState.open).toBe(false);
   });
@@ -310,7 +310,7 @@ describe('confirmPasteFormat', () => {
   it('pastes exactly the chosen representation and closes the picker', async () => {
     vi.mocked(pasteEntryRepresentationFromPalette).mockResolvedValue();
     await confirmPasteFormat({ mime: 'image/png', category: 'image' });
-    expect(pasteEntryRepresentationFromPalette).toHaveBeenCalledWith('r1', 'image/png');
+    expect(pasteEntryRepresentationFromPalette).toHaveBeenCalledWith('r1', 'image/png', undefined);
     expect(pasteFormatPickerState.open).toBe(false);
   });
 
@@ -327,7 +327,7 @@ describe('copySelection', () => {
     searchState.selectedIndex = 1;
     vi.mocked(copyEntryFromPalette).mockResolvedValue();
     await copySelection();
-    expect(copyEntryFromPalette).toHaveBeenCalledWith('b');
+    expect(copyEntryFromPalette).toHaveBeenCalledWith('b', undefined);
     expect(searchState.errorMessage).toBeUndefined();
   });
 
@@ -500,7 +500,7 @@ describe('multi-select bulk actions', () => {
     toggleMultiSelect('a');
     vi.mocked(copyEntriesCombined).mockResolvedValue();
     await copyMultiSelection();
-    expect(copyEntriesCombined).toHaveBeenCalledWith(['a', 'c'], 'newline');
+    expect(copyEntriesCombined).toHaveBeenCalledWith(['a', 'c'], 'newline', undefined);
   });
 
   it('joins in the chosen order with the chosen separator', async () => {
@@ -511,7 +511,7 @@ describe('multi-select bulk actions', () => {
     setCombineSeparator('blank_line');
     vi.mocked(copyEntriesCombined).mockResolvedValue();
     await copyMultiSelection();
-    expect(copyEntriesCombined).toHaveBeenCalledWith(['c', 'a'], 'blank_line');
+    expect(copyEntriesCombined).toHaveBeenCalledWith(['c', 'a'], 'blank_line', undefined);
   });
 
   it('drops a combined paste whose selection changed while it waited', async () => {
@@ -542,7 +542,7 @@ describe('multi-select bulk actions', () => {
     toggleMultiSelect('a');
     vi.mocked(pasteEntriesCombined).mockResolvedValue();
     await pasteMultiSelection();
-    expect(pasteEntriesCombined).toHaveBeenCalledWith(['a', 'b'], 'newline');
+    expect(pasteEntriesCombined).toHaveBeenCalledWith(['a', 'b'], 'newline', undefined);
     expect(multiSelectState.selected.size).toBe(0);
   });
 
@@ -734,7 +734,7 @@ describe('copyEntryKeepingPalette', () => {
   it('copies in place, leaving the palette session open', async () => {
     vi.mocked(copyEntryInPalette).mockResolvedValue();
     await expect(copyEntryKeepingPalette('r1')).resolves.toBe(true);
-    expect(copyEntryInPalette).toHaveBeenCalledWith('r1');
+    expect(copyEntryInPalette).toHaveBeenCalledWith('r1', undefined);
     expect(copyEntryFromPalette).not.toHaveBeenCalled();
   });
 
@@ -761,13 +761,13 @@ describe('explicit-target context-menu wrappers', () => {
     searchState.results = [result({ id: 'other' })];
     searchState.selectedIndex = 0;
     await copyEntryById('r1');
-    expect(copyEntryFromPalette).toHaveBeenCalledWith('r1');
+    expect(copyEntryFromPalette).toHaveBeenCalledWith('r1', undefined);
   });
 
   it('pasteEntryById pastes the given id honouring auto-paste (no forced synthesis)', async () => {
     vi.mocked(pasteEntryFromPalette).mockResolvedValue();
     await pasteEntryById('r1');
-    expect(pasteEntryFromPalette).toHaveBeenCalledWith('r1', undefined);
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('r1', undefined, undefined);
   });
 
   it('openPasteFormatPickerFor opens the picker against the given id', async () => {
@@ -831,14 +831,14 @@ describe('explicit-target context-menu wrappers', () => {
     toggleMultiSelect('x');
     vi.mocked(copyEntriesCombined).mockResolvedValue();
     await copyEntriesByIds(['a', 'b']);
-    expect(copyEntriesCombined).toHaveBeenCalledWith(['a', 'b'], 'newline');
+    expect(copyEntriesCombined).toHaveBeenCalledWith(['a', 'b'], 'newline', undefined);
   });
 
   it('pasteEntriesByIds pastes exactly the given ids joined', async () => {
     searchState.results = [result({ id: 'a' }), result({ id: 'b' })];
     vi.mocked(pasteEntriesCombined).mockResolvedValue();
     await pasteEntriesByIds(['a', 'b']);
-    expect(pasteEntriesCombined).toHaveBeenCalledWith(['a', 'b'], 'newline');
+    expect(pasteEntriesCombined).toHaveBeenCalledWith(['a', 'b'], 'newline', undefined);
   });
 
   it('deleteEntriesByIds bulk-deletes the given ids and clears the multi-selection', async () => {

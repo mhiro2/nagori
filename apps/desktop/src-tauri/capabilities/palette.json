@@ -9,6 +9,7 @@
     "allow-list-source-apps",
     "allow-close-palette",
     "allow-fit-palette-height",
+    "allow-current-palette-session",
     "allow-hide-palette",
     "allow-open-settings",
     "allow-open-permissions-window",

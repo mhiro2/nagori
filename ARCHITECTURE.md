@@ -2095,11 +2095,15 @@ not duplicate runtime logic.
   (`combineCounts`), a bulk delete the whole selection; with nothing
   joinable, or a join the preview says is too large, paste and copy are
   disabled everywhere (footer, keys, right-click menu) with the reason in the
-  user's language, and the message goes away with the selection. The
+  user's language, and the message goes away with the selection. A bulk
+  action acts on the selection as it stood at the key press: if it changed
+  while the action waited for a search, the action is dropped with a note. The
   right-click menu on a selection acts on the rows it was opened for; if any
   of them left the list before a paste, copy or delete runs, the action is
   dropped with a note rather than run on what remains. The preview is keyed to
-  the selection, order, separator and entry size limit. The preview
+  the selection, order, separator and entry size limit, and asked again when
+  the list refreshes (a selected body may have been edited), keeping the
+  previous answer on screen until the new one arrives. The preview
   pane gives way to the combined preview: the daemon's own join
   (`preview_entries_combined`, sharing `walk_combined` with the copy, read
   only, the first 4,000 characters with line breaks and indentation as
@@ -2262,7 +2266,23 @@ not duplicate runtime logic.
   action counts as an ending once its IPC succeeds, or when the backend's
   `paste_failed` event — sent only after the palette hid and the copy landed —
   arrives while one is in flight; a bare rejection (a copy that failed before
-  the hide, or one the user clicked away from) does not, so it resumes. Either
+  the hide, or one the user clicked away from) does not, so it resumes. An
+  action's result only speaks for the showing it started in: reopening while
+  one is still running (a paste waiting out its delay after the hide) starts
+  fresh, and that action's late result no longer decides the reopen after
+  that. The showing's identity is the backend's palette session number
+  (`PaletteTicket::id`), which the palette learns on each show
+  (`current_palette_session`): `paste_failed` notices carry the number of the
+  showing their paste started in, so a late notice from an earlier showing is
+  not taken for the current one. The same number travels with every palette
+  copy and paste command, and the backend drops one whose showing is no longer
+  the open one, so a request still on its way when the palette was dismissed
+  and shown again never acts for the new showing; a failure that comes back
+  after the palette was shown again is reported as cancelled, not in the new
+  showing's status bar. Escape and the close action let go of the actions
+  still running (the backend drops them), so the next opening resumes; a
+  click away cannot be told from the hide after a paste and keeps the fresh
+  rule. Either
   way focus lands in the search box and the cursor on the first row with the
   list scrolled to the top: the entries copied since the last showing are the
   likeliest target, while the row highlighted back then has been pushed down by

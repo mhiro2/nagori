@@ -40,6 +40,16 @@ pub fn toggle_palette(state: State<'_, AppState>, window: WebviewWindow) -> Comm
     }
 }
 
+/// The number of the palette showing on screen (`PaletteTicket::id`), or
+/// `None` while the palette is not open. The palette learns it each time it is
+/// shown and uses it to tie its pastes, the failure notices they raise and its
+/// placement requests to that one showing.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+pub fn current_palette_session(state: State<'_, AppState>) -> Option<u64> {
+    state.palette_ticket().map(crate::state::PaletteTicket::id)
+}
+
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
 pub fn hide_palette(window: WebviewWindow, state: State<'_, AppState>) -> CommandResult<()> {

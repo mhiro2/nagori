@@ -20,7 +20,11 @@
     hotkeyFailureState,
     startHotkeyFailureWatcher,
   } from './stores/hotkeyFailure.svelte';
-  import { endPaletteSession, noteActionEndedAfterHide } from './stores/paletteSession.svelte';
+  import {
+    dismissPaletteSession,
+    endPaletteSession,
+    noteActionEndedAfterHide,
+  } from './stores/paletteSession.svelte';
   import {
     clearPasteDiagnostics,
     normalizePasteReason,
@@ -74,7 +78,7 @@
     // An action still waiting on its search (Enter pressed just before
     // Escape) belongs to this showing; end it so the action gives up instead
     // of pasting or deleting once the palette is gone.
-    endPaletteSession();
+    dismissPaletteSession();
     // Drop any debounced keystroke before hiding — the timer would
     // otherwise fire ~80 ms later against a closed palette and clobber
     // `searchState.results` while the next invocation is being primed.
@@ -160,40 +164,42 @@
     // indicator covers that case, so a toast would just double up (§3.4).
     // A failure while the grant IS in place (e.g. the target app rejected
     // the synthetic paste) is genuinely unexpected and still toasts.
-    const offPasteFailed = subscribe<{ error?: string; reason?: string; tool?: string }>(
-      TAURI_EVENTS.pasteFailed,
-      (payload) => {
-        const reason = normalizePasteReason(payload?.reason);
-        const message = payload?.error ?? messages().toasts.autoPasteFailedFallback;
-        // Only classified auto-paste-synthesis failures carry a `reason` and
-        // earn a persistent StatusBar diagnostic chip. Reason-less events are
-        // copy / settings failures where the clipboard was never updated — they
-        // toast (so the hidden palette's error still surfaces) but leave no
-        // chip, since "copy succeeded — paste manually" would be wrong there.
-        if (payload?.reason !== undefined) {
-          const failure = {
-            reason,
-            message,
-            ...(payload?.tool !== undefined ? { tool: payload.tool } : {}),
-          };
-          recordPasteFailure(failure);
-          noteActionEndedAfterHide();
-          // The palette has usually hidden by now (it hides before the
-          // synthesised keystroke), so a chip or toast would wait for the next
-          // open. An OS notification reaches the user where they are without
-          // taking focus from the app they were pasting into.
-          if (!document.hasFocus()) {
-            const status = messages().status;
-            void notifyPasteFailure(
-              pasteFailureTitle(failure, status),
-              pasteFailureHint(failure, status),
-            ).catch(() => {});
-          }
+    const offPasteFailed = subscribe<{
+      error?: string;
+      reason?: string;
+      tool?: string;
+      session?: number;
+    }>(TAURI_EVENTS.pasteFailed, (payload) => {
+      const reason = normalizePasteReason(payload?.reason);
+      const message = payload?.error ?? messages().toasts.autoPasteFailedFallback;
+      // Only classified auto-paste-synthesis failures carry a `reason` and
+      // earn a persistent StatusBar diagnostic chip. Reason-less events are
+      // copy / settings failures where the clipboard was never updated — they
+      // toast (so the hidden palette's error still surfaces) but leave no
+      // chip, since "copy succeeded — paste manually" would be wrong there.
+      if (payload?.reason !== undefined) {
+        const failure = {
+          reason,
+          message,
+          ...(payload?.tool !== undefined ? { tool: payload.tool } : {}),
+        };
+        recordPasteFailure(failure);
+        noteActionEndedAfterHide(payload.session);
+        // The palette has usually hidden by now (it hides before the
+        // synthesised keystroke), so a chip or toast would wait for the next
+        // open. An OS notification reaches the user where they are without
+        // taking focus from the app they were pasting into.
+        if (!document.hasFocus()) {
+          const status = messages().status;
+          void notifyPasteFailure(
+            pasteFailureTitle(failure, status),
+            pasteFailureHint(failure, status),
+          ).catch(() => {});
         }
-        if (shouldSuppressPasteToast(reason)) return;
-        pasteFailureMessage = message;
-      },
-    );
+      }
+      if (shouldSuppressPasteToast(reason)) return;
+      pasteFailureMessage = message;
+    });
     // A copy the built-in secret policy refused to store never reaches the
     // history, so the palette would otherwise show nothing changed. Record the
     // classified notice so the StatusBar can leave a chip explaining the copy

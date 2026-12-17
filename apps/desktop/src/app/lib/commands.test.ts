@@ -93,19 +93,19 @@ describe('command wrappers', () => {
       name: 'pasteEntryFromPalette',
       run: () => commands.pasteEntryFromPalette('e'),
       cmd: 'paste_entry_from_palette',
-      args: { entryId: 'e', format: undefined },
+      args: { entryId: 'e', format: undefined, session: null },
     },
     {
       name: 'pasteEntryFromPalette (plain text)',
       run: () => commands.pasteEntryFromPalette('e', 'plain_text'),
       cmd: 'paste_entry_from_palette',
-      args: { entryId: 'e', format: 'plain_text' },
+      args: { entryId: 'e', format: 'plain_text', session: null },
     },
     {
       name: 'pasteEntryRepresentationFromPalette',
       run: () => commands.pasteEntryRepresentationFromPalette('e', 'image/png'),
       cmd: 'paste_entry_representation_from_palette',
-      args: { entryId: 'e', mime: 'image/png' },
+      args: { entryId: 'e', mime: 'image/png', session: null },
     },
     {
       name: 'listPasteOptions',
@@ -117,7 +117,7 @@ describe('command wrappers', () => {
       name: 'copyEntryFromPalette',
       run: () => commands.copyEntryFromPalette('e'),
       cmd: 'copy_entry_from_palette',
-      args: { entryId: 'e' },
+      args: { entryId: 'e', session: null },
     },
     {
       name: 'getEntryPreview',
@@ -153,13 +153,13 @@ describe('command wrappers', () => {
       name: 'copyEntriesCombined',
       run: () => commands.copyEntriesCombined(['a', 'b'], 'newline'),
       cmd: 'copy_entries_combined',
-      args: { ids: ['a', 'b'], separator: 'newline' },
+      args: { ids: ['a', 'b'], separator: 'newline', session: null },
     },
     {
       name: 'pasteEntriesCombined',
       run: () => commands.pasteEntriesCombined(['b', 'a'], 'space'),
       cmd: 'paste_entries_combined',
-      args: { ids: ['b', 'a'], separator: 'space' },
+      args: { ids: ['b', 'a'], separator: 'space', session: null },
     },
     {
       name: 'pinEntry',

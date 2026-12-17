@@ -37,7 +37,7 @@
   } from '../stores/combine.svelte';
   import { entryContextMenuState, openEntryContextMenu } from '../stores/entryContextMenu.svelte';
   import {
-    endPaletteSession,
+    dismissPaletteSession,
     setFiltersRetained,
     takeReopenMode,
   } from '../stores/paletteSession.svelte';
@@ -816,7 +816,7 @@
           // typed milliseconds before Escape lands a `runQuery` against
           // the now-hidden window. For the same reason it ends the session
           // here, so an action still waiting on its search gives up.
-          endPaletteSession();
+          dismissPaletteSession();
           cancelPendingQuery();
           void closePalette();
         }
