@@ -83,8 +83,13 @@
     // app and match reason to the pane instead of shrinking the content.
     compact?: boolean | undefined;
     // Some row is multi-selected. Only then does the row reserve the leading
-    // check-mark column, so the content gets that width back otherwise.
+    // checkbox column, so the content gets that width back otherwise.
     multiActive?: boolean | undefined;
+    // The row's checkbox was clicked: add the row to the multi-selection or
+    // take it out, without pasting. Before any row is selected the checkbox
+    // shows over the source icon of the hovered row, so a mouse user finds
+    // multi-select without knowing the modifier click.
+    onToggleMulti?: ((index: number) => void) | undefined;
   };
 
   const {
@@ -101,6 +106,7 @@
     locked = false,
     compact = false,
     multiActive = false,
+    onToggleMulti = () => {},
   }: Props = $props();
 
   const t = $derived(messages());
@@ -219,8 +225,25 @@
   class="result-row"
   class:selected
   class:locked
+  class:multi={multiActive}
   oncontextmenu={(event) => onContextMenu(index, event)}
 >
+  <!-- A sibling of the row button (no button-in-button), like the pin toggle,
+       so a click selects the row for bulk actions instead of pasting it. -->
+  <button
+    type="button"
+    class="multi-toggle"
+    class:on={marked}
+    data-testid="row-multi-toggle"
+    disabled={locked}
+    tabindex="-1"
+    aria-pressed={marked}
+    aria-label={marked ? t.palette.multiSelect.remove : t.palette.multiSelect.add}
+    use:tooltip={marked ? t.palette.multiSelect.remove : t.palette.multiSelect.add}
+    onmousemove={(event) => onHover(index, event)}
+    onclick={() => onToggleMulti(index)}
+    >{#if marked}<Icon name="check" size={12} />{/if}</button
+  >
   <button
     bind:this={itemEl}
     type="button"
@@ -239,11 +262,6 @@
     onmousemove={(event) => onHover(index, event)}
     onclick={(event) => onConfirm(index, event)}
   >
-    {#if multiActive}
-      <span class="multi-mark" class:on={marked} aria-hidden="true"
-        >{#if marked}<Icon name="check" size={12} />{/if}</span
-      >
-    {/if}
     {#snippet kindGlyph()}
       <span class="lead-glyph" data-testid="row-kind-icon" data-icon={leadIcon}
         ><Icon name={leadIcon} size={14} /></span
@@ -475,20 +493,55 @@
   .result-row.selected:hover .pin-toggle:hover {
     opacity: 1;
   }
-  .multi-mark {
-    flex: none;
+  /* Before anything is selected the checkbox sits over the source icon and
+     shows only on the hovered selected row (the same stale-hover guard as the
+     pin toggle), taking the icon's place so the row never shifts. Once a row
+     is selected every row reserves a leading column for it. */
+  .result-row {
+    position: relative;
+  }
+  .multi-toggle {
+    position: absolute;
+    top: 50%;
+    left: calc(0.5rem + 3px);
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: center;
     width: 16px;
     height: 16px;
+    padding: 0;
     border: 1.5px solid var(--border-strong, rgba(255, 255, 255, 0.24));
     border-radius: 4px;
+    background: transparent;
+    color: var(--accent-fg, #14161a);
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-50%);
   }
-  .multi-mark.on {
+  .result-row.selected:hover:not(.locked) .multi-toggle {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .result-row.selected:hover:not(.locked):not(.multi) .lead {
+    visibility: hidden;
+  }
+  .result-row.multi .multi-toggle {
+    position: static;
+    flex: none;
+    align-self: center;
+    margin-left: 0.5rem;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+  .result-row.locked .multi-toggle {
+    pointer-events: none;
+  }
+  .multi-toggle.on {
     border-color: var(--accent, #6c8dff);
     background: var(--accent, #6c8dff);
-    color: var(--accent-fg, #14161a);
   }
   /* The leading column: one 22px slot for the picture, swatch, source-app
      icon, or kind glyph, so the text always starts at the same x. */

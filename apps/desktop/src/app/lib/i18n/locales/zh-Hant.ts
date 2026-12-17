@@ -23,6 +23,10 @@ export const zhHant: Messages = {
     fallback: '(Tauri 執行階段未啟動) 最近複製的項目將在此顯示。',
     screenshotBadge: '螢幕截圖',
     selectionLeftList: '所選項目已不在清單中，因此未執行任何動作。請重新選擇項目。',
+    multiSelect: {
+      add: '加入選取',
+      remove: '移出選取',
+    },
     pinnedSection: {
       title: '已釘選',
       history: '歷史記錄',
@@ -194,6 +198,7 @@ export const zhHant: Messages = {
     fullHistorySearch: '全部紀錄搜尋',
     combinedCopyHint: '複製的內容會合併後儲存為新項目',
     clearSelection: '取消選取',
+    selectionLimit: (n) => `一次最多可選取 ${n.toLocaleString('zh-Hant')} 個項目`,
     selectionCleared: '已取消選取',
     autoPasteOff: '自動貼上已關閉 — 未授予 Accessibility',
     autoPasteOffShort: '⚠ 自動貼上已關閉',
@@ -336,6 +341,9 @@ export const zhHant: Messages = {
     copyAs: '選擇格式複製…',
     pin: '釘選',
     unpin: '取消釘選',
+    addToSelection: '加入選取',
+    removeFromSelection: '移出選取',
+    clearSelection: '取消選取',
     actions: '動作…',
     delete: '刪除',
   },

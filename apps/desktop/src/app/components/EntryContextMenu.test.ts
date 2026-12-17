@@ -29,12 +29,20 @@ import {
   pasteEntryById,
   togglePinEntry,
 } from '../stores/searchActions';
+import {
+  clearMultiSelect,
+  multiSelectState,
+  toggleMultiSelect,
+} from '../stores/searchMultiSelect.svelte';
+import { searchState } from '../stores/searchQuery.svelte';
 import { settingsState } from '../stores/settings.svelte';
+import { sampleSearchResult } from '../test-helpers/fixtures';
 import EntryContextMenu from './EntryContextMenu.svelte';
 
 afterEach(() => {
   cleanup();
   closeEntryContextMenu();
+  clearMultiSelect();
 });
 
 beforeEach(() => {
@@ -54,7 +62,7 @@ describe('EntryContextMenu (single target)', () => {
 
   it('renders the full per-entry surface', () => {
     const { getByTestId } = render(EntryContextMenu, { props: { onOpenActions: vi.fn() } });
-    for (const key of ['paste', 'copy', 'pasteAs', 'pin', 'actions', 'delete']) {
+    for (const key of ['paste', 'copy', 'pasteAs', 'pin', 'addToSelection', 'actions', 'delete']) {
       expect(getByTestId(`context-menu-${key}`)).toBeTruthy();
     }
   });
@@ -135,6 +143,34 @@ describe('EntryContextMenu (single target)', () => {
     expect(entryContextMenuState.open).toBe(false);
   });
 
+  it('adds the captured row to the multi-selection', async () => {
+    searchState.results = [sampleSearchResult({ id: 'r1' })];
+    const user = userEvent.setup();
+    const { getByTestId } = render(EntryContextMenu, { props: { onOpenActions: vi.fn() } });
+    await user.click(getByTestId('context-menu-addToSelection'));
+    expect([...multiSelectState.selected]).toEqual(['r1']);
+  });
+
+  it('offers to leave the selection when the row is the whole selection', async () => {
+    searchState.results = [sampleSearchResult({ id: 'r1' })];
+    toggleMultiSelect('r1');
+    const user = userEvent.setup();
+    const { getByTestId, queryByTestId } = render(EntryContextMenu, {
+      props: { onOpenActions: vi.fn() },
+    });
+    expect(queryByTestId('context-menu-addToSelection')).toBeNull();
+    await user.click(getByTestId('context-menu-removeFromSelection'));
+    expect(multiSelectState.selected.size).toBe(0);
+  });
+
+  it('does not select a row that left the list while the menu was open', async () => {
+    searchState.results = [];
+    const user = userEvent.setup();
+    const { getByTestId } = render(EntryContextMenu, { props: { onOpenActions: vi.fn() } });
+    await user.click(getByTestId('context-menu-addToSelection'));
+    expect(multiSelectState.selected.size).toBe(0);
+  });
+
   it('pin toggles from the captured pinned state', async () => {
     const user = userEvent.setup();
     const { getByTestId } = render(EntryContextMenu, { props: { onOpenActions: vi.fn() } });
@@ -211,6 +247,14 @@ describe('EntryContextMenu (multi target)', () => {
     expect(queryByTestId('context-menu-pasteAs')).toBeNull();
     expect(queryByTestId('context-menu-pin')).toBeNull();
     expect(queryByTestId('context-menu-actions')).toBeNull();
+  });
+
+  it('offers leaving the multi-selection', async () => {
+    toggleMultiSelect('a');
+    const user = userEvent.setup();
+    const { getByTestId } = render(EntryContextMenu, { props: { onOpenActions: vi.fn() } });
+    await user.click(getByTestId('context-menu-clearSelection'));
+    expect(multiSelectState.selected.size).toBe(0);
   });
 
   it('copy routes to the combined-copy bulk action with the captured ids', async () => {

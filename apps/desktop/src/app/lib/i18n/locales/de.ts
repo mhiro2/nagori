@@ -27,6 +27,10 @@ export const de: Messages = {
     screenshotBadge: 'Screenshot',
     selectionLeftList:
       'Der ausgewählte Eintrag ist nicht mehr in der Liste, daher wurde nichts ausgeführt. Wähle erneut einen Eintrag.',
+    multiSelect: {
+      add: 'Auswählen',
+      remove: 'Auswahl aufheben',
+    },
     pinnedSection: {
       title: 'Angeheftet',
       history: 'Verlauf',
@@ -217,6 +221,7 @@ export const de: Messages = {
     fullHistorySearch: 'Suche im gesamten Verlauf',
     combinedCopyHint: 'Die kopierten Zeilen werden verbunden und als neuer Eintrag gespeichert',
     clearSelection: 'Auswahl aufheben',
+    selectionLimit: (n) => `Höchstens ${n.toLocaleString('de')} Einträge gleichzeitig auswählbar`,
     selectionCleared: 'Auswahl aufgehoben',
     autoPasteOff: 'Auto-Einfügen aus — Accessibility nicht erteilt',
     autoPasteOffShort: '⚠ Auto-Einfügen aus',
@@ -369,6 +374,9 @@ export const de: Messages = {
     copyAs: 'Kopieren als…',
     pin: 'Anheften',
     unpin: 'Lösen',
+    addToSelection: 'Auswählen',
+    removeFromSelection: 'Auswahl aufheben',
+    clearSelection: 'Auswahl aufheben',
     actions: 'Aktionen…',
     delete: 'Löschen',
   },

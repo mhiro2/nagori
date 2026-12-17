@@ -485,6 +485,18 @@ describe('multi-select bulk actions', () => {
     expect(copyEntriesCombined).toHaveBeenCalledWith(['a', 'c']);
   });
 
+  it('never reaches a selected entry that is no longer listed', async () => {
+    searchState.results = [result({ id: 'a' }), result({ id: 'gone' })];
+    toggleMultiSelect('a');
+    toggleMultiSelect('gone');
+    // The entry left the list without a reconcile (e.g. the set was set up
+    // from a stale row); the bulk delete must still only touch listed rows.
+    searchState.results = [result({ id: 'a' })];
+    vi.mocked(deleteEntries).mockResolvedValue(1);
+    await deleteMultiSelection();
+    expect(deleteEntries).toHaveBeenCalledWith(['a']);
+  });
+
   it('clears the multi-select set after a successful bulk copy', async () => {
     searchState.results = [result({ id: 'a' }), result({ id: 'b' })];
     toggleMultiSelect('a');

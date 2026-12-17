@@ -17,6 +17,7 @@
     onConfirm: (index: number, event?: MouseEvent) => void;
     onTogglePin?: (index: number) => void;
     onContextMenu?: (index: number, event: MouseEvent) => void;
+    onToggleMulti?: (index: number) => void;
     multiSelected?: ReadonlySet<string>;
     emptyMessage?: string;
     // The action inspector owns the right column: the list becomes a reference
@@ -65,6 +66,7 @@
     onConfirm,
     onTogglePin,
     onContextMenu,
+    onToggleMulti,
     multiSelected,
     emptyMessage,
     locked = false,
@@ -270,6 +272,7 @@
           {onConfirm}
           {onTogglePin}
           {onContextMenu}
+          {onToggleMulti}
         />
       {/each}
     {/if}

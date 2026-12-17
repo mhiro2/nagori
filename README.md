@@ -134,9 +134,11 @@ the previous window for manual paste. The palette's action labels and shortcut
 hints reflect the current mode and your configured keys. **Shift+↑/↓** grows or
 shrinks a contiguous multi-selection from the highlighted row (from an empty
 search box or the focused list; with text typed it selects text in the search
-box instead). During multi-selection, a plain row click clears the group and
-selects that row without copying it; Enter explicitly copies the selected group,
-joined top to bottom in list order.
+box instead). With the mouse, the checkbox on a hovered row (or **Select** in
+the right-click menu) starts a multi-selection. During multi-selection, a plain
+row click clears the group and selects that row without copying it; Enter
+explicitly copies the selected group, joined top to bottom in list order. Up to
+100 entries can be selected at once.
 
 Paste-failure and skipped-capture notices expand to show recovery guidance while
 the palette's actions and settings stay available. Empty states distinguish

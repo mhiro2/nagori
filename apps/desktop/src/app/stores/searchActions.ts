@@ -278,19 +278,14 @@ export const previewSelection = async (): Promise<void> => {
   }
 };
 
-// Order the multi-selected ids by their position in the visible result
-// list so the combined-copy text reads top-to-bottom. Selected ids that
-// no longer appear in the list (concurrent reconcile) tail-append in
-// insertion order — the daemon accepts any subset, so this is harmless.
+// The multi-selected ids in list order, so the combined copy reads top to
+// bottom. Only listed rows count: a bulk copy or delete must never reach an
+// entry the user can no longer see (one unpinned elsewhere and pushed off the
+// page, say), even if its id is still in the set.
 const orderedMultiSelection = (): string[] => {
   const set = multiSelectState.selected;
   if (set.size === 0) return [];
-  const ordered = searchState.results.map((r) => r.id).filter((id) => set.has(id));
-  const seen = new Set(ordered);
-  for (const id of set) {
-    if (!seen.has(id)) ordered.push(id);
-  }
-  return ordered;
+  return searchState.results.map((r) => r.id).filter((id) => set.has(id));
 };
 
 // `runQuery` resets `errorMessage` at request start, so re-apply the

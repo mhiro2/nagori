@@ -2,17 +2,38 @@
 // re-assigns `selected` to a fresh `Set` to keep `$derived` views in
 // lock-step without pulling in `svelte/reactivity`.
 
+// Mirrors `nagori_core::MAX_COMBINED_COPY_ENTRIES`: the backend refuses a
+// bulk copy of more entries, so the selection stops growing here instead of
+// letting the user build one that can only fail.
+export const MAX_MULTI_SELECTION = 100;
+
 type MultiSelectState = {
   selected: Set<string>;
   // Anchor for shift-click range selection — the most recently
   // toggled-on id.
   anchor: string | undefined;
+  // The last attempt to grow the selection stopped at `MAX_MULTI_SELECTION`,
+  // so the footer can say why rows were left out.
+  limitReached: boolean;
 };
 
 export const multiSelectState = $state<MultiSelectState>({
   selected: new Set(),
   anchor: undefined,
+  limitReached: false,
 });
+
+// Add `ids` in order until the selection is full. Returns the grown set and
+// whether some of them were left out.
+const fillUpTo = (base: ReadonlySet<string>, ids: Iterable<string>): [Set<string>, boolean] => {
+  const next = new Set(base);
+  for (const id of ids) {
+    if (next.has(id)) continue;
+    if (next.size >= MAX_MULTI_SELECTION) return [next, true];
+    next.add(id);
+  }
+  return [next, false];
+};
 
 // An in-progress keyboard range (Shift+↑/↓). Ids, not row indices, so the
 // range keeps meaning the same entries while it lasts. `baseline` is the
@@ -46,28 +67,37 @@ export const toggleMultiSelect = (id: string): void => {
     if (multiSelectState.anchor === id) {
       multiSelectState.anchor = undefined;
     }
+  } else if (next.size >= MAX_MULTI_SELECTION) {
+    multiSelectState.limitReached = true;
+    return;
   } else {
     next.add(id);
     multiSelectState.anchor = id;
   }
   multiSelectState.selected = next;
+  multiSelectState.limitReached = false;
 };
 
+// Select every listed row, top first, up to `MAX_MULTI_SELECTION`.
 export const selectAllMulti = (ids: readonly string[]): void => {
   endKeyboardRange();
+  const capped = ids.slice(0, MAX_MULTI_SELECTION);
+  const limitReached = ids.length > capped.length;
+  if (multiSelectState.limitReached !== limitReached) multiSelectState.limitReached = limitReached;
   const current = multiSelectState.selected;
-  const allCovered = current.size === ids.length && ids.every((id) => current.has(id));
-  const lastId = ids.at(-1);
+  const allCovered = current.size === capped.length && capped.every((id) => current.has(id));
+  const lastId = capped.at(-1);
   if (allCovered) {
     if (multiSelectState.anchor !== lastId) multiSelectState.anchor = lastId;
     return;
   }
-  multiSelectState.selected = new Set(ids);
+  multiSelectState.selected = new Set(capped);
   multiSelectState.anchor = lastId;
 };
 
 export const clearMultiSelect = (): void => {
   endKeyboardRange();
+  if (multiSelectState.limitReached) multiSelectState.limitReached = false;
   if (multiSelectState.selected.size === 0 && multiSelectState.anchor === undefined) return;
   multiSelectState.selected = new Set();
   multiSelectState.anchor = undefined;
@@ -89,13 +119,17 @@ export const rangeSelectMulti = (orderedIds: readonly string[], targetId: string
     toggleMultiSelect(targetId);
     return;
   }
-  const [start, end] = anchorIdx <= targetIdx ? [anchorIdx, targetIdx] : [targetIdx, anchorIdx];
-  const next = new Set(multiSelectState.selected);
-  for (let i = start; i <= end; i += 1) {
+  // Fill from the anchor towards the clicked row, so a range cut short by the
+  // limit keeps the rows next to the anchor.
+  const step = anchorIdx <= targetIdx ? 1 : -1;
+  const span: string[] = [];
+  for (let i = anchorIdx; i !== targetIdx + step; i += step) {
     const id = orderedIds[i];
-    if (id !== undefined) next.add(id);
+    if (id !== undefined) span.push(id);
   }
+  const [next, limitReached] = fillUpTo(multiSelectState.selected, span);
   multiSelectState.selected = next;
+  multiSelectState.limitReached = limitReached;
 };
 
 // Move the keyboard range's moving end one row (`step` 1 = down, -1 = up)
@@ -131,8 +165,11 @@ export const extendMultiSelect = (
   const anchorIdx = orderedIds.indexOf(range.anchor);
   const headIdx = orderedIds.indexOf(head);
   const [start, end] = anchorIdx <= headIdx ? [anchorIdx, headIdx] : [headIdx, anchorIdx];
-  const next = new Set(range.baseline);
-  for (const id of orderedIds.slice(start, end + 1)) next.add(id);
+  const [next, limitReached] = fillUpTo(range.baseline, orderedIds.slice(start, end + 1));
+  // A step that would take the selection past the limit is refused, leaving
+  // the cursor and the range where they were.
+  multiSelectState.limitReached = limitReached;
+  if (limitReached) return undefined;
   multiSelectState.selected = next;
   // A following Shift-click extends from the same anchor.
   multiSelectState.anchor = range.anchor;
@@ -154,6 +191,7 @@ export const reconcileMultiSelect = (visibleIds: readonly string[]): void => {
   }
   if (next.size === multiSelectState.selected.size) return;
   multiSelectState.selected = next;
+  multiSelectState.limitReached = false;
   if (multiSelectState.anchor !== undefined && !next.has(multiSelectState.anchor)) {
     multiSelectState.anchor = undefined;
   }
