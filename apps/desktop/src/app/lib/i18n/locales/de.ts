@@ -25,9 +25,13 @@ export const de: Messages = {
     },
     fallback: '(Tauri-Laufzeit nicht gestartet) Zuletzt kopierte Einträge erscheinen hier.',
     screenshotBadge: 'Screenshot',
+    selectionLeftList:
+      'Der ausgewählte Eintrag ist nicht mehr in der Liste, daher wurde nichts ausgeführt. Wähle erneut einen Eintrag.',
     pinnedSection: {
       title: 'Angeheftet',
       history: 'Verlauf',
+      capped: (count) =>
+        `Die ersten ${count.toLocaleString('de')} angehefteten Einträge werden angezeigt. Suche nach den übrigen.`,
     },
     resultLimit: {
       showing: (count: number): string =>

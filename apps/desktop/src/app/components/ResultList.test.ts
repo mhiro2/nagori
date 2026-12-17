@@ -422,4 +422,20 @@ describe('ResultList pin section', () => {
     await rerender({ ...props, pinnedCount: 0 });
     expect(document.activeElement).toBe(container.querySelectorAll('.result-item')[1]);
   });
+  it('points to search once the open section holds the most pins listed', () => {
+    const props = {
+      items: [sample({ id: 'p1', pinned: true }), sample({ id: 'h1' })],
+      selectedIndex: 0,
+      onSelect: () => {},
+      onConfirm: () => {},
+      pinnedCount: 1,
+      pinnedExpanded: true,
+    };
+    const { queryByTestId, getByTestId, unmount } = render(ResultList, { props });
+    expect(queryByTestId('pinned-section-capped')).toBeNull();
+    unmount();
+    render(ResultList, { props: { ...props, pinnedCapped: true } });
+    const note = getByTestId('pinned-section-capped');
+    expect(getByTestId('pinned-section-toggle').getAttribute('aria-describedby')).toBe(note.id);
+  });
 });

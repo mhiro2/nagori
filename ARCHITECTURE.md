@@ -873,8 +873,19 @@ in that order, so `limit` pages only the
 history and a long pin list never pushes the newest copies off the page. The
 palette keeps the pins in a folded section above the history: opening the
 palette lands on the newest copy, and arrow-up from it (or the section header)
-unfolds the pins. Typed queries and filtered listings rank pins with every
+unfolds the pins. An open section that reached the cap says so and points to
+search for the rest. Typed queries and filtered listings rank pins with every
 other row instead.
+
+**Actions follow the pressed row.** A paste, copy, pin or delete settles any
+pending search before it reads the selection. When the list on screen already
+answered the typed query, the row highlighted at the key press is the target:
+if a refresh landing meanwhile (a pin toggle, a capture, a delete elsewhere)
+removed it, the cursor falls to a neighbour, so the action is dropped with a
+status note instead of acting on an entry the user never picked. A pointer
+click pastes the row it landed on by id, without waiting for a newer query's
+results (a key activating a focused row keeps Enter's rule), and pastes
+nothing if that row is no longer listed when the click is handled.
 
 **Bounded candidate projection.** Search candidates never carry the stored
 `normalized_text`. SQLite computes a typed `TextMatch` (`Exact`, `Prefix`,

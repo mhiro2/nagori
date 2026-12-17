@@ -48,6 +48,9 @@
     // from the history.
     pinnedCount?: number;
     pinnedExpanded?: boolean;
+    // The section holds as many pins as the backend lists; an open section
+    // says so and points to search for the rest.
+    pinnedCapped?: boolean;
     onTogglePinned?: () => void;
   };
 
@@ -72,8 +75,11 @@
     compact = false,
     pinnedCount = 0,
     pinnedExpanded = false,
+    pinnedCapped = false,
     onTogglePinned,
   }: Props = $props();
+
+  const pinnedCapNoteId = $props.id();
 
   const visiblePins = $derived(pinnedExpanded ? pinnedCount : 0);
   // The page-limit footer counts the history page, not the pins above it.
@@ -188,6 +194,7 @@
       data-testid="pinned-section-toggle"
       aria-expanded={pinnedExpanded}
       aria-controls={listboxId}
+      aria-describedby={pinnedExpanded && pinnedCapped ? pinnedCapNoteId : undefined}
       disabled={locked}
       onclick={onTogglePinned}
       onfocus={() => (sectionToggleFocused = true)}
@@ -202,6 +209,11 @@
         <Icon name="chevron" size={14} />
       </span>
     </button>
+    {#if pinnedExpanded && pinnedCapped}
+      <p class="section-note" id={pinnedCapNoteId} data-testid="pinned-section-capped">
+        {t.palette.pinnedSection.capped(pinnedCount)}
+      </p>
+    {/if}
   {/if}
   <!-- The highlighted row (the navigation cursor) is exposed through focus /
        the combobox's `aria-activedescendant`; `aria-selected` is reserved for
@@ -341,6 +353,12 @@
   }
   .section-chevron.open {
     transform: none;
+  }
+  .section-note {
+    margin: 0;
+    padding: 0.1rem 1.1rem 0.3rem;
+    color: var(--muted);
+    font-size: 0.7rem;
   }
   .section-heading {
     padding: 0.45rem 1.1rem 0.2rem;

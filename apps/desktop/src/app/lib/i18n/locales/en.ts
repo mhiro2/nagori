@@ -34,9 +34,14 @@ export type Messages = {
     screenshotBadge: string;
     // The recent listing keeps pinned entries in a foldable section above the
     // history: `title` labels its header, `history` the rows below the pins.
+    // Status note when a paste / copy / pin / delete was dropped because the
+    // highlighted entry left the list while the action waited for a refresh.
+    selectionLeftList: string;
     pinnedSection: {
       title: string;
       history: string;
+      // Shown under the header once the section reaches the backend cap.
+      capped: CountFormatter;
     };
     // Footer under a result list that filled its page: `showing` labels the
     // page with a "show more" button, `reached` replaces both once the backend
@@ -869,9 +874,13 @@ export const en: Messages = {
     },
     fallback: '(Tauri runtime not started) Recently copied items will appear here.',
     screenshotBadge: 'Screenshot',
+    selectionLeftList:
+      'The selected entry left the list, so nothing was done. Choose an entry again.',
     pinnedSection: {
       title: 'Pinned',
       history: 'History',
+      capped: (count) =>
+        `Showing the first ${count.toLocaleString('en')} pins. Search to find the others.`,
     },
     resultLimit: {
       showing: (count) => `Showing the top ${count.toLocaleString('en')} entries.`,

@@ -23,9 +23,13 @@ export const ja: Messages = {
     },
     fallback: '（Tauri ランタイム未起動）ここに最近コピーした項目が並びます。',
     screenshotBadge: 'スクショ',
+    selectionLeftList:
+      '選択していた項目が一覧から消えたため、実行しませんでした。項目を選び直してください。',
     pinnedSection: {
       title: 'ピン留め',
       history: '履歴',
+      capped: (count: number): string =>
+        `ピンは最初の ${count.toLocaleString('ja')} 件まで表示しています。ほかのピンは検索してください。`,
     },
     resultLimit: {
       showing: (count: number): string => `上位 ${count.toLocaleString('ja')} 件を表示しています。`,

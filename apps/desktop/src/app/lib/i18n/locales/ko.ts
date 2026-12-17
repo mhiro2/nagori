@@ -23,9 +23,12 @@ export const ko: Messages = {
     },
     fallback: '(Tauri 런타임이 시작되지 않음) 최근에 복사한 항목이 여기에 표시됩니다.',
     screenshotBadge: '스크린샷',
+    selectionLeftList: '선택한 항목이 목록에서 사라져 실행하지 않았습니다. 항목을 다시 선택하세요.',
     pinnedSection: {
       title: '고정됨',
       history: '기록',
+      capped: (count) =>
+        `고정 항목은 처음 ${count.toLocaleString('ko')}개까지 표시합니다. 나머지는 검색하세요.`,
     },
     resultLimit: {
       showing: (count: number): string =>

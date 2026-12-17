@@ -25,9 +25,13 @@ export const es: Messages = {
     fallback:
       '(Runtime de Tauri no iniciado) Los elementos copiados recientemente aparecerán aquí.',
     screenshotBadge: 'Captura',
+    selectionLeftList:
+      'La entrada seleccionada salió de la lista, así que no se hizo nada. Vuelve a elegir una entrada.',
     pinnedSection: {
       title: 'Fijados',
       history: 'Historial',
+      capped: (count) =>
+        `Se muestran las primeras ${count.toLocaleString('es')} entradas fijadas. Busca para encontrar las demás.`,
     },
     resultLimit: {
       showing: (count: number): string =>

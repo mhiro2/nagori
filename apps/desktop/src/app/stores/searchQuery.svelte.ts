@@ -9,7 +9,7 @@ import { describeError } from '../lib/errors';
 import { messages } from '../lib/i18n/index.svelte';
 import { isTauri } from '../lib/tauri';
 import type { SearchFilters, SearchMode, SearchRequest, SearchResultDto } from '../lib/types';
-import { currentFilters } from './searchFilters.svelte';
+import { currentFilters, filterChoice } from './searchFilters.svelte';
 import { multiSelectState, reconcileMultiSelect } from './searchMultiSelect.svelte';
 
 const fallbackFixture = (): SearchResultDto[] => [
@@ -250,6 +250,9 @@ let expandedLimit: { scope: string; limit: number } | undefined;
 // always extends the list the footer was shown for rather than whatever the
 // filters say by the time the button is pressed.
 let appliedScope = '';
+// The filter choice (see `filterChoice`) the result set on screen was
+// searched under.
+let appliedFilterChoice: string | undefined;
 
 const limitScope = (query: string, filters: SearchFilters | undefined): string =>
   `${query}\0${JSON.stringify(filters ?? null)}`;
@@ -361,6 +364,7 @@ const executeSearch = async (request: SearchRequest): Promise<void> => {
   searchState.errorMessage = undefined;
   try {
     const filters = currentFilters();
+    const choice = filterChoice();
     // Only the unfiltered recent listing splits the pins off. Under a filter
     // the list answers that filter alone, and a typed query ranks pins with
     // everything else.
@@ -388,6 +392,7 @@ const executeSearch = async (request: SearchRequest): Promise<void> => {
       }
       searchState.fullHistory = fullHistory;
       appliedScope = scope;
+      appliedFilterChoice = choice;
       appliedTicket = ticket;
       searchState.lastElapsedMs = response.totalElapsedMs;
     }
@@ -484,6 +489,22 @@ export const flushPendingQuery = async (): Promise<boolean> => {
   return resultsSettled();
 };
 
+/// The entry an action fired now means, when that is unambiguous: the
+/// highlighted row of a list that already answers the query in the box, with
+/// the cursor where the user left it. `undefined` while the box holds a query
+/// whose results have not landed, or while a reopen is still pulling the
+/// cursor to the top — there the action targets the incoming list's selection.
+export const anchoredSelectionId = (): string | undefined => {
+  if (cursorToTopPending || !typedQueryApplied() || !appliedFiltersCurrent()) return undefined;
+  return searchState.results[searchState.selectedIndex]?.id;
+};
+
+/// Whether the result set on screen was produced for the filters now set: a
+/// filter change keeps the query text, so the query alone cannot tell. The
+/// choice is compared, not the resolved range, so a relative date preset that
+/// rolls over at midnight still counts as the same filters.
+const appliedFiltersCurrent = (): boolean => appliedFilterChoice === filterChoice();
+
 /// Whether the result set on screen was produced for the query in the box.
 /// A blank query is searched as the recent listing, which applies as `''`.
 const typedQueryApplied = (): boolean =>
@@ -577,6 +598,7 @@ export const resetSearchRuntimeForTest = (): void => {
   expandedLimit = undefined;
   fullHistoryScope = undefined;
   appliedScope = '';
+  appliedFilterChoice = undefined;
   searchState.pinned = [];
   searchState.pinnedExpanded = false;
 };

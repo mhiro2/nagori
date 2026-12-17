@@ -79,6 +79,17 @@ export const togglePinnedOnly = (): void => {
   filterState.pinnedOnly = !filterState.pinnedOnly;
 };
 
+/// The filters as the user chose them — the date preset by name, not the
+/// range it resolves to — so a result set stays "for these filters" when a
+/// relative preset such as Today rolls over at midnight.
+export const filterChoice = (): string =>
+  JSON.stringify([
+    filterState.datePreset,
+    filterState.kinds,
+    filterState.sourceApp ?? null,
+    filterState.pinnedOnly,
+  ]);
+
 export const clearFilters = (): void => {
   filterState.datePreset = 'none';
   filterState.kinds = [];

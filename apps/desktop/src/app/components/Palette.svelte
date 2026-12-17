@@ -35,6 +35,7 @@
   } from '../stores/paletteSession.svelte';
   import { pasteFormatPickerState } from '../stores/pasteFormatPicker.svelte';
   import {
+    confirmClickedEntry,
     confirmSelection,
     confirmSelectionWithAlternateFormat,
     copyMultiSelection,
@@ -71,6 +72,7 @@
     canSearchFullHistory,
     cancelPendingQuery,
     loadMoreResults,
+    MAX_RESULT_LIMIT,
     refreshCurrent,
     refreshRecent,
     resultLimitReached,
@@ -343,6 +345,14 @@
       // A plain click leaves bulk mode and selects its own row. Executing the
       // old selection here would copy entries unrelated to the clicked target.
       clearMultiSelect();
+      return;
+    }
+    // A pointer click (`detail` counts clicks; a key activating the focused
+    // row reports 0) pastes the row it landed on, even while a search for a
+    // newer query is still on its way. Keyboard activation keeps Enter's rule:
+    // act on the typed query's selection once its results land.
+    if (event !== undefined && event.detail > 0 && id !== undefined) {
+      void confirmClickedEntry(id);
       return;
     }
     void confirmSelection();
@@ -872,6 +882,7 @@
           compact={showPreviewPane}
           pinnedCount={searchState.pinned.length}
           pinnedExpanded={searchState.pinnedExpanded}
+          pinnedCapped={searchState.pinned.length >= MAX_RESULT_LIMIT}
           onTogglePinned={handleTogglePinned}
         />
       {/if}

@@ -25,9 +25,13 @@ export const fr: Messages = {
     },
     fallback: '(Runtime Tauri non démarré) Les éléments récemment copiés apparaîtront ici.',
     screenshotBadge: 'Capture',
+    selectionLeftList:
+      'L’élément sélectionné a quitté la liste, rien n’a donc été fait. Choisissez de nouveau un élément.',
     pinnedSection: {
       title: 'Épinglés',
       history: 'Historique',
+      capped: (count) =>
+        `Affichage des ${count.toLocaleString('fr')} premiers éléments épinglés. Recherchez pour trouver les autres.`,
     },
     resultLimit: {
       showing: (count: number): string =>
