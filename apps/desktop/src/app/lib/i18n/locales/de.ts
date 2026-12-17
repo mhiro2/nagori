@@ -25,6 +25,10 @@ export const de: Messages = {
     },
     fallback: '(Tauri-Laufzeit nicht gestartet) Zuletzt kopierte Einträge erscheinen hier.',
     screenshotBadge: 'Screenshot',
+    pinnedSection: {
+      title: 'Angeheftet',
+      history: 'Verlauf',
+    },
     resultLimit: {
       showing: (count: number): string =>
         `Die ersten ${count.toLocaleString('de')} Einträge werden angezeigt.`,

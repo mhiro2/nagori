@@ -123,6 +123,8 @@ compatibility matrix and troubleshooting.
    picker when the entry can be pasted as more than one (files / image / text).
    **Right-click** a row for a context menu with the same actions (paste, copy,
    paste as…, pin, *Actions…*, delete) so they are reachable by mouse.
+   Pinned entries wait in a folded section above the history: press **↑** on
+   the newest entry (or click the section header) to reach them.
 3. Use **Settings** for privacy and hotkey configuration. Run `nagori doctor`
    if something feels off; the desktop app mirrors the same capability matrix
    under **Settings → Advanced → Platform capabilities**.

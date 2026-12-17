@@ -71,10 +71,13 @@ vi.mock('../stores/searchQuery.svelte', () => ({
   loadMoreResults: vi.fn(async () => undefined),
   canSearchFullHistory: vi.fn(() => false),
   searchFullHistory: vi.fn(async () => undefined),
+  togglePinnedSection: vi.fn(),
   searchState: {
     query: '',
     appliedQuery: '',
     results: [],
+    pinned: [],
+    pinnedExpanded: false,
     resultLimit: 50,
     selectedIndex: 0,
     loading: false,

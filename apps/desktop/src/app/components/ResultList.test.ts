@@ -102,7 +102,7 @@ describe('ResultList', () => {
   it('auto-scrolls for navigation, new queries, and a moved selection on refresh', async () => {
     const itemsA = [sample({ id: 'a' }), sample({ id: 'b' }), sample({ id: 'c' })];
     const spy = vi.spyOn(Element.prototype, 'scrollIntoView');
-    const { rerender } = render(ResultList, {
+    const { rerender, container } = render(ResultList, {
       props: {
         items: itemsA,
         selectedIndex: 0,
@@ -150,7 +150,10 @@ describe('ResultList', () => {
     expect(spy).toHaveBeenCalled();
     spy.mockClear();
 
-    // New query: jump to the top of the fresh result set.
+    // New query: jump to the top of the fresh result set. The first row
+    // scrolls the list all the way up (past any section header above it).
+    const list = container.querySelector<HTMLElement>('.result-list');
+    if (list) list.scrollTop = 40;
     await rerender({
       items: [sample({ id: 'x' })],
       selectedIndex: 0,
@@ -158,7 +161,7 @@ describe('ResultList', () => {
       onSelect: () => {},
       onConfirm: () => {},
     });
-    expect(spy).toHaveBeenCalled();
+    expect(list?.scrollTop).toBe(0);
     spy.mockRestore();
   });
 
@@ -341,5 +344,69 @@ describe('ResultList hover selection', () => {
     // A real move selects again.
     await fireEvent.mouseMove(options[0] as Element, { screenX: 100, screenY: 230 });
     expect(onSelect).toHaveBeenCalledWith(0);
+  });
+});
+
+describe('ResultList pin section', () => {
+  it('shows a pin section header only when the listing has pins', () => {
+    const { queryByTestId, unmount } = render(ResultList, {
+      props: {
+        items: [sample({ id: 'h1' })],
+        selectedIndex: 0,
+        onSelect: () => {},
+        onConfirm: () => {},
+      },
+    });
+    expect(queryByTestId('pinned-section-toggle')).toBeNull();
+    unmount();
+
+    const onTogglePinned = vi.fn();
+    const { getByTestId } = render(ResultList, {
+      props: {
+        items: [sample({ id: 'h1' })],
+        selectedIndex: 0,
+        onSelect: () => {},
+        onConfirm: () => {},
+        pinnedCount: 3,
+        onTogglePinned,
+      },
+    });
+    const toggle = getByTestId('pinned-section-toggle');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.textContent).toContain('3');
+    void fireEvent.click(toggle);
+    expect(onTogglePinned).toHaveBeenCalledOnce();
+  });
+
+  it('separates the open pin section from the history and counts only the history page', () => {
+    const items = [
+      sample({ id: 'p1', pinned: true }),
+      sample({ id: 'p2', pinned: true }),
+      ...rows(50),
+    ];
+    const { getByTestId, getAllByRole, container } = render(ResultList, {
+      props: {
+        items,
+        selectedIndex: 0,
+        onSelect: () => {},
+        onConfirm: () => {},
+        pinnedCount: 2,
+        pinnedExpanded: true,
+        canLoadMore: true,
+      },
+    });
+    expect(getByTestId('pinned-section-toggle').getAttribute('aria-expanded')).toBe('true');
+    expect(getAllByRole('option')).toHaveLength(52);
+    // The heading sits right before the first history row.
+    const heading = getByTestId('history-section-heading');
+    expect(heading.nextElementSibling?.querySelector('[role="option"]')?.id ?? '').not.toBe('');
+    const options = container.querySelectorAll('.result-item');
+    expect(
+      heading.compareDocumentPosition(options[1] as Node) & Node.DOCUMENT_POSITION_PRECEDING,
+    ).toBeTruthy();
+    expect(
+      heading.compareDocumentPosition(options[2] as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(container.querySelector('.limit-notice')?.textContent).toContain('50');
   });
 });

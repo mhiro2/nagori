@@ -32,6 +32,12 @@ export type Messages = {
     // Compact badge on image result rows whose source app is a screenshot
     // tool, so "the screenshot I just took" is scannable in the list.
     screenshotBadge: string;
+    // The recent listing keeps pinned entries in a foldable section above the
+    // history: `title` labels its header, `history` the rows below the pins.
+    pinnedSection: {
+      title: string;
+      history: string;
+    };
     // Footer under a result list that filled its page: `showing` labels the
     // page with a "show more" button, `reached` replaces both once the backend
     // cap is hit and suggests narrowing the search instead.
@@ -863,6 +869,10 @@ export const en: Messages = {
     },
     fallback: '(Tauri runtime not started) Recently copied items will appear here.',
     screenshotBadge: 'Screenshot',
+    pinnedSection: {
+      title: 'Pinned',
+      history: 'History',
+    },
     resultLimit: {
       showing: (count) => `Showing the top ${count.toLocaleString('en')} entries.`,
       showMore: 'Show more',

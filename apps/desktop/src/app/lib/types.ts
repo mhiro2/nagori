@@ -343,6 +343,9 @@ export type SearchRequest = {
   mode?: SearchMode;
   limit?: number;
   filters?: SearchFilters;
+  // Return the recent listing as every pinned entry followed by `limit`
+  // unpinned ones, so the palette can show the pins as their own section.
+  pinnedSection?: boolean;
   // Tags the search so `cancelSearch` can abort it while it is in flight.
   requestId?: number;
 };

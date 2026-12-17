@@ -80,6 +80,7 @@
     scheduleQuery,
     searchFullHistory,
     searchState,
+    togglePinnedSection,
   } from '../stores/searchQuery.svelte';
   import {
     currentSelection,
@@ -293,6 +294,14 @@
 
   let searchBox: { focus: () => void; focusAndSelect: () => void } | undefined = $state();
   let resultList: { scrollToTop: () => void } | undefined = $state();
+
+  // The header click folds or unfolds the pin section; typing carries on in
+  // the search box rather than on the header button.
+  const handleTogglePinned = (): void => {
+    endKeyboardRange();
+    togglePinnedSection();
+    searchBox?.focus();
+  };
 
   const clearSearch = (): void => {
     clearFilters();
@@ -861,6 +870,9 @@
           onSearchFullHistory={startFullHistorySearch}
           listboxId={RESULT_LISTBOX_ID}
           compact={showPreviewPane}
+          pinnedCount={searchState.pinned.length}
+          pinnedExpanded={searchState.pinnedExpanded}
+          onTogglePinned={handleTogglePinned}
         />
       {/if}
     {/if}

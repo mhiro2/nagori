@@ -22,6 +22,10 @@ export const zhHans: Messages = {
     },
     fallback: '(Tauri 运行时未启动) 最近复制的项目将在此处显示。',
     screenshotBadge: '截图',
+    pinnedSection: {
+      title: '已固定',
+      history: '历史记录',
+    },
     resultLimit: {
       showing: (count: number): string => `正在显示前 ${count.toLocaleString('zh-Hans')} 条。`,
       showMore: '显示更多',

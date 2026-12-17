@@ -4,7 +4,7 @@
 // the selected entry); these helpers keep that mutation in one place.
 
 import type { SearchResultDto } from '../lib/types';
-import { releaseCursorToTop, searchState } from './searchQuery.svelte';
+import { expandPinnedSection, releaseCursorToTop, searchState } from './searchQuery.svelte';
 
 const moveCursor = (index: number): void => {
   releaseCursorToTop();
@@ -16,7 +16,14 @@ export const selectNext = (): void => {
   moveCursor((searchState.selectedIndex + 1) % searchState.results.length);
 };
 
+// Moving up from the newest history row unfolds the pin section above it and
+// lands on the last pin, so the pins sit one keystroke away without taking
+// rows from the history when the palette opens.
 export const selectPrev = (): void => {
+  if (searchState.selectedIndex === 0 && expandPinnedSection()) {
+    moveCursor(searchState.selectedIndex - 1);
+    return;
+  }
   if (searchState.results.length === 0) return;
   const last = searchState.results.length - 1;
   moveCursor(searchState.selectedIndex === 0 ? last : searchState.selectedIndex - 1);

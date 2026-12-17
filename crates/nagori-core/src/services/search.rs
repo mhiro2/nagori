@@ -345,6 +345,12 @@ where
         let cancel = CancellationToken::new();
         let _cancel_guard = cancel.clone().drop_guard();
 
+        if matches!(plan, SearchPlan::Recent) && query.pinned_section && !filters.pinned_only {
+            return self
+                .recent_with_pinned_section(filters, query.recent_order, limit, &cancel)
+                .await;
+        }
+
         let mut candidates: Vec<SearchCandidate> = Vec::new();
         let mut candidate_indexes: HashMap<EntryId, usize> = HashMap::new();
         let mut fts_scores: HashMap<EntryId, f32> = HashMap::new();
@@ -591,6 +597,57 @@ where
             fts_fut,
             ngram_fut
         )?)
+    }
+
+    /// The recent listing for [`SearchQuery::pinned_section`]: the pinned
+    /// entries the filters admit, then `limit` unpinned ones. The two halves
+    /// are fetched and ranked apart, so neither can push rows out of the other,
+    /// and each keeps the configured recent order within itself.
+    async fn recent_with_pinned_section(
+        &self,
+        filters: &SearchFilters,
+        recent_order: RecentOrder,
+        limit: usize,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<SearchResult>> {
+        let pinned_filters = SearchFilters {
+            pinned_only: true,
+            exclude_pinned: false,
+            ..filters.clone()
+        };
+        let history_filters = SearchFilters {
+            exclude_pinned: true,
+            ..filters.clone()
+        };
+        let (pinned, history) = tokio::try_join!(
+            self.provider.recent_entries(
+                &pinned_filters,
+                recent_order,
+                SearchCandidateBudget::new(MAX_RESULT_LIMIT, MAX_SEARCH_CANDIDATE_BYTES),
+                cancel,
+            ),
+            self.provider.recent_entries(
+                &history_filters,
+                recent_order,
+                SearchCandidateBudget::new(limit, MAX_SEARCH_CANDIDATE_BYTES),
+                cancel,
+            ),
+        )?;
+        let no_scores = HashMap::new();
+        let rank_section = |candidates: Vec<SearchCandidate>, cap: usize| {
+            let mut ranked = self.rank_all("", candidates, &no_scores, &no_scores, recent_order);
+            ranked.sort_by(|left, right| {
+                right
+                    .score
+                    .partial_cmp(&left.score)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            ranked.truncate(cap);
+            ranked
+        };
+        let mut results = rank_section(pinned, MAX_RESULT_LIMIT);
+        results.extend(rank_section(history, limit));
+        Ok(results)
     }
 
     fn rank_all(

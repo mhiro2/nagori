@@ -31,6 +31,7 @@ pub struct CacheKey {
     pub recent_order: RecentOrder,
     pub limit: usize,
     pub filters: SearchFilters,
+    pub pinned_section: bool,
 }
 
 impl CacheKey {
@@ -57,6 +58,7 @@ impl CacheKey {
             recent_order: query.recent_order,
             limit: query.limit,
             filters,
+            pinned_section: query.pinned_section,
         }
     }
 
@@ -247,6 +249,7 @@ mod tests {
             recent_order: RecentOrder::ByRecency,
             limit: 50,
             filters: SearchFilters::default(),
+            pinned_section: false,
         }
     }
 
@@ -365,6 +368,20 @@ mod tests {
         assert_eq!(
             key_a.filters.kinds,
             vec![ContentKind::Text, ContentKind::Url]
+        );
+    }
+
+    #[test]
+    fn from_query_keeps_the_pinned_section_listing_distinct() {
+        // The sectioned listing returns pins on top of a full history page,
+        // so it must never be served from (or into) the flat listing's slot.
+        let sectioned = SearchQuery {
+            pinned_section: true,
+            ..SearchQuery::new("", String::new(), 10)
+        };
+        assert_ne!(
+            CacheKey::from_query(&sectioned),
+            CacheKey::from_query(&SearchQuery::new("", String::new(), 10))
         );
     }
 

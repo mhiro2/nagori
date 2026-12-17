@@ -864,6 +864,16 @@ branch its own pooled SQLite connection so they run truly in parallel
 under WAL — readers do not block each other and an in-flight capture
 write does not stall search.
 
+**Pinned section.** The palette's unfiltered recent listing sets
+`SearchQuery::pinned_section`. `SearchService` then fetches the pinned rows
+(up to `MAX_RESULT_LIMIT`) and `limit` unpinned rows (`exclude_pinned`) as two
+recent listings and returns them in that order, so `limit` pages only the
+history and a long pin list never pushes the newest copies off the page. The
+palette keeps the pins in a folded section above the history: opening the
+palette lands on the newest copy, and arrow-up from it (or the section header)
+unfolds the pins. Typed queries and filtered listings rank pins with every
+other row instead.
+
 **Bounded candidate projection.** Search candidates never carry the stored
 `normalized_text`. SQLite computes a typed `TextMatch` (`Exact`, `Prefix`,
 `Substring`, or `None`) plus the document character count used by the long-text

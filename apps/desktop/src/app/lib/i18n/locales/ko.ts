@@ -23,6 +23,10 @@ export const ko: Messages = {
     },
     fallback: '(Tauri 런타임이 시작되지 않음) 최근에 복사한 항목이 여기에 표시됩니다.',
     screenshotBadge: '스크린샷',
+    pinnedSection: {
+      title: '고정됨',
+      history: '기록',
+    },
     resultLimit: {
       showing: (count: number): string =>
         `상위 ${count.toLocaleString('ko')}개 항목을 표시 중입니다.`,

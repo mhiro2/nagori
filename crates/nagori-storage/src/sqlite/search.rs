@@ -1421,6 +1421,9 @@ pub(super) fn build_filter_fragment(filters: &SearchFilters) -> Result<FilterFra
     if filters.pinned_only {
         fragment.sql.push_str(" AND e.pinned = 1");
     }
+    if filters.exclude_pinned {
+        fragment.sql.push_str(" AND e.pinned = 0");
+    }
     if let Some(source) = &filters.source_app {
         fragment
             .sql

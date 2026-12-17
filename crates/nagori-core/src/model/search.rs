@@ -113,6 +113,16 @@ pub struct SearchQuery {
     pub limit: usize,
     pub filters: SearchFilters,
     pub recent_order: crate::settings::RecentOrder,
+    /// Split the recent listing into a pinned section and the history below
+    /// it: every pinned entry the filters admit (up to [`MAX_RESULT_LIMIT`])
+    /// comes first, followed by `limit` unpinned entries. `limit` counts only
+    /// the history, so a long pin list never crowds the newest copies out of
+    /// the page. Ignored outside the recent listing and under a pinned-only
+    /// filter, where every row is pinned anyway.
+    ///
+    /// [`MAX_RESULT_LIMIT`]: crate::MAX_RESULT_LIMIT
+    #[serde(default)]
+    pub pinned_section: bool,
 }
 
 impl SearchQuery {
@@ -124,6 +134,7 @@ impl SearchQuery {
             limit,
             filters: SearchFilters::default(),
             recent_order: crate::settings::RecentOrder::default(),
+            pinned_section: false,
         }
     }
 }
@@ -277,6 +288,11 @@ fn cap_candidate_string(value: &str, max_chars: usize) -> String {
 pub struct SearchFilters {
     pub kinds: Vec<ContentKind>,
     pub pinned_only: bool,
+    /// Leave pinned entries out. Set by the search service for the history
+    /// half of a [`SearchQuery::pinned_section`] listing; combined with
+    /// `pinned_only` it matches nothing.
+    #[serde(default)]
+    pub exclude_pinned: bool,
     pub source_app: Option<String>,
     pub created_after: Option<OffsetDateTime>,
     pub created_before: Option<OffsetDateTime>,

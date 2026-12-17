@@ -23,6 +23,10 @@ export const ja: Messages = {
     },
     fallback: '（Tauri ランタイム未起動）ここに最近コピーした項目が並びます。',
     screenshotBadge: 'スクショ',
+    pinnedSection: {
+      title: 'ピン留め',
+      history: '履歴',
+    },
     resultLimit: {
       showing: (count: number): string => `上位 ${count.toLocaleString('ja')} 件を表示しています。`,
       showMore: 'さらに表示',

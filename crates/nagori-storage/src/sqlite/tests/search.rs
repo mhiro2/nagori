@@ -662,6 +662,66 @@ async fn recent_mode_returns_pinned_first_then_chronological() {
 }
 
 #[tokio::test]
+async fn pinned_section_lists_pins_ahead_of_a_full_history_page() {
+    let store = SqliteStore::open_memory().unwrap();
+    let now = OffsetDateTime::now_utc();
+    let mut ids = Vec::new();
+    for (hours, text) in [
+        (5, "pin old"),
+        (4, "pin new"),
+        (3, "one"),
+        (2, "two"),
+        (1, "three"),
+    ] {
+        let id = insert_text(&store, text).await;
+        backdate_entry(&store, id, now - time::Duration::hours(hours));
+        ids.push(id);
+    }
+    let [pin_old, pin_new, one, two, three] = ids[..] else {
+        unreachable!()
+    };
+    store.set_pinned(pin_old, true).await.unwrap();
+    store.set_pinned(pin_new, true).await.unwrap();
+
+    let mut query = SearchQuery::new("", String::new(), 2);
+    query.mode = SearchMode::Recent;
+    query.pinned_section = true;
+    let results = store.search(query).await.unwrap();
+    let listed = results.iter().map(|r| r.entry_id).collect::<Vec<_>>();
+    assert_eq!(
+        listed,
+        vec![pin_new, pin_old, three, two],
+        "every pin leads, newest first, and the limit counts only the unpinned rows",
+    );
+    assert!(
+        !listed.contains(&one),
+        "the history page stops at the limit"
+    );
+}
+
+#[tokio::test]
+async fn pinned_section_applies_the_filters_to_both_halves() {
+    let store = SqliteStore::open_memory().unwrap();
+    let pinned_url = insert_text(&store, "https://example.com/pinned").await;
+    let pinned_text = insert_text(&store, "pinned plain text").await;
+    let url = insert_text(&store, "https://example.com/recent").await;
+    let _text = insert_text(&store, "recent plain text").await;
+    store.set_pinned(pinned_url, true).await.unwrap();
+    store.set_pinned(pinned_text, true).await.unwrap();
+
+    let mut query = SearchQuery::new("", String::new(), 10);
+    query.mode = SearchMode::Recent;
+    query.pinned_section = true;
+    query.filters = SearchFilters {
+        kinds: vec![ContentKind::Url],
+        ..Default::default()
+    };
+    let results = store.search(query).await.unwrap();
+    let listed = results.iter().map(|r| r.entry_id).collect::<Vec<_>>();
+    assert_eq!(listed, vec![pinned_url, url]);
+}
+
+#[tokio::test]
 async fn recent_mode_can_order_by_use_count() {
     let store = SqliteStore::open_memory().unwrap();
     let low = insert_text(&store, "low use").await;

@@ -22,6 +22,10 @@ export const zhHant: Messages = {
     },
     fallback: '(Tauri 執行階段未啟動) 最近複製的項目將在此顯示。',
     screenshotBadge: '螢幕截圖',
+    pinnedSection: {
+      title: '已釘選',
+      history: '歷史記錄',
+    },
     resultLimit: {
       showing: (count: number): string => `正在顯示前 ${count.toLocaleString('zh-Hant')} 筆。`,
       showMore: '顯示更多',
