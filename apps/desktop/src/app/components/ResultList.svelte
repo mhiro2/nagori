@@ -335,13 +335,17 @@
     gap: 0.4rem;
     width: calc(100% - 12px);
     margin: 2px 6px 0;
-    padding: 0.3rem 0.6rem;
+    /* The larger heading text takes its extra line height out of the
+       padding, so the header stays the height it was. */
+    padding: 0.2rem 0.6rem;
     border: none;
     border-radius: 6px;
     background: transparent;
-    color: var(--muted);
+    /* A step stronger than the muted grey, in either theme, since the
+       header is a control as well as a label. */
+    color: color-mix(in srgb, var(--muted) 65%, var(--fg));
     font: inherit;
-    font-size: 0.75rem;
+    font-size: 0.9rem;
     text-align: left;
     cursor: pointer;
   }
@@ -377,6 +381,7 @@
     font-weight: 600;
   }
   .section-count {
+    font-size: 0.86rem;
     font-variant-numeric: tabular-nums;
   }
   .section-chevron {
@@ -395,9 +400,9 @@
     font-size: 0.7rem;
   }
   .section-heading {
-    padding: 0.45rem 1.1rem 0.2rem;
-    color: var(--muted);
-    font-size: 0.75rem;
+    padding: 0.35rem 1.1rem 0.1rem;
+    color: color-mix(in srgb, var(--muted) 65%, var(--fg));
+    font-size: 0.9rem;
     font-weight: 600;
   }
   .limit-notice {
