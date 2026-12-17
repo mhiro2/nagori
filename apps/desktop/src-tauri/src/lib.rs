@@ -274,6 +274,8 @@ pub fn run() {
             commands::entry_commands::delete_entries,
             commands::entry_commands::purge_deleted_entries,
             commands::paste_commands::copy_entries_combined,
+            commands::paste_commands::paste_entries_combined,
+            commands::paste_commands::preview_entries_combined,
             commands::entry_commands::clear_history,
             commands::paste_commands::repaste_last,
             commands::entry_commands::pin_entry,

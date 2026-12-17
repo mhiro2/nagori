@@ -25,9 +25,30 @@ export const ja: Messages = {
     screenshotBadge: 'スクショ',
     selectionLeftList:
       '選択していた項目が一覧から消えたため、実行しませんでした。項目を選び直してください。',
+    selectionChanged: '実行前に選択が変わったため、実行しませんでした。選択し直してください。',
     multiSelect: {
       add: '選択に追加',
       remove: '選択から外す',
+    },
+    combine: {
+      title: (n: number): string => `${n.toLocaleString('ja')} 件を結合`,
+      orderList: '表示順',
+      orderReversed: '逆順',
+      separator: '区切り',
+      separators: {
+        newline: '改行',
+        blank_line: '空行',
+        space: 'スペース',
+      },
+      leftOut: (n: number): string =>
+        `画像・ファイル・伏せ字の ${n.toLocaleString('ja')} 件は含まれません`,
+      blocked: {
+        nothing: '結合できる項目がありません。画像・ファイル・伏せ字の項目は結合できません。',
+        tooLarge: '結合すると 1 項目の上限を超えます。選択を減らしてください。',
+      },
+      truncated: (n: number): string =>
+        `先頭 ${n.toLocaleString('ja')} 文字まで表示しています。コピー・貼り付けでは全文を結合します。`,
+      loading: '結合結果を読み込み中…',
     },
     pinnedSection: {
       title: 'ピン留め',
@@ -46,7 +67,10 @@ export const ja: Messages = {
     },
     hints: {
       paste: 'ペースト',
-      copyCombined: (n) => `表示順でコピー（${n.toLocaleString('ja')}件）`,
+      pasteCombined: (n: number): string => `まとめて貼り付け（${n.toLocaleString('ja')}件）`,
+      copyCombinedAndReturn: (n: number): string =>
+        `まとめてコピーして戻る（${n.toLocaleString('ja')}件）`,
+      copyCombined: (n: number): string => `まとめてコピー（${n.toLocaleString('ja')}件）`,
       actions: 'アクション',
       settings: '設定',
       preview: 'プレビュー',
@@ -209,6 +233,7 @@ export const ja: Messages = {
     combinedCopyHint: 'コピーした内容はつなげて新しい項目として保存されます',
     clearSelection: '選択を解除',
     selectionLimit: (n: number): string => `一度に選べるのは ${n.toLocaleString('ja')} 件までです`,
+    selectionLeftOut: (n: number): string => `${n.toLocaleString('ja')} 件は対象外`,
     selectionCleared: '選択を解除しました',
     autoPasteOff: '自動ペースト OFF — Accessibility 未許可',
     autoPasteOffShort: '⚠ 自動ペースト OFF',
@@ -362,6 +387,7 @@ export const ja: Messages = {
     addToSelection: '選択に追加',
     removeFromSelection: '選択から外す',
     clearSelection: '選択を解除',
+    deleteCount: (n: number): string => `削除（${n.toLocaleString('ja')}件）`,
     actions: 'アクション…',
     delete: '削除',
   },

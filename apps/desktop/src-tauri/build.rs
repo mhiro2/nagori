@@ -63,6 +63,8 @@ fn main() {
             "delete_entries",
             "purge_deleted_entries",
             "copy_entries_combined",
+            "paste_entries_combined",
+            "preview_entries_combined",
             "clear_history",
             "repaste_last",
             "pin_entry",

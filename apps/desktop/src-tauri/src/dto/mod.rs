@@ -119,6 +119,28 @@ impl From<PasteCategory> for PasteCategoryDto {
     }
 }
 
+/// The palette's combined preview: see
+/// `nagori_daemon::NagoriRuntime::preview_entries_combined`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CombinedPreviewDto {
+    pub text: String,
+    pub truncated: bool,
+    pub included: usize,
+    pub over_limit: bool,
+}
+
+impl From<nagori_daemon::CombinedPreview> for CombinedPreviewDto {
+    fn from(value: nagori_daemon::CombinedPreview) -> Self {
+        Self {
+            text: value.text,
+            truncated: value.truncated,
+            included: value.included,
+            over_limit: value.over_limit,
+        }
+    }
+}
+
 /// One representation the user can re-paste on its own, for the desktop
 /// "paste as <format>" picker. Carries the canonical MIME (echoed back to the
 /// paste command) plus the category that drives the localized label.

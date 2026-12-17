@@ -1729,13 +1729,16 @@ the paste is refused with `PasteFailureReason::ClipboardChanged` and the UI says
 the clipboard changed and nothing was pasted — the one framing that does *not*
 tell the user to press ⌘V, which would paste the new owner's content.
 
-**Combined copy bounds.** The palette's bulk copy joins the selected bodies
+**Combined copy bounds.** The palette's bulk copy and paste join the selected
+bodies, in the order the palette sends them and with its `CombineSeparator`,
 into one clip through `NagoriRuntime::copy_entries_combined`, which admits the
 selection *before* it reads anything: duplicate ids are collapsed, the
 de-duplicated count is capped at `MAX_COMBINED_COPY_ENTRIES` (100), and each
 body is appended to a single buffer with a `checked_add` against the configured
-`max_entry_size_bytes`. An over-limit selection leaves both the database and the
-clipboard untouched, and peak memory is one buffer plus one entry rather than
+`max_entry_size_bytes`. The joined text is classified before the write and
+stored only after it lands, so a copy or paste dropped by the publish check
+(the palette dismissed meanwhile) leaves no history row. An over-limit
+selection leaves both the database and the clipboard untouched, and peak memory is one buffer plus one entry rather than
 the whole selection twice over (the earlier shape collected every body into a
 `Vec<String>` and joined it, so a large selection of maximum-size entries
 reserved hundreds of megabytes only to fail the same limit at the end).
@@ -2004,8 +2007,11 @@ not duplicate runtime logic.
   button cannot also confirm a result. The search input and enabled result
   options retain palette confirmation; Space confirms a focused result without
   consuming spaces typed into search. During multi-selection a plain row click
-  clears the group and selects the clicked row without executing it; explicit
-  confirm / copy bindings keep the combined-copy behavior. Shift+↑/↓
+  clears the group and selects the clicked row without executing it; confirm
+  pastes the joined selection (`paste_entries_combined`, through the same
+  hide → restore-focus → auto-paste path as a single entry) and copy copies
+  it. Both join in the order and with the separator the combined preview
+  sets (`stores/combine.svelte.ts`). Shift+↑/↓
   (`multi-extend-next` / `multi-extend-prev`) grows or shrinks a contiguous
   range from the cursor (`extendMultiSelect`). Every way of growing the
   selection stops at `MAX_MULTI_SELECTION` (100, mirroring
@@ -2082,8 +2088,28 @@ not duplicate runtime logic.
   use the same effective `buildBindings` result as the palette matcher,
   including remaps and collision removal. The confirmation verb follows the
   current behavior: paste, copy and return, or opening a URL confirmation.
-  During multi-selection the right side swaps to the bulk copy (described as
-  saving the joined rows as a new item) and clearing the selection. The
+  During multi-selection the right side swaps to the combined paste, the
+  combined copy (described as saving the joined rows as a new item) and
+  clearing the selection, and the left side counts the selection and the rows
+  the join leaves out. The paste / copy labels count the rows the join takes
+  (`combineCounts`), a bulk delete the whole selection; with nothing
+  joinable, or a join the preview says is too large, paste and copy are
+  disabled everywhere (footer, keys, right-click menu) with the reason in the
+  user's language, and the message goes away with the selection. The
+  right-click menu on a selection acts on the rows it was opened for; if any
+  of them left the list before a paste, copy or delete runs, the action is
+  dropped with a note rather than run on what remains. The preview is keyed to
+  the selection, order, separator and entry size limit. The preview
+  pane gives way to the combined preview: the daemon's own join
+  (`preview_entries_combined`, sharing `walk_combined` with the copy, read
+  only, the first 4,000 characters with line breaks and indentation as
+  stored, checked by the copy's policy and shown redacted wherever it is
+  sensitive — under `StoreFull` too, which copies the raw join — with no
+  audit row or entry written, nothing for a join over the
+  limit, latest request wins), an order toggle (list order / reversed — the
+  recent listing is newest first, so reversed is the copy order) and the
+  separator choice; with the side pane hidden the `open-preview` chord shows
+  it full width. The
   Accessibility indicator opens the permissions window
   (`open_permissions_window`; from the palette it only shows the window and
   never starts the grant). It uses the shared 5-state

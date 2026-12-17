@@ -57,6 +57,8 @@ export const commandsMock = (overrides: Record<string, unknown> = {}): Record<st
   purgeDeletedEntries: vi.fn(),
   clearHistory: vi.fn(),
   copyEntriesCombined: vi.fn(),
+  pasteEntriesCombined: vi.fn(),
+  previewEntriesCombined: vi.fn(),
   pinEntry: vi.fn(),
   getEntryLabel: vi.fn(async () => null),
   setEntryLabel: vi.fn(async () => undefined),

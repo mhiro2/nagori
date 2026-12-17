@@ -9,6 +9,8 @@ import type {
   AiActionResult,
   AiAvailability,
   AppDenyRule,
+  CombinedPreview,
+  CombineSeparator,
   AppSettings,
   CliInstallResult,
   CliInstallStatus,
@@ -108,8 +110,20 @@ export const purgeDeletedEntries = (): Promise<number> => invoke('purge_deleted_
 // its query as soon as it returns and will see an empty list.
 export const clearHistory = (): Promise<number> => invoke('clear_history');
 
-export const copyEntriesCombined = (ids: string[]): Promise<void> =>
-  invoke('copy_entries_combined', { ids });
+export const copyEntriesCombined = (ids: string[], separator: CombineSeparator): Promise<void> =>
+  invoke('copy_entries_combined', { ids, separator });
+
+// What a combined copy of `ids` would produce, read-only (no clipboard write,
+// no history row).
+export const previewEntriesCombined = (
+  ids: string[],
+  separator: CombineSeparator,
+): Promise<CombinedPreview> => invoke('preview_entries_combined', { ids, separator });
+
+// Join the entries like `copyEntriesCombined` and paste the result into the
+// app the palette was opened from (hides the palette, like a single paste).
+export const pasteEntriesCombined = (ids: string[], separator: CombineSeparator): Promise<void> =>
+  invoke('paste_entries_combined', { ids, separator });
 
 export const pinEntry = (id: string, pinned: boolean): Promise<void> =>
   invoke('pin_entry', { id, pinned });

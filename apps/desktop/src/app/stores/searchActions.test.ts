@@ -16,7 +16,9 @@ import {
   deleteEntries,
   deleteEntry,
   listPasteOptions,
+  pasteEntriesCombined,
   pasteEntryFromPalette,
+  previewEntriesCombined,
   pasteEntryRepresentationFromPalette,
   pinEntry,
   previewEntry,
@@ -26,9 +28,21 @@ import { messages } from '../lib/i18n/index.svelte';
 import { isTauri } from '../lib/tauri';
 import type { PasteOption, SearchResponse, SearchResultDto } from '../lib/types';
 import { sampleSearchResult } from '../test-helpers/fixtures';
-import { endPaletteSession, resetPaletteSessionForTest } from './paletteSession.svelte';
+import {
+  combineState,
+  refreshCombinedPreview,
+  resetCombinedPreview,
+  setCombineSeparator,
+  toggleCombineOrder,
+} from './combine.svelte';
+import {
+  endPaletteSession,
+  resetPaletteSessionForTest,
+  takeReopenMode,
+} from './paletteSession.svelte';
 import { closePasteFormatPicker, pasteFormatPickerState } from './pasteFormatPicker.svelte';
 import {
+  clearBulkActionError,
   confirmClickedEntry,
   confirmPasteFormat,
   confirmSelection,
@@ -43,7 +57,9 @@ import {
   deleteMultiSelection,
   deleteSelection,
   openPasteFormatPickerFor,
+  pasteEntriesByIds,
   pasteEntryById,
+  pasteMultiSelection,
   previewSelection,
   togglePinAt,
   togglePinEntry,
@@ -75,6 +91,8 @@ beforeEach(() => {
   searchState.errorMessage = undefined;
   searchState.lastElapsedMs = undefined;
   clearMultiSelect();
+  combineState.separator = 'newline';
+  combineState.reversed = false;
   pasteFormatPickerState.open = false;
   pasteFormatPickerState.targetId = undefined;
   pasteFormatPickerState.options = [];
@@ -482,7 +500,114 @@ describe('multi-select bulk actions', () => {
     toggleMultiSelect('a');
     vi.mocked(copyEntriesCombined).mockResolvedValue();
     await copyMultiSelection();
-    expect(copyEntriesCombined).toHaveBeenCalledWith(['a', 'c']);
+    expect(copyEntriesCombined).toHaveBeenCalledWith(['a', 'c'], 'newline');
+  });
+
+  it('joins in the chosen order with the chosen separator', async () => {
+    searchState.results = [result({ id: 'a' }), result({ id: 'b' }), result({ id: 'c' })];
+    toggleMultiSelect('a');
+    toggleMultiSelect('c');
+    toggleCombineOrder();
+    setCombineSeparator('blank_line');
+    vi.mocked(copyEntriesCombined).mockResolvedValue();
+    await copyMultiSelection();
+    expect(copyEntriesCombined).toHaveBeenCalledWith(['c', 'a'], 'blank_line');
+  });
+
+  it('drops a combined paste whose selection changed while it waited', async () => {
+    searchState.results = [result({ id: 'a' }), result({ id: 'b' }), result({ id: 'c' })];
+    searchState.query = 'pending';
+    toggleMultiSelect('a');
+    toggleMultiSelect('b');
+    vi.mocked(searchClipboard).mockImplementation(async () => {
+      // The user ticks another row while the search settles.
+      toggleMultiSelect('c');
+      return {
+        results: [result({ id: 'a' }), result({ id: 'b' }), result({ id: 'c' })],
+        totalCandidates: 3,
+        searchElapsedMs: 0,
+        summaryElapsedMs: 0,
+        totalElapsedMs: 0,
+      };
+    });
+    await pasteMultiSelection();
+    expect(pasteEntriesCombined).not.toHaveBeenCalled();
+    expect(searchState.errorMessage).toBe(messages().palette.selectionChanged);
+    resetSearchRuntimeForTest();
+  });
+
+  it('pastes the selection joined, then drops the selection', async () => {
+    searchState.results = [result({ id: 'a' }), result({ id: 'b' })];
+    toggleMultiSelect('b');
+    toggleMultiSelect('a');
+    vi.mocked(pasteEntriesCombined).mockResolvedValue();
+    await pasteMultiSelection();
+    expect(pasteEntriesCombined).toHaveBeenCalledWith(['a', 'b'], 'newline');
+    expect(multiSelectState.selected.size).toBe(0);
+  });
+
+  it('refuses to join a selection with nothing joinable, in the user language', async () => {
+    searchState.results = [
+      result({ id: 'img', kind: 'image' }),
+      result({ id: 'files', kind: 'fileList' }),
+    ];
+    toggleMultiSelect('img');
+    toggleMultiSelect('files');
+    await pasteMultiSelection();
+    await copyMultiSelection();
+    expect(pasteEntriesCombined).not.toHaveBeenCalled();
+    expect(copyEntriesCombined).not.toHaveBeenCalled();
+    expect(searchState.errorMessage).toBe(messages().palette.combine.blocked.nothing);
+    // The selection stays for a bulk delete or a change of mind.
+    expect(multiSelectState.selected.size).toBe(2);
+    // Leaving the selection takes the message down with it.
+    clearMultiSelect();
+    clearBulkActionError();
+    expect(searchState.errorMessage).toBeUndefined();
+  });
+
+  it('refuses a join the preview says is too large', async () => {
+    searchState.results = [result({ id: 'a' }), result({ id: 'b' })];
+    toggleMultiSelect('a');
+    toggleMultiSelect('b');
+    vi.mocked(previewEntriesCombined).mockResolvedValue({
+      text: 'x',
+      truncated: true,
+      included: 2,
+      overLimit: true,
+    });
+    await refreshCombinedPreview(['a', 'b']);
+    await pasteMultiSelection();
+    expect(pasteEntriesCombined).not.toHaveBeenCalled();
+    expect(searchState.errorMessage).toBe(messages().palette.combine.blocked.tooLarge);
+    resetCombinedPreview();
+  });
+
+  it('keeps a new showing’s selection when an earlier combined paste succeeds late', async () => {
+    searchState.results = [result({ id: 'a' }), result({ id: 'b' })];
+    toggleMultiSelect('a');
+    toggleMultiSelect('b');
+    const paste = Promise.withResolvers<undefined>();
+    vi.mocked(pasteEntriesCombined).mockReturnValue(paste.promise);
+    const running = pasteMultiSelection();
+    await vi.waitFor(() => expect(pasteEntriesCombined).toHaveBeenCalled());
+    // Shown again, and the user selects anew before the paste reports back.
+    takeReopenMode();
+    clearMultiSelect();
+    toggleMultiSelect('b');
+    paste.resolve(undefined);
+    await running;
+    expect([...multiSelectState.selected]).toEqual(['b']);
+  });
+
+  it('keeps the selection and shows the error when the combined paste fails', async () => {
+    searchState.results = [result({ id: 'a' }), result({ id: 'b' })];
+    toggleMultiSelect('a');
+    toggleMultiSelect('b');
+    vi.mocked(pasteEntriesCombined).mockRejectedValue(new Error('too large'));
+    await pasteMultiSelection();
+    expect(searchState.errorMessage).toBe('too large');
+    expect(multiSelectState.selected.size).toBe(2);
   });
 
   it('never reaches a selected entry that is no longer listed', async () => {
@@ -697,20 +822,45 @@ describe('explicit-target context-menu wrappers', () => {
     // A different row is multi-selected; the bulk-by-id wrapper must act on the
     // ids it was passed (captured when the menu opened), not on multiSelectState
     // — which a background refresh could have reconciled to a smaller set.
-    searchState.results = [result({ id: 'x' }), result({ id: 'y' })];
+    searchState.results = [
+      result({ id: 'x' }),
+      result({ id: 'y' }),
+      result({ id: 'a' }),
+      result({ id: 'b' }),
+    ];
     toggleMultiSelect('x');
     vi.mocked(copyEntriesCombined).mockResolvedValue();
     await copyEntriesByIds(['a', 'b']);
-    expect(copyEntriesCombined).toHaveBeenCalledWith(['a', 'b']);
+    expect(copyEntriesCombined).toHaveBeenCalledWith(['a', 'b'], 'newline');
+  });
+
+  it('pasteEntriesByIds pastes exactly the given ids joined', async () => {
+    searchState.results = [result({ id: 'a' }), result({ id: 'b' })];
+    vi.mocked(pasteEntriesCombined).mockResolvedValue();
+    await pasteEntriesByIds(['a', 'b']);
+    expect(pasteEntriesCombined).toHaveBeenCalledWith(['a', 'b'], 'newline');
   });
 
   it('deleteEntriesByIds bulk-deletes the given ids and clears the multi-selection', async () => {
-    searchState.results = [result({ id: 'a' })];
+    searchState.results = [result({ id: 'a' }), result({ id: 'b' })];
     toggleMultiSelect('a');
     vi.mocked(deleteEntries).mockResolvedValue(2);
     await deleteEntriesByIds(['a', 'b']);
     expect(deleteEntries).toHaveBeenCalledWith(['a', 'b']);
     expect(multiSelectState.selected.size).toBe(0);
+  });
+
+  it.each([
+    ['paste', () => pasteEntriesByIds(['a', 'gone'])],
+    ['copy', () => copyEntriesByIds(['a', 'gone'])],
+    ['delete', () => deleteEntriesByIds(['a', 'gone'])],
+  ])('drops a %s whose menu targets changed since the menu opened', async (_name, run) => {
+    searchState.results = [result({ id: 'a' })];
+    await run();
+    expect(pasteEntriesCombined).not.toHaveBeenCalled();
+    expect(copyEntriesCombined).not.toHaveBeenCalled();
+    expect(deleteEntries).not.toHaveBeenCalled();
+    expect(searchState.errorMessage).toBe(messages().palette.selectionChanged);
   });
 
   it('a bulk-by-id action is a no-op for an empty id list', async () => {

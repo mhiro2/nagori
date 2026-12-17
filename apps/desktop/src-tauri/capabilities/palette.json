@@ -21,6 +21,8 @@
     "allow-paste-text-from-palette",
     "allow-notify-paste-failure",
     "allow-copy-entries-combined",
+    "allow-paste-entries-combined",
+    "allow-preview-entries-combined",
     "allow-delete-entry",
     "allow-delete-entries",
     "allow-pin-entry",

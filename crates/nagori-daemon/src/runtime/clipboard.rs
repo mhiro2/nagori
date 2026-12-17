@@ -77,10 +77,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use nagori_core::{
-    AppError, ClipboardContent, ClipboardEntry, EntryFactory, EntryId, EntryRepository,
-    MAX_COMBINED_COPY_ENTRIES, MAX_ENTRY_SIZE_BYTES, MAX_ENTRY_TEXT_WIRE_BYTES, PasteFailureReason,
-    PasteFormat, Result, Sensitivity, SettingsRepository, StoredClipboardRepresentation,
-    is_text_safe_for_default_output, json_escaped_len, select_representation,
+    AppError, ClipboardContent, ClipboardEntry, CombineSeparator, EntryFactory, EntryId,
+    EntryRepository, MAX_COMBINED_COPY_ENTRIES, MAX_ENTRY_SIZE_BYTES, MAX_ENTRY_TEXT_WIRE_BYTES,
+    PasteFailureReason, PasteFormat, Result, Sensitivity, SettingsRepository,
+    StoredClipboardRepresentation, is_text_safe_for_default_output, json_escaped_len,
+    select_representation,
 };
 use nagori_platform::{PreparedClipboardWrite, RestoreTarget, SelfWriteTracking};
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard, oneshot};
@@ -89,9 +90,6 @@ use crate::capture_loop::RESYNC_GAP_THRESHOLD;
 use crate::ipc_handler::result_code;
 
 use super::{NagoriRuntime, elapsed_ms};
-
-/// Separator between the bodies a combined copy joins.
-const COMBINED_COPY_SEPARATOR: &str = "\n";
 
 /// How long the lease is held after the synthesis call returns.
 ///
@@ -306,27 +304,45 @@ impl ClipboardLease {
         Ok(publish)
     }
 
-    /// Join the text of several entries into one clip and publish it. See
-    /// [`NagoriRuntime::copy_entries_combined`] for the admission rules.
-    pub async fn copy_entries_combined(&mut self, ids: &[EntryId]) -> Result<ClipboardPublish> {
-        let combined = self.runtime.build_combined_copy(ids).await?;
-        // Ask the publish check before storing the combined clip too, so a
-        // copy refused after reading every entry leaves no history row behind.
+    /// Join the text of several entries into one clip and publish it,
+    /// returning the publish and the id of the entry stored for the joined
+    /// text. See [`NagoriRuntime::copy_entries_combined`] for the admission
+    /// rules.
+    pub async fn copy_entries_combined(
+        &mut self,
+        ids: &[EntryId],
+        separator: CombineSeparator,
+    ) -> Result<(ClipboardPublish, EntryId)> {
+        let combined = self.runtime.build_combined_copy(ids, separator).await?;
+        // Classify and admit the joined text before writing anything, so a
+        // policy that refuses it leaves both the clipboard and the history
+        // untouched. The clone is bounded by `max_entry_size_bytes`
+        // (`build_combined_copy` refuses anything larger), so it costs one
+        // buffer, not one per selected entry.
+        let entry = self.runtime.prepare_text_entry(combined).await?;
+        refuse_blocked(&entry)?;
+        // Publish the classified entry — its body as the secret policy left it
+        // (redacted under `StoreRedacted`) and its sensitivity for the
+        // adapter's concealed marker — exactly as copying it back from the
+        // history would, never the raw join: two harmless halves can join into
+        // a secret.
+        let write = self
+            .runtime
+            .prepare_clipboard_write(PreparedPublish::Preserve {
+                entry: entry.clone(),
+                representations: Vec::new(),
+            })
+            .await?;
+        // Store only after the write landed: the publish check runs right
+        // before writing, and a copy or paste dropped there (the palette
+        // dismissed meanwhile) must not leave the joined text in the history.
         self.check_before_publish()?;
-        // A retention sweep or IPC clear can race between the insert and the
-        // publish and remove the just-inserted row. Retry once before giving
-        // up — the user pressed bulk-copy expecting the OS clipboard to
-        // actually contain the combined text. The clone is bounded by
-        // `max_entry_size_bytes` (`build_combined_copy` refuses anything
-        // larger), so it costs one buffer, not one per selected entry.
-        let id = self.runtime.add_text(combined.clone()).await?;
-        match self.copy_entry_with_format(id, PasteFormat::Preserve).await {
-            Err(AppError::NotFound) => {
-                let id = self.runtime.add_text(combined).await?;
-                self.copy_entry_with_format(id, PasteFormat::Preserve).await
-            }
-            other => other,
-        }
+        let write_started_at = SystemTime::now();
+        self.guarded(move |_, _| write.publish()).await?;
+        let publish = self.record_publish(write_started_at)?;
+        let id = self.runtime.insert_prepared(entry).await?;
+        self.runtime.record_reuse(id).await?;
+        Ok((publish, id))
     }
 
     /// Publish text that is not a history entry, such as a quick-action
@@ -769,20 +785,122 @@ impl NagoriRuntime {
     /// Image / file-list entries and any non-`Public`/`Unknown` row are
     /// skipped, as are ids a concurrent sweep already removed — the
     /// multi-select UI surfaces the resulting count difference to the user.
-    async fn build_combined_copy(&self, ids: &[EntryId]) -> Result<String> {
+    async fn build_combined_copy(
+        &self,
+        ids: &[EntryId],
+        separator: CombineSeparator,
+    ) -> Result<String> {
         // Fail closed: without settings there is no budget to admit against.
-        let settings = self.store.get_settings().await?;
+        let budget = self.store.get_settings().await?.max_entry_size_bytes;
+        let mut combined = String::new();
+        let mut size = JoinSize::default();
+        let included = self
+            .walk_combined(ids, separator, |separator, text| {
+                // `InvalidInput` rather than the `Policy` that `add_text`
+                // raises for the same ceiling: this is the user's selection
+                // being too large, and a byte count is safe to show, so the
+                // palette can say what to do about it instead of the generic
+                // "blocked by policy".
+                match size.grow(separator, text, budget) {
+                    JoinFit::OverBudget => Err(AppError::InvalidInput(format!(
+                        "the selected entries join to more than the {budget}-byte entry limit; \
+                         select fewer entries"
+                    ))),
+                    JoinFit::OverTransport => Err(AppError::InvalidInput(format!(
+                        "the selected entries join to more than the \
+                         {MAX_ENTRY_TEXT_WIRE_BYTES}-byte transport limit once JSON-escaped; \
+                         select fewer entries"
+                    ))),
+                    JoinFit::Fits => {
+                        combined.push_str(separator);
+                        combined.push_str(text);
+                        Ok(())
+                    }
+                }
+            })
+            .await?;
+        if included == 0 {
+            return Err(AppError::InvalidInput(
+                "no copyable text in selection".to_owned(),
+            ));
+        }
+        Ok(combined)
+    }
+
+    /// What a combined copy of `ids` would produce, without writing anything:
+    /// the joined text (at most [`COMBINED_PREVIEW_MAX_CHARS`] characters,
+    /// with line breaks and indentation as stored), how many entries the join
+    /// takes and how many it leaves out, and whether the join would be
+    /// refused for size. Shares the admission rules and the walk with
+    /// [`Self::build_combined_copy`], so the preview never shows a join the
+    /// copy would not make.
+    pub async fn preview_entries_combined(
+        &self,
+        ids: &[EntryId],
+        separator: CombineSeparator,
+    ) -> Result<CombinedPreview> {
+        let budget = self.store.get_settings().await?.max_entry_size_bytes;
+        let mut joined = String::new();
+        let mut size = JoinSize::default();
+        let mut over_limit = false;
+        let included = self
+            .walk_combined(ids, separator, |separator, text| {
+                if over_limit {
+                    return Ok(());
+                }
+                if matches!(size.grow(separator, text, budget), JoinFit::Fits) {
+                    joined.push_str(separator);
+                    joined.push_str(text);
+                } else {
+                    over_limit = true;
+                }
+                Ok(())
+            })
+            .await?;
+        let mut preview = CombinedPreview {
+            included,
+            over_limit,
+            ..CombinedPreview::default()
+        };
+        if over_limit || included == 0 {
+            return Ok(preview);
+        }
+        // Two harmless bodies can join into a secret, so the join goes through
+        // the copy's own policy check (refused where the copy would be, with
+        // nothing recorded) and is shown redacted wherever it is sensitive —
+        // also under `StoreFull`, which copies the raw body.
+        let classified = self
+            .classify_text_entry(joined, super::entries::PolicyAudit::Skip)
+            .await?;
+        let shown = classified.display_text();
+        preview.text = shown.chars().take(COMBINED_PREVIEW_MAX_CHARS).collect();
+        preview.truncated = shown.chars().nth(COMBINED_PREVIEW_MAX_CHARS).is_some();
+        Ok(preview)
+    }
+
+    /// Walk a combined selection in order: collapse duplicate ids, refuse a
+    /// selection over [`MAX_COMBINED_COPY_ENTRIES`] before any body is read,
+    /// skip what the join may not take (see [`Self::build_combined_copy`]),
+    /// and hand each admitted body to `append` with the separator that goes
+    /// before it (empty for the first). Returns how many bodies were handed
+    /// over.
+    async fn walk_combined(
+        &self,
+        ids: &[EntryId],
+        separator: CombineSeparator,
+        mut append: impl FnMut(&str, &str) -> Result<()>,
+    ) -> Result<usize> {
         if ids.is_empty() {
             return Err(AppError::InvalidInput("no entries selected".to_owned()));
         }
         // De-duplicate before counting so a selection that repeats an id (a
         // stale UI set, a hand-built IPC request) neither doubles the body nor
-        // eats into the entry budget twice.
-        // Cap the count *before* the first body is read, so an over-large
-        // selection costs one pass over 16-byte ids instead of N reads of up
-        // to `max_entry_size_bytes` each. The capacities are bounded by the cap
-        // rather than by `ids.len()` so the caller cannot make the daemon
-        // reserve for a selection it is about to refuse.
+        // eats into the entry budget twice. Cap the count *before* the first
+        // body is read, so an over-large selection costs one pass over 16-byte
+        // ids instead of N reads of up to `max_entry_size_bytes` each. The
+        // capacities are bounded by the cap rather than by `ids.len()` so the
+        // caller cannot make the daemon reserve for a selection it is about to
+        // refuse.
         let capacity = ids.len().min(MAX_COMBINED_COPY_ENTRIES + 1);
         let mut seen = HashSet::with_capacity(capacity);
         let mut unique = Vec::with_capacity(capacity);
@@ -796,14 +914,7 @@ impl NagoriRuntime {
                 }
             }
         }
-        let budget = settings.max_entry_size_bytes;
-        // The joined text becomes an entry like any other, so it answers to
-        // both ceilings `add_text` enforces: the raw budget below and the
-        // JSON-escaped transport budget. Tracking the escaped length as the
-        // buffer grows keeps an over-limit selection refused before the join
-        // is materialised, rather than stored and then unreadable.
-        let mut combined = String::new();
-        let mut escaped_len = 0_usize;
+        let mut included = 0_usize;
         for id in &unique {
             // Skip ids that were concurrently swept by retention / another
             // delete path. Aborting the whole copy because one row of a
@@ -823,45 +934,71 @@ impl NagoriRuntime {
             let Some(text) = combinable_text(&entry) else {
                 continue;
             };
-            let separator = if combined.is_empty() {
-                ""
-            } else {
-                COMBINED_COPY_SEPARATOR
-            };
-            // `InvalidInput` rather than the `Policy` that `add_text` raises
-            // for the same ceiling: this is the user's selection being too
-            // large, and a byte count is safe to show, so the palette can say
-            // what to do about it instead of the generic "blocked by policy".
-            let projected = combined
-                .len()
-                .checked_add(separator.len())
-                .and_then(|len| len.checked_add(text.len()));
-            if projected.is_none_or(|len| len > budget) {
-                return Err(AppError::InvalidInput(format!(
-                    "the selected entries join to more than the {budget}-byte entry limit; \
-                     select fewer entries"
-                )));
-            }
-            let projected_escaped = escaped_len
-                .checked_add(json_escaped_len(separator))
-                .and_then(|len| len.checked_add(json_escaped_len(text)));
-            if projected_escaped.is_none_or(|len| len > MAX_ENTRY_TEXT_WIRE_BYTES) {
-                return Err(AppError::InvalidInput(format!(
-                    "the selected entries join to more than the \
-                     {MAX_ENTRY_TEXT_WIRE_BYTES}-byte transport limit once JSON-escaped; \
-                     select fewer entries"
-                )));
-            }
-            escaped_len = projected_escaped.unwrap_or(escaped_len);
-            combined.push_str(separator);
-            combined.push_str(text);
+            append(
+                if included == 0 {
+                    ""
+                } else {
+                    separator.as_str()
+                },
+                text,
+            )?;
+            included += 1;
         }
-        if combined.is_empty() {
-            return Err(AppError::InvalidInput(
-                "no copyable text in selection".to_owned(),
-            ));
+        Ok(included)
+    }
+}
+
+/// How many characters of the joined text a combined preview carries.
+pub const COMBINED_PREVIEW_MAX_CHARS: usize = 4_000;
+
+/// What [`NagoriRuntime::preview_entries_combined`] reports.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CombinedPreview {
+    /// The start of the joined text, as the copy would write it.
+    pub text: String,
+    /// The joined text goes on past `text`.
+    pub truncated: bool,
+    /// Entries the join takes.
+    pub included: usize,
+    /// The join would exceed the entry or transport limit, so a copy or
+    /// paste of it would be refused.
+    pub over_limit: bool,
+}
+
+/// The running size of a join against the entry budget and the transport
+/// ceiling the joined text occupies once JSON-escaped.
+#[derive(Default)]
+struct JoinSize {
+    raw: usize,
+    escaped: usize,
+}
+
+enum JoinFit {
+    Fits,
+    OverBudget,
+    OverTransport,
+}
+
+impl JoinSize {
+    /// Grow by `separator` + `text` if the result still fits both limits.
+    fn grow(&mut self, separator: &str, text: &str, budget: usize) -> JoinFit {
+        let raw = self
+            .raw
+            .checked_add(separator.len())
+            .and_then(|len| len.checked_add(text.len()));
+        if raw.is_none_or(|len| len > budget) {
+            return JoinFit::OverBudget;
         }
-        Ok(combined)
+        let escaped = self
+            .escaped
+            .checked_add(json_escaped_len(separator))
+            .and_then(|len| len.checked_add(json_escaped_len(text)));
+        if escaped.is_none_or(|len| len > MAX_ENTRY_TEXT_WIRE_BYTES) {
+            return JoinFit::OverTransport;
+        }
+        self.raw = raw.unwrap_or(self.raw);
+        self.escaped = escaped.unwrap_or(self.escaped);
+        JoinFit::Fits
     }
 }
 

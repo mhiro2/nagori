@@ -24,9 +24,29 @@ export const ko: Messages = {
     fallback: '(Tauri 런타임이 시작되지 않음) 최근에 복사한 항목이 여기에 표시됩니다.',
     screenshotBadge: '스크린샷',
     selectionLeftList: '선택한 항목이 목록에서 사라져 실행하지 않았습니다. 항목을 다시 선택하세요.',
+    selectionChanged: '실행 전에 선택이 바뀌어 실행하지 않았습니다. 다시 선택하세요.',
     multiSelect: {
       add: '선택에 추가',
       remove: '선택 해제',
+    },
+    combine: {
+      title: (n) => `${n.toLocaleString('ko')}개 합치기`,
+      orderList: '목록 순서',
+      orderReversed: '역순',
+      separator: '구분자',
+      separators: {
+        newline: '줄바꿈',
+        blank_line: '빈 줄',
+        space: '공백',
+      },
+      leftOut: (n) => `이미지·파일·가려진 항목 ${n.toLocaleString('ko')}개는 제외됩니다`,
+      blocked: {
+        nothing: '합칠 수 있는 항목이 없습니다. 이미지·파일·가려진 항목은 합칠 수 없습니다.',
+        tooLarge: '합치면 항목 하나의 크기 한도를 넘습니다. 선택을 줄이세요.',
+      },
+      truncated: (n) =>
+        `처음 ${n.toLocaleString('ko')}자까지 표시합니다. 복사와 붙여넣기는 전체 텍스트를 합칩니다.`,
+      loading: '합친 텍스트를 불러오는 중…',
     },
     pinnedSection: {
       title: '고정됨',
@@ -46,7 +66,9 @@ export const ko: Messages = {
     },
     hints: {
       paste: '붙여넣기',
-      copyCombined: (n) => `목록 순서로 복사 (${n.toLocaleString('ko')})`,
+      pasteCombined: (n) => `한꺼번에 붙여넣기 (${n.toLocaleString('ko')})`,
+      copyCombinedAndReturn: (n) => `한꺼번에 복사하고 돌아가기 (${n.toLocaleString('ko')})`,
+      copyCombined: (n) => `한꺼번에 복사 (${n.toLocaleString('ko')})`,
       actions: '동작',
       settings: '설정',
       preview: '미리보기',
@@ -208,6 +230,7 @@ export const ko: Messages = {
     combinedCopyHint: '복사한 내용은 합쳐서 새 항목으로 저장됩니다',
     clearSelection: '선택 해제',
     selectionLimit: (n) => `한 번에 최대 ${n.toLocaleString('ko')}개까지 선택할 수 있습니다`,
+    selectionLeftOut: (n) => `${n.toLocaleString('ko')}개 제외`,
     selectionCleared: '선택 해제됨',
     autoPasteOff: '자동 붙여넣기 꺼짐 — Accessibility 권한 없음',
     autoPasteOffShort: '⚠ 자동 붙여넣기 꺼짐',
@@ -360,6 +383,7 @@ export const ko: Messages = {
     addToSelection: '선택에 추가',
     removeFromSelection: '선택 해제',
     clearSelection: '선택 해제',
+    deleteCount: (n) => `삭제 (${n.toLocaleString('ko')})`,
     actions: '동작…',
     delete: '삭제',
   },

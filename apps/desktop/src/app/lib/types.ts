@@ -338,6 +338,23 @@ export type SearchFilters = {
   createdBefore?: string;
 };
 
+// What goes between the bodies of a combined copy / paste.
+export type CombineSeparator = 'newline' | 'blank_line' | 'space';
+
+// Why the combined copy / paste cannot run for a selection: nothing in it can
+// be joined, or the join would exceed the entry limit.
+export type CombineBlock = 'nothing' | 'tooLarge';
+
+// What a combined copy / paste would produce (`preview_entries_combined`):
+// the start of the joined text as stored, whether it goes on past that, how
+// many entries the join takes, and whether it would be refused for size.
+export type CombinedPreview = {
+  text: string;
+  truncated: boolean;
+  included: number;
+  overLimit: boolean;
+};
+
 export type SearchRequest = {
   query: string;
   mode?: SearchMode;

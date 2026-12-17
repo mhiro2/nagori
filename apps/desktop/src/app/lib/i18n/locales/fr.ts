@@ -27,9 +27,32 @@ export const fr: Messages = {
     screenshotBadge: 'Capture',
     selectionLeftList:
       'L’élément sélectionné a quitté la liste, rien n’a donc été fait. Choisissez de nouveau un élément.',
+    selectionChanged:
+      'La sélection a changé avant l’exécution, rien n’a donc été fait. Sélectionnez de nouveau.',
     multiSelect: {
       add: 'Sélectionner',
       remove: 'Retirer de la sélection',
+    },
+    combine: {
+      title: (n) => `Assemblage de ${n.toLocaleString('fr')}`,
+      orderList: 'Ordre de la liste',
+      orderReversed: 'Inversé',
+      separator: 'Séparateur',
+      separators: {
+        newline: 'Saut de ligne',
+        blank_line: 'Ligne vide',
+        space: 'Espace',
+      },
+      leftOut: (n) => `${n.toLocaleString('fr')} exclus (images, fichiers ou éléments masqués)`,
+      blocked: {
+        nothing:
+          'Rien de la sélection ne peut être assemblé : images, fichiers et éléments masqués sont exclus.',
+        tooLarge:
+          'Assemblés, ces éléments dépassent la taille maximale d’un élément. Sélectionnez-en moins.',
+      },
+      truncated: (n) =>
+        `Affichage des ${n.toLocaleString('fr')} premiers caractères ; copier et coller assemblent le texte complet.`,
+      loading: 'Chargement du texte assemblé…',
     },
     pinnedSection: {
       title: 'Épinglés',
@@ -48,7 +71,9 @@ export const fr: Messages = {
     },
     hints: {
       paste: 'Coller',
-      copyCombined: (n) => `Copier dans l’ordre de la liste (${n.toLocaleString('fr')})`,
+      pasteCombined: (n) => `Coller ensemble (${n.toLocaleString('fr')})`,
+      copyCombinedAndReturn: (n) => `Copier ensemble et revenir (${n.toLocaleString('fr')})`,
+      copyCombined: (n) => `Copier ensemble (${n.toLocaleString('fr')})`,
       actions: 'Actions',
       settings: 'Paramètres',
       preview: 'Aperçu',
@@ -223,6 +248,7 @@ export const fr: Messages = {
     combinedCopyHint: 'Les lignes copiées sont réunies et enregistrées comme nouvel élément',
     clearSelection: 'Effacer la sélection',
     selectionLimit: (n) => `Jusqu’à ${n.toLocaleString('fr')} éléments sélectionnables à la fois`,
+    selectionLeftOut: (n) => `${n.toLocaleString('fr')} exclus`,
     selectionCleared: 'Sélection effacée',
     autoPasteOff: 'Collage automatique désactivé — Accessibilité non accordée',
     autoPasteOffShort: '⚠ Collage automatique désactivé',
@@ -376,6 +402,7 @@ export const fr: Messages = {
     addToSelection: 'Sélectionner',
     removeFromSelection: 'Retirer de la sélection',
     clearSelection: 'Effacer la sélection',
+    deleteCount: (n) => `Supprimer (${n.toLocaleString('fr')})`,
     actions: 'Actions…',
     delete: 'Supprimer',
   },

@@ -27,6 +27,8 @@ vi.mock('../stores/searchActions', () => ({
   copyEntryById: vi.fn(async () => undefined),
   copyEntryKeepingPalette: vi.fn(async () => true),
   copyMultiSelection: vi.fn(async () => undefined),
+  pasteMultiSelection: vi.fn(async () => undefined),
+  clearBulkActionError: vi.fn(),
   deleteMultiSelection: vi.fn(async () => undefined),
   togglePinSelection: vi.fn(async () => undefined),
   togglePinAt: vi.fn(async () => undefined),
@@ -137,6 +139,7 @@ import {
   confirmSelectionWithAlternateFormat,
   copyEntryKeepingPalette,
   copyMultiSelection,
+  pasteMultiSelection,
   copySelection,
   deleteSelection,
   previewSelection,
@@ -430,18 +433,22 @@ describe('Palette', () => {
     expect(confirmSelection).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['{Enter}', ' '])('keeps %s as combined copy from a focused bulk result', async (key) => {
-    const user = userEvent.setup();
-    searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
-    toggleMultiSelect('a');
-    toggleMultiSelect('b');
-    const { getAllByRole } = render(Palette);
-    getAllByRole('option')[1]!.focus();
-    await user.keyboard(key);
-    expect(copyMultiSelection).toHaveBeenCalledTimes(1);
-    expect(confirmSelection).not.toHaveBeenCalled();
-    expect(multiSelectState.selected.size).toBe(2);
-  });
+  it.each(['{Enter}', ' '])(
+    'keeps %s as the combined paste from a focused bulk result',
+    async (key) => {
+      const user = userEvent.setup();
+      searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
+      toggleMultiSelect('a');
+      toggleMultiSelect('b');
+      const { getAllByRole } = render(Palette);
+      getAllByRole('option')[1]!.focus();
+      await user.keyboard(key);
+      expect(pasteMultiSelection).toHaveBeenCalledTimes(1);
+      expect(copyMultiSelection).not.toHaveBeenCalled();
+      expect(confirmSelection).not.toHaveBeenCalled();
+      expect(multiSelectState.selected.size).toBe(2);
+    },
+  );
 
   it('offers bulk copy and clear-selection buttons while rows are selected', async () => {
     const user = userEvent.setup();
@@ -477,8 +484,9 @@ describe('Palette', () => {
       expect(selectedIds()).toEqual(['b', 'c']);
       expect(searchState.selectedIndex).toBe(2);
       expect(copyMultiSelection).not.toHaveBeenCalled();
+      expect(pasteMultiSelection).not.toHaveBeenCalled();
       expect(confirmSelection).not.toHaveBeenCalled();
-      expect(getByTestId('status-copy-selection').textContent).toContain('Copy in list order (2)');
+      expect(getByTestId('status-paste-selection').textContent).toContain('Paste together (2)');
     });
 
     it('keeps a row selected before the range started', async () => {
@@ -519,6 +527,22 @@ describe('Palette', () => {
       await fireEvent.click(getAllByTestId('row-multi-toggle')[2]!);
       expect(selectedIds()).toEqual(['c']);
       expect(confirmSelection).not.toHaveBeenCalled();
+    });
+
+    it('shows the combined preview full width when the side pane is off', async () => {
+      searchState.results = rangeRows();
+      settingsState.settings = {
+        showPreviewPane: false,
+        paletteRowCount: 8,
+        paletteHotkeys: { 'open-preview': 'e' },
+      } as unknown as NonNullable<typeof settingsState.settings>;
+      const { container, getByRole } = render(Palette);
+      toggleMultiSelect('a');
+      await tick();
+      expect(container.querySelector('[data-testid="combined-preview"]')).toBeNull();
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'e' });
+      await tick();
+      expect(container.querySelector('[data-testid="combined-preview"]')).toBeTruthy();
     });
 
     it('does not pick rows hidden behind the expanded preview', async () => {

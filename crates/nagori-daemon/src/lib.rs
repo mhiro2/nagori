@@ -19,7 +19,8 @@ pub use health::{
 };
 pub use maintenance::{MaintenanceReport, MaintenanceService};
 pub use runtime::{
-    ClipboardLease, ClipboardPublish, NagoriRuntime, NagoriRuntimeBuilder, ShutdownHandle,
+    COMBINED_PREVIEW_MAX_CHARS, ClipboardLease, ClipboardPublish, CombinedPreview, NagoriRuntime,
+    NagoriRuntimeBuilder, ShutdownHandle,
 };
 pub use search_cache::{
     CACHEABLE_QUERY_LEN, CacheKey, CacheLookup, DEFAULT_CACHE_CAPACITY, RecentSearchCache,

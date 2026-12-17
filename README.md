@@ -136,9 +136,12 @@ shrinks a contiguous multi-selection from the highlighted row (from an empty
 search box or the focused list; with text typed it selects text in the search
 box instead). With the mouse, the checkbox on a hovered row (or **Select** in
 the right-click menu) starts a multi-selection. During multi-selection, a plain
-row click clears the group and selects that row without copying it; Enter
-explicitly copies the selected group, joined top to bottom in list order. Up to
-100 entries can be selected at once.
+row click clears the group and selects that row without copying it. The
+preview pane then shows the joined text as it will be pasted, where you can
+reverse the order and pick the separator (new line, blank line or space);
+Enter pastes the group joined that way and Cmd/Ctrl+Enter copies it. Images,
+files and masked entries are left out of the join (a selection of only those
+can be deleted but not joined). Up to 100 entries can be selected at once.
 
 Paste-failure and skipped-capture notices expand to show recovery guidance while
 the palette's actions and settings stay available. Empty states distinguish

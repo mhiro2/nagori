@@ -4,13 +4,13 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use nagori_core::{
-    AppError, EntryId, MAX_COMBINED_COPY_ENTRIES, MAX_PASTE_DELAY_MS, PasteFailureReason,
-    PasteFormat,
+    AppError, CombineSeparator, EntryId, MAX_COMBINED_COPY_ENTRIES, MAX_PASTE_DELAY_MS,
+    PasteFailureReason, PasteFormat,
 };
 use nagori_platform::RestoreTarget;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
-use crate::dto::{PasteFormatDto, PasteOptionDto};
+use crate::dto::{CombinedPreviewDto, PasteFormatDto, PasteOptionDto};
 use crate::error::{CommandError, CommandResult};
 use crate::state::{AppState, PaletteTicket, RESTORE_TARGET_EXPECTED};
 
@@ -396,6 +396,7 @@ enum PaletteCopyTarget {
     Format(EntryId, Option<PasteFormat>),
     Representation(EntryId, String),
     Text(String),
+    Combined(Vec<EntryId>, CombineSeparator),
 }
 
 #[tauri::command]
@@ -529,6 +530,10 @@ async fn run_palette_paste(
             .await
             .map(|publish| (publish, Some(entry_id))),
         PaletteCopyTarget::Text(text) => lease.publish_text(text).await.map(|p| (p, None)),
+        PaletteCopyTarget::Combined(ids, separator) => lease
+            .copy_entries_combined(&ids, separator)
+            .await
+            .map(|(publish, id)| (publish, Some(id))),
     };
     let (publish, entry_id) = copied.map_err(|err| copy_failure(state, session, err))?;
     // The write itself can take a while (a large image). If the palette was
@@ -718,9 +723,9 @@ async fn copy_entry_while_palette_open(
     Ok(session)
 }
 
-/// Concatenate the text of the selected entries with newline separators, store
-/// the result as one entry, and publish it to the system clipboard. Used by the
-/// palette's bulk copy action.
+/// Concatenate the text of the selected entries in the given order with
+/// `separator` between them, store the result as one entry, and publish it to
+/// the system clipboard. Used by the palette's bulk copy action.
 ///
 /// The admission rules — duplicate ids collapsed, the selection capped at
 /// `nagori_core::MAX_COMBINED_COPY_ENTRIES`, the join refused once it would
@@ -732,16 +737,59 @@ async fn copy_entry_while_palette_open(
 pub async fn copy_entries_combined(
     state: State<'_, AppState>,
     ids: Vec<String>,
+    separator: CombineSeparator,
 ) -> CommandResult<()> {
-    // De-duplicate and cap while parsing, so neither the id vector nor the set
-    // can grow past the ceiling the runtime enforces — a caller must not be
-    // able to make the command allocate for a selection that is about to be
-    // refused. The runtime repeats both rules for its other callers (IPC,
-    // in-process) and remains the authority on them.
+    let entry_ids = parse_combined_ids(&ids)?;
+    copy_combined_while_palette_open(&state, &entry_ids, separator).await
+}
+
+/// Join the selected entries like [`copy_entries_combined`] and paste the
+/// joined text into the app the palette was opened from, through the same
+/// hide → restore-focus → auto-paste path as a single entry.
+#[tauri::command]
+pub async fn paste_entries_combined(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    separator: CombineSeparator,
+) -> CommandResult<()> {
+    let entry_ids = parse_combined_ids(&ids)?;
+    run_palette_paste(
+        &app,
+        &state,
+        PaletteCopyTarget::Combined(entry_ids, separator),
+    )
+    .await
+}
+
+/// What a combined copy / paste of `ids` would produce, for the palette's
+/// combined preview: the start of the joined text with its line breaks and
+/// indentation, how many entries the join takes, and whether it would be
+/// refused for size. Reads only; nothing is stored or published.
+#[tauri::command]
+pub async fn preview_entries_combined(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    separator: CombineSeparator,
+) -> CommandResult<CombinedPreviewDto> {
+    let entry_ids = parse_combined_ids(&ids)?;
+    let preview = state
+        .runtime
+        .preview_entries_combined(&entry_ids, separator)
+        .await?;
+    Ok(preview.into())
+}
+
+/// Parse a combined copy's ids, de-duplicating and capping while parsing, so
+/// neither the id vector nor the set can grow past the ceiling the runtime
+/// enforces — a caller must not be able to make the command allocate for a
+/// selection that is about to be refused. The runtime repeats both rules for
+/// its other callers (IPC, in-process) and remains the authority on them.
+fn parse_combined_ids(ids: &[String]) -> CommandResult<Vec<EntryId>> {
     let capacity = ids.len().min(MAX_COMBINED_COPY_ENTRIES + 1);
     let mut seen = HashSet::with_capacity(capacity);
     let mut entry_ids = Vec::with_capacity(capacity);
-    for id in &ids {
+    for id in ids {
         let entry_id = parse_entry_id(id)?;
         if !seen.insert(entry_id) {
             continue;
@@ -753,7 +801,7 @@ pub async fn copy_entries_combined(
             )));
         }
     }
-    copy_combined_while_palette_open(&state, &entry_ids).await
+    Ok(entry_ids)
 }
 
 /// The flow behind [`copy_entries_combined`]. A bulk copy reads every selected
@@ -762,6 +810,7 @@ pub async fn copy_entries_combined(
 async fn copy_combined_while_palette_open(
     state: &AppState,
     entry_ids: &[EntryId],
+    separator: CombineSeparator,
 ) -> CommandResult<()> {
     let Some(session) = state.palette_ticket() else {
         return Err(CommandError::cancelled());
@@ -769,7 +818,7 @@ async fn copy_combined_while_palette_open(
     let mut lease = state.runtime.clipboard_lease().await;
     lease.require_before_publish(unless_palette_dismissed(state, session));
     lease
-        .copy_entries_combined(entry_ids)
+        .copy_entries_combined(entry_ids, separator)
         .await
         .map(drop)
         .map_err(|err| copy_failure(state, session, err))
@@ -1333,7 +1382,7 @@ mod palette_session_tests {
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
         let lease = h.state.runtime.clipboard_lease().await;
-        let copy = copy_combined_while_palette_open(&h.state, &ids);
+        let copy = copy_combined_while_palette_open(&h.state, &ids, CombineSeparator::Newline);
         tokio::pin!(copy);
         run_until_parked(&mut copy).await;
 

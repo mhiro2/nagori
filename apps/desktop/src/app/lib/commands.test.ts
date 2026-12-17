@@ -151,9 +151,15 @@ describe('command wrappers', () => {
     },
     {
       name: 'copyEntriesCombined',
-      run: () => commands.copyEntriesCombined(['a', 'b']),
+      run: () => commands.copyEntriesCombined(['a', 'b'], 'newline'),
       cmd: 'copy_entries_combined',
-      args: { ids: ['a', 'b'] },
+      args: { ids: ['a', 'b'], separator: 'newline' },
+    },
+    {
+      name: 'pasteEntriesCombined',
+      run: () => commands.pasteEntriesCombined(['b', 'a'], 'space'),
+      cmd: 'paste_entries_combined',
+      args: { ids: ['b', 'a'], separator: 'space' },
     },
     {
       name: 'pinEntry',

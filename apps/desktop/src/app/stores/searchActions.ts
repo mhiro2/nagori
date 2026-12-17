@@ -5,6 +5,7 @@ import {
   deleteEntries as deleteEntriesCmd,
   deleteEntry as deleteEntryCmd,
   listPasteOptions,
+  pasteEntriesCombined as pasteEntriesCombinedCmd,
   pasteEntryFromPalette as pasteEntryCmd,
   pasteEntryRepresentationFromPalette as pasteEntryRepresentationCmd,
   pinEntry as pinEntryCmd,
@@ -15,6 +16,14 @@ import { messages } from '../lib/i18n/index.svelte';
 import { isTauri } from '../lib/tauri';
 import type { PasteFormat, PasteOption, SearchResultDto } from '../lib/types';
 import {
+  combineBlock,
+  combineCounts,
+  combinedPreviewFor,
+  combineState,
+  orderForCombine,
+} from './combine.svelte';
+import {
+  currentShowing,
   isPaletteSessionCurrent,
   paletteSessionToken,
   runSessionEndingAction,
@@ -303,15 +312,68 @@ const refreshPreservingError = async (
   searchState.errorMessage = capturedError;
 };
 
-const runBulkAction = async (perform: (ids: string[]) => Promise<unknown>): Promise<void> => {
+/// Why the combined copy / paste of `ids` cannot run, in the user's language:
+/// nothing listed among them can be joined, or (once the preview says so) the
+/// join would exceed the entry limit. `undefined` when it can run. The daemon
+/// refuses both as well; checking here keeps its English error off screen.
+export const combineBlockedMessage = (ids: readonly string[]): string | undefined => {
+  const listed = new Set(ids);
+  const rows = searchState.results.filter((r) => listed.has(r.id));
+  const block = combineBlock(combineCounts(rows), combinedPreviewFor(ids));
+  return block === undefined ? undefined : messages().palette.combine.blocked[block];
+};
+
+// The message a failed bulk action left in the status bar, so it can be taken
+// down once the selection it was about is gone.
+let bulkActionError: string | undefined;
+const showBulkActionError = (message: string): void => {
+  bulkActionError = message;
+  searchState.errorMessage = message;
+};
+
+/// Drop the status-bar message a bulk action left, if it is still showing.
+export const clearBulkActionError = (): void => {
+  if (bulkActionError !== undefined && searchState.errorMessage === bulkActionError) {
+    searchState.errorMessage = undefined;
+  }
+  bulkActionError = undefined;
+};
+
+// `blockedBy` names why the action cannot run for these ids; it then leaves
+// the selection and the list as they are and only says so.
+/// Settle any pending search, then hand back the multi-selection as it stood
+/// when the key was pressed, in list order. The selection is read before the
+/// wait as well: if it changed meanwhile (a row ticked, or a refresh dropped
+/// one), the action is dropped with a note rather than run on a selection the
+/// user did not confirm. `undefined` when there is nothing to act on.
+const settledMultiSelection = async (): Promise<string[] | undefined> => {
+  const pressed = orderedMultiSelection();
+  if (pressed.length === 0) return undefined;
+  if (!(await settleForAction())) return undefined;
+  const ids = orderedMultiSelection();
+  if (ids.length !== pressed.length || ids.some((id, i) => id !== pressed[i])) {
+    showBulkActionError(messages().palette.selectionChanged);
+    return undefined;
+  }
+  return ids;
+};
+
+const runBulkAction = async (
+  perform: (ids: string[]) => Promise<unknown>,
+  blockedBy?: (ids: readonly string[]) => string | undefined,
+): Promise<void> => {
   if (!isTauri()) return;
   // Settle any pending/in-flight search first: the multi-selection is
   // reconciled against the result list, so flushing keeps the bulk copy/delete
   // scoped to the entries visible for the query the user actually typed. Bail
   // if the results could not be settled rather than acting on a stale set.
-  if (!(await settleForAction())) return;
-  const ids = orderedMultiSelection();
-  if (ids.length === 0) return;
+  const ids = await settledMultiSelection();
+  if (ids === undefined) return;
+  const blocked = blockedBy?.(ids);
+  if (blocked !== undefined) {
+    showBulkActionError(blocked);
+    return;
+  }
   const queryBeforeAction = searchState.query;
   let actionError: string | undefined;
   try {
@@ -323,10 +385,49 @@ const runBulkAction = async (perform: (ids: string[]) => Promise<unknown>): Prom
     actionError = describeError(err);
   }
   if (actionError === undefined) clearMultiSelect();
+  bulkActionError = actionError;
   await refreshPreservingError(actionError, queryBeforeAction);
 };
 
-export const copyMultiSelection = (): Promise<void> => runBulkAction(copyEntriesCombinedCmd);
+// The combined copy / paste join the selection in the chosen order with the
+// chosen separator (see `combine.svelte`).
+const copyCombined = (ids: string[]): Promise<void> =>
+  copyEntriesCombinedCmd(orderForCombine(ids), combineState.separator);
+
+// Joined like the combined copy, then pasted into the app the palette came
+// from. Ends the palette session like a single paste, so the selection is
+// dropped with it; a failure stays on screen with the selection intact.
+const pasteCombined = async (ids: string[]): Promise<void> => {
+  const blocked = combineBlockedMessage(ids);
+  if (blocked !== undefined) {
+    showBulkActionError(blocked);
+    return;
+  }
+  cancelPendingQuery();
+  const showing = currentShowing();
+  try {
+    await runSessionEndingAction(() =>
+      pasteEntriesCombinedCmd(orderForCombine(ids), combineState.separator),
+    );
+    clearPasteDiagnostics();
+    // A success that comes back once the palette was shown again belongs to
+    // the earlier showing; the selection on screen now is a new one.
+    if (currentShowing() === showing) clearMultiSelect();
+  } catch (err) {
+    reportSessionEndingFailure(err);
+    if (searchState.errorMessage !== undefined) bulkActionError = searchState.errorMessage;
+  }
+};
+
+export const copyMultiSelection = (): Promise<void> =>
+  runBulkAction(copyCombined, combineBlockedMessage);
+
+export const pasteMultiSelection = async (): Promise<void> => {
+  if (!isTauri()) return;
+  const ids = await settledMultiSelection();
+  if (ids === undefined) return;
+  await pasteCombined(ids);
+};
 
 export const deleteMultiSelection = (): Promise<void> => runBulkAction(deleteEntriesCmd);
 
@@ -430,11 +531,26 @@ export const togglePinEntry = async (target: { id: string; pinned: boolean }): P
 // target set out from under the user. Otherwise it shares the bulk contract:
 // clear the multi-selection on success and re-run the active query, restoring
 // the action's error afterwards only if the query hasn't moved on.
+/// Why a right-click action on `ids` must not run: the menu acts on the rows
+/// it was opened for, and if any of them left the list since, the selection
+/// the user saw (and the count the menu showed) no longer holds. The action is
+/// dropped rather than run on what remains.
+const menuTargetsChanged = (ids: readonly string[]): string | undefined => {
+  const listed = new Set(searchState.results.map((r) => r.id));
+  return ids.every((id) => listed.has(id)) ? undefined : messages().palette.selectionChanged;
+};
+
 const runBulkActionOnIds = async (
   ids: string[],
   perform: (ids: string[]) => Promise<unknown>,
+  blockedBy?: (ids: readonly string[]) => string | undefined,
 ): Promise<void> => {
   if (!isTauri() || ids.length === 0) return;
+  const blocked = menuTargetsChanged(ids) ?? blockedBy?.(ids);
+  if (blocked !== undefined) {
+    showBulkActionError(blocked);
+    return;
+  }
   cancelPendingQuery();
   const queryBeforeAction = searchState.query;
   let actionError: string | undefined;
@@ -447,11 +563,22 @@ const runBulkActionOnIds = async (
     actionError = describeError(err);
   }
   if (actionError === undefined) clearMultiSelect();
+  bulkActionError = actionError;
   await refreshPreservingError(actionError, queryBeforeAction);
 };
 
 export const copyEntriesByIds = (ids: string[]): Promise<void> =>
-  runBulkActionOnIds(ids, copyEntriesCombinedCmd);
+  runBulkActionOnIds(ids, copyCombined, combineBlockedMessage);
+
+export const pasteEntriesByIds = async (ids: string[]): Promise<void> => {
+  if (!isTauri() || ids.length === 0) return;
+  const changed = menuTargetsChanged(ids);
+  if (changed !== undefined) {
+    showBulkActionError(changed);
+    return;
+  }
+  await pasteCombined(ids);
+};
 
 export const deleteEntriesByIds = (ids: string[]): Promise<void> =>
   runBulkActionOnIds(ids, deleteEntriesCmd);

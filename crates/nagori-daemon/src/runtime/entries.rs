@@ -3,10 +3,10 @@
 use std::time::Instant;
 
 use nagori_core::{
-    AppError, AuditLog, ClipboardContent, ClipboardEntry, EntryFactory, EntryId, EntryLabel,
-    EntryRepository, MAX_ENTRY_TEXT_WIRE_BYTES, PasteFormat, PasteOption, Result, SecretAction,
-    SecretDropReason, Sensitivity, SensitivityClassifier, SensitivityReason, SettingsRepository,
-    SourceApp, build_paste_options, entry_text_fits_wire, json_escaped_len,
+    AppError, AuditLog, ClipboardContent, ClipboardEntry, CombineSeparator, EntryFactory, EntryId,
+    EntryLabel, EntryRepository, MAX_ENTRY_TEXT_WIRE_BYTES, PasteFormat, PasteOption, Result,
+    SecretAction, SecretDropReason, Sensitivity, SensitivityClassifier, SensitivityReason,
+    SettingsRepository, SourceApp, build_paste_options, entry_text_fits_wire, json_escaped_len,
 };
 
 use crate::ipc_handler::result_code;
@@ -16,6 +16,11 @@ use super::{NagoriRuntime, elapsed_ms};
 impl NagoriRuntime {
     pub async fn add_text(&self, text: String) -> Result<EntryId> {
         let entry = self.prepare_text_entry(text).await?;
+        self.insert_prepared(entry).await
+    }
+
+    /// Store an entry [`Self::prepare_text_entry`] already admitted.
+    pub(super) async fn insert_prepared(&self, entry: ClipboardEntry) -> Result<EntryId> {
         // Invalidate before *and* after: the pre-call closes the window
         // where a concurrent `search` could still serve a pre-insert hit
         // between commit and the post-call.
@@ -109,7 +114,36 @@ impl NagoriRuntime {
     /// policy error that refuses it. Shared by [`Self::add_text`] and
     /// [`Self::update_entry_text`] so an edited body can never bypass a check
     /// a new one would face.
-    async fn prepare_text_entry(&self, text: String) -> Result<ClipboardEntry> {
+    pub(super) async fn prepare_text_entry(&self, text: String) -> Result<ClipboardEntry> {
+        Ok(self
+            .classify_text_entry(text, PolicyAudit::Record)
+            .await?
+            .entry)
+    }
+
+    /// Record a policy refusal from [`Self::classify_text_entry`], unless the
+    /// caller only previews.
+    async fn audit_policy_drop(
+        &self,
+        audit: PolicyAudit,
+        kind: &str,
+        id: nagori_core::EntryId,
+        reasons: &str,
+    ) {
+        if audit == PolicyAudit::Record {
+            let _ = self.store.record(kind, Some(id), Some(reasons)).await;
+        }
+    }
+
+    /// [`Self::prepare_text_entry`] with the choice of whether a policy refusal
+    /// is written to the audit log — a preview only asks what *would* be
+    /// stored, so it records nothing about an entry that never was — and with
+    /// the body as a UI may show it kept apart from the body that is stored.
+    pub(super) async fn classify_text_entry(
+        &self,
+        text: String,
+        audit: PolicyAudit,
+    ) -> Result<ClassifiedText> {
         // Fail closed: if we can't load settings, refuse the write rather than
         // silently substituting defaults (that would re-enable a wider
         // denylist / weaker secret_handling than the user configured).
@@ -131,6 +165,14 @@ impl NagoriRuntime {
         let classifier = SensitivityClassifier::try_new(settings)?;
         let classification = classifier.classify(&entry);
         entry.sensitivity = classification.sensitivity;
+        // Redacted whenever the classifier calls the body sensitive, whatever
+        // `secret_handling` then stores: `StoreFull` keeps the raw secret for
+        // copying back, but the UI still shows it redacted.
+        let redacted_display = matches!(
+            entry.sensitivity,
+            Sensitivity::Private | Sensitivity::Secret
+        )
+        .then(|| classifier.redact(entry.plain_text().unwrap_or_default()));
         if let Some(preview) = classification.redacted_preview {
             entry.search.preview = preview;
         }
@@ -144,9 +186,7 @@ impl NagoriRuntime {
             .collect::<Vec<_>>()
             .join(",");
         if matches!(entry.sensitivity, Sensitivity::Blocked) {
-            let _ = self
-                .store
-                .record("entry_blocked", Some(entry.id), Some(&joined))
+            self.audit_policy_drop(audit, "entry_blocked", entry.id, &joined)
                 .await;
             return Err(AppError::Policy(
                 "entry blocked by capture policy".to_owned(),
@@ -158,9 +198,7 @@ impl NagoriRuntime {
                 Sensitivity::Private | Sensitivity::Secret
             )
         {
-            let _ = self
-                .store
-                .record("sensitive_blocked", Some(entry.id), Some(&joined))
+            self.audit_policy_drop(audit, "sensitive_blocked", entry.id, &joined)
                 .await;
             return Err(AppError::Policy(
                 "entry classified as sensitive and refused by block_sensitive_captures=true"
@@ -172,9 +210,7 @@ impl NagoriRuntime {
         {
             match reason {
                 SecretDropReason::BlockedBySetting => {
-                    let _ = self
-                        .store
-                        .record("secret_blocked", Some(entry.id), Some(&joined))
+                    self.audit_policy_drop(audit, "secret_blocked", entry.id, &joined)
                         .await;
                     return Err(AppError::Policy(
                         "entry classified as secret and refused by secret_handling=block"
@@ -182,9 +218,7 @@ impl NagoriRuntime {
                     ));
                 }
                 SecretDropReason::FullyRedacted => {
-                    let _ = self
-                        .store
-                        .record("secret_redacted_dropped", Some(entry.id), Some(&joined))
+                    self.audit_policy_drop(audit, "secret_redacted_dropped", entry.id, &joined)
                         .await;
                     return Err(AppError::Policy(
                         "entry was classified as secret and its entire body was redacted; \
@@ -208,7 +242,10 @@ impl NagoriRuntime {
                 json_escaped_len(stored_text)
             )));
         }
-        Ok(entry)
+        Ok(ClassifiedText {
+            entry,
+            redacted_display,
+        })
     }
 
     pub async fn copy_entry(&self, id: EntryId) -> Result<()> {
@@ -270,9 +307,9 @@ impl NagoriRuntime {
             .map(drop)
     }
 
-    /// Join the text of several entries with newline separators, store the
-    /// result as one entry, and publish it to the clipboard. Backs the
-    /// palette's bulk copy action.
+    /// Join the text of several entries in the given order with `separator`
+    /// between them, store the result as one entry, and publish it to the
+    /// clipboard. Backs the palette's bulk copy action.
     ///
     /// Duplicate ids are collapsed, the selection is capped at
     /// [`nagori_core::MAX_COMBINED_COPY_ENTRIES`], and the join is refused
@@ -283,16 +320,21 @@ impl NagoriRuntime {
     /// the count of skipped entries to the user.
     ///
     /// Storing a history row for the combined text is deliberate, not a leak
-    /// we tolerate: the joined text lands on the OS clipboard, and the capture
-    /// loop would store it on its next tick regardless (this is a clipboard
-    /// manager — there is no self-write suppression). Inserting it up front
-    /// just makes that row appear immediately, with the shared sensitivity
-    /// classification, and lets the later capture dedupe against it instead of
-    /// producing a second copy.
-    pub async fn copy_entries_combined(&self, ids: &[EntryId]) -> Result<()> {
+    /// we tolerate: the joined text lands on the OS clipboard, and on adapters
+    /// that do not recognise the app's own writes the capture loop would store
+    /// it on its next tick regardless. Inserting it right after the write just
+    /// makes that row appear immediately, with the shared sensitivity
+    /// classification, and lets a later capture dedupe against it. The row is
+    /// stored only once the write landed, so a copy or paste dropped before
+    /// it (the palette dismissed meanwhile) leaves no history behind.
+    pub async fn copy_entries_combined(
+        &self,
+        ids: &[EntryId],
+        separator: CombineSeparator,
+    ) -> Result<()> {
         self.clipboard_lease()
             .await
-            .copy_entries_combined(ids)
+            .copy_entries_combined(ids, separator)
             .await
             // Copy-only: no paste follows, so there is nothing for the
             // publish token to authorise.
@@ -437,5 +479,33 @@ impl NagoriRuntime {
 
     pub async fn get_payload(&self, id: EntryId) -> Result<Option<(Vec<u8>, String)>> {
         self.store.get_payload(id).await
+    }
+}
+
+/// Whether classifying an entry writes its policy refusals to the audit log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PolicyAudit {
+    /// The entry is about to be stored: refusals are recorded.
+    Record,
+    /// Only a preview of what would be stored: nothing is recorded.
+    Skip,
+}
+
+/// A text entry admitted by policy, with what a UI may show of its body.
+pub(super) struct ClassifiedText {
+    /// The entry as it would be stored and copied.
+    pub(super) entry: ClipboardEntry,
+    /// The body redacted for display when the entry is sensitive; `None`
+    /// when the stored body is safe to show as is.
+    redacted_display: Option<String>,
+}
+
+impl ClassifiedText {
+    /// The full body as a UI may show it: never the raw secret, even when
+    /// `StoreFull` stores it.
+    pub(super) fn display_text(&self) -> &str {
+        self.redacted_display
+            .as_deref()
+            .unwrap_or_else(|| self.entry.plain_text().unwrap_or_default())
     }
 }
