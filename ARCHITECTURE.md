@@ -867,7 +867,9 @@ write does not stall search.
 **Pinned section.** The palette's unfiltered recent listing sets
 `SearchQuery::pinned_section`. `SearchService` then fetches the pinned rows
 (up to `MAX_RESULT_LIMIT`) and `limit` unpinned rows (`exclude_pinned`) as two
-recent listings and returns them in that order, so `limit` pages only the
+recent listings — read in one transaction (`recent_entries_sectioned`), so an
+entry pinned or unpinned meanwhile lands in exactly one half — and returns them
+in that order, so `limit` pages only the
 history and a long pin list never pushes the newest copies off the page. The
 palette keeps the pins in a folded section above the history: opening the
 palette lands on the newest copy, and arrow-up from it (or the section header)

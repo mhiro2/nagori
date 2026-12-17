@@ -700,6 +700,44 @@ async fn pinned_section_lists_pins_ahead_of_a_full_history_page() {
 }
 
 #[tokio::test]
+async fn sectioned_recent_read_splits_one_snapshot_into_pins_and_history() {
+    use nagori_core::SearchCandidateProvider;
+    use tokio_util::sync::CancellationToken;
+
+    let store = SqliteStore::open_memory().unwrap();
+    let pin = insert_text(&store, "pinned row").await;
+    let row = insert_text(&store, "history row").await;
+    store.set_pinned(pin, true).await.unwrap();
+    let pinned_filters = SearchFilters {
+        pinned_only: true,
+        ..Default::default()
+    };
+    let history_filters = SearchFilters {
+        exclude_pinned: true,
+        ..Default::default()
+    };
+    let (pinned, history) = store
+        .recent_entries_sectioned(
+            &pinned_filters,
+            &history_filters,
+            RecentOrder::ByRecency,
+            SearchCandidateBudget::new(10, MAX_SEARCH_CANDIDATE_BYTES),
+            SearchCandidateBudget::new(10, MAX_SEARCH_CANDIDATE_BYTES),
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        pinned.iter().map(|c| c.entry_id).collect::<Vec<_>>(),
+        vec![pin]
+    );
+    assert_eq!(
+        history.iter().map(|c| c.entry_id).collect::<Vec<_>>(),
+        vec![row]
+    );
+}
+
+#[tokio::test]
 async fn pinned_section_applies_the_filters_to_both_halves() {
     let store = SqliteStore::open_memory().unwrap();
     let pinned_url = insert_text(&store, "https://example.com/pinned").await;

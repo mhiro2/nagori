@@ -446,42 +446,33 @@ impl SearchCandidateProvider for SqliteStore {
         cancel: &CancellationToken,
     ) -> Result<Vec<SearchCandidate>> {
         let filter = build_filter_fragment(filters)?;
-        let limit_i64 = clamp_limit(budget.max_count());
-        let max_count = usize::try_from(limit_i64).unwrap_or(0);
-        let max_bytes = budget.max_bytes();
         self.run_search_blocking(cancel, move |conn| {
-            // Same shape as `fetch_recent_entries` (which `list_recent` keeps
-            // for full-entry reads) but projected through `candidate_columns`
-            // so the per-keystroke empty-query path never carries bodies.
-            let order_sql = recent_order_sql(order);
-            let columns = candidate_columns("0");
-            let sql = format!(
-                "SELECT {columns}
-                 FROM entries e
-                 LEFT JOIN search_documents d ON d.entry_id = e.id
-                 WHERE e.deleted_at IS NULL
-                   AND e.sensitivity != 'blocked'
-                   {extra}
-                 {order_sql}
-                 LIMIT ?",
-                extra = filter.sql,
-            );
-            let mut stmt = conn.prepare_cached(&sql).map_err(storage_err)?;
-            let mut bound: Vec<&dyn ToSql> =
-                filter.params.iter().map(|p| &**p as &dyn ToSql).collect();
-            bound.push(&limit_i64);
-            let rows = stmt
-                .query_map(rusqlite::params_from_iter(bound), row_to_candidate)
-                .map_err(storage_err)?;
-            let mut candidates = ByteBoundedVec::new(max_count, max_bytes);
-            for row in rows {
-                let candidate = row.map_err(storage_err)?;
-                let owned_bytes = candidate.owned_byte_count();
-                if !candidates.push(candidate, owned_bytes) {
-                    break;
-                }
-            }
-            Ok(candidates.into_vec())
+            read_recent_candidates(conn, &filter, order, budget)
+        })
+        .await
+    }
+
+    async fn recent_entries_sectioned(
+        &self,
+        pinned_filters: &SearchFilters,
+        history_filters: &SearchFilters,
+        order: RecentOrder,
+        pinned_budget: SearchCandidateBudget,
+        history_budget: SearchCandidateBudget,
+        cancel: &CancellationToken,
+    ) -> Result<(Vec<SearchCandidate>, Vec<SearchCandidate>)> {
+        let pinned_filter = build_filter_fragment(pinned_filters)?;
+        let history_filter = build_filter_fragment(history_filters)?;
+        self.run_search_blocking(cancel, move |conn| {
+            // One read transaction for both halves: under WAL the snapshot is
+            // taken at the first read and held until the transaction ends, so
+            // an entry pinned or unpinned between the two queries lands in
+            // exactly one of them instead of in both or neither.
+            let tx = conn.unchecked_transaction().map_err(storage_err)?;
+            let pinned = read_recent_candidates(&tx, &pinned_filter, order, pinned_budget)?;
+            let history = read_recent_candidates(&tx, &history_filter, order, history_budget)?;
+            tx.commit().map_err(storage_err)?;
+            Ok((pinned, history))
         })
         .await
     }
@@ -1325,6 +1316,48 @@ const fn recent_order_sql(order: RecentOrder) -> &'static str {
         }
         RecentOrder::PinnedFirstThenRecency => "ORDER BY e.pinned DESC, e.created_at DESC",
     }
+}
+
+/// The newest live entries the filter admits, in `order`, projected through
+/// `candidate_columns` so the per-keystroke empty-query path never carries
+/// bodies (same shape as `fetch_recent_entries`, which `list_recent` keeps for
+/// full-entry reads), and collected within `budget`.
+fn read_recent_candidates(
+    conn: &Connection,
+    filter: &FilterFragment,
+    order: RecentOrder,
+    budget: SearchCandidateBudget,
+) -> Result<Vec<SearchCandidate>> {
+    let limit_i64 = clamp_limit(budget.max_count());
+    let max_count = usize::try_from(limit_i64).unwrap_or(0);
+    let order_sql = recent_order_sql(order);
+    let columns = candidate_columns("0");
+    let sql = format!(
+        "SELECT {columns}
+         FROM entries e
+         LEFT JOIN search_documents d ON d.entry_id = e.id
+         WHERE e.deleted_at IS NULL
+           AND e.sensitivity != 'blocked'
+           {extra}
+         {order_sql}
+         LIMIT ?",
+        extra = filter.sql,
+    );
+    let mut stmt = conn.prepare_cached(&sql).map_err(storage_err)?;
+    let mut bound: Vec<&dyn ToSql> = filter.params.iter().map(|p| &**p as &dyn ToSql).collect();
+    bound.push(&limit_i64);
+    let rows = stmt
+        .query_map(rusqlite::params_from_iter(bound), row_to_candidate)
+        .map_err(storage_err)?;
+    let mut candidates = ByteBoundedVec::new(max_count, budget.max_bytes());
+    for row in rows {
+        let candidate = row.map_err(storage_err)?;
+        let owned_bytes = candidate.owned_byte_count();
+        if !candidates.push(candidate, owned_bytes) {
+            break;
+        }
+    }
+    Ok(candidates.into_vec())
 }
 
 pub(super) fn fetch_recent_entries(

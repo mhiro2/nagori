@@ -10,7 +10,7 @@ import { messages } from '../lib/i18n/index.svelte';
 import { isTauri } from '../lib/tauri';
 import type { SearchFilters, SearchMode, SearchRequest, SearchResultDto } from '../lib/types';
 import { currentFilters } from './searchFilters.svelte';
-import { reconcileMultiSelect } from './searchMultiSelect.svelte';
+import { multiSelectState, reconcileMultiSelect } from './searchMultiSelect.svelte';
 
 const fallbackFixture = (): SearchResultDto[] => [
   {
@@ -177,17 +177,21 @@ const nextSelectedIndex = (nextResults: SearchResultDto[], nextQuery: string): n
 // same-query refresh keeps it as the user left it — or opens it when the
 // selected entry moved into it (the user just pinned it), so the cursor stays
 // on that entry instead of the next Enter acting on whatever took its row.
-// With no history to show it stays open, or the pins would be out of reach
-// behind an empty list.
+// It also opens while the multi-selection holds a pin, which folding would
+// silently drop from the selection. With no history to show it stays open, or
+// the pins would be out of reach behind an empty list.
 const applyResults = (incoming: SearchResultDto[], query: string, sectioned = false): void => {
   const pinned = sectioned ? incoming.filter((r) => r.pinned) : [];
   const history = sectioned ? incoming.filter((r) => !r.pinned) : incoming;
   const fresh = cursorToTopPending || query !== searchState.appliedQuery;
   const selectedId = searchState.results[searchState.selectedIndex]?.id;
   const followsIntoPins = !fresh && pinned.some((r) => r.id === selectedId);
+  const keepsSelectedPins = pinned.some((r) => multiSelectState.selected.has(r.id));
   const expanded =
     pinned.length > 0 &&
-    (history.length === 0 || (!fresh && (searchState.pinnedExpanded || followsIntoPins)));
+    (history.length === 0 ||
+      keepsSelectedPins ||
+      (!fresh && (searchState.pinnedExpanded || followsIntoPins)));
   const results = expanded ? [...pinned, ...history] : history;
   const selectedIndex = nextSelectedIndex(results, query);
   searchState.results = results;
@@ -505,7 +509,11 @@ const resultsSettled = (): boolean =>
 /// starts on the first row.
 export const resumePendingQuery = async (): Promise<void> => {
   if (resultsSettled()) {
-    collapsePinnedSection();
+    // Fold the pins as a fresh listing would, unless the kept multi-selection
+    // holds one: folding would drop it from the selection.
+    if (!searchState.pinned.some((r) => multiSelectState.selected.has(r.id))) {
+      collapsePinnedSection();
+    }
     searchState.selectedIndex = 0;
     return;
   }

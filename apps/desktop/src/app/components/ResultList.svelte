@@ -152,6 +152,18 @@
     idsBeforeLoad = new Set(items.map((item) => item.id));
     onLoadMore?.();
   };
+  // Same for the pin section header, which unmounts when the last pin goes
+  // (unpinned from elsewhere): hand focus to the highlighted row rather than
+  // let an Enter meant for the header reach the palette from the body.
+  let sectionToggleFocused = false;
+  $effect(() => {
+    if (pinnedCount > 0 || !sectionToggleFocused || !listEl) return;
+    sectionToggleFocused = false;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    listEl.querySelectorAll<HTMLElement>('.result-item')[selectedIndex]?.focus();
+  });
+
   $effect(() => {
     if (canLoadMore || !loadMoreFocused || !listEl) return;
     loadMoreFocused = false;
@@ -178,6 +190,10 @@
       aria-controls={listboxId}
       disabled={locked}
       onclick={onTogglePinned}
+      onfocus={() => (sectionToggleFocused = true)}
+      onblur={(event) => {
+        if (event.relatedTarget !== null) sectionToggleFocused = false;
+      }}
     >
       <Icon name="pin" size={13} />
       <span class="section-title">{t.palette.pinnedSection.title}</span>

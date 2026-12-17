@@ -409,4 +409,17 @@ describe('ResultList pin section', () => {
     ).toBeTruthy();
     expect(container.querySelector('.limit-notice')?.textContent).toContain('50');
   });
+  it('hands focus to the highlighted row when the focused header goes away', async () => {
+    const props = {
+      items: [sample({ id: 'h1' }), sample({ id: 'h2' })],
+      selectedIndex: 1,
+      onSelect: () => {},
+      onConfirm: () => {},
+      pinnedCount: 1,
+    };
+    const { getByTestId, rerender, container } = render(ResultList, { props });
+    getByTestId('pinned-section-toggle').focus();
+    await rerender({ ...props, pinnedCount: 0 });
+    expect(document.activeElement).toBe(container.querySelectorAll('.result-item')[1]);
+  });
 });

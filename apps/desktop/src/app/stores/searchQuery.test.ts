@@ -11,7 +11,7 @@ import { isTauri } from '../lib/tauri';
 import type { SearchResponse, SearchResultDto } from '../lib/types';
 import { sampleSearchResult } from '../test-helpers/fixtures';
 import { clearFilters, togglePinnedOnly } from './searchFilters.svelte';
-import { multiSelectState, toggleMultiSelect } from './searchMultiSelect.svelte';
+import { clearMultiSelect, multiSelectState, toggleMultiSelect } from './searchMultiSelect.svelte';
 import {
   canLoadMoreResults,
   canSearchFullHistory,
@@ -19,6 +19,7 @@ import {
   collapsePinnedSection,
   expandPinnedSection,
   historyResultCount,
+  resumePendingQuery,
   loadMoreResults,
   MAX_RESULT_LIMIT,
   RESULT_PAGE_SIZE,
@@ -82,6 +83,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  clearMultiSelect();
   vi.useRealTimers();
   resetSearchRuntimeForTest();
   clearFilters();
@@ -660,7 +662,6 @@ const sectioned = (pins: string[], history: string[]): SearchResponse =>
 const ids = (): string[] => searchState.results.map((r) => r.id);
 
 describe('pinned section', () => {
-
   it('folds the pins away so the newest history row is the first row', async () => {
     vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1', 'p2'], ['h1', 'h2']));
     await refreshRecent();
@@ -759,6 +760,30 @@ describe('pinned section', () => {
     await refreshRecent();
     expect(searchState.pinnedExpanded).toBe(false);
     expect(searchState.results[searchState.selectedIndex]?.id).toBe('h1');
+  });
+
+  it('keeps multi-selected pins listed when the listing comes back', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(response({ results: [pin('p1'), result('h1')] }));
+    await runQuery('x');
+    toggleMultiSelect('p1');
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1'], ['h1']));
+    await runQuery('');
+    expect(searchState.pinnedExpanded).toBe(true);
+    expect([...multiSelectState.selected]).toEqual(['p1']);
+  });
+
+  it('folds the pins on a kept reopen unless the multi-selection holds one', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1'], ['h1']));
+    await refreshRecent();
+    expandPinnedSection();
+    await resumePendingQuery();
+    expect(searchState.pinnedExpanded).toBe(false);
+
+    expandPinnedSection();
+    toggleMultiSelect('p1');
+    await resumePendingQuery();
+    expect(searchState.pinnedExpanded).toBe(true);
+    expect([...multiSelectState.selected]).toEqual(['p1']);
   });
 
   it('shows the pins when there is no history to list', async () => {
