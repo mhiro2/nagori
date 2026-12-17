@@ -67,6 +67,7 @@ vi.mock('../stores/searchQuery.svelte', () => ({
   scheduleQuery: vi.fn(),
   runQuery: vi.fn(async () => undefined),
   resumePendingQuery: vi.fn(async () => undefined),
+  searchesSettled: vi.fn(async () => undefined),
   cancelPendingQuery: vi.fn(),
   canLoadMoreResults: vi.fn(() => false),
   resultLimitReached: vi.fn(() => false),
@@ -123,7 +124,10 @@ vi.mock('../stores/view.svelte', () => ({
 }));
 
 import {
+  alignPaletteToPointer,
+  palettePlacedAtPointer,
   clearHistory,
+  currentPaletteSession,
   closePalette,
   fitPaletteHeight,
   fitPaletteWidth,
@@ -164,6 +168,7 @@ import {
   refreshCurrent,
   resumePendingQuery,
   runQuery,
+  searchesSettled,
   scheduleQuery,
   searchFullHistory,
   searchState,
@@ -279,6 +284,31 @@ beforeEach(() => {
 });
 
 afterEach(cleanup);
+
+// A palette set to open at the pointer, in the Tauri runtime.
+const pointerPalette = (): HTMLElement => {
+  vi.mocked(isTauri).mockReturnValue(true);
+  vi.mocked(currentPaletteSession).mockResolvedValue(7);
+  searchState.results = [resultRow('a', 'alpha')];
+  settingsState.settings = {
+    showPreviewPane: true,
+    paletteRowCount: 8,
+    palettePosition: 'pointer',
+    paletteHotkeys: {},
+  } as unknown as NonNullable<typeof settingsState.settings>;
+  const { container } = render(Palette);
+  return container;
+};
+
+// Lets a pointer placement's promise chain run to its end.
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+// A press and the click it ends in, as a pointer makes them.
+const pointerClick = async (row: HTMLElement): Promise<void> => {
+  await fireEvent.mouseDown(row);
+  await fireEvent.click(row, { detail: 1 });
+};
+const firstRow = (container: HTMLElement): HTMLElement =>
+  container.querySelector<HTMLElement>('.result-item') as HTMLElement;
 
 // Settings for the compact layout, with `open-preview` on a plain key.
 const compactSettings = (): void => {
@@ -946,6 +976,286 @@ describe('Palette', () => {
     expect(selectFirst).toHaveBeenCalled();
     searchState.pinned = [];
     searchState.pinnedExpanded = false;
+  });
+
+  describe('opening at the pointer', () => {
+    beforeEach(() => {
+      // A placement a test left pending must not leak into the next one.
+      vi.mocked(alignPaletteToPointer).mockReset().mockResolvedValue(true);
+      vi.mocked(currentPaletteSession).mockReset().mockResolvedValue(7);
+      vi.mocked(palettePlacedAtPointer).mockReset().mockResolvedValue(true);
+    });
+    afterEach(() => {
+      vi.mocked(isTauri).mockReturnValue(false);
+    });
+
+    it('does not move the window once the user has started using it', async () => {
+      pointerPalette();
+      vi.mocked(alignPaletteToPointer).mockClear();
+      window.dispatchEvent(new Event('focus'));
+      // A key pressed before the rows are measured.
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+      await tick();
+      await tick();
+      await Promise.resolve();
+      expect(alignPaletteToPointer).not.toHaveBeenCalled();
+    });
+
+    it('drops a measurement from a showing that was replaced', async () => {
+      pointerPalette();
+      vi.mocked(alignPaletteToPointer).mockClear();
+      const first = Promise.withResolvers<number | null>();
+      vi.mocked(currentPaletteSession).mockReturnValueOnce(first.promise).mockResolvedValueOnce(8);
+      window.dispatchEvent(new Event('focus'));
+      // Shown again before the first showing learned its number.
+      window.dispatchEvent(new Event('focus'));
+      first.resolve(7);
+      await vi.waitFor(() => expect(alignPaletteToPointer).toHaveBeenCalled());
+      expect(vi.mocked(alignPaletteToPointer).mock.calls.every(([session]) => session === 8)).toBe(
+        true,
+      );
+    });
+
+    it('puts the highlighted row under the pointer once the rows are laid out', async () => {
+      vi.mocked(isTauri).mockReturnValue(true);
+      vi.mocked(currentPaletteSession).mockResolvedValue(7);
+      searchState.results = [resultRow('a', 'alpha')];
+      settingsState.settings = {
+        showPreviewPane: true,
+        paletteRowCount: 8,
+        palettePosition: 'pointer',
+        paletteHotkeys: {},
+      } as unknown as NonNullable<typeof settingsState.settings>;
+      const { container } = render(Palette);
+      const row = container.querySelector<HTMLElement>('.result-item.selected');
+      const text = row?.querySelector<HTMLElement>('.preview');
+      vi.spyOn(row as HTMLElement, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(6, 60, 400, 37),
+      );
+      vi.spyOn(text as HTMLElement, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(48, 70, 300, 18),
+      );
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(alignPaletteToPointer).toHaveBeenCalledWith(7, 72, 78.5));
+    });
+
+    it('holds a click that began before the window was placed, and places it anyway', async () => {
+      const container = pointerPalette();
+      const placing = Promise.withResolvers<boolean>();
+      vi.mocked(alignPaletteToPointer).mockReturnValueOnce(placing.promise);
+      window.dispatchEvent(new Event('focus'));
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).not.toHaveBeenCalled();
+      expect(selectByIndex).not.toHaveBeenCalled();
+      // The press did not stop the placement; once it lands a click acts.
+      await vi.waitFor(() => expect(alignPaletteToPointer).toHaveBeenCalled());
+      placing.resolve(true);
+      await settle();
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).toHaveBeenCalledWith('a');
+    });
+
+    it('keeps a press before placement from moving the selection to its row', async () => {
+      vi.mocked(isTauri).mockReturnValue(true);
+      searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
+      settingsState.settings = {
+        showPreviewPane: true,
+        paletteRowCount: 8,
+        palettePosition: 'pointer',
+        paletteHotkeys: {},
+      } as unknown as NonNullable<typeof settingsState.settings>;
+      const { container } = render(Palette);
+      vi.mocked(alignPaletteToPointer).mockReturnValueOnce(new Promise(() => undefined));
+      window.dispatchEvent(new Event('focus'));
+      const second = container.querySelectorAll<HTMLElement>('.result-item')[1] as HTMLElement;
+      // Prevented, so the row never takes focus (which would select it).
+      expect(await fireEvent.mouseDown(second)).toBe(false);
+      // A press outside the rows (the search box) still behaves as usual.
+      const box = container.querySelector<HTMLElement>('input') as HTMLElement;
+      expect(await fireEvent.mouseDown(box)).toBe(true);
+    });
+
+    it('holds a click on a row’s pin toggle before the window was placed', async () => {
+      const container = pointerPalette();
+      vi.mocked(alignPaletteToPointer).mockReturnValueOnce(new Promise(() => undefined));
+      window.dispatchEvent(new Event('focus'));
+      const pin = container.querySelector<HTMLElement>('.pin-toggle') as HTMLElement;
+      await pointerClick(pin);
+      expect(togglePinAt).not.toHaveBeenCalled();
+    });
+
+    it('goes by how the backend placed the showing, not its own settings', async () => {
+      vi.mocked(isTauri).mockReturnValue(true);
+      searchState.results = [resultRow('a', 'alpha')];
+      // Settings still say centred: the change to pointer has not reached
+      // this window yet, but the backend already opened it at the pointer.
+      settingsState.settings = {
+        showPreviewPane: true,
+        paletteRowCount: 8,
+        palettePosition: 'center',
+        paletteHotkeys: {},
+      } as unknown as NonNullable<typeof settingsState.settings>;
+      const { container } = render(Palette);
+      const placing = Promise.withResolvers<boolean>();
+      vi.mocked(alignPaletteToPointer).mockReturnValueOnce(placing.promise);
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(alignPaletteToPointer).toHaveBeenCalled());
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).not.toHaveBeenCalled();
+      placing.resolve(true);
+      await settle();
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).toHaveBeenCalledWith('a');
+    });
+
+    it('holds clicks until the backend says the showing opened centred', async () => {
+      const container = pointerPalette();
+      const answer = Promise.withResolvers<boolean>();
+      vi.mocked(palettePlacedAtPointer).mockReturnValueOnce(answer.promise);
+      window.dispatchEvent(new Event('focus'));
+      await settle();
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).not.toHaveBeenCalled();
+      answer.resolve(false);
+      await settle();
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).toHaveBeenCalledWith('a');
+      expect(alignPaletteToPointer).not.toHaveBeenCalled();
+    });
+
+    it('lets clicks act when the backend cannot be asked', async () => {
+      const container = pointerPalette();
+      vi.mocked(palettePlacedAtPointer).mockRejectedValueOnce(new Error('gone'));
+      window.dispatchEvent(new Event('focus'));
+      await settle();
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).toHaveBeenCalledWith('a');
+    });
+
+    it('keeps holding a primary press when another button is pressed during it', async () => {
+      const container = pointerPalette();
+      const placing = Promise.withResolvers<boolean>();
+      vi.mocked(alignPaletteToPointer).mockReturnValueOnce(placing.promise);
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(alignPaletteToPointer).toHaveBeenCalled());
+      const row = firstRow(container);
+      await fireEvent.mouseDown(row);
+      placing.resolve(true);
+      await settle();
+      // A middle press after the placement landed, before the left one ends.
+      await fireEvent.mouseDown(row, { button: 1 });
+      await fireEvent.click(row, { detail: 1 });
+      expect(confirmClickedEntry).not.toHaveBeenCalled();
+    });
+
+    it('measures the rows only once a search queued behind the showing has landed', async () => {
+      const container = pointerPalette();
+      const landed = Promise.withResolvers<undefined>();
+      vi.mocked(searchesSettled).mockReturnValueOnce(landed.promise);
+      window.dispatchEvent(new Event('focus'));
+      await settle();
+      expect(alignPaletteToPointer).not.toHaveBeenCalled();
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).not.toHaveBeenCalled();
+      landed.resolve(undefined);
+      await vi.waitFor(() => expect(alignPaletteToPointer).toHaveBeenCalled());
+      await settle();
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).toHaveBeenCalledWith('a');
+    });
+
+    it('keeps Enter live while the placement is pending', async () => {
+      pointerPalette();
+      vi.mocked(alignPaletteToPointer).mockReturnValueOnce(new Promise(() => undefined));
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expect(confirmSelection).toHaveBeenCalled();
+    });
+
+    it('lets clicks act once a placement fails', async () => {
+      const container = pointerPalette();
+      vi.mocked(alignPaletteToPointer).mockRejectedValueOnce(new Error('no monitor'));
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(alignPaletteToPointer).toHaveBeenCalled());
+      await settle();
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).toHaveBeenCalledWith('a');
+    });
+
+    it('lets clicks act once a key stopped the placement', async () => {
+      const container = pointerPalette();
+      vi.mocked(alignPaletteToPointer).mockClear();
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'a' }));
+      await settle();
+      expect(alignPaletteToPointer).not.toHaveBeenCalled();
+      // Typing changed what the user is looking at: a click is aimed at it.
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).toHaveBeenCalledWith('a');
+    });
+
+    it('keeps holding when the window moved aside at a screen edge, until the pointer moves', async () => {
+      const container = pointerPalette();
+      vi.mocked(alignPaletteToPointer).mockResolvedValueOnce(false);
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(alignPaletteToPointer).toHaveBeenCalled());
+      await settle();
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).not.toHaveBeenCalled();
+      window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, movementX: 3 }));
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).toHaveBeenCalledWith('a');
+    });
+
+    it('releases a centred showing without waiting for its list', async () => {
+      const container = pointerPalette();
+      vi.mocked(palettePlacedAtPointer).mockResolvedValueOnce(false);
+      vi.mocked(runQuery).mockReturnValueOnce(new Promise(() => undefined));
+      window.dispatchEvent(new Event('focus'));
+      await settle();
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).toHaveBeenCalledWith('a');
+    });
+
+    it('keeps holding when an earlier showing’s placement settles', async () => {
+      const container = pointerPalette();
+      const firstNumber = Promise.withResolvers<number | null>();
+      const placing = Promise.withResolvers<boolean>();
+      vi.mocked(currentPaletteSession)
+        .mockReturnValueOnce(firstNumber.promise)
+        .mockResolvedValueOnce(8);
+      vi.mocked(alignPaletteToPointer).mockReturnValueOnce(placing.promise);
+      window.dispatchEvent(new Event('focus'));
+      // Shown again before the first showing learned its number.
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(alignPaletteToPointer).toHaveBeenCalled());
+      expect(vi.mocked(alignPaletteToPointer).mock.calls.map(([session]) => session)).toEqual([8]);
+      firstNumber.resolve(7);
+      await settle();
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).not.toHaveBeenCalled();
+      placing.resolve(true);
+      await settle();
+      await pointerClick(firstRow(container));
+      expect(confirmClickedEntry).toHaveBeenCalledWith('a');
+    });
+
+    it('leaves a centred palette where it is', async () => {
+      vi.mocked(isTauri).mockReturnValue(true);
+      searchState.results = [resultRow('a', 'alpha')];
+      settingsState.settings = {
+        showPreviewPane: true,
+        paletteRowCount: 8,
+        palettePosition: 'center',
+        paletteHotkeys: {},
+      } as unknown as NonNullable<typeof settingsState.settings>;
+      render(Palette);
+      vi.mocked(palettePlacedAtPointer).mockResolvedValue(false);
+      window.dispatchEvent(new Event('focus'));
+      await tick();
+      await tick();
+      expect(alignPaletteToPointer).not.toHaveBeenCalled();
+    });
   });
 
   describe('compact layout', () => {

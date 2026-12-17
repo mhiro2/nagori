@@ -73,6 +73,7 @@ where
         last_hotkey_failure: Mutex::new(HotkeyFailureCache::default()),
         palette_shortcut_bound: std::sync::atomic::AtomicBool::new(true),
         inflight_search: super::InflightSearch::default(),
+        palette_pointer_anchor: Mutex::new(None),
         instance_lock: None,
         clear_on_quit_marker: None,
         restart_handoff: None,

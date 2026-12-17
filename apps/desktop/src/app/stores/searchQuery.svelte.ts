@@ -345,6 +345,24 @@ const setQuery = (raw: string): void => {
 // is waiting in the queue.
 const isFreshest = (ticket: number): boolean => ticket === inflight && queuedSearch === undefined;
 
+// Awaiters of `searchesSettled`, resolved once no search runs or waits.
+let settledWaiters: (() => void)[] = [];
+const resolveSettledWaiters = (): void => {
+  const waiters = settledWaiters;
+  settledWaiters = [];
+  for (const resolve of waiters) resolve();
+};
+
+/// Resolves once no search is running or queued, so the list on screen is the
+/// one the latest request produced. A `runQuery` promise can settle earlier:
+/// one replaced in the queue resolves without its results ever applying.
+export const searchesSettled = (): Promise<void> => {
+  if (!searchRunning && queuedSearch === undefined) return Promise.resolve();
+  return new Promise((resolve) => {
+    settledWaiters.push(resolve);
+  });
+};
+
 const runSearch = (request: SearchRequest): Promise<void> => {
   if (searchRunning) {
     // Drop the previously queued request: only the newest pending one matters.
@@ -416,8 +434,9 @@ const executeSearch = async (request: SearchRequest): Promise<void> => {
       // Drain the queued latest request, then settle its awaiter. Loading
       // stays true across the coalesced run so the UI doesn't flicker.
       void executeSearch(next.request).then(next.resolve);
-    } else if (ticket === inflight) {
-      searchState.loading = false;
+    } else {
+      if (ticket === inflight) searchState.loading = false;
+      resolveSettledWaiters();
     }
   }
 };
@@ -602,6 +621,7 @@ export const resetSearchRuntimeForTest = (): void => {
   fullHistoryScope = undefined;
   appliedScope = '';
   appliedFilterChoice = undefined;
+  resolveSettledWaiters();
   searchState.pinned = [];
   searchState.pinnedExpanded = false;
 };

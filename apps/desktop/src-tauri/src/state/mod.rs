@@ -93,6 +93,11 @@ pub struct AppState {
     /// Cancellation handle for the palette search in flight, so a newer
     /// keystroke can abort a slow search instead of waiting for its results.
     pub inflight_search: InflightSearch,
+    /// Where in the palette (logical points from its top-left corner) the
+    /// pointer should land when it opens at the pointer: the middle of the
+    /// highlighted row's text, as the palette last measured it. `None` until
+    /// the first measurement, when a fixed estimate stands in.
+    pub palette_pointer_anchor: Mutex<Option<(f64, f64)>>,
     /// Single-instance lock over the data directory, held for the whole
     /// process lifetime. Two desktop instances (or a desktop instance plus a
     /// standalone daemon) owning the same store would double-capture the
@@ -348,6 +353,7 @@ impl AppState {
             last_hotkey_failure: Mutex::new(HotkeyFailureCache::default()),
             palette_shortcut_bound: std::sync::atomic::AtomicBool::new(true),
             inflight_search: InflightSearch::default(),
+            palette_pointer_anchor: Mutex::new(None),
             // Set by `try_new_at` for real launches; `build`-only callers
             // (tests, in-memory stores) own no on-disk directory to lock.
             instance_lock: None,

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use nagori_core::settings::OnboardingSettings;
 use nagori_core::{
     AiActionId, AiProviderKind, AiSettings, AppDenyRule, AppSettings, Appearance, Locale,
-    PaletteHotkeyAction, PaletteLayout, PasteFormat, RecentOrder, RuleSource,
+    PaletteHotkeyAction, PaletteLayout, PalettePosition, PasteFormat, RecentOrder, RuleSource,
     SecondaryHotkeyAction, SecretHandling, SourceAppIdKind, UpdateChannel,
 };
 use serde::{Deserialize, Serialize};
@@ -401,6 +401,37 @@ impl Default for AppearanceDto {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum PalettePositionDto {
+    Center,
+    Pointer,
+}
+
+impl From<PalettePosition> for PalettePositionDto {
+    fn from(value: PalettePosition) -> Self {
+        match value {
+            PalettePosition::Center => Self::Center,
+            PalettePosition::Pointer => Self::Pointer,
+        }
+    }
+}
+
+impl From<PalettePositionDto> for PalettePosition {
+    fn from(value: PalettePositionDto) -> Self {
+        match value {
+            PalettePositionDto::Center => Self::Center,
+            PalettePositionDto::Pointer => Self::Pointer,
+        }
+    }
+}
+
+impl Default for PalettePositionDto {
+    fn default() -> Self {
+        PalettePosition::default().into()
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PaletteLayoutDto {
     Split,
     Compact,
@@ -520,6 +551,8 @@ pub struct AppSettingsDto {
     #[serde(default = "nagori_core::settings::default_show_preview_pane")]
     pub show_preview_pane: bool,
     #[serde(default)]
+    pub palette_position: PalettePositionDto,
+    #[serde(default)]
     pub palette_layout: PaletteLayoutDto,
     #[serde(default = "nagori_core::settings::default_show_in_menu_bar")]
     pub show_in_menu_bar: bool,
@@ -625,6 +658,7 @@ impl From<AppSettings> for AppSettingsDto {
             secondary_hotkeys: value.secondary_hotkeys,
             palette_row_count: value.palette_row_count,
             show_preview_pane: value.show_preview_pane,
+            palette_position: value.palette_position.into(),
             palette_layout: value.palette_layout.into(),
             show_in_menu_bar: value.show_in_menu_bar,
             clear_on_quit: value.clear_on_quit,
@@ -673,6 +707,7 @@ impl From<AppSettingsDto> for AppSettings {
             secondary_hotkeys: value.secondary_hotkeys,
             palette_row_count: value.palette_row_count,
             show_preview_pane: value.show_preview_pane,
+            palette_position: value.palette_position.into(),
             palette_layout: value.palette_layout.into(),
             show_in_menu_bar: value.show_in_menu_bar,
             clear_on_quit: value.clear_on_quit,
@@ -759,6 +794,7 @@ mod tests {
             secondary_hotkeys,
             palette_row_count: 16,
             show_preview_pane: false,
+            palette_position: PalettePosition::Pointer,
             palette_layout: PaletteLayout::Compact,
             show_in_menu_bar: false,
             clear_on_quit: true,

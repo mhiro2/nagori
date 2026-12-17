@@ -1,6 +1,7 @@
 //! Palette and settings window control: show/hide/toggle the palette,
 //! open/close the settings window, and the cursor-monitor recentre.
 
+use nagori_core::PalettePosition;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
 use crate::error::{CommandError, CommandResult};
@@ -48,6 +49,16 @@ pub fn toggle_palette(state: State<'_, AppState>, window: WebviewWindow) -> Comm
 #[tauri::command]
 pub fn current_palette_session(state: State<'_, AppState>) -> Option<u64> {
     state.palette_ticket().map(crate::state::PaletteTicket::id)
+}
+
+/// Whether the `session` showing (`current_palette_session`) was placed with
+/// the pointer over its rows. The palette holds row clicks until it has
+/// aligned such a showing, and asks here because its own settings can lag a
+/// change of the setting.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+pub fn palette_placed_at_pointer(state: State<'_, AppState>, session: u64) -> bool {
+    state.placed_at_pointer(crate::state::PaletteTicket::from_id(session))
 }
 
 #[allow(clippy::needless_pass_by_value)]
@@ -117,39 +128,262 @@ fn show_main_palette(app: &AppHandle) -> CommandResult<()> {
 /// they press the hotkey, and the two agree in the common single-app-per-screen
 /// case.
 pub(crate) fn recenter_palette_on_cursor_monitor(window: &WebviewWindow) {
-    let Ok(cursor) = window.cursor_position() else {
+    place_palette_for_open(window, None);
+}
+
+/// Place the palette as a showing opens it — centred on, or at the pointer
+/// within, the monitor under the pointer (see
+/// [`recenter_palette_on_cursor_monitor`]) — optionally resizing it to
+/// `width` logical pixels first, for a layout whose width depends on what it
+/// shows.
+pub(crate) fn place_palette_for_open(window: &WebviewWindow, width: Option<f64>) {
+    let Some((pointer, monitor)) = showing_pointer(window) else {
         return;
     };
+    let Some((area, frame, scale)) = window_geometry(window, &monitor) else {
+        return;
+    };
+    let target_scale = target_monitor_scale(&monitor, scale);
+    // The size the window has on the target monitor: on Windows a window moved
+    // to a monitor of another scale is resized by that ratio. A requested
+    // width replaces it, and is compared against it, so a narrower or wider
+    // layout is actually applied.
+    let current = Rect {
+        width: rescale(frame.width, scale, target_scale),
+        height: rescale(frame.height, scale, target_scale),
+        ..frame
+    };
+    let at = match palette_position(window) {
+        PalettePosition::Center => None,
+        PalettePosition::Pointer => {
+            if let Some(state) = window.try_state::<AppState>() {
+                state.note_placed_at_pointer();
+            }
+            let (anchor_x, anchor_y) = pointer_anchor(window);
+            Some((
+                anchor_x.mul_add(-target_scale, pointer.0),
+                anchor_y.mul_add(-target_scale, pointer.1),
+            ))
+        }
+    };
+    let target = plan_open(area, current, width.map(|width| width * target_scale), at);
+    apply_frame(window, current, target);
+}
 
-    // Translate the physical cursor into the space `monitor_from_point`
-    // expects on this platform (see the doc comment): logical points on
-    // macOS/GTK, physical pixels on Windows.
+/// Where a showing places a window that currently measures `current`: at
+/// `width` when the layout asks for one (else its own width), centred in
+/// `area` or, given `at`, with its top-left corner there — moved in from the
+/// edges only as far as needed.
+pub(crate) fn plan_open(
+    area: Rect,
+    current: Rect,
+    width: Option<f64>,
+    at: Option<(f64, f64)>,
+) -> Rect {
+    let width = width.unwrap_or(current.width);
+    match at {
+        None => fit_centered(area, width, current.height),
+        Some((x, y)) => fit_at(area, x, y, width, current.height),
+    }
+}
+
+/// Whether moving a window from `current` to `target` changes its size.
+pub(crate) fn needs_resize(current: Rect, target: Rect) -> bool {
+    (target.width - current.width).abs() >= 1.0 || (target.height - current.height).abs() >= 1.0
+}
+
+/// The pointer, in the space `monitor_from_point` and window placement use
+/// on this platform (see [`recenter_palette_on_cursor_monitor`]).
+fn read_pointer(window: &WebviewWindow) -> Option<(f64, f64)> {
+    let cursor = window.cursor_position().ok()?;
+    // Logical points on macOS/GTK, physical pixels on Windows.
     #[cfg(not(target_os = "windows"))]
-    let (cursor_x, cursor_y) = {
+    {
         let primary_scale = window
             .primary_monitor()
             .ok()
             .flatten()
             .map_or(1.0, |monitor| monitor.scale_factor());
-        (cursor.x / primary_scale, cursor.y / primary_scale)
-    };
+        Some((cursor.x / primary_scale, cursor.y / primary_scale))
+    }
     #[cfg(target_os = "windows")]
-    let (cursor_x, cursor_y) = (cursor.x, cursor.y);
+    {
+        Some((cursor.x, cursor.y))
+    }
+}
 
-    let monitor = window
-        .monitor_from_point(cursor_x, cursor_y)
+/// The monitor under `point`, falling back to the window's, then the primary
+/// one.
+fn monitor_at(window: &WebviewWindow, point: (f64, f64)) -> Option<tauri::Monitor> {
+    window
+        .monitor_from_point(point.0, point.1)
         .ok()
         .flatten()
         .or_else(|| window.current_monitor().ok().flatten())
-        .or_else(|| window.primary_monitor().ok().flatten());
-    if let Some(monitor) = monitor {
-        place_in_work_area(window, &monitor, None);
+        .or_else(|| window.primary_monitor().ok().flatten())
+}
+
+/// The pointer the open showing is placed by, and the monitor under it: where
+/// the pointer was when the showing was first placed (recorded then), so a
+/// later placement for the same showing never follows a pointer the user has
+/// since moved on with.
+fn showing_pointer(window: &WebviewWindow) -> Option<((f64, f64), tauri::Monitor)> {
+    let recorded = window
+        .app_handle()
+        .try_state::<AppState>()
+        .and_then(|state| state.open_pointer_or(|| read_pointer(window)));
+    let point = recorded.or_else(|| read_pointer(window))?;
+    Some((point, monitor_at(window, point)?))
+}
+
+/// The factor that turns logical lengths into placement units on the target
+/// monitor. On Windows that is the target monitor's scale — the window may
+/// still carry the scale of the monitor it was hidden on; on macOS / GTK
+/// placement is in logical points already.
+#[cfg_attr(not(target_os = "windows"), allow(clippy::missing_const_for_fn))]
+fn target_monitor_scale(monitor: &tauri::Monitor, window_scale: f64) -> f64 {
+    #[cfg(target_os = "windows")]
+    {
+        let _ = window_scale;
+        monitor.scale_factor()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = monitor;
+        window_scale
+    }
+}
+
+/// `length` in units of scale `from` re-expressed at scale `to`: the size a
+/// window keeps when it moves between monitors of different scales.
+pub(crate) fn rescale(length: f64, from: f64, to: f64) -> f64 {
+    if from > 0.0 {
+        length / from * to
+    } else {
+        length
+    }
+}
+
+/// Where the pointer should land in the palette: the palette's last
+/// measurement, or an estimate of the first row's text below the search box
+/// until there is one.
+fn pointer_anchor(window: &WebviewWindow) -> (f64, f64) {
+    window
+        .app_handle()
+        .try_state::<AppState>()
+        .and_then(|state| {
+            *state
+                .palette_pointer_anchor
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+        })
+        .unwrap_or(DEFAULT_POINTER_ANCHOR)
+}
+
+/// Move the palette so the pointer position it was opened at sits at
+/// (`x`, `y`) logical points from its top-left corner — the middle of the
+/// highlighted row's text, which the palette measures once it has laid out the
+/// rows it opened with (a pin header, kept filters or a resumed search shift
+/// them). `session` is the showing the measurement was taken in
+/// (`current_palette_session`): a request from an earlier showing, or one
+/// arriving after the palette closed, changes nothing. The pointer used is the
+/// one recorded when the showing was placed, never a fresh read, so the window
+/// does not chase a pointer the user has started moving. Moves only as far as
+/// the work area allows, and only when the palette opens at the pointer; the
+/// measurement is kept for the next opening's first placement either way.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+pub fn align_palette_to_pointer(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    session: u64,
+    x: f64,
+    y: f64,
+) -> CommandResult<bool> {
+    if !x.is_finite() || !y.is_finite() || x < 0.0 || y < 0.0 {
+        return Err(CommandError::invalid_input(
+            "pointer anchor must be a non-negative position",
+        ));
+    }
+    let ticket = crate::state::PaletteTicket::from_id(session);
+    if !state.palette_session_is_current(ticket) {
+        return Ok(false);
+    }
+    *state
+        .palette_pointer_anchor
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((x, y));
+    if palette_position(&window) != PalettePosition::Pointer {
+        return Ok(false);
+    }
+    let Some(pointer) = state.open_pointer(ticket) else {
+        return Ok(false);
+    };
+    let Some(monitor) = monitor_at(&window, pointer) else {
+        return Ok(false);
+    };
+    let Some((area, frame, scale)) = window_geometry(&window, &monitor) else {
+        return Ok(false);
+    };
+    let target_scale = target_monitor_scale(&monitor, scale);
+    let fitted = Rect {
+        width: rescale(frame.width, scale, target_scale),
+        height: rescale(frame.height, scale, target_scale),
+        ..frame
+    };
+    let wanted = (
+        x.mul_add(-target_scale, pointer.0),
+        y.mul_add(-target_scale, pointer.1),
+    );
+    let target = fit_at(area, wanted.0, wanted.1, fitted.width, fitted.height);
+    // The OS can refuse the move; then the row was not put under the pointer.
+    let applied = apply_frame(&window, fitted, target);
+    Ok(applied && lands_at(target, wanted))
+}
+
+/// Whether `target` sits where it was wanted, so the measured row is under the
+/// pointer — not moved aside to stay within the work area (near a screen
+/// edge), which leaves another row there.
+fn lands_at(target: Rect, wanted: (f64, f64)) -> bool {
+    (target.x - wanted.0).abs() < 0.5 && (target.y - wanted.1).abs() < 0.5
+}
+
+/// Where the user wants the palette, from the settings snapshot. Reads the
+/// in-memory watch, so it costs no storage round-trip on the show path.
+fn palette_position(window: &WebviewWindow) -> PalettePosition {
+    window
+        .app_handle()
+        .try_state::<AppState>()
+        .map_or_else(PalettePosition::default, |state| {
+            state.runtime.current_settings().palette_position
+        })
+}
+
+/// Where the pointer lands before the palette has measured itself: the middle
+/// of the first row's text with no pin header or filter row above it — the
+/// search box (58) and two hairlines, then half a 37px row; across, the row
+/// inset, padding, the 22px source icon and its gap, plus a little way into
+/// the text, clear of the row's checkbox and pin controls.
+const DEFAULT_POINTER_ANCHOR: (f64, f64) = (72.0, 78.0);
+
+/// A `width` x `height` frame with its top-left corner at (`x`, `y`), shrunk
+/// to fit `area` and moved only as far as needed to stay inside it.
+pub(crate) fn fit_at(area: Rect, x: f64, y: f64, width: f64, height: f64) -> Rect {
+    let width = width.min(area.width).max(0.0);
+    let height = height.min(area.height).max(0.0);
+    Rect {
+        x: x.min(area.x + area.width - width).max(area.x),
+        y: y.min(area.y + area.height - height).max(area.y),
+        width,
+        height,
     }
 }
 
 /// Size the palette to `height` logical pixels — the height its content asks
 /// for at the configured number of visible rows — within the work area of the
-/// monitor it is on, then re-centre it there. The width is left as is.
+/// monitor it is on, then re-centre it there, or, when it opens at the
+/// pointer, keep its top-left corner (moving only to stay on screen). The
+/// width is left as is.
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
 pub fn fit_palette_height(window: WebviewWindow, height: f64) -> CommandResult<()> {
@@ -163,8 +397,17 @@ pub fn fit_palette_height(window: WebviewWindow, height: f64) -> CommandResult<(
         .ok()
         .flatten()
         .or_else(|| window.primary_monitor().ok().flatten());
-    if let Some(monitor) = monitor {
-        place_in_work_area(&window, &monitor, Some(height));
+    let Some(monitor) = monitor else {
+        return Ok(());
+    };
+    match palette_position(&window) {
+        PalettePosition::Center => place_in_work_area(&window, &monitor, Some(height)),
+        PalettePosition::Pointer => {
+            if let Some((area, frame, scale)) = window_geometry(&window, &monitor) {
+                let target = fit_at(area, frame.x, frame.y, frame.width, height * scale);
+                apply_frame(&window, frame, target);
+            }
+        }
     }
     Ok(())
 }
@@ -251,28 +494,38 @@ fn window_geometry(window: &WebviewWindow, monitor: &tauri::Monitor) -> Option<(
 /// Move and resize `window` to `target`, in the space [`window_geometry`]
 /// reports. The size is only set when it changes, so a plain re-centre never
 /// fights a size the user dragged.
-fn apply_frame(window: &WebviewWindow, current: Rect, target: Rect) {
-    let resized = (target.width - current.width).abs() >= 1.0
-        || (target.height - current.height).abs() >= 1.0;
+fn apply_frame(window: &WebviewWindow, current: Rect, target: Rect) -> bool {
+    let resized = needs_resize(current, target);
     #[cfg(not(target_os = "windows"))]
     {
-        if resized {
-            let _ = window.set_size(tauri::LogicalSize::new(target.width, target.height));
-        }
-        let _ = window.set_position(tauri::LogicalPosition::new(target.x, target.y));
+        let sized = !resized
+            || window
+                .set_size(tauri::LogicalSize::new(target.width, target.height))
+                .is_ok();
+        let moved = window
+            .set_position(tauri::LogicalPosition::new(target.x, target.y))
+            .is_ok();
+        sized && moved
     }
     #[cfg(target_os = "windows")]
     {
-        if resized {
-            let _ = window.set_size(tauri::PhysicalSize::new(
-                target.width.round(),
-                target.height.round(),
-            ));
-        }
-        let _ = window.set_position(tauri::PhysicalPosition::new(
-            target.x.round(),
-            target.y.round(),
-        ));
+        // Move first: a window moved onto a monitor of another scale is
+        // resized by the ratio as it arrives, so a size set beforehand (in the
+        // target monitor's pixels) would be scaled a second time.
+        let moved = window
+            .set_position(tauri::PhysicalPosition::new(
+                target.x.round(),
+                target.y.round(),
+            ))
+            .is_ok();
+        let sized = !resized
+            || window
+                .set_size(tauri::PhysicalSize::new(
+                    target.width.round(),
+                    target.height.round(),
+                ))
+                .is_ok();
+        moved && sized
     }
 }
 
@@ -303,9 +556,10 @@ pub(crate) fn resize_from_left(area: Rect, frame: Rect, width: f64) -> Rect {
 }
 
 /// Set the palette's width to `width` logical pixels. With `recenter` the
-/// palette is centred again in its monitor's work area (a fresh showing, or
-/// leaving the compact layout); otherwise it keeps its left edge, so a pane
-/// opening on the right never moves the list (the compact layout).
+/// palette is placed again as a showing opens it (centred, or at the pointer)
+/// — a fresh showing, or leaving the compact layout; otherwise it keeps its
+/// left edge, so a pane opening on the right never moves the list (the
+/// compact layout).
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
 pub fn fit_palette_width(window: WebviewWindow, width: f64, recenter: bool) -> CommandResult<()> {
@@ -313,6 +567,10 @@ pub fn fit_palette_width(window: WebviewWindow, width: f64, recenter: bool) -> C
         return Err(CommandError::invalid_input(
             "palette width must be a positive number",
         ));
+    }
+    if recenter {
+        place_palette_for_open(&window, Some(width));
+        return Ok(());
     }
     let Some(monitor) = window
         .current_monitor()
@@ -325,13 +583,7 @@ pub fn fit_palette_width(window: WebviewWindow, width: f64, recenter: bool) -> C
     let Some((area, frame, scale)) = window_geometry(&window, &monitor) else {
         return Ok(());
     };
-    let width = width * scale;
-    let target = if recenter {
-        fit_centered(area, width, frame.height)
-    } else {
-        resize_from_left(area, frame, width)
-    };
-    apply_frame(&window, frame, target);
+    apply_frame(&window, frame, resize_from_left(area, frame, width * scale));
     Ok(())
 }
 
@@ -402,7 +654,9 @@ pub fn close_settings(window: WebviewWindow) -> CommandResult<()> {
 
 #[cfg(test)]
 mod placement_tests {
-    use super::{Rect, fit_centered, resize_from_left};
+    use super::{
+        Rect, fit_at, fit_centered, lands_at, needs_resize, plan_open, rescale, resize_from_left,
+    };
 
     const AREA: Rect = Rect {
         x: 0.0,
@@ -450,6 +704,42 @@ mod placement_tests {
         assert!((placed.y - 80.0).abs() < f64::EPSILON);
     }
 
+    #[test]
+    fn opens_at_the_requested_corner_when_it_fits() {
+        let placed = fit_at(AREA, 300.0, 200.0, 740.0, 480.0);
+        assert_eq!(
+            placed,
+            Rect {
+                x: 300.0,
+                y: 200.0,
+                width: 740.0,
+                height: 480.0,
+            }
+        );
+    }
+
+    #[test]
+    fn moves_in_from_the_edges_only_as_far_as_needed() {
+        // Pointer near the bottom-right corner: the palette slides up and left.
+        let placed = fit_at(AREA, 1300.0, 850.0, 740.0, 480.0);
+        assert!((placed.x - 700.0).abs() < f64::EPSILON);
+        assert!((placed.y - 420.0).abs() < f64::EPSILON);
+        // Above and left of the work area (under the menu bar): pinned to it.
+        let placed = fit_at(AREA, -40.0, 0.0, 740.0, 480.0);
+        assert!(placed.x.abs() < f64::EPSILON);
+        assert!((placed.y - AREA.y).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn a_placement_moved_in_from_an_edge_does_not_land_under_the_pointer() {
+        let placed = fit_at(AREA, 300.0, 200.0, 740.0, 480.0);
+        assert!(lands_at(placed, (300.0, 200.0)));
+        // Near the bottom edge the palette slides up, so another row is under
+        // the pointer than the one measured.
+        let placed = fit_at(AREA, 300.0, 850.0, 740.0, 480.0);
+        assert!(!lands_at(placed, (300.0, 850.0)));
+    }
+
     const FRAME: Rect = Rect {
         x: 500.0,
         y: 200.0,
@@ -480,5 +770,54 @@ mod placement_tests {
         let too_wide = resize_from_left(AREA, FRAME, 2000.0);
         assert!(too_wide.x.abs() < f64::EPSILON);
         assert!((too_wide.width - AREA.width).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn rescales_a_size_to_the_target_monitor() {
+        // A 740 px window on a 100% monitor is 1,480 px once moved to a 200%
+        // one, so it must be fitted at that size there.
+        assert!((rescale(740.0, 1.0, 2.0) - 1_480.0).abs() < f64::EPSILON);
+        assert!((rescale(1_480.0, 2.0, 1.0) - 740.0).abs() < f64::EPSILON);
+        // Same scale (and the logical-point platforms, which pass 1.0 twice):
+        // unchanged. A degenerate scale leaves the length alone.
+        assert!((rescale(740.0, 1.5, 1.5) - 740.0).abs() < f64::EPSILON);
+        assert!((rescale(740.0, 0.0, 2.0) - 740.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn fits_a_rescaled_window_inside_the_target_work_area() {
+        // Opening near the right edge of a 200% monitor: fitted at its 200%
+        // size, the window moves left far enough to stay on screen.
+        let area = Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 2_880.0,
+            height: 1_800.0,
+        };
+        let width = rescale(740.0, 1.0, 2.0);
+        let placed = fit_at(area, 2_600.0, 100.0, width, rescale(548.0, 1.0, 2.0));
+        assert!((placed.x + placed.width - area.width).abs() < f64::EPSILON);
+        assert!((placed.width - 1_480.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn a_showing_resizes_to_the_width_its_layout_asks_for() {
+        // The compact layout reopens at its 480px list after closing at 800px
+        // with the pane open: the plan must change the size, not only move.
+        let open = Rect {
+            x: 400.0,
+            y: 200.0,
+            width: 800.0,
+            height: 480.0,
+        };
+        let centred = plan_open(AREA, open, Some(480.0), None);
+        assert!((centred.width - 480.0).abs() < f64::EPSILON);
+        assert!(needs_resize(open, centred));
+        let at_pointer = plan_open(AREA, open, Some(480.0), Some((300.0, 150.0)));
+        assert!((at_pointer.width - 480.0).abs() < f64::EPSILON);
+        assert!((at_pointer.x - 300.0).abs() < f64::EPSILON);
+        assert!(needs_resize(open, at_pointer));
+        // Without a requested width the window keeps its size and only moves.
+        assert!(!needs_resize(open, plan_open(AREA, open, None, None)));
     }
 }

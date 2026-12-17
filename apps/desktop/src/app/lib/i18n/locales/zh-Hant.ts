@@ -593,6 +593,12 @@ export const zhHant: Messages = {
       previewPane: '顯示預覽窗格',
       previewPaneHelp: '關閉後，歷史清單會佔滿整個寬度。',
       previewPaneCompactNote: '精簡模式僅在需要時開啟預覽，此設定僅適用於並排顯示。',
+      palettePosition: '面板開啟位置',
+      palettePositionHelp: '在指標附近時，最新項目會出現在滑鼠下方；螢幕中央則每次都在同一位置。',
+      palettePositionOptions: {
+        center: '螢幕中央',
+        pointer: '滑鼠指標附近',
+      },
       paletteLayout: '面板配置',
       paletteLayoutHelp: '精簡模式只顯示窄清單，僅在開啟預覽或多選時向右展開。',
       paletteLayoutOptions: {

@@ -626,6 +626,13 @@ export const ja: Messages = {
       previewPaneHelp: 'オフにすると、履歴一覧が横幅いっぱいに広がります。',
       previewPaneCompactNote:
         'コンパクト表示ではプレビューを必要なときだけ開くため、この設定は「一覧とプレビューを並べる」でのみ使われます。',
+      palettePosition: 'パレットを開く位置',
+      palettePositionHelp:
+        'マウスポインター付近では、最新の項目がポインターの下に来ます。画面中央は毎回同じ位置に開きます。',
+      palettePositionOptions: {
+        center: '画面中央',
+        pointer: 'マウスポインター付近',
+      },
       paletteLayout: 'パレットのレイアウト',
       paletteLayoutHelp:
         'コンパクトでは細い一覧だけを表示し、プレビューを開いたときや複数選択したときだけ右に広げます。',

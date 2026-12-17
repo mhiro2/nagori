@@ -6,6 +6,7 @@
     AppSettings,
     LocaleSetting,
     PaletteLayout,
+    PalettePosition,
     RecentOrder,
   } from '../../lib/types';
   import Icon from '../Icon.svelte';
@@ -38,6 +39,7 @@
     locale: `${uid}-locale`,
     rowCount: `${uid}-row-count`,
     previewPane: `${uid}-preview-pane`,
+    palettePosition: `${uid}-palette-position`,
     paletteLayout: `${uid}-palette-layout`,
     recentOrder: `${uid}-recent-order`,
   };
@@ -130,6 +132,26 @@
         describedby={descriptionId}
         onchange={() => scheduleSave(0)}
       />
+    {/snippet}
+  </SettingsRow>
+  <SettingsRow
+    label={t.settings.display.palettePosition}
+    description={t.settings.display.palettePositionHelp}
+    controlId={ids.palettePosition}
+  >
+    {#snippet children({ descriptionId })}
+      <select
+        id={ids.palettePosition}
+        aria-describedby={descriptionId}
+        bind:value={settings.palettePosition}
+        onchange={(e) => {
+          settings.palettePosition = (e.target as HTMLSelectElement).value as PalettePosition;
+          scheduleSave(0);
+        }}
+      >
+        <option value="center">{t.settings.display.palettePositionOptions.center}</option>
+        <option value="pointer">{t.settings.display.palettePositionOptions.pointer}</option>
+      </select>
     {/snippet}
   </SettingsRow>
   <SettingsRow

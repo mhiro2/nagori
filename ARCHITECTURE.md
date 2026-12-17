@@ -2230,7 +2230,43 @@ not duplicate runtime logic.
   hotkey, and the two agree in the common case. It centres within the
   monitor's *work area* (`Monitor::work_area`), so it never opens under the
   menu bar, the Dock or a taskbar, and shrinks to fit a work area smaller than
-  the window (`fit_centered`, unit-tested). The *Visible rows* setting is a
+  the window (`fit_centered`, unit-tested). With `palettePosition: pointer`
+  it opens instead with the pointer over the highlighted row's text — the row
+  Enter or a click without moving acts on — moved in from the work area's
+  edges only as far as needed (`fit_at`, unit-tested), and a later height fit
+  keeps that corner rather than re-centring. The window is first placed from
+  the last measured anchor (`DEFAULT_POINTER_ANCHOR` before there is one);
+  once the rows it opened with are laid out, the palette measures the
+  highlighted row's text (`getBoundingClientRect`, so a pin header, kept
+  filters or a resumed search are accounted for) and
+  `align_palette_to_pointer` moves the window to put it under the pointer and
+  keeps the measurement. The request names the showing it was measured in (the
+  backend palette session number) and is dropped for any other; it aligns to
+  the pointer position recorded when the showing was placed (also reused by a
+  compact-layout width change), never a fresh read; and the palette skips it
+  once a key, wheel or pointer movement shows the user has started, so
+  the window never jumps under a hand already on its way. Until the placement
+  puts the row under the pointer (or fails), or a key, pointer movement or
+  scroll shows the user has started, a click on a row (or on its pin toggle or
+  selection box) does nothing: the window first shows where the last placement
+  left it, and a pin header or kept filters that changed since shift every row
+  under a resting pointer. `align_palette_to_pointer` answers whether the row
+  landed there; a window moved aside to stay on screen leaves another row
+  under the pointer, so the hold stays until the pointer moves. A press
+  neither ends the hold nor stops the placement, and a press on a row does not
+  focus (and so select) it, since the placement measures the selected row;
+  only the primary button's press counts; keys are never held. Whether a
+  showing was placed at the pointer comes from the backend
+  (`palette_placed_at_pointer`, asked as the showing starts), not the
+  palette's copy of the settings, which can lag a change just made; a centred
+  showing is released as soon as it answers, and so is one when the question
+  fails. On Windows the
+  anchor and the window size are taken at the target monitor's scale, since
+  the window may still carry the one it was hidden on and is resized by the
+  ratio when it moves (`rescale`); it is moved before it is resized, so that
+  ratio is not applied twice. The pointer is read outside the session lock,
+  since the read can wait on the UI thread. Hover selection already ignores a pointer that has not moved, so the
+  row under a resting pointer is not picked by opening there. The *Visible rows* setting is a
   height: on mount, whenever the setting changes, and on every show the
   palette measures its chrome (search box, filters, status bar) and asks
   `fit_palette_height` for that plus `rows × 37px` (twelve rows by default;

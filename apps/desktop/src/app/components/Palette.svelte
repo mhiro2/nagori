@@ -2,6 +2,8 @@
   import { onDestroy, onMount, tick } from 'svelte';
 
   import {
+    alignPaletteToPointer,
+    palettePlacedAtPointer,
     clearHistory,
     closePalette,
     fitPaletteHeight,
@@ -38,6 +40,7 @@
   } from '../stores/combine.svelte';
   import { entryContextMenuState, openEntryContextMenu } from '../stores/entryContextMenu.svelte';
   import {
+    currentShowing,
     dismissPaletteSession,
     setFiltersRetained,
     takeReopenMode,
@@ -91,6 +94,7 @@
     resultsPaged,
     resumePendingQuery,
     runQuery,
+    searchesSettled,
     scheduleQuery,
     searchFullHistory,
     searchState,
@@ -892,19 +896,124 @@
   // The palette window hides on blur, so gaining focus means it was shown
   // again. See `stores/paletteSession` for the fresh-vs-resume rule. Either
   // way the cursor and the list start back at the newest entry.
+  // Opening at the pointer: once the rows this showing opens with are laid
+  // out, measure where the highlighted row's text is and have the window put
+  // it under the pointer, so a click without moving the mouse (or Enter) acts
+  // on the entry the pointer is over. The measurement covers whatever sits
+  // above the rows (a pin header, kept filters, a resumed search); the
+  // backend keeps it for the next opening's first placement too.
+  //
+  // It only ever adjusts the showing it was measured in, and only until the
+  // user starts using it: once a key is pressed or the pointer moves, the
+  // window stays put rather than jumping under a hand already on its way.
+  //
+  // Until the placement settles, a click does not act on a row. The window
+  // first shows where the last placement left it, and anything above the
+  // rows that changed since (a pin header come or gone, filters kept or
+  // cleared) shifts every row, so the row under a pointer that has not moved
+  // may not be the one the user means. The hold ends when the placement
+  // lands or fails, or when the pointer moves or scrolls the list — the user
+  // then aims at rows they can see. A press does not end it, nor stop the
+  // placement: the window settles under the pointer and the next click acts.
+  // Keys are never held back.
+  let interactedSinceShown = false;
+  // The showing whose placement is pending, if any.
+  let placementPending: Promise<number | undefined> | undefined;
+  // Whether the current press began while a placement was pending.
+  let pressBeganUnplaced = false;
+  const onRow = (event: Event): boolean =>
+    event.target instanceof Element && event.target.closest('.result-row') !== null;
+  // The click a held press ends in, anywhere on a row — the row itself, its
+  // pin toggle or its selection box — does nothing.
+  const holdRowClick = (event: MouseEvent): void => {
+    if (event.detail > 0 && pressBeganUnplaced && onRow(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+  const settlePlacement = (showing: Promise<number | undefined>): void => {
+    if (placementPending === showing) placementPending = undefined;
+  };
+  const noteInteraction = (event: Event): void => {
+    if (event.type === 'mousedown') {
+      // Only the primary button clicks a row; another button pressed during
+      // that press must not decide whether its click is held.
+      if (event instanceof MouseEvent && event.button !== 0) return;
+      pressBeganUnplaced = placementPending !== undefined;
+      // Focusing a row selects it, and the placement measures the selected
+      // row: a press on a row it has not yet put under the pointer must not
+      // move the selection (nor what Enter acts on).
+      if (pressBeganUnplaced && onRow(event)) event.preventDefault();
+      return;
+    }
+    if (event instanceof MouseEvent && event.type === 'mousemove') {
+      if (event.movementX === 0 && event.movementY === 0) return;
+    }
+    interactedSinceShown = true;
+    placementPending = undefined;
+  };
+  // Whether the backend placed `showing` at the pointer. It placed it, so it
+  // knows; the palette's own settings can lag a change just made in Settings.
+  // Asked as soon as the showing starts, so a centred one is released without
+  // waiting for its list.
+  const placedAtPointer = async (showing: Promise<number | undefined>): Promise<boolean> => {
+    const session = await showing;
+    if (session === undefined) return false;
+    return palettePlacedAtPointer(session).catch(() => false);
+  };
+  const alignToPointer = async (
+    showing: Promise<number | undefined>,
+    atPointer: Promise<boolean>,
+  ): Promise<void> => {
+    // Measure the rows the latest search produced: the search this showing
+    // started can settle without ever applying, replaced in the queue by a
+    // newer one (a capture landing) that may add or drop a pin header.
+    await searchesSettled();
+    await tick();
+    const session = await showing;
+    if (showing !== currentShowing() || session === undefined || !(await atPointer)) return;
+    if (showing !== currentShowing() || interactedSinceShown) return;
+    const row = paletteEl?.querySelector<HTMLElement>('.result-item.selected');
+    if (!row) {
+      // No row to aim at, so nothing a click could miss.
+      settlePlacement(showing);
+      return;
+    }
+    const text = row.querySelector<HTMLElement>('.entry-label, .preview') ?? row;
+    const rowBox = row.getBoundingClientRect();
+    const textBox = text.getBoundingClientRect();
+    // A little way into the text, clear of the row's checkbox and icon.
+    const x = textBox.left + Math.min(24, textBox.width / 2);
+    const y = rowBox.top + rowBox.height / 2;
+    // Landed under the pointer, the clicks aim where the user sees: release.
+    // Moved aside at a screen edge, another row sits under the pointer, so
+    // the hold stays until the pointer moves. A failed placement releases
+    // too: the palette must stay usable.
+    const landed = await alignPaletteToPointer(session, x, y).catch(() => true);
+    if (landed !== false) settlePlacement(showing);
+  };
+
   const handleShown = (): void => {
     // The cursor starts back at the top, away from any range left from the
     // previous showing, so the next Shift+↑/↓ anchors afresh.
     endKeyboardRange();
-    if (takeReopenMode() === 'fresh') {
+    interactedSinceShown = false;
+    let listed: Promise<unknown>;
+    const reopen = takeReopenMode();
+    const showing = currentShowing();
+    // Held until the backend says how it placed this showing (see
+    // `alignToPointer`); a centred one is released as soon as it answers.
+    placementPending = isTauri() ? showing : undefined;
+    pressBeganUnplaced = false;
+    if (reopen === 'fresh') {
       clearFilters();
       clearMultiSelect();
       setFiltersRetained(false);
       previewExpanded = false;
-      void runQuery('', { cursorToTop: true });
+      listed = runQuery('', { cursorToTop: true });
     } else {
       setFiltersRetained(hasActiveFilters());
-      void resumePendingQuery();
+      listed = resumePendingQuery();
     }
     resultList?.scrollToTop();
     searchBox?.focusAndSelect();
@@ -917,8 +1026,14 @@
       sidePaneOpen = false;
       previewExpanded = false;
       fittedWidth = compactWidth();
-      void fitPaletteWidth(fittedWidth, true);
+      listed = Promise.all([listed, fitPaletteWidth(fittedWidth, true)]);
     }
+    const atPointer = isTauri() ? placedAtPointer(showing) : Promise.resolve(false);
+    void atPointer.then((at) => at || settlePlacement(showing));
+    void listed.then(
+      () => alignToPointer(showing, atPointer),
+      () => settlePlacement(showing),
+    );
   };
   // Hiding ends the palette session, and with it any action run: closing
   // the action menu cancels a stream, fences a pending quick action, and
@@ -931,9 +1046,19 @@
   onMount(() => {
     window.addEventListener('focus', handleShown);
     window.addEventListener('blur', handleHidden);
+    window.addEventListener('keydown', noteInteraction, true);
+    window.addEventListener('mousedown', noteInteraction, true);
+    window.addEventListener('click', holdRowClick, true);
+    window.addEventListener('mousemove', noteInteraction, true);
+    window.addEventListener('wheel', noteInteraction, true);
     return () => {
       window.removeEventListener('focus', handleShown);
       window.removeEventListener('blur', handleHidden);
+      window.removeEventListener('keydown', noteInteraction, true);
+      window.removeEventListener('mousedown', noteInteraction, true);
+      window.removeEventListener('click', holdRowClick, true);
+      window.removeEventListener('mousemove', noteInteraction, true);
+      window.removeEventListener('wheel', noteInteraction, true);
     };
   });
 </script>

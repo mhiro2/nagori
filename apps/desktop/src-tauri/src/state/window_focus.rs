@@ -53,6 +53,15 @@ pub struct PaletteSession {
     generation: u64,
     open: bool,
     target: Option<RestoreTarget>,
+    /// Where the pointer was when this showing was placed, so a later
+    /// placement for the same showing (the palette's measured alignment, a
+    /// width change) lines up with where the user summoned it, not with
+    /// wherever the pointer has wandered since.
+    open_pointer: Option<(f64, f64)>,
+    /// Whether this showing was placed with the pointer over its rows. The
+    /// palette asks rather than going by its own copy of the settings, which
+    /// can lag a change just made in the Settings window.
+    placed_at_pointer: bool,
 }
 
 impl PaletteSession {
@@ -61,6 +70,8 @@ impl PaletteSession {
         self.generation += 1;
         self.open = true;
         self.target = target;
+        self.open_pointer = None;
+        self.placed_at_pointer = false;
     }
 
     /// The showing ends without handing its target to an action.
@@ -139,6 +150,59 @@ impl AppState {
     /// Whether the ticket's showing is still the open one.
     pub fn palette_session_is_current(&self, ticket: PaletteTicket) -> bool {
         self.with_palette_session(|session| session.is_current(ticket))
+    }
+
+    /// The pointer position the open showing was placed at, recording `read()`
+    /// as that position the first time it is asked for. `None` while the
+    /// palette is not open.
+    ///
+    /// `read` runs without the session lock held: reading the pointer can wait
+    /// on the UI thread, which may itself be waiting for this lock (showing or
+    /// hiding the palette), so holding it across the read could deadlock.
+    pub fn open_pointer_or(&self, read: impl FnOnce() -> Option<(f64, f64)>) -> Option<(f64, f64)> {
+        let (generation, recorded) = self.with_palette_session(|session| {
+            (
+                session.open.then_some(session.generation),
+                session.open_pointer,
+            )
+        });
+        let generation = generation?;
+        if recorded.is_some() {
+            return recorded;
+        }
+        let point = read()?;
+        self.with_palette_session(|session| {
+            // Kept only for the showing it was read for; a recording made
+            // meanwhile (another placement of the same showing) wins.
+            (session.open && session.generation == generation)
+                .then(|| *session.open_pointer.get_or_insert(point))
+        })
+    }
+
+    /// The pointer position the ticket's showing was placed at, if that
+    /// showing is still open and was placed at the pointer.
+    /// Note that the open showing was placed with the pointer over its rows.
+    pub fn note_placed_at_pointer(&self) {
+        self.with_palette_session(|session| {
+            if session.open {
+                session.placed_at_pointer = true;
+            }
+        });
+    }
+
+    /// Whether the ticket's showing is the open one and was placed with the
+    /// pointer over its rows.
+    pub fn placed_at_pointer(&self, ticket: PaletteTicket) -> bool {
+        self.with_palette_session(|session| session.is_current(ticket) && session.placed_at_pointer)
+    }
+
+    pub fn open_pointer(&self, ticket: PaletteTicket) -> Option<(f64, f64)> {
+        self.with_palette_session(|session| {
+            session
+                .is_current(ticket)
+                .then_some(session.open_pointer)
+                .flatten()
+        })
     }
 
     /// Close the ticket's showing for the action about to hide the palette and
@@ -228,6 +292,73 @@ mod tests {
 
     fn bundle(target: Option<RestoreTarget>) -> Option<String> {
         target.and_then(|t| t.source.bundle_id)
+    }
+
+    #[test]
+    fn placed_at_pointer_belongs_to_the_showing_it_was_noted_in() {
+        let state = crate::state::test_support::build_test_state();
+        state.begin_palette_session_with(None);
+        let first = state.palette_ticket().expect("open");
+        assert!(!state.placed_at_pointer(first));
+        state.note_placed_at_pointer();
+        assert!(state.placed_at_pointer(first));
+
+        // A new showing starts unplaced, and the old ticket no longer answers.
+        state.begin_palette_session_with(None);
+        let second = state.palette_ticket().expect("open");
+        assert!(!state.placed_at_pointer(second));
+        assert!(!state.placed_at_pointer(first));
+
+        // Nothing is noted for a palette that is not open.
+        state.end_palette_session();
+        state.note_placed_at_pointer();
+        assert!(!state.placed_at_pointer(second));
+    }
+
+    #[test]
+    fn a_showing_keeps_the_pointer_it_was_placed_at() {
+        let state = crate::state::test_support::build_test_state();
+        state.begin_palette_session_with(None);
+        let first = state.palette_ticket().expect("open");
+        assert_eq!(
+            state.open_pointer_or(|| Some((10.0, 20.0))),
+            Some((10.0, 20.0))
+        );
+        // Later placements of the same showing reuse it instead of a new read.
+        assert_eq!(
+            state.open_pointer_or(|| Some((99.0, 99.0))),
+            Some((10.0, 20.0))
+        );
+        assert_eq!(state.open_pointer(first), Some((10.0, 20.0)));
+
+        // A new showing records its own; the old ticket no longer reaches it.
+        state.begin_palette_session_with(None);
+        assert_eq!(state.open_pointer(first), None);
+        assert_eq!(state.open_pointer_or(|| Some((5.0, 6.0))), Some((5.0, 6.0)));
+        let second = state.palette_ticket().expect("open");
+        assert_eq!(first.id() + 1, second.id());
+        assert_eq!(crate::state::PaletteTicket::from_id(second.id()), second);
+
+        // Closed: nothing is recorded or handed out.
+        state.end_palette_session();
+        assert_eq!(state.open_pointer(second), None);
+        assert_eq!(state.open_pointer_or(|| Some((1.0, 1.0))), None);
+    }
+
+    #[test]
+    fn reads_the_pointer_without_holding_the_session_lock() {
+        // Reading the pointer can wait on the UI thread, which may be waiting
+        // for this lock; the read must find it free.
+        let state = crate::state::test_support::build_test_state();
+        state.begin_palette_session_with(None);
+        let point = state.open_pointer_or(|| {
+            assert!(
+                state.palette_session.try_lock().is_ok(),
+                "the session lock is held across the pointer read",
+            );
+            Some((3.0, 4.0))
+        });
+        assert_eq!(point, Some((3.0, 4.0)));
     }
 
     #[test]

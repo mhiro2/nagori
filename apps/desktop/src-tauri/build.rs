@@ -48,6 +48,8 @@ fn main() {
             "fit_palette_height",
             "current_palette_session",
             "fit_palette_width",
+            "align_palette_to_pointer",
+            "palette_placed_at_pointer",
             "paste_entry_from_palette",
             "paste_entry_representation_from_palette",
             "list_paste_options",

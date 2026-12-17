@@ -645,6 +645,13 @@ export const fr: Messages = {
       previewPaneHelp: 'Désactivé, la liste de l’historique occupe toute la largeur.',
       previewPaneCompactNote:
         'La disposition compacte ouvre l’aperçu sur demande ; ce réglage ne s’applique que côte à côte.',
+      palettePosition: 'Où s’ouvre la palette',
+      palettePositionHelp:
+        'Près du pointeur place l’élément le plus récent sous la souris ; le centre est toujours au même endroit.',
+      palettePositionOptions: {
+        center: 'Centre de l’écran',
+        pointer: 'Près du pointeur',
+      },
       paletteLayout: 'Disposition de la palette',
       paletteLayoutHelp:
         'Compact garde une liste étroite et n’ouvre l’aperçu à droite que sur demande ou en sélection multiple.',

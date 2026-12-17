@@ -646,6 +646,13 @@ export const de: Messages = {
       previewPaneHelp: 'Wenn aus, nutzt die Verlaufsliste die volle Breite.',
       previewPaneCompactNote:
         'Das kompakte Layout öffnet die Vorschau auf Wunsch; diese Einstellung gilt nur nebeneinander.',
+      palettePosition: 'Wo die Palette öffnet',
+      palettePositionHelp:
+        'Am Zeiger liegt der neueste Eintrag unter der Maus; die Bildschirmmitte ist jedes Mal derselbe Ort.',
+      palettePositionOptions: {
+        center: 'Bildschirmmitte',
+        pointer: 'Am Mauszeiger',
+      },
       paletteLayout: 'Palettenlayout',
       paletteLayoutHelp:
         'Kompakt zeigt eine schmale Liste und öffnet die Vorschau rechts davon nur auf Wunsch oder bei Mehrfachauswahl.',
