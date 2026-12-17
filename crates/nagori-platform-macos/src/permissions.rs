@@ -83,8 +83,8 @@ impl PermissionChecker for MacosPermissionChecker {
 fn accessibility_request_row(probe: std::result::Result<bool, BlockingError>) -> PermissionStatus {
     match probe {
         // A timed-out request can't be read as granted or denied; surface the
-        // degraded row whose Setup card still deep-links the user into System
-        // Settings.
+        // degraded row; the permissions window still takes the user into
+        // System Settings.
         Err(err) => PermissionStatus {
             kind: PermissionKind::Accessibility,
             state: PermissionState::Denied,
@@ -102,8 +102,8 @@ fn accessibility_request_row(probe: std::result::Result<bool, BlockingError>) ->
         //       responded yet, or
         //   (b) TCC has already recorded a Deny / unknown identity for
         //       this bundle so the dialog was suppressed.
-        // Either way the actionable next step is the Setup card
-        // (which deep-links into System Settings); the message stays
+        // Either way the actionable next step is the permissions window
+        // (which opens System Settings); the message stays
         // a terse CLI-friendly summary.
         Ok(false) => denied_accessibility_row(),
     }
@@ -138,7 +138,7 @@ fn denied_accessibility_row() -> PermissionStatus {
 /// dialog, so the user cannot meaningfully be said to have "denied"
 /// anything). After the first
 /// `AXIsProcessTrustedWithOptions(prompt: true)` call we begin treating
-/// `false` as `Denied` so the Setup card switches its copy from
+/// `false` as `Denied` so the permission UI switches its state from
 /// `NotRequested` to `PromptShownNotGranted`.
 async fn accessibility_status(ctx: &PermissionCheckContext) -> PermissionStatus {
     // `AXIsProcessTrusted()` is a synchronous FFI call into the
@@ -162,8 +162,8 @@ fn accessibility_row(
 ) -> PermissionStatus {
     match probe {
         // A timed-out probe can't be read as either Granted or Denied, so
-        // surface a degraded row (the Setup card still deep-links the user
-        // into System Settings) rather than a misleading "granted".
+        // surface a degraded row (the permissions window still takes the
+        // user into System Settings) rather than a misleading "granted".
         Err(err) => PermissionStatus {
             kind: PermissionKind::Accessibility,
             state: PermissionState::Denied,

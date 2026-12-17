@@ -74,6 +74,16 @@ first launch):
 xattr -d com.apple.quarantine /Applications/Nagori.app
 ```
 
+To paste into the app you were using, Nagori needs the Accessibility
+permission. On first launch a small window offers **Allow…**: System Settings
+opens on Privacy & Security → Accessibility with the window beside it — drag
+the Nagori icon into the list (or turn its switch on if Nagori is already
+there). Skip it and Nagori still works copy-only: **Enter** copies the entry
+and you paste yourself. You can allow it later from **Settings → General →
+Auto-paste**, the palette's ⚠ chip, or the menu bar's **Allow
+Accessibility…**. See [`docs/platforms.md`](./docs/platforms.md#macos-notes)
+for the manual route.
+
 ### Windows 10 1809+ / 11 (x86_64)
 
 Run the NSIS installer (`.exe`) from Releases. It is not yet

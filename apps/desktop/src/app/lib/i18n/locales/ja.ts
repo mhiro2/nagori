@@ -198,7 +198,7 @@ export const ja: Messages = {
     selectionCleared: '選択を解除しました',
     autoPasteOff: '自動ペースト OFF — Accessibility 未許可',
     autoPasteOffShort: '⚠ 自動ペースト OFF',
-    autoPasteOffSetupAria: '自動ペースト OFF: Accessibility の許可が必要です。セットアップを開く。',
+    autoPasteOffAria: '自動ペースト OFF: アクセシビリティの許可が必要です。自動ペーストを設定。',
     pasteDiagnostics: {
       label: '⚠ 自動ペースト失敗',
       toolFallback: 'ペーストツール',
@@ -348,52 +348,6 @@ export const ja: Messages = {
     actions: 'アクション…',
     delete: '削除',
   },
-  setup: {
-    title: 'Nagori をセットアップ',
-    intro:
-      'Nagori が他のアプリへ自動ペーストするために必要な権限を許可します。あとから システム設定 で変更できます。許可しなくても、履歴の検索とコピーは使えます（貼り付けは手動になります）。',
-    accessibility: {
-      title: 'アクセシビリティ',
-      required: '自動ペーストに必要',
-      description:
-        'アクセシビリティを有効にすると、Nagori が履歴をフォーカス中のアプリへ直接ペーストできます。「アクセシビリティを許可…」を押して macOS のダイアログを表示し、Nagori のスイッチをオンにしてください。',
-      descriptionLinux:
-        'Wayland セッションで `wtype` パッケージをインストールすると、Nagori がフォーカス中のアプリへ Ctrl+V を合成できます。',
-      descriptionWindows:
-        'Windows では、アクセシビリティ相当の権限なしで Nagori がフォーカス中のアプリへペーストできます。ここで設定する項目はありません。',
-      screenshotAlt:
-        'システム設定 → プライバシーとセキュリティ → アクセシビリティ で Nagori のトグルを強調表示したスクリーンショット。',
-      grantButton: 'アクセシビリティを許可…',
-      grantButtonRetry: 'システム設定を開く',
-      recheckButton: '再確認',
-      requesting: '要求中…',
-      states: {
-        NotRequested: '未要求',
-        PromptShownNotGranted: '対応が必要',
-        Granted: '許可済み',
-        RevokedAfterGranted: '再有効化',
-        Unavailable: '対象外',
-      },
-      statusLabel: '状態',
-      messages: {
-        NotRequested:
-          'Nagori はまだアクセシビリティを要求していません。下のボタンを押すと macOS のダイアログが表示されます。',
-        PromptShownNotGranted:
-          'macOS は二度目のダイアログを表示しません。システム設定を開き、アクセシビリティ一覧で Nagori をオンにしてください。',
-        Granted: '自動ペーストが利用可能です。',
-        RevokedAfterGranted:
-          '以前は許可されていました。システム設定で再度有効にすると自動ペーストが復活します。',
-        UnavailableMacosFallback: 'このビルドではアクセシビリティの状態を取得できません。',
-        UnavailableWindows: 'Windows では自動ペーストにアクセシビリティ相当の権限は不要です。',
-        UnavailableLinux:
-          'Linux の自動ペーストは `wtype` ヘルパーに依存します。パッケージマネージャでインストールしてください。',
-      },
-      timeoutError:
-        '60 秒以内に許可を検知できませんでした。システム設定 → プライバシーとセキュリティ → アクセシビリティ で Nagori のスイッチを確認し、「再確認」を押してください。',
-      requestError:
-        'アクセシビリティ要求を開始できませんでした。コンソール.app で詳細を確認してください。',
-    },
-  },
   settings: {
     title: '設定',
     backToPalette: 'パレットへ戻る',
@@ -405,7 +359,6 @@ export const ja: Messages = {
     moreInfo: '詳しく見る',
     unitMib: 'MiB',
     tabs: {
-      setup: 'セットアップ',
       general: '一般',
       appearance: '外観',
       shortcuts: 'ショートカット',
@@ -425,6 +378,8 @@ export const ja: Messages = {
       autoPastePermissionGrant: '許可…',
       autoPastePermissionUnknown: '権限を確認できませんでした。',
       autoPastePermissionRecheck: '再確認',
+      autoPasteToolNeeded:
+        'Wayland での自動ペーストには wtype が必要です。パッケージマネージャでインストールしてください。',
     },
     shortcuts: {
       openPaletteSection: 'パレットを開く',
@@ -682,7 +637,6 @@ export const ja: Messages = {
       help: 'Nagori が現在の OS で利用できる機能の一覧です。「要許可」と表示されている機能は、OS のシステム設定でアクセスを許可すると使えるようになります。',
       platform: 'プラットフォーム',
       tier: 'ティア',
-      openSetup: 'セットアップを開く',
       statuses: {
         available: '利用可能',
         unsupported: '非対応',
@@ -765,8 +719,6 @@ export const ja: Messages = {
     manualPath: 'システム設定 → プライバシーとセキュリティ → アクセシビリティ',
     accessibilityTitle: 'アクセシビリティ',
     accessibilityDescription: '選んだ項目を、使用中のアプリに貼り付けます。',
-    toolDescription:
-      'Wayland での自動ペーストには wtype が必要です。パッケージマネージャでインストールしてください。',
     allow: '許可…',
     checking: '確認中…',
     granted: '許可済み',

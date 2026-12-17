@@ -8,6 +8,7 @@ vi.mock('../../lib/commands', async () =>
   (await import('../../test-helpers/moduleMocks')).commandsMock(),
 );
 
+import { getPermissions, getSettings } from '../../lib/commands';
 import { en } from '../../lib/i18n/locales/en';
 import type { AppSettings, PlatformCapabilities } from '../../lib/types';
 import { settingsState } from '../../stores/settings.svelte';
@@ -40,6 +41,12 @@ const windows = {
   platform: 'windows',
   autoPaste: { status: 'available' },
   globalHotkey: { status: 'available' },
+} as unknown as PlatformCapabilities;
+
+const linuxWayland = {
+  platform: 'linuxWayland',
+  autoPaste: { status: 'requiresExternalTool', tool: 'wtype' },
+  globalHotkey: { status: 'unsupported', reason: '' },
 } as unknown as PlatformCapabilities;
 
 const renderPage = (
@@ -113,11 +120,63 @@ describe('GeneralPage', () => {
     expect(queryByTestId('auto-paste-permission')).toBeNull();
   });
 
+  it('treats a timed-out macOS probe as unknown, not missing', () => {
+    settingsState.permissions = [
+      { kind: 'accessibility', state: 'denied', reasonCode: 'probe_timed_out' },
+    ];
+    const { getByText, queryByTestId } = renderPage();
+    expect(getByText(en.settings.general.autoPastePermissionUnknown)).toBeTruthy();
+    expect(queryByTestId('auto-paste-permission')).toBeNull();
+  });
+
   it('says nothing about permissions where auto-paste needs none', () => {
     settingsState.permissions = [{ kind: 'accessibility', state: 'denied' }];
     const { queryByTestId } = renderPage({ capabilities: windows });
     expect(queryByTestId('auto-paste-permission')).toBeNull();
     expect(queryByTestId('auto-paste-permission-unknown')).toBeNull();
+  });
+
+  it('explains the wtype helper on Linux instead of asking for a permission', async () => {
+    settingsState.permissions = [
+      { kind: 'accessibility', state: 'denied', reasonCode: 'accessibility_wtype_missing' },
+    ];
+    const { getByText, getByTestId, queryByTestId, onGrant } = renderPage({
+      capabilities: linuxWayland,
+    });
+    expect(getByText(en.settings.general.autoPasteToolNeeded)).toBeTruthy();
+    // No macOS grant: the only action is checking again after installing.
+    expect(queryByTestId('auto-paste-permission')).toBeNull();
+    // "Check again" re-reads settings and permissions: wtype is found now.
+    vi.mocked(getSettings).mockResolvedValueOnce(settings());
+    vi.mocked(getPermissions).mockResolvedValueOnce([{ kind: 'accessibility', state: 'granted' }]);
+    await fireEvent.click(getByTestId('auto-paste-tool-recheck'));
+    await vi.waitFor(() => expect(queryByTestId('auto-paste-tool-recheck')).toBeNull());
+    expect(onGrant).not.toHaveBeenCalled();
+  });
+
+  it('says nothing on Linux once wtype is found', () => {
+    settingsState.permissions = [{ kind: 'accessibility', state: 'granted' }];
+    const { getByText, queryByTestId } = renderPage({ capabilities: linuxWayland });
+    expect(getByText(en.settings.capture.autoPasteHelp)).toBeTruthy();
+    expect(queryByTestId('auto-paste-tool-recheck')).toBeNull();
+  });
+
+  it('treats a timed-out wtype probe as unknown, not missing', () => {
+    settingsState.permissions = [
+      { kind: 'accessibility', state: 'denied', reasonCode: 'probe_timed_out' },
+    ];
+    const { getByText, queryByText } = renderPage({ capabilities: linuxWayland });
+    expect(getByText(en.settings.general.autoPastePermissionUnknown)).toBeTruthy();
+    expect(queryByText(en.settings.general.autoPasteToolNeeded)).toBeNull();
+  });
+
+  it('does not mention wtype on Linux while auto-paste is off', () => {
+    settingsState.permissions = [{ kind: 'accessibility', state: 'denied' }];
+    const { queryByText } = renderPage({
+      settings: settings({ autoPasteEnabled: false }),
+      capabilities: linuxWayland,
+    });
+    expect(queryByText(en.settings.general.autoPasteToolNeeded)).toBeNull();
   });
 
   it('names the tray the menu bar on macOS', () => {

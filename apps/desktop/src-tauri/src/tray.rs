@@ -5,6 +5,8 @@
 //! clipboard capture, open settings, and quit. Capture is a checkable menu
 //! item, and the tray icon dims while capture is paused, so its on/off
 //! state is legible both in the open menu and at a glance in the menu bar.
+//! On macOS, while auto-paste is on but still lacks the Accessibility grant,
+//! an extra item opens the permissions window.
 //!
 //! The same module powers the macOS menu bar item, the Windows system
 //! notification area icon, and the Linux `StatusNotifierItem` /
@@ -16,12 +18,14 @@
 
 use std::io::Cursor;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
 use crate::commands::show_settings_window;
+use crate::permission_assist::{AssistMode, PermissionAssist};
 use crate::state::AppState;
 use crate::toggle_main_palette;
 
@@ -126,6 +130,10 @@ const ID_TOGGLE_CAPTURE: &str = "tray.toggle_capture";
 const ID_OPEN_SETTINGS: &str = "tray.open_settings";
 const ID_CLEAR_HISTORY: &str = "tray.clear_history";
 const ID_QUIT: &str = "tray.quit";
+const ID_GRANT: &str = "tray.grant_auto_paste";
+
+/// Where the grant item sits: right after "Settings…".
+const GRANT_ITEM_POSITION: usize = 3;
 
 /// Cached tray state needed to reflect capture on/off after install:
 /// the checkable capture item (whose checkmark we toggle) and the two
@@ -138,6 +146,31 @@ struct TrayHandles {
     icon_height: u32,
     active_rgba: Vec<u8>,
     paused_rgba: Vec<u8>,
+}
+
+/// The grant item and the two facts that decide whether it is in the menu.
+/// Kept apart from `TrayHandles` and never locked on the main thread, so
+/// holding it across a menu edit (which Tauri runs on the main thread)
+/// cannot deadlock.
+struct GrantItem {
+    menu: Menu<Wry>,
+    item: MenuItem<Wry>,
+    shown: bool,
+    auto_paste: bool,
+    missing: bool,
+    /// Sample number of the check `missing` came from; see
+    /// [`begin_permission_sample`].
+    missing_sample: u64,
+}
+
+/// Numbers permission checks in the order they start, so a slow check that
+/// began before a newer one cannot overwrite the newer answer when it
+/// finishes last.
+static PERMISSION_SAMPLE: AtomicU64 = AtomicU64::new(0);
+
+/// Take a number for a permission check that is about to read the OS.
+pub(crate) fn begin_permission_sample() -> u64 {
+    PERMISSION_SAMPLE.fetch_add(1, Ordering::SeqCst) + 1
 }
 
 pub fn install(app: &AppHandle) -> tauri::Result<()> {
@@ -159,6 +192,8 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     let clear_history_item =
         MenuItem::with_id(app, ID_CLEAR_HISTORY, "Clear History", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, ID_QUIT, "Quit Nagori", true, None::<&str>)?;
+    // Not in the menu until a check finds the grant missing.
+    let grant_item = MenuItem::with_id(app, ID_GRANT, "Allow Accessibility…", true, None::<&str>)?;
 
     // The separator sets the destructive "Clear History" + "Quit" group off
     // from the everyday Show Palette / Capture / Settings entries above.
@@ -204,6 +239,14 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         .on_tray_icon_event(handle_tray_icon_event);
     let _tray: TrayIcon = builder.build(app)?;
 
+    app.manage(Mutex::new(GrantItem {
+        menu,
+        item: grant_item,
+        shown: false,
+        auto_paste: false,
+        missing: false,
+        missing_sample: 0,
+    }));
     app.manage(Mutex::new(TrayHandles {
         capture_item: toggle_capture_item,
         icon_width: width,
@@ -227,6 +270,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
             }
         };
         refresh(&handle, settings.capture_enabled);
+        set_auto_paste(&handle, settings.auto_paste_enabled);
     });
 
     Ok(())
@@ -307,6 +351,47 @@ pub(crate) fn build_tray_tooltip(capture_degraded: bool, maintenance_degraded: b
     }
 }
 
+/// Note whether auto-paste is switched on. The grant item only shows while
+/// it is: with auto-paste off there is nothing to grant for.
+pub(crate) fn set_auto_paste(app: &AppHandle, enabled: bool) {
+    update_grant_item(app, |grant| grant.auto_paste = enabled);
+}
+
+/// Note whether the check numbered `sample` (from [`begin_permission_sample`])
+/// found the Accessibility grant missing; an answer older than the one
+/// already noted is dropped. Only macOS checks report here, so the item
+/// never shows elsewhere.
+pub(crate) fn set_accessibility_missing(app: &AppHandle, sample: u64, missing: bool) {
+    update_grant_item(app, |grant| {
+        if sample >= grant.missing_sample {
+            grant.missing_sample = sample;
+            grant.missing = missing;
+        }
+    });
+}
+
+fn update_grant_item(app: &AppHandle, change: impl FnOnce(&mut GrantItem)) {
+    let Some(grant) = app.try_state::<Mutex<GrantItem>>() else {
+        return;
+    };
+    let Ok(mut grant) = grant.lock() else {
+        return;
+    };
+    change(&mut grant);
+    let wanted = grant.missing && grant.auto_paste;
+    let result = match (wanted, grant.shown) {
+        (true, false) => grant
+            .menu
+            .insert(&grant.item, GRANT_ITEM_POSITION)
+            .map(|()| grant.shown = true),
+        (false, true) => grant.menu.remove(&grant.item).map(|()| grant.shown = false),
+        _ => Ok(()),
+    };
+    if let Err(err) = result {
+        tracing::warn!(error = %err, "tray_grant_item_update_failed");
+    }
+}
+
 /// Toggle whether the tray icon is currently shown in the OS tray
 /// surface (macOS menu bar, Windows notification area, Linux
 /// `StatusNotifierItem`). Idempotent: calling repeatedly with the same
@@ -325,6 +410,7 @@ fn handle_menu_event(app: &AppHandle, event: &MenuEvent) {
         ID_TOGGLE_PALETTE => toggle_main_palette(app),
         ID_TOGGLE_CAPTURE => toggle_capture(app),
         ID_OPEN_SETTINGS => open_settings(app),
+        ID_GRANT => open_permissions(app),
         ID_CLEAR_HISTORY => clear_history(app),
         ID_QUIT => app.exit(0),
         _ => {}
@@ -404,6 +490,18 @@ fn clear_history(app: &AppHandle) {
             Err(err) => {
                 tracing::warn!(error = %err, "tray_clear_history_failed");
             }
+        }
+    });
+}
+
+/// Open the permissions window and start the assisted grant in one go, like
+/// the "Allow…" button in Settings.
+fn open_permissions(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let assist = app.state::<PermissionAssist>();
+        if let Err(err) = assist.show(&app, AssistMode::Manage, true).await {
+            tracing::warn!(error = %err.message, "tray_open_permissions_failed");
         }
     });
 }

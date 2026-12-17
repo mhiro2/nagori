@@ -234,12 +234,6 @@ describe('command wrappers', () => {
       args: { text: 'out' },
     },
     {
-      name: 'requestAccessibility',
-      run: () => commands.requestAccessibility(true),
-      cmd: 'request_accessibility',
-      args: { prompt: true },
-    },
-    {
       name: 'previewEntry',
       run: () => commands.previewEntry('e'),
       cmd: 'preview_entry',

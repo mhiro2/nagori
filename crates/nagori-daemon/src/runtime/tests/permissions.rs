@@ -147,7 +147,7 @@ async fn permission_check_does_not_stamp_when_not_granted() {
 async fn request_accessibility_stamps_first_granted_on_grant() {
     // The `request_accessibility` path also has to stamp the marker on
     // its own (rather than waiting for the next `permission_check`),
-    // because the Setup card finishes its flow as soon as the trait
+    // because the permissions window finishes its flow as soon as the trait
     // call resolves Granted — without this hook the marker would lag
     // by one full check cycle.
     let store = SqliteStore::open_memory().expect("memory store should open");

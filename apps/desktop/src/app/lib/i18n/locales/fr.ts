@@ -212,8 +212,8 @@ export const fr: Messages = {
     selectionCleared: 'Sélection effacée',
     autoPasteOff: 'Collage automatique désactivé — Accessibilité non accordée',
     autoPasteOffShort: '⚠ Collage automatique désactivé',
-    autoPasteOffSetupAria:
-      'Collage automatique désactivé : autorisation Accessibilité requise. Ouvrir la configuration.',
+    autoPasteOffAria:
+      'Collage automatique désactivé : autorisation Accessibilité requise. Configurer le collage automatique.',
     pasteDiagnostics: {
       label: '⚠ Échec du collage automatique',
       toolFallback: "l'outil de collage",
@@ -362,54 +362,6 @@ export const fr: Messages = {
     actions: 'Actions…',
     delete: 'Supprimer',
   },
-  setup: {
-    title: 'Configurer Nagori',
-    intro:
-      'Accordez les autorisations dont Nagori a besoin pour coller dans d’autres applications. Vous pourrez les modifier plus tard dans les Réglages Système. Sans elles, vous pouvez toujours rechercher dans l’historique et copier des éléments pour les coller vous-même.',
-    accessibility: {
-      title: 'Accessibilité',
-      required: 'Nécessaire au collage automatique',
-      description:
-        'Activer l’Accessibilité permet à Nagori de coller les entrées de l’historique directement dans l’application active. Cliquez sur « Accorder l’Accessibilité… » pour afficher la fenêtre macOS, puis activez l’interrupteur Nagori.',
-      descriptionLinux:
-        'Installez le paquet `wtype` dans une session Wayland pour que Nagori puisse synthétiser Ctrl+V dans l’application active.',
-      descriptionWindows:
-        'Sous Windows, Nagori colle dans l’application active sans aucune autorisation de type Accessibilité — il n’y a rien à configurer ici.',
-      screenshotAlt:
-        'Réglages Système → Confidentialité et sécurité → Accessibilité avec l’interrupteur Nagori mis en évidence.',
-      grantButton: 'Accorder l’Accessibilité…',
-      grantButtonRetry: 'Ouvrir les Réglages Système',
-      recheckButton: 'Revérifier',
-      requesting: 'Demande en cours…',
-      states: {
-        NotRequested: 'Non demandé',
-        PromptShownNotGranted: 'Action requise',
-        Granted: 'Accordé',
-        RevokedAfterGranted: 'Réactiver',
-        Unavailable: 'Non applicable',
-      },
-      statusLabel: 'État',
-      messages: {
-        NotRequested:
-          'Nagori n’a pas encore demandé l’Accessibilité à macOS. Appuyez sur le bouton ci-dessous pour afficher la fenêtre système.',
-        PromptShownNotGranted:
-          'macOS n’affichera pas la fenêtre une seconde fois. Ouvrez les Réglages Système et activez Nagori dans la liste Accessibilité.',
-        Granted: 'Le collage automatique est prêt.',
-        RevokedAfterGranted:
-          'Nagori a déjà eu l’Accessibilité. Réactivez-la dans les Réglages Système pour rétablir le collage automatique.',
-        UnavailableMacosFallback:
-          'L’état de l’Accessibilité est indisponible dans cette compilation.',
-        UnavailableWindows:
-          'Windows ne nécessite pas d’autorisation équivalente à l’Accessibilité pour le collage automatique.',
-        UnavailableLinux:
-          'Le collage automatique sous Linux dépend de l’assistant `wtype`. Installez-le via votre gestionnaire de paquets.',
-      },
-      timeoutError:
-        'Aucune autorisation détectée en 60 s. Ouvrez Réglages Système → Confidentialité et sécurité → Accessibilité, vérifiez l’interrupteur Nagori et appuyez sur « Revérifier ».',
-      requestError:
-        'Impossible de lancer la demande d’Accessibilité — consultez Console pour plus de détails.',
-    },
-  },
   settings: {
     title: 'Paramètres',
     backToPalette: 'Retour à la palette',
@@ -421,7 +373,6 @@ export const fr: Messages = {
     moreInfo: 'En savoir plus',
     unitMib: 'MiB',
     tabs: {
-      setup: 'Configuration',
       general: 'Général',
       appearance: 'Apparence',
       shortcuts: 'Raccourcis',
@@ -441,6 +392,8 @@ export const fr: Messages = {
       autoPastePermissionGrant: 'Autoriser…',
       autoPastePermissionUnknown: 'Impossible de vérifier l’autorisation.',
       autoPastePermissionRecheck: 'Vérifier à nouveau',
+      autoPasteToolNeeded:
+        'Le collage automatique sous Wayland utilise l’outil wtype. Installez-le avec votre gestionnaire de paquets.',
     },
     shortcuts: {
       openPaletteSection: 'Ouvrir la palette',
@@ -702,7 +655,6 @@ export const fr: Messages = {
       help: 'Ce que Nagori peut utiliser sur votre système d’exploitation actuel. Les fonctionnalités marquées « Autorisation requise » deviennent disponibles une fois l’accès accordé dans les réglages système de votre OS.',
       platform: 'Plateforme',
       tier: 'Niveau',
-      openSetup: 'Ouvrir la configuration',
       statuses: {
         available: 'Disponible',
         unsupported: 'Non pris en charge',
@@ -786,8 +738,6 @@ export const fr: Messages = {
     manualPath: 'Réglages Système → Confidentialité et sécurité → Accessibilité',
     accessibilityTitle: 'Accessibilité',
     accessibilityDescription: 'Colle l’élément choisi dans l’app que vous utilisiez.',
-    toolDescription:
-      'Le collage automatique sous Wayland utilise l’outil wtype. Installez-le avec votre gestionnaire de paquets.',
     allow: 'Autoriser…',
     checking: 'Vérification…',
     granted: 'Autorisé',

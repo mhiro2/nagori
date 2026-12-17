@@ -369,7 +369,7 @@ describe('App shell', () => {
   it('re-fetches permissions when the palette window regains focus', async () => {
     // A grant made in the separate Settings webview never reaches this
     // window's store, so the palette re-fetches on focus — the moment the
-    // user returns after using the Setup tab.
+    // user returns after granting in System Settings.
     vi.mocked(isTauri).mockReturnValue(true);
     render(App);
     vi.mocked(getPermissions).mockClear();

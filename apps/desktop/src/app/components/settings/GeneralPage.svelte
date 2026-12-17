@@ -43,23 +43,33 @@
   );
   const menuBarLocked = $derived(settings.showInMenuBar && paletteShortcutUnavailable);
 
-  // The switch is the user's wish; the OS grant is a separate fact, told in
-  // the row's description. Only a host whose auto-paste waits on a
-  // permission says anything, and only while the switch is on. A failed
-  // probe wins over any earlier answer: the store keeps the last snapshot
-  // when a re-check fails, so an old "not granted" (or "granted") must not be
-  // shown as if it were current.
+  // The switch is the user's wish; what the OS still needs is a separate
+  // fact, told in the row's description and only while the switch is on.
+  // macOS waits on the Accessibility grant ("Allow…" opens the permissions
+  // window); Linux (Wayland) waits on the `wtype` helper, which only the user
+  // can install, so it gets the install hint and a re-check. Windows needs
+  // nothing. A failed probe wins over any earlier answer: the store keeps the
+  // last snapshot when a re-check fails, so an old "not granted" (or
+  // "granted") must not be shown as if it were current.
   const needsPermission = $derived(
     settings.autoPasteEnabled && capabilities?.autoPaste.status === 'requiresPermission',
+  );
+  const needsTool = $derived(
+    settings.autoPasteEnabled && capabilities?.autoPaste.status === 'requiresExternalTool',
   );
   const accessibility = $derived(accessibilityState());
   const accessibilityUiState = $derived(
     resolvePermissionUiState(accessibility, settings.onboarding, capabilities?.platform),
   );
-  const permissionState = $derived.by((): 'ok' | 'missing' | 'unknown' => {
-    if (!needsPermission) return 'ok';
+  const permissionState = $derived.by((): 'ok' | 'missing' | 'toolMissing' | 'unknown' => {
+    if (!needsPermission && !needsTool) return 'ok';
     if (settingsState.permissionsErrorMessage !== undefined) return 'unknown';
     if (accessibility === undefined) return 'ok';
+    if (accessibility.state === 'granted') return 'ok';
+    // A probe that timed out (macOS or the `wtype` check) is "could not
+    // tell", not "missing".
+    if (accessibility.reasonCode === 'probe_timed_out') return 'unknown';
+    if (needsTool) return 'toolMissing';
     if (
       accessibilityUiState === 'NotRequested' ||
       accessibilityUiState === 'PromptShownNotGranted' ||
@@ -72,9 +82,11 @@
   const autoPasteDescription = $derived(
     permissionState === 'missing'
       ? t.settings.general.autoPastePermissionNeeded
-      : permissionState === 'unknown'
-        ? t.settings.general.autoPastePermissionUnknown
-        : t.settings.capture.autoPasteHelp,
+      : permissionState === 'toolMissing'
+        ? t.settings.general.autoPasteToolNeeded
+        : permissionState === 'unknown'
+          ? t.settings.general.autoPastePermissionUnknown
+          : t.settings.capture.autoPasteHelp,
   );
   const menuBarLabel = $derived(
     capabilities?.platform === 'macos'
@@ -108,11 +120,13 @@
         >
           {t.settings.general.autoPastePermissionGrant}
         </button>
-      {:else if permissionState === 'unknown'}
+      {:else if permissionState === 'unknown' || permissionState === 'toolMissing'}
         <button
           type="button"
           class="settings-button pill"
-          data-testid="auto-paste-permission-unknown"
+          data-testid={permissionState === 'toolMissing'
+            ? 'auto-paste-tool-recheck'
+            : 'auto-paste-permission-unknown'}
           onclick={() => void refreshPermissionsOnce()}
         >
           {t.settings.general.autoPastePermissionRecheck}

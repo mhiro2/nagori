@@ -518,7 +518,7 @@ pub struct AppSettings {
     /// added without breaking the on-disk shape.
     #[serde(default)]
     pub update_channel: UpdateChannel,
-    /// Onboarding lifecycle markers. Drives the Setup tab's "have we ever
+    /// Onboarding lifecycle markers. Drives the desktop's "have we ever
     /// asked the user for Accessibility?" / "have we ever observed a
     /// grant?" decisions so the UI can distinguish a real first-launch
     /// from a previously-granted-then-revoked install.
@@ -526,7 +526,7 @@ pub struct AppSettings {
     pub onboarding: OnboardingSettings,
 }
 
-/// Persisted onboarding state used to derive the Setup card's UI state.
+/// Persisted onboarding state the desktop derives its permission UI from.
 ///
 /// All fields are optional so a fresh install starts with `None`s and the
 /// frontend's decision tree collapses to `NotRequested`. The canary
@@ -537,20 +537,19 @@ pub struct AppSettings {
 #[serde(default, rename_all = "camelCase")]
 pub struct OnboardingSettings {
     /// First time `AXIsProcessTrustedWithOptions(prompt: true)` was
-    /// invoked. Used to flip the Setup card from `NotRequested` to
+    /// invoked. Used to flip the permission UI from `NotRequested` to
     /// `PromptShownNotGranted` once the user has been shown the OS
     /// prompt at least once.
     #[serde(with = "time::serde::rfc3339::option")]
     pub accessibility_prompted_at: Option<OffsetDateTime>,
     /// First time `AXIsProcessTrusted()` was observed as `true`. Sticky:
-    /// once set, the Setup card treats a later `false` as
+    /// once set, the permission UI treats a later `false` as
     /// `RevokedAfterGranted` rather than re-entering the prompt
     /// onboarding flow.
     #[serde(with = "time::serde::rfc3339::option")]
     pub accessibility_first_granted_at: Option<OffsetDateTime>,
-    /// Timestamp the user (or implicit "everything granted" auto-close)
-    /// marked the Setup tab as done. The frontend uses presence to skip
-    /// auto-popping the Setup tab on subsequent launches.
+    /// When the user closed the first-launch welcome. Its presence keeps the
+    /// welcome from showing again on later launches.
     #[serde(with = "time::serde::rfc3339::option")]
     pub completed_at: Option<OffsetDateTime>,
 }

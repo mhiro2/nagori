@@ -75,8 +75,8 @@ impl PermissionChecker for LinuxPermissionChecker {
         // exposes `zwp_virtual_keyboard_v1`. Neither lives in a settings
         // pane that we can deep-link into, so the equivalent of macOS's
         // "request the OS prompt" is to re-run the same probe `check`
-        // uses (binary on PATH) and report what we find. The Setup card
-        // renders the install hint when this comes back Denied.
+        // uses (binary on PATH) and report what we find. Settings' auto-paste
+        // row shows the install hint when this comes back Denied.
         Ok(check_accessibility().await)
     }
 }
@@ -186,7 +186,7 @@ async fn check_accessibility() -> PermissionStatus {
     {
         // Auto-paste is off by default on Linux (see `LinuxAutoPaste`). Report
         // that before probing for `wtype`: a Granted row here would tell
-        // `nagori doctor` and the Setup card that paste is ready while the
+        // `nagori doctor` and Settings that paste is ready while the
         // controller refuses every keystroke.
         if crate::paste::LinuxAutoPaste::from_env() == crate::paste::LinuxAutoPaste::Disabled {
             return PermissionStatus {

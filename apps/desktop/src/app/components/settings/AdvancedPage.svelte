@@ -17,6 +17,7 @@
     key: CapabilityRowKey;
     label: string;
     capability: Capability;
+    unchecked?: boolean;
   };
 
   type Props = {
@@ -40,8 +41,9 @@
     runInstallUpdate: () => Promise<void>;
     capabilityStatusLabel: (capability: Capability) => string;
     capabilityDetail: (capability: Capability) => string;
-    showSetupButton: (capability: Capability) => boolean;
-    onOpenSetup: () => void;
+    showGrantButton: (capability: Capability) => boolean;
+    onGrantAccessibility: () => void;
+    onRecheckPermission: () => void;
   };
 
   let {
@@ -65,8 +67,9 @@
     runInstallUpdate,
     capabilityStatusLabel,
     capabilityDetail,
-    showSetupButton,
-    onOpenSetup,
+    showGrantButton,
+    onGrantAccessibility,
+    onRecheckPermission,
   }: Props = $props();
 
   const uid = $props.id();
@@ -225,17 +228,32 @@
         <div class="capability-text">
           <span class="capability-label">{row.label}</span>
           <span class="capability-detail">
-            {#if showSetupButton(row.capability)}
-              <button type="button" class="link capability-setup-link" onclick={onOpenSetup}>
-                {t.settings.capabilities.openSetup}
+            {#if row.unchecked}
+              <button
+                type="button"
+                class="link capability-recheck-link"
+                onclick={onRecheckPermission}
+              >
+                {t.settings.general.autoPastePermissionRecheck}
+              </button>
+            {:else if showGrantButton(row.capability)}
+              <button
+                type="button"
+                class="link capability-grant-link"
+                onclick={onGrantAccessibility}
+              >
+                {t.settings.general.autoPastePermissionGrant}
               </button>
             {:else}
               {capabilityDetail(row.capability)}
             {/if}
           </span>
         </div>
-        <span class="capability-status" data-status={row.capability.status}>
-          {capabilityStatusLabel(row.capability)}
+        <span
+          class="capability-status"
+          data-status={row.unchecked ? 'unchecked' : row.capability.status}
+        >
+          {row.unchecked ? t.permissionsWindow.unknown : capabilityStatusLabel(row.capability)}
         </span>
       </div>
     {/each}
@@ -332,6 +350,7 @@
     color: var(--danger);
   }
   .capability-status[data-status='requiresPermission'],
+  .capability-status[data-status='unchecked'],
   .capability-status[data-status='requiresExternalTool'],
   .capability-status[data-status='experimental'] {
     background: color-mix(in srgb, var(--warning) 14%, transparent);

@@ -175,6 +175,10 @@ fn palette_and_settings_share_only_audited_read_only_commands() {
         "get_capabilities",
         "last_hotkey_failure",
         "get_ai_availability",
+        // Brings the permissions window up. The command takes its caller's
+        // label: from the palette it only shows the window and never starts
+        // the grant (no System Settings), so it widens nothing settings-only.
+        "open_permissions_window",
     ]
     .into_iter()
     .map(str::to_owned)
@@ -195,7 +199,6 @@ fn palette_cannot_invoke_privileged_settings_commands() {
     for cmd in [
         "update_settings",
         "purge_deleted_entries",
-        "request_accessibility",
         "rebuild_semantic_index",
         "check_for_updates",
         "install_cli",
@@ -260,8 +263,8 @@ fn permissions_window_gets_no_core_permissions_but_window_dragging() {
 }
 
 #[test]
-fn only_settings_opens_the_permissions_window() {
+fn palette_and_settings_open_the_permissions_window() {
     assert!(commands_for_window("settings").contains("open_permissions_window"));
-    assert!(!commands_for_window("main").contains("open_permissions_window"));
+    assert!(commands_for_window("main").contains("open_permissions_window"));
     assert!(!commands_for_window("permissions").contains("open_permissions_window"));
 }

@@ -2,7 +2,7 @@
 //! the gated external-URL open.
 
 use nagori_core::{AppError, Sensitivity};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::dto::{
     AppDenyRuleDto, AppSettingsDto, DataDirSyncWarningDto, HotkeyFailureDto, PermissionStatusDto,
@@ -88,9 +88,28 @@ pub async fn update_settings(
 /// without requiring the user to dive into the diagnostics CLI.
 #[tauri::command]
 pub async fn get_permissions(
+    app: AppHandle,
     state: State<'_, AppState>,
 ) -> CommandResult<Vec<PermissionStatusDto>> {
+    let sample = crate::tray::begin_permission_sample();
     let statuses = state.runtime.permission_check().await?;
+    // The tray's "Allow Accessibility…" item follows this read too, so a
+    // grant revoked while the app was idle shows up the next time the palette
+    // or Settings refreshes. Only a definite answer moves it.
+    if crate::permission_assist::assists_with(&state.runtime.capabilities().auto_paste) {
+        let accessibility = statuses
+            .iter()
+            .find(|status| status.kind == nagori_platform::PermissionKind::Accessibility);
+        if let Some(status) = accessibility
+            && status.reason_code.as_deref() != Some("probe_timed_out")
+        {
+            crate::tray::set_accessibility_missing(
+                &app,
+                sample,
+                status.state != nagori_platform::PermissionState::Granted,
+            );
+        }
+    }
     Ok(statuses.into_iter().map(Into::into).collect())
 }
 
@@ -156,136 +175,6 @@ pub async fn set_confirm_clear_history(
 ) -> CommandResult<AppSettingsDto> {
     let settings = state.runtime.set_confirm_clear_history(confirm).await?;
     Ok(settings.into())
-}
-
-/// Trigger the host's accessibility prompt and return the resulting
-/// permission status. Wired to the Setup tab's `[ Grant Accessibility… ]`
-/// button.
-///
-/// macOS: invokes `AXIsProcessTrustedWithOptions(prompt: true)` which
-/// surfaces the TCC dialog asynchronously. The runtime stamps
-/// `onboarding.accessibility_prompted_at` so the next
-/// `permission_check` discriminates `Denied` from `NotDetermined`.
-///
-/// When `prompt = true` and TCC has *already* been asked previously
-/// (i.e. `accessibility_prompted_at` is already `Some` before this
-/// call), the OS usually suppresses the inline dialog. Falling back to
-/// `open(1)` on the Privacy pane in that case gives the user a one-click
-/// route to flip the toggle manually. On the very first prompt the inline
-/// dialog is shown by the OS itself, so we deliberately skip the
-/// fallback to avoid stacking a System Settings window on top of the
-/// TCC dialog.
-///
-/// "Usually", because TCC keys its answer on the code signature: after an
-/// update of an ad-hoc signed build the OS asks again even though we have
-/// prompted before. So the fallback first waits briefly for the dialog and
-/// only opens the pane when none came up — the dialog has its own button
-/// to System Settings.
-///
-/// Windows / Linux: no analogous user-toggleable permission exists, so
-/// the command returns the same curated status the doctor / Capability
-/// table renders (granted-with-caveat for Windows UIPI, requires-wtype
-/// for Linux). Returning a structured status rather than an
-/// `Unsupported` error keeps the frontend code path symmetrical with
-/// macOS.
-/// How long to wait for the system Accessibility dialog before concluding the
-/// OS suppressed it. The dialog is up within a few hundred milliseconds of the
-/// request when it is going to appear at all.
-#[cfg(target_os = "macos")]
-const ACCESSIBILITY_PROMPT_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
-
-#[cfg(target_os = "macos")]
-#[tauri::command]
-pub async fn request_accessibility(
-    state: State<'_, AppState>,
-    prompt: bool,
-) -> CommandResult<PermissionStatusDto> {
-    // Snapshot prompt history BEFORE the runtime call. The runtime
-    // unconditionally stamps `accessibility_prompted_at` on
-    // `prompt = true`, so reading after the call would always see the
-    // fresh timestamp and never trigger the System Settings fallback.
-    let previously_prompted = state
-        .runtime
-        .current_settings()
-        .onboarding
-        .accessibility_prompted_at
-        .is_some();
-    // Started before the request so a dialog another app already has on
-    // screen is not mistaken for the one this request may bring up.
-    let prompt_watch = if prompt && previously_prompted {
-        Some(nagori_platform_macos::AccessibilityPromptWatch::start().await)
-    } else {
-        None
-    };
-    let status = state.runtime.request_accessibility(prompt).await?;
-    let dialog_missing = match prompt_watch {
-        Some(watch) if status.state != nagori_platform::PermissionState::Granted => {
-            !watch.shown_within(ACCESSIBILITY_PROMPT_WAIT).await
-        }
-        _ => false,
-    };
-    if dialog_missing {
-        // TCC suppressed the dialog because it remembers a prior
-        // Deny / dismiss; the Privacy pane is the user's only
-        // remaining route. Surface a failed `open(1)` as a command
-        // error so the Setup card can render it inline (§3.4) instead
-        // of silently dropping the user's only escape hatch.
-        //
-        // `open(1)` is a synchronous fork+exec+wait, so run it via
-        // `spawn_blocking` to keep the fork off the async worker thread.
-        let open_status = tauri::async_runtime::spawn_blocking(|| {
-            std::process::Command::new("open")
-                .arg(
-                    "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-                )
-                .status()
-        })
-        .await
-        .map_err(|err| {
-            CommandError::internal(format!(
-                "the open task did not complete: {}",
-                crate::error::describe_task_error(&err)
-            ))
-        })?
-        .map_err(|err| {
-            CommandError::internal(format!("failed to open the Accessibility pane: {err}"))
-        })?;
-        if !open_status.success() {
-            return Err(CommandError::internal(format!(
-                "the Accessibility pane failed to open ({open_status})"
-            )));
-        }
-    }
-    Ok(status.into())
-}
-
-#[cfg(target_os = "windows")]
-#[tauri::command]
-pub async fn request_accessibility(
-    state: State<'_, AppState>,
-    prompt: bool,
-) -> CommandResult<PermissionStatusDto> {
-    let status = state.runtime.request_accessibility(prompt).await?;
-    Ok(status.into())
-}
-
-#[cfg(target_os = "linux")]
-#[tauri::command]
-pub async fn request_accessibility(
-    state: State<'_, AppState>,
-    prompt: bool,
-) -> CommandResult<PermissionStatusDto> {
-    let status = state.runtime.request_accessibility(prompt).await?;
-    Ok(status.into())
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-#[tauri::command]
-pub async fn request_accessibility(
-    _state: State<'_, AppState>,
-    _prompt: bool,
-) -> CommandResult<PermissionStatusDto> {
-    Err(CommandError::unsupported("request_accessibility"))
 }
 
 /// Allowlisted URL schemes for the `open_url_external` external-open

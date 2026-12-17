@@ -15,7 +15,6 @@ vi.mock('../lib/commands', async () => {
   return commandsMock({
     closePalette: vi.fn(async () => undefined),
     openSettingsWindow: vi.fn(async () => undefined),
-    requestAccessibility: vi.fn(async () => ({ kind: 'accessibility', state: 'granted' })),
     previewEntry: vi.fn(async () => undefined),
   });
 });
@@ -887,7 +886,10 @@ describe('Palette', () => {
       paletteRowCount: 8,
       confirmClearHistory: true,
     } as unknown as NonNullable<typeof settingsState.settings>;
-    capabilitiesState.capabilities = { platform: 'macos' } as PlatformCapabilities;
+    capabilitiesState.capabilities = {
+      platform: 'macos',
+      autoPaste: { status: 'requiresPermission', permission: 'accessibility', message: '' },
+    } as PlatformCapabilities;
 
     const { container, findByTestId } = render(Palette);
     const input = container.querySelector('input[type="text"]');
@@ -916,7 +918,10 @@ describe('Palette', () => {
       paletteRowCount: 8,
       paletteHotkeys: { 'open-preview': 'e' },
     } as unknown as NonNullable<typeof settingsState.settings>;
-    capabilitiesState.capabilities = { platform: 'macos' } as PlatformCapabilities;
+    capabilitiesState.capabilities = {
+      platform: 'macos',
+      autoPaste: { status: 'requiresPermission', permission: 'accessibility', message: '' },
+    } as PlatformCapabilities;
 
     const { container, findByTestId } = render(Palette);
     const input = container.querySelector('input[type="text"]');
@@ -962,7 +967,10 @@ describe('Palette', () => {
     // consults `navigator.userAgent` as a pre-hydration hint. On Linux/Windows
     // CI runners jsdom's UA matches `Linux`, which swaps Cmd+, to Ctrl+, and
     // the metaKey event below would no longer hit the binding.
-    capabilitiesState.capabilities = { platform: 'macos' } as PlatformCapabilities;
+    capabilitiesState.capabilities = {
+      platform: 'macos',
+      autoPaste: { status: 'requiresPermission', permission: 'accessibility', message: '' },
+    } as PlatformCapabilities;
     const { container } = render(Palette);
     const input = container.querySelector('input[type="text"]');
     if (input) await fireEvent.keyDown(input, { key: ',', metaKey: true });
@@ -1161,7 +1169,10 @@ describe('Palette', () => {
     const b = resultRow('b', 'bravo');
     vi.mocked(currentSelection).mockReturnValue(a);
     searchState.results = [a, b];
-    capabilitiesState.capabilities = { platform: 'macos' } as PlatformCapabilities;
+    capabilitiesState.capabilities = {
+      platform: 'macos',
+      autoPaste: { status: 'requiresPermission', permission: 'accessibility', message: '' },
+    } as PlatformCapabilities;
     settingsState.settings = {
       showPreviewPane: true,
       paletteRowCount: 8,
@@ -1421,7 +1432,10 @@ describe('Palette', () => {
   // search box's "delete previous word". While the query holds text the
   // keystroke must edit the query, not delete the selected entry.
   it('lets Ctrl+Backspace edit a non-empty query on Windows instead of deleting', async () => {
-    capabilitiesState.capabilities = { platform: 'windows' } as PlatformCapabilities;
+    capabilitiesState.capabilities = {
+      platform: 'windows',
+      autoPaste: { status: 'available' },
+    } as PlatformCapabilities;
     const { container } = render(Palette);
     const input = container.querySelector<HTMLInputElement>('input[type="text"]');
     expect(input).not.toBeNull();
@@ -1433,7 +1447,10 @@ describe('Palette', () => {
   });
 
   it('still deletes on Ctrl+Backspace from an empty query on Windows', async () => {
-    capabilitiesState.capabilities = { platform: 'windows' } as PlatformCapabilities;
+    capabilitiesState.capabilities = {
+      platform: 'windows',
+      autoPaste: { status: 'available' },
+    } as PlatformCapabilities;
     const { container } = render(Palette);
     const input = container.querySelector<HTMLInputElement>('input[type="text"]');
     expect(input).not.toBeNull();

@@ -86,6 +86,15 @@ describe('PermissionsRoute', () => {
     expect(manual.open).toBe(false);
   });
 
+  it('says a check failed mid-assist, offers Check again and keeps the drag banner', async () => {
+    const view = await mount(snapshot({ assist: 'assisting', permission: 'unknown' }));
+    expect(view.getByText(t.unknown)).toBeTruthy();
+    expect(view.queryByText(t.checking)).toBeNull();
+    expect(view.getByTestId('assist-banner').textContent).toContain(t.bannerTitle);
+    await fireEvent.click(view.getByRole('button', { name: t.recheck }));
+    expect(recheckPermission).toHaveBeenCalledWith(1, true);
+  });
+
   it('opens the manual steps once after repeated rejected drops, and not again after the user closes them', async () => {
     const view = await mount(snapshot({ assist: 'assisting' }));
     push(snapshot({ revision: 2, assist: 'assisting', expandManual: true }));
@@ -165,12 +174,5 @@ describe('PermissionsRoute', () => {
     const view = await mount(snapshot({ permission: 'unknown' }));
     expect(view.getByText(t.unknown)).toBeTruthy();
     expect(view.queryByRole('button', { name: t.allow })).toBeNull();
-  });
-
-  it('explains the wtype helper on Linux and only offers Check again', async () => {
-    const view = await mount(snapshot({ platform: 'linuxWayland', permission: 'needsTool' }));
-    expect(view.getByText(t.toolDescription)).toBeTruthy();
-    expect(view.queryByRole('button', { name: t.allow })).toBeNull();
-    expect(view.getByRole('button', { name: t.recheck })).toBeTruthy();
   });
 });

@@ -21,8 +21,6 @@ pub(crate) enum PermissionView {
     Unknown,
     Missing,
     Granted,
-    /// Linux: auto-paste waits on the `wtype` helper, not a permission.
-    NeedsTool,
     /// Nothing to set up on this host.
     Unavailable,
 }
@@ -93,6 +91,13 @@ impl SessionState {
         if self.mode != AssistMode::Welcome {
             self.mode = mode;
         }
+    }
+
+    /// Whether "Allow…" may open System Settings now: only for a grant known
+    /// to be missing (not granted meanwhile, not a check that could not
+    /// tell) and not while an assist is already under way.
+    pub(crate) fn may_open_pane(&self) -> bool {
+        self.permission == PermissionView::Missing && !self.is_assisting()
     }
 
     pub(crate) const fn is_assisting(&self) -> bool {
@@ -212,6 +217,19 @@ mod tests {
         s.begin_opening();
         s.pane_opened();
         s
+    }
+
+    #[test]
+    fn only_a_known_missing_grant_opens_the_pane() {
+        let mut s = SessionState::new();
+        s.start(AssistMode::Manage, true);
+        s.apply_check(PermissionView::Unknown);
+        assert!(!s.may_open_pane(), "a check that could not tell");
+        s.apply_check(PermissionView::Granted);
+        assert!(!s.may_open_pane(), "already granted");
+        s.apply_check(PermissionView::Missing);
+        assert!(s.may_open_pane());
+        assert!(!assisting().may_open_pane(), "already assisting");
     }
 
     #[test]

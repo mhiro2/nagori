@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { openSettingsWindow, setCaptureEnabled } from '../lib/commands';
+  import { openPermissionsWindow, openSettingsWindow, setCaptureEnabled } from '../lib/commands';
   import { describeError } from '../lib/errors';
   import { messages } from '../lib/i18n/index.svelte';
   import { buildBindings, formatBinding } from '../lib/keybindings';
@@ -84,14 +84,12 @@
   let localCapture = $state<boolean | undefined>(undefined);
   const capture = $derived(localCapture ?? captureEnabled());
 
-  // Lightweight accessibility indicator. Replaces the legacy OnboardingBanner
-  // (a ~60-line card) with a one-row hint: when the OS-level grant required
-  // for auto-paste is missing the palette surfaces the warning + Setup CTA
-  // here, and hides the row entirely once the grant lands. The 5-state
-  // resolver lives in `lib/permissions.ts` so this row stays in lockstep
-  // with the SetupRoute card's view of the same status (e.g. it correctly
-  // suppresses the warning on `Unavailable` platforms where there is no
-  // grant to chase).
+  // Lightweight accessibility indicator: when the OS-level grant required for
+  // auto-paste is missing the palette shows a one-row chip that opens the
+  // permissions window, and hides it once the grant lands. The resolver in
+  // `lib/permissions.ts` reports `Unavailable` off macOS (Windows needs no
+  // grant; Linux's `wtype` helper is explained in Settings), so the chip
+  // never shows there.
   const accessibilityUiState = $derived(
     resolvePermissionUiState(
       accessibilityState(),
@@ -99,14 +97,21 @@
       capabilitiesState.capabilities?.platform,
     ),
   );
-  // Show the indicator while we genuinely need a grant — `Unavailable`
-  // platforms (Windows, Wayland without `wtype`, etc.) have nothing the
-  // user can act on, so the row would just nag. Gate on the capability
-  // snapshot having loaded so we don't flash the warning on every palette
-  // open before `get_capabilities` resolves (the status defaults to
-  // `NotRequested` until then).
+  // Show the indicator only when a grant is genuinely, knowably missing: on
+  // macOS (auto-paste waits on a permission), with auto-paste switched on,
+  // and once an Accessibility record has been read that is not a grant.
+  // Before the capability snapshot or the permission record arrives, after
+  // a failed read and for a timed-out probe the answer is unknown, so the
+  // chip stays away rather than flashing "not granted".
+  const accessibility = $derived(accessibilityState());
   const showAccessibilityWarning = $derived(
-    capabilitiesState.capabilities !== undefined &&
+    capabilitiesState.capabilities?.platform === 'macos' &&
+      capabilitiesState.capabilities.autoPaste.status === 'requiresPermission' &&
+      settingsState.settings?.autoPasteEnabled === true &&
+      settingsState.permissionsErrorMessage === undefined &&
+      accessibility !== undefined &&
+      accessibility.state !== 'granted' &&
+      accessibility.reasonCode !== 'probe_timed_out' &&
       (accessibilityUiState === 'NotRequested' ||
         accessibilityUiState === 'PromptShownNotGranted' ||
         accessibilityUiState === 'RevokedAfterGranted'),
@@ -152,7 +157,9 @@
           label: t.status.pasteDiagnostics.label,
           hint: pasteHint,
           testId: 'paste-diagnostic-chip',
-          route: 'setup',
+          // A missing helper tool is explained on the auto-paste row; other
+          // failures are diagnosed under Advanced.
+          route: pasteFailure?.reason === 'toolMissing' ? 'general' : 'advanced',
           dismiss: clearPasteDiagnostics,
         }
       : showCaptureSkip
@@ -176,13 +183,11 @@
     else showSettings();
   };
 
-  const openSetup = (): void => {
-    // Standalone Settings window under Tauri (own decorations, no
-    // always-on-top). The `'setup'` route hint asks SettingsView to land
-    // on the Setup tab regardless of the first-launch heuristic — which
-    // would otherwise drop a previously-granted-then-revoked user on
-    // General.
-    if (isTauri()) void openSettingsWindow('setup');
+  // The permissions window explains the grant and offers "Allow…"; from the
+  // palette it only opens (the grant itself starts from a click there).
+  // Showing it hides the always-on-top palette.
+  const openGrant = (): void => {
+    if (isTauri()) void openPermissionsWindow(false).catch(() => openSettingsWindow());
     else showSettings();
   };
 
@@ -286,8 +291,8 @@
           type="button"
           class="chip warning-chip"
           title={t.status.autoPasteOff}
-          aria-label={t.status.autoPasteOffSetupAria}
-          onclick={openSetup}
+          aria-label={t.status.autoPasteOffAria}
+          onclick={openGrant}
         >
           {t.status.autoPasteOffShort}
         </button>
