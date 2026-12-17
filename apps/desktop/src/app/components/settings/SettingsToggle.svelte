@@ -49,6 +49,7 @@
     border: none;
     border-radius: 999px;
     background: var(--settings-switch-off);
+    box-shadow: inset 0 0 0 1px var(--settings-switch-border);
     cursor: pointer;
     transition: background-color 0.15s ease;
   }
@@ -61,11 +62,14 @@
     height: 1rem;
     border-radius: 50%;
     background: var(--settings-switch-knob);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+    box-shadow:
+      0 0 0 0.5px rgba(0, 0, 0, 0.25),
+      0 1px 2px rgba(0, 0, 0, 0.3);
     transition: transform 0.15s ease;
   }
   .settings-toggle:checked {
     background: var(--accent);
+    box-shadow: none;
   }
   .settings-toggle:checked::after {
     transform: translateX(0.85rem);

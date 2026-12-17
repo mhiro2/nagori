@@ -417,6 +417,8 @@ export const es: Messages = {
     statusSaved: 'Guardado',
     statusError: 'Error al guardar: {error}',
     tauriRequired: 'Guardar los ajustes requiere el runtime de Tauri.',
+    moreInfo: 'Más información',
+    unitMib: 'MiB',
     tabs: {
       setup: 'Configuración',
       general: 'General',
@@ -442,8 +444,10 @@ export const es: Messages = {
     shortcuts: {
       openPaletteSection: 'Abrir la paleta',
     },
+    advanced: {
+      limitsSection: 'Tamaño de los elementos y pegado',
+    },
     ai: {
-      legend: 'IA',
       enabled: 'Habilitar acciones de IA',
       enabledHelp:
         'Las acciones con modelo como Resumir se ejecutan totalmente en el dispositivo mediante Apple Intelligence. Desactivado por defecto.',
@@ -479,9 +483,9 @@ export const es: Messages = {
       statusChecking: 'Comprobando…',
       statusUnknown: 'No se pudo comprobar',
       statusNoProvider: 'Elige un proveedor para usar las acciones de IA',
+      indexEnable: 'Activar el índice',
     },
     capture: {
-      legend: 'Captura',
       enabled: 'Registrar el historial',
       autoPaste: 'Pegado automático',
       autoPasteHelp: 'Pega el elemento elegido en la app que estabas usando.',
@@ -503,14 +507,13 @@ export const es: Messages = {
       maxTotalBytesPlaceholder: '0 = ilimitado',
       maxTotalBytesHelp:
         'Las entradas fijadas no cuentan para este límite y nunca se eliminan por él.',
-      maxBytes: 'Bytes máx. por entrada',
-      maxImageBytes: 'Bytes máx. por imagen',
+      maxBytes: 'Tamaño máximo por elemento',
+      maxImageBytes: 'Tamaño máximo por imagen',
       maxImageBytesHelp:
         'Las imágenes se guardan aparte del límite de texto, por lo que también se registran las capturas grandes. Los valores más altos usan más memoria al capturar.',
       pasteDelayMs: 'Retardo de pegado (ms)',
     },
     privacy: {
-      legend: 'Filtros',
       appDenylistPasswordManagers: 'Bloquear gestores de contraseñas',
       appDenylistPasswordManagersHelp:
         'Descarta las capturas de los gestores de contraseñas incluidos (1Password, Bitwarden, KeePassXC, Apple Passwords) usando identificadores exactos de app. El preset es fijo y no editable. Recomendado; déjalo activado salvo que necesites pegar activamente desde un gestor de contraseñas vía el portapapeles.',
@@ -559,7 +562,6 @@ export const es: Messages = {
       permanentDeleteOnDelete: 'Borrar del disco las entradas eliminadas de inmediato',
       permanentDeleteOnDeleteHelp:
         'Si está activado, al eliminar una entrada se borra del disco de inmediato. Si está desactivado, la entrada eliminada desaparece de la lista al instante, pero se borra del disco un poco más tarde durante la limpieza periódica. Las entradas Secret se borran siempre de inmediato.',
-      purgeDeletedNow: 'Borrar del disco las entradas eliminadas ahora',
       purgeDeletedRunning: 'Borrando…',
       purgeDeletedDone: 'Se borraron del disco {count} entradas eliminadas.',
       cloudSyncTitle: 'La carpeta de datos está dentro de una carpeta sincronizada',
@@ -578,10 +580,17 @@ export const es: Messages = {
           'sintaxis de regex inválida: {error}. Escapa los metacaracteres literales con \\\\ o reescribe el patrón.',
         empty: 'entrada vacía: elimina la línea en blanco o escribe un patrón.',
       },
+      recordingSection: 'Qué se registra',
+      exclusionSection: 'Apps y patrones excluidos',
+      deletionSection: 'Eliminación',
+      purgeDeletedLabel: 'Borrar del disco los elementos eliminados',
+      purgeDeletedButton: 'Borrar ahora',
+      appDenylistPatternsShort: 'Un nombre de app, ID de paquete o parte de ruta por línea.',
+      regexDenylistShort:
+        'Una expresión regular por línea. El contenido que coincida no se guarda.',
     },
     cli: {
-      legend: 'CLI',
-      ipcEnabled: 'Permitir conexiones IPC desde la CLI',
+      ipcEnabled: 'Permitir conexiones desde la CLI',
       install: {
         legend: 'Herramienta de línea de comandos',
         help: 'Instala la herramienta de línea de comandos `nagori` incluida en ~/.local/bin para buscar y pegar el historial desde una terminal.',
@@ -603,7 +612,6 @@ export const es: Messages = {
       },
     },
     appearance: {
-      legend: 'Apariencia',
       paletteSection: 'Paleta',
       locale: 'Idioma',
       theme: 'Tema',
@@ -620,7 +628,6 @@ export const es: Messages = {
       },
     },
     integration: {
-      legend: 'Integración con el SO',
       autoLaunch: 'Iniciar al iniciar sesión',
       menuBar: 'Mostrar icono en la bandeja',
       menuBarMacos: 'Mostrar en la barra de menús',
@@ -634,14 +641,12 @@ export const es: Messages = {
         'Borrar elimina todos los elementos sin fijar y no se puede deshacer. Desactívalo para omitir la confirmación.',
     },
     display: {
-      legend: 'Visualización de la paleta',
       rowCount: 'Filas visibles',
       rowCountHelp: 'Número máximo de filas de resultados antes de desplazarse (3–20).',
       previewPane: 'Mostrar panel de vista previa',
       previewPaneHelp: 'Si está desactivado, la lista del historial ocupa todo el ancho.',
     },
     hotkeys: {
-      legend: 'Atajos',
       paletteHeading: 'Atajos de la paleta',
       secondaryHeading: 'Atajos globales',
       secondaryHelp: 'Se ejecutan sin abrir la paleta.',
@@ -696,7 +701,6 @@ export const es: Messages = {
       platform: 'Plataforma',
       tier: 'Nivel',
       openSetup: 'Abrir configuración',
-      columns: { capability: 'Capacidad', status: 'Estado', detail: 'Detalle' },
       statuses: {
         available: 'Disponible',
         unsupported: 'No compatible',

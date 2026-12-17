@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
 
   import {
     checkForUpdates,
@@ -17,6 +17,7 @@
   import { describeError, isSettingsConflict } from '../lib/errors';
   import { i18nState, messages, setLocale } from '../lib/i18n/index.svelte';
   import type { Messages } from '../lib/i18n/locales/en';
+  import { refreshPermissionsOnce } from '../lib/permissions';
   import {
     MAX_USER_REGEX_LEN,
     MAX_USER_REGEX_NESTING,
@@ -45,14 +46,14 @@
   import { hotkeyFailureState } from '../stores/hotkeyFailure.svelte';
   import { accessibilityGranted, refreshSettings } from '../stores/settings.svelte';
   import { showPalette } from '../stores/view.svelte';
+  import AdvancedPage from './settings/AdvancedPage.svelte';
+  import AiPage from './settings/AiPage.svelte';
   import AppearancePage from './settings/AppearancePage.svelte';
+  import CliPage from './settings/CliPage.svelte';
   import GeneralPage from './settings/GeneralPage.svelte';
+  import PrivacyPage from './settings/PrivacyPage.svelte';
   import SettingsSidebar, { type SettingsNavItem } from './settings/SettingsSidebar.svelte';
   import ShortcutsPage from './settings/ShortcutsPage.svelte';
-  import SettingsTabAdvanced from './SettingsTabAdvanced.svelte';
-  import SettingsTabAi from './SettingsTabAi.svelte';
-  import SettingsTabCli from './SettingsTabCli.svelte';
-  import SettingsTabPrivacy from './SettingsTabPrivacy.svelte';
 
   type Tab =
     | 'setup'
@@ -98,6 +99,7 @@
     setup: 'accessibility',
   } as const satisfies Record<Tab, SettingsNavItem<Tab>['icon']>;
   const PANEL_ID = 'settings-page';
+  const PAGE_TITLE_ID = 'settings-page-title';
   const tabId = (tab: Tab): string => `settings-tab-${tab}`;
   const PALETTE_HOTKEY_ACTIONS: readonly PaletteHotkeyAction[] = [
     'pin',
@@ -1127,7 +1129,40 @@
     save.noteExternalMerge(remoteJson);
   };
 
+  // Below this width the sidebar gives way to a page menu in the header.
+  // With no visible tab to point at, the page is then named by its heading
+  // instead of being presented as a tab panel.
+  let narrow = $state(false);
+  $effect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(max-width: 679px)');
+    const sync = (): void => {
+      narrow = query.matches;
+    };
+    sync();
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  });
+
+  // Opening Setup from a button on another page removes that button, so
+  // keyboard focus moves to the Setup page rather than falling to <body>.
+  // The page region takes focus from script only (tabindex -1); every page
+  // starts with a control, which is the next Tab stop after the list.
+  const goToSetup = async (): Promise<void> => {
+    activeTab = 'setup';
+    await tick();
+    bodyEl?.focus();
+  };
+
+  // Coming back to the window re-reads the permissions, so a grant revoked
+  // in System Settings meanwhile shows up on the auto-paste row instead of
+  // the snapshot taken when the window opened.
+  const onWindowFocus = (): void => {
+    void refreshPermissionsOnce();
+  };
+
   onMount(() => {
+    window.addEventListener('focus', onWindowFocus);
     // Hotkey-failure subscription has moved to App.svelte (always-on,
     // also re-hydrates from the backend's cached snapshot via
     // `last_hotkey_failure`). This view now derives `hotkeyError` from
@@ -1171,6 +1206,7 @@
       }
     });
     return () => {
+      window.removeEventListener('focus', onWindowFocus);
       offSettings();
       offShortcut();
       offUpdateProgress();
@@ -1235,7 +1271,7 @@
             <option value={tab}>{t.settings.tabs[tab]}</option>
           {/each}
         </select>
-        <h1 class="page-title">{t.settings.tabs[activeTab]}</h1>
+        <h1 class="page-title" id={PAGE_TITLE_ID}>{t.settings.tabs[activeTab]}</h1>
       {:else}
         <h1 class="page-title">{t.settings.title}</h1>
       {/if}
@@ -1268,12 +1304,15 @@
       class="body"
       bind:this={bodyEl}
       id={PANEL_ID}
-      role={settings ? 'tabpanel' : undefined}
-      aria-labelledby={settings ? tabId(activeTab) : undefined}
+      role={settings && !narrow ? 'tabpanel' : undefined}
+      aria-labelledby={settings ? (narrow ? PAGE_TITLE_ID : tabId(activeTab)) : undefined}
+      tabindex="-1"
     >
       {#if settings}
         <form bind:this={formEl} onsubmit={(e) => e.preventDefault()}>
-          {#if activeTab === 'general' || activeTab === 'appearance' || activeTab === 'shortcuts'}
+          {#if activeTab === 'setup'}
+            <SetupRoute />
+          {:else}
             <div class="page">
               {#if activeTab === 'general'}
                 <GeneralPage
@@ -1282,7 +1321,7 @@
                   {paletteHotkeyFailed}
                   {t}
                   {scheduleSave}
-                  onGrantAccessibility={() => (activeTab = 'setup')}
+                  onGrantAccessibility={() => void goToSetup()}
                 />
               {:else if activeTab === 'appearance'}
                 <AppearancePage
@@ -1294,7 +1333,7 @@
                   {onLocaleChange}
                   {onAppearanceChange}
                 />
-              {:else}
+              {:else if activeTab === 'shortcuts'}
                 <ShortcutsPage
                   {settings}
                   {capabilities}
@@ -1306,21 +1345,8 @@
                   {onPaletteHotkeyChange}
                   {onSecondaryHotkeyChange}
                 />
-              {/if}
-            </div>
-          {:else if activeTab === 'setup'}
-            <SetupRoute />
-          {:else}
-            <!--
-              Wrapper that anchors the shared form-control CSS to the pages
-              still laid out as fieldsets. `:global(...)` selectors below
-              traverse into the page components, so anchoring on `.settings`
-              would also reach into `PermissionCard` (rendered by SetupRoute)
-              and override its button styling.
-            -->
-            <div class="tab-content">
-              {#if activeTab === 'privacy'}
-                <SettingsTabPrivacy
+              {:else if activeTab === 'privacy'}
+                <PrivacyPage
                   bind:settings
                   {t}
                   frontmostAppCapability={capabilities?.frontmostApp}
@@ -1341,14 +1367,10 @@
                   {toggleCaptureKind}
                   {runPurgeDeletedEntries}
                 />
-              {/if}
-
-              {#if activeTab === 'ai'}
-                <SettingsTabAi bind:settings {t} {scheduleSave} {savedRevision} />
-              {/if}
-
-              {#if activeTab === 'cli'}
-                <SettingsTabCli
+              {:else if activeTab === 'ai'}
+                <AiPage bind:settings {t} {scheduleSave} {savedRevision} />
+              {:else if activeTab === 'cli'}
+                <CliPage
                   bind:settings
                   {t}
                   {cliStatus}
@@ -1358,10 +1380,8 @@
                   {scheduleSave}
                   {runCliInstall}
                 />
-              {/if}
-
-              {#if activeTab === 'advanced'}
-                <SettingsTabAdvanced
+              {:else if activeTab === 'advanced'}
+                <AdvancedPage
                   bind:settings
                   {t}
                   {capabilities}
@@ -1383,7 +1403,7 @@
                   {capabilityStatusLabel}
                   {capabilityDetail}
                   {showSetupButton}
-                  onOpenSetup={() => (activeTab = 'setup')}
+                  onOpenSetup={() => void goToSetup()}
                 />
               {/if}
             </div>
@@ -1478,6 +1498,10 @@
   .status.error {
     color: var(--danger);
   }
+  .body:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
   .body {
     flex: 1 1 auto;
     min-height: 0;
@@ -1491,7 +1515,6 @@
     margin-inline: auto;
   }
   form,
-  .tab-content,
   .page {
     display: flex;
     flex-direction: column;
@@ -1553,6 +1576,12 @@
       background-color 0.12s ease,
       border-color 0.12s ease;
   }
+  /* Typed fields keep a visible edge at rest; a select is recognisable by
+     its chevron and stays borderless. */
+  .page :global(input[type='number']),
+  .page :global(input[type='text']) {
+    border-color: var(--settings-field-border);
+  }
   .page :global(select:hover),
   .page :global(input[type='number']:hover),
   .page :global(input[type='text']:hover) {
@@ -1570,6 +1599,14 @@
   .page :global(input[type='number']) {
     width: 5.5rem;
     text-align: right;
+  }
+  /* History counts need room for more digits than a row count. */
+  .page :global(input[type='number'].wide) {
+    width: 7rem;
+  }
+  .page :global(.unit) {
+    color: var(--muted);
+    font-size: 0.8571rem;
   }
   .page :global(select:focus-visible),
   .page :global(input:focus-visible),
@@ -1613,205 +1650,5 @@
   .page :global(.settings-button:disabled) {
     cursor: not-allowed;
     opacity: 0.5;
-  }
-  /* Shared form-control rules are hoisted to `:global(.settings …)` so
-     they reach into the per-tab child components. Svelte scoped CSS does
-     not traverse component boundaries, so without this every tab would
-     have to re-declare its own copy of these rules. The selectors are
-     still bounded by `.settings` so they cannot leak into the palette
-     or other windows. */
-  .tab-content :global(fieldset) {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
-    border-radius: 8px;
-    padding: 0.75rem 1rem;
-  }
-  .tab-content :global(legend) {
-    padding: 0 0.25rem;
-    color: var(--muted, rgba(255, 255, 255, 0.6));
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-  }
-  .tab-content :global(label) {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.875rem;
-  }
-  .tab-content :global(label.stack),
-  .tab-content :global(.stack) {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.35rem;
-  }
-  .tab-content :global(.stack) {
-    display: flex;
-    font-size: 0.875rem;
-  }
-  .tab-content :global(.help) {
-    color: var(--muted, rgba(255, 255, 255, 0.5));
-    font-size: 0.75rem;
-  }
-  .tab-content :global(.hint) {
-    color: var(--muted, rgba(255, 255, 255, 0.5));
-    font-size: 0.75rem;
-  }
-  .tab-content :global(.status) {
-    color: var(--muted, rgba(255, 255, 255, 0.5));
-    font-size: 0.75rem;
-  }
-  .tab-content :global(.status.error) {
-    color: var(--danger, #f87171);
-  }
-  .tab-content :global(.status.warning) {
-    margin: 0;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--warning, #f59e0b);
-    border-radius: 6px;
-    background: rgba(245, 158, 11, 0.08);
-    color: var(--warning, #f59e0b);
-    font-size: 0.75rem;
-    line-height: 1.4;
-  }
-  .tab-content :global(input[type='number']),
-  .tab-content :global(textarea),
-  .tab-content :global(select) {
-    flex: 1;
-    min-width: 0;
-    padding: 0.45rem 0.6rem;
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-    border-radius: 6px;
-    background: var(--bg-elevated, rgba(255, 255, 255, 0.04));
-    color: inherit;
-    font: inherit;
-  }
-  /* Cap fixed-width-feeling controls with max-width (not flex-basis) so
-     they behave correctly inside both row and column flex containers —
-     basis would otherwise be interpreted as height in `.stack` rows. */
-  .tab-content :global(input[type='number']) {
-    max-width: 9rem;
-  }
-  .tab-content :global(select) {
-    max-width: 22rem;
-    /* Native <select> popups can't composite a translucent background: on
-       Windows/Linux the option list collapses to near-identical fg/bg and the
-       labels disappear. Paint the control and its options with solid theme
-       colors so the dropdown stays legible on every platform. */
-    background: var(--bg-overlay, #1d1f23);
-    color: var(--fg, #f5f5f5);
-  }
-  .tab-content :global(select option) {
-    background: var(--bg-overlay, #1d1f23);
-    color: var(--fg, #f5f5f5);
-  }
-  /* Labeled control rows: a fixed label column keeps the controls aligned
-     across rows, while each control sizes to its own content and anchors
-     to the start of the control column. Without this the shared
-     `flex: 1` above stretches short selects (Theme, Default paste
-     format, …) out to the full row width. Anchored here rather than in
-     the child component so it outranks the `label { display: flex }` rule
-     above (equal specificity would otherwise let flex win). */
-  .tab-content :global(label.field-row) {
-    display: grid;
-    grid-template-columns: minmax(8rem, 12rem) 1fr;
-    align-items: center;
-    gap: 0.5rem;
-  }
-  .tab-content :global(label.field-row > input),
-  .tab-content :global(label.field-row > select) {
-    flex: none;
-    width: auto;
-    max-width: 100%;
-    justify-self: start;
-  }
-  /* WKWebView desaturates native form controls when the window goes
-     inactive, so the checked-state tint flickers between blue and gray
-     each time focus returns. `accent-color` alone isn't enough on macOS
-     — the renderer still applies the inactive overlay — so paint the
-     box ourselves with `appearance: none`. The checkmark is an inline
-     SVG drawn in `--bg` so it pops against the accent fill.
-     CSP note: `img-src` already allows `data:`, so the inline SVG
-     loads without a manifest change. */
-  .tab-content :global(input[type='checkbox']) {
-    appearance: none;
-    -webkit-appearance: none;
-    width: 1rem;
-    height: 1rem;
-    margin: 0;
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.25));
-    border-radius: 4px;
-    background-color: var(--bg-elevated, rgba(255, 255, 255, 0.04));
-    background-position: center;
-    background-repeat: no-repeat;
-    background-size: 78%;
-    cursor: pointer;
-    flex-shrink: 0;
-    vertical-align: middle;
-  }
-  .tab-content :global(input[type='checkbox']:checked) {
-    background-color: var(--accent, #6c8dff);
-    border-color: var(--accent, #6c8dff);
-    background-image: var(--accent-check-icon);
-  }
-  .tab-content :global(input[type='checkbox']:focus-visible) {
-    outline: 2px solid var(--accent, #6c8dff);
-    outline-offset: 1px;
-  }
-  .tab-content :global(input[type='checkbox']:disabled) {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-  .tab-content :global(textarea) {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    resize: vertical;
-  }
-  .tab-content :global(.actions) {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    /* Pin the action row to the start of its row so the button doesn't
-       stretch when the parent grows; flex column children default to
-       `align-items: stretch`. */
-    align-self: flex-start;
-  }
-  .tab-content :global(.actions button) {
-    padding: 0.45rem 1.2rem;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    background: var(--accent, #6c8dff);
-    /* On-accent foreground, not --bg: --accent-fg pairs with each theme's
-       accent (dark text on the dark-theme blue, white on the deeper light-theme
-       blue), where --bg would be near-white on both. */
-    color: var(--accent-fg, #14161a);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  /* Lower-emphasis variant used by maintenance actions like "Check for
-     update" — same footprint, but reads as a secondary control rather
-     than competing with the primary action for attention. */
-  .tab-content :global(.actions button.secondary) {
-    background: transparent;
-    color: inherit;
-    border-color: var(--border, rgba(255, 255, 255, 0.18));
-    font-weight: 500;
-  }
-  .tab-content :global(.actions button.compact) {
-    padding: 0.25rem 0.7rem;
-    font-size: 0.8rem;
-  }
-  .tab-content :global(.actions button:not(:disabled):hover) {
-    filter: brightness(1.08);
-  }
-  .tab-content :global(.actions button.secondary:not(:disabled):hover) {
-    background: rgba(255, 255, 255, 0.06);
-    filter: none;
-  }
-  .tab-content :global(.actions button:disabled) {
-    opacity: 0.5;
-    cursor: not-allowed;
   }
 </style>

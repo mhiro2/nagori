@@ -417,9 +417,9 @@ describe('SettingsView', () => {
     expect(maxBytes).toBeTruthy();
 
     // Three rapid edits — only the final value should reach the backend.
-    await fireEvent.input(maxBytes, { target: { value: '2048' } });
-    await fireEvent.input(maxBytes, { target: { value: '3072' } });
-    await fireEvent.input(maxBytes, { target: { value: '4096' } });
+    await fireEvent.input(maxBytes, { target: { value: '2' } });
+    await fireEvent.input(maxBytes, { target: { value: '3' } });
+    await fireEvent.input(maxBytes, { target: { value: '4' } });
 
     // Before the debounce window elapses, no save has fired.
     expect(updateSettings).not.toHaveBeenCalled();
@@ -430,7 +430,7 @@ describe('SettingsView', () => {
       expect(updateSettings).toHaveBeenCalledTimes(1);
     });
     const sent = vi.mocked(updateSettings).mock.calls[0]?.[0];
-    expect(sent?.maxEntrySizeBytes).toBe(4096);
+    expect(sent?.maxEntrySizeBytes).toBe(4 * 1024 * 1024);
   });
 
   it('does not save while a regex denylist entry is invalid', async () => {
@@ -516,7 +516,7 @@ describe('SettingsView', () => {
     await fireEvent.click(advanced);
 
     const maxBytes = container.querySelectorAll('input[type="number"]')[0] as HTMLInputElement;
-    await fireEvent.input(maxBytes, { target: { value: '8192' } });
+    await fireEvent.input(maxBytes, { target: { value: '8' } });
     // Mid-debounce: nothing has reached the backend yet.
     expect(updateSettings).not.toHaveBeenCalled();
 
@@ -525,7 +525,7 @@ describe('SettingsView', () => {
       expect(updateSettings).toHaveBeenCalledTimes(1);
     });
     const sent = vi.mocked(updateSettings).mock.calls[0]?.[0];
-    expect(sent?.maxEntrySizeBytes).toBe(8192);
+    expect(sent?.maxEntrySizeBytes).toBe(8 * 1024 * 1024);
   });
 
   it('flushes a textarea edit on unmount even without a blur event', async () => {
@@ -805,7 +805,7 @@ describe('SettingsView', () => {
     const numberInputs = container.querySelectorAll('input[type="number"]');
     // Inputs order: max bytes / max image bytes / paste delay.
     const [maxBytes, , pasteDelay] = Array.from(numberInputs);
-    if (maxBytes) await fireEvent.input(maxBytes, { target: { value: '4096' } });
+    if (maxBytes) await fireEvent.input(maxBytes, { target: { value: '4' } });
     if (pasteDelay) await fireEvent.input(pasteDelay, { target: { value: '120' } });
 
     await vi.advanceTimersByTimeAsync(600);
@@ -813,7 +813,7 @@ describe('SettingsView', () => {
       expect(updateSettings).toHaveBeenCalled();
     });
     const last = vi.mocked(updateSettings).mock.calls.at(-1)?.[0];
-    expect(last?.maxEntrySizeBytes).toBe(4096);
+    expect(last?.maxEntrySizeBytes).toBe(4 * 1024 * 1024);
     expect(last?.pasteDelayMs).toBe(120);
   });
 
@@ -1045,7 +1045,7 @@ describe('SettingsView', () => {
     // debounce window so the save has not fired yet.
     const maxBytes = container.querySelector('input[type="number"]') as HTMLInputElement;
     expect(maxBytes).toBeTruthy();
-    await fireEvent.input(maxBytes, { target: { value: '4096' } });
+    await fireEvent.input(maxBytes, { target: { value: '4' } });
     expect(updateSettings).not.toHaveBeenCalled();
 
     // External event mid-debounce. The merge preserves the dirty number
@@ -1059,7 +1059,7 @@ describe('SettingsView', () => {
       expect(updateSettings).toHaveBeenCalledTimes(1);
     });
     const sent = vi.mocked(updateSettings).mock.calls[0]?.[0];
-    expect(sent?.maxEntrySizeBytes).toBe(4096);
+    expect(sent?.maxEntrySizeBytes).toBe(4 * 1024 * 1024);
     expect(sent?.captureEnabled).toBe(false);
   });
 
@@ -1445,13 +1445,13 @@ const readCapabilityTable = (
     meta?.querySelector('span:nth-of-type(1)')?.textContent?.replace('Platform:', '').trim() ?? '';
   const tier =
     meta?.querySelector('span:nth-of-type(2)')?.textContent?.replace('Tier:', '').trim() ?? '';
-  const rows = Array.from(container.querySelectorAll('.capability-table tbody tr')).map((row) => {
+  const rows = Array.from(container.querySelectorAll('.capability-row')).map((row) => {
     const detailCell = row.querySelector('.capability-detail');
     const setupButton = detailCell?.querySelector('.capability-setup-link') ?? null;
     return {
       label: row.querySelector('.capability-label')?.textContent?.trim() ?? '',
       status: row.querySelector('.capability-status')?.textContent?.trim() ?? '',
-      // When a row routes remediation to the Setup tab the detail cell
+      // When a row routes remediation to the Setup tab the detail line
       // holds only the `Open Setup` button — strip it so `detail` stays a
       // pure free-form-text accessor for the rows that still carry copy.
       detail: setupButton ? '' : (detailCell?.textContent?.trim() ?? ''),
@@ -1478,6 +1478,18 @@ const trayToggle = async () => {
   )) as HTMLInputElement;
   return { view, toggle };
 };
+
+describe('SettingsView Privacy page', () => {
+  it('names the erase button after what it erases', async () => {
+    const view = render(SettingsView);
+    await view.findByRole('button', { name: 'Back to palette' });
+    await fireEvent.click(await view.findByRole('tab', { name: 'Privacy' }));
+    const button = await view.findByRole('button', {
+      name: 'Erase deleted items from disk Erase now',
+    });
+    expect(button.textContent?.trim()).toBe('Erase now');
+  });
+});
 
 describe('SettingsView access guards', () => {
   const presetRules: AppDenyRule[] = [
@@ -1589,6 +1601,17 @@ describe('SettingsView access guards', () => {
 });
 
 describe('SettingsView Advanced tab — capability table', () => {
+  it('moves focus to the Setup page when a row sends the user there', async () => {
+    const { container, findByRole } = await openAdvancedTab(macosCapabilities());
+    const setupLink = container.querySelector('.capability-setup-link') as HTMLButtonElement;
+    setupLink.focus();
+    await fireEvent.click(setupLink);
+    const setupTab = await findByRole('tab', { name: 'Setup' });
+    await waitFor(() => expect(setupTab.getAttribute('aria-selected')).toBe('true'));
+    const panel = container.querySelector('.settings .main > .body');
+    await waitFor(() => expect(document.activeElement).toBe(panel));
+  });
+
   it('renders macOS capabilities — every cap available except Accessibility-gated auto-paste', async () => {
     const { container } = await openAdvancedTab(macosCapabilities());
     const table = readCapabilityTable(container);

@@ -419,6 +419,8 @@ export const de: Messages = {
     statusSaved: 'Gespeichert',
     statusError: 'Speichern fehlgeschlagen: {error}',
     tauriRequired: 'Zum Speichern der Einstellungen wird die Tauri-Laufzeit benötigt.',
+    moreInfo: 'Mehr erfahren',
+    unitMib: 'MiB',
     tabs: {
       setup: 'Einrichtung',
       general: 'Allgemein',
@@ -444,8 +446,10 @@ export const de: Messages = {
     shortcuts: {
       openPaletteSection: 'Palette öffnen',
     },
+    advanced: {
+      limitsSection: 'Elementgröße und Einfügen',
+    },
     ai: {
-      legend: 'KI',
       enabled: 'KI-Aktionen aktivieren',
       enabledHelp:
         'Modellgestützte Aktionen wie Zusammenfassen laufen vollständig auf dem Gerät über Apple Intelligence. Standardmäßig aus.',
@@ -481,9 +485,9 @@ export const de: Messages = {
       statusChecking: 'Wird geprüft …',
       statusUnknown: 'Konnte nicht geprüft werden',
       statusNoProvider: 'Wählen Sie einen Anbieter, um KI-Aktionen zu nutzen',
+      indexEnable: 'Index aktivieren',
     },
     capture: {
-      legend: 'Erfassung',
       enabled: 'Verlauf aufzeichnen',
       autoPaste: 'Automatisch einfügen',
       autoPasteHelp: 'Fügt das gewählte Element in die zuletzt benutzte App ein.',
@@ -505,14 +509,13 @@ export const de: Messages = {
       maxTotalBytesPlaceholder: '0 = unbegrenzt',
       maxTotalBytesHelp:
         'Angeheftete Einträge zählen nicht zu diesem Limit und werden dadurch nie entfernt.',
-      maxBytes: 'Max. Bytes pro Eintrag',
-      maxImageBytes: 'Max. Bytes pro Bild',
+      maxBytes: 'Maximale Größe pro Element',
+      maxImageBytes: 'Maximale Größe pro Bild',
       maxImageBytesHelp:
         'Bilder werden getrennt vom Textlimit gespeichert, sodass auch große Screenshots erfasst werden. Höhere Werte benötigen beim Erfassen mehr Speicher.',
       pasteDelayMs: 'Einfügeverzögerung (ms)',
     },
     privacy: {
-      legend: 'Filter',
       appDenylistPasswordManagers: 'Passwortmanager blockieren',
       appDenylistPasswordManagersHelp:
         'Verwirft Erfassungen aus den mitgelieferten Passwortmanagern (1Password, Bitwarden, KeePassXC, Apple Passwords) anhand exakter App-Identifier. Die Preset-Einträge sind fest und nicht editierbar. Empfohlen — lass die Option an, sofern du nicht aktiv aus einem Passwortmanager über die Zwischenablage einfügen musst.',
@@ -560,7 +563,6 @@ export const de: Messages = {
       permanentDeleteOnDelete: 'Gelöschte Einträge sofort von der Festplatte entfernen',
       permanentDeleteOnDeleteHelp:
         'Wenn aktiviert, wird ein Eintrag beim Löschen sofort von der Festplatte entfernt. Andernfalls verschwindet ein gelöschter Eintrag sofort aus der Liste, wird aber erst etwas später bei der regelmäßigen Bereinigung von der Festplatte entfernt. Secret-Einträge werden immer sofort entfernt.',
-      purgeDeletedNow: 'Gelöschte Einträge jetzt von der Festplatte entfernen',
       purgeDeletedRunning: 'Wird entfernt…',
       purgeDeletedDone: '{count} gelöschte Einträge von der Festplatte entfernt.',
       cloudSyncTitle: 'Datenordner liegt in einem synchronisierten Ordner',
@@ -579,10 +581,17 @@ export const de: Messages = {
           'ungültige Regex-Syntax: {error}. Maskieren Sie wörtliche Metazeichen mit \\\\ oder schreiben Sie das Muster um.',
         empty: 'leerer Eintrag – entfernen Sie die leere Zeile oder schreiben Sie ein Muster.',
       },
+      recordingSection: 'Was aufgezeichnet wird',
+      exclusionSection: 'Ausgeschlossene Apps und Muster',
+      deletionSection: 'Löschen',
+      purgeDeletedLabel: 'Gelöschte Elemente vom Datenträger entfernen',
+      purgeDeletedButton: 'Jetzt entfernen',
+      appDenylistPatternsShort: 'Pro Zeile ein App-Name, eine Bundle-ID oder ein Pfadteil.',
+      regexDenylistShort:
+        'Ein regulärer Ausdruck pro Zeile. Passende Inhalte werden nicht gespeichert.',
     },
     cli: {
-      legend: 'CLI',
-      ipcEnabled: 'CLI-IPC-Verbindungen erlauben',
+      ipcEnabled: 'Verbindungen von der CLI erlauben',
       install: {
         legend: 'Kommandozeilen-Tool',
         help: 'Installiere das mitgelieferte `nagori`-Kommandozeilen-Tool nach ~/.local/bin, um den Verlauf vom Terminal aus zu durchsuchen und einzufügen.',
@@ -604,7 +613,6 @@ export const de: Messages = {
       },
     },
     appearance: {
-      legend: 'Darstellung',
       paletteSection: 'Palette',
       locale: 'Sprache',
       theme: 'Erscheinungsbild',
@@ -621,7 +629,6 @@ export const de: Messages = {
       },
     },
     integration: {
-      legend: 'OS-Integration',
       autoLaunch: 'Bei Anmeldung starten',
       menuBar: 'Tray-Symbol anzeigen',
       menuBarMacos: 'In der Menüleiste anzeigen',
@@ -635,14 +642,12 @@ export const de: Messages = {
         'Beim Löschen werden alle nicht angehefteten Einträge entfernt; das lässt sich nicht rückgängig machen. Ausschalten überspringt die Rückfrage.',
     },
     display: {
-      legend: 'Paletten-Anzeige',
       rowCount: 'Sichtbare Zeilen',
       rowCountHelp: 'Maximale Anzahl an Ergebniszeilen vor dem Scrollen (3–20).',
       previewPane: 'Vorschaubereich anzeigen',
       previewPaneHelp: 'Wenn aus, nutzt die Verlaufsliste die volle Breite.',
     },
     hotkeys: {
-      legend: 'Tastenkürzel',
       paletteHeading: 'Paletten-Tastenkürzel',
       secondaryHeading: 'Globale Tastenkürzel',
       secondaryHelp: 'Funktionieren, ohne die Palette zu öffnen.',
@@ -698,7 +703,6 @@ export const de: Messages = {
       platform: 'Plattform',
       tier: 'Stufe',
       openSetup: 'Einrichtung öffnen',
-      columns: { capability: 'Fähigkeit', status: 'Status', detail: 'Details' },
       statuses: {
         available: 'Verfügbar',
         unsupported: 'Nicht unterstützt',

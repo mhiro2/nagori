@@ -381,6 +381,8 @@ export const zhHant: Messages = {
     statusSaved: '已儲存',
     statusError: '儲存失敗：{error}',
     tauriRequired: '儲存設定需要 Tauri 執行階段。',
+    moreInfo: '了解詳情',
+    unitMib: 'MiB',
     tabs: {
       setup: '設定流程',
       general: '一般',
@@ -406,8 +408,10 @@ export const zhHant: Messages = {
     shortcuts: {
       openPaletteSection: '開啟面板',
     },
+    advanced: {
+      limitsSection: '單項大小與貼上',
+    },
     ai: {
-      legend: 'AI',
       enabled: '啟用 AI 動作',
       enabledHelp:
         '摘要等以模型為基礎的動作會透過 Apple Intelligence 完全在裝置上執行。預設為關閉。',
@@ -442,9 +446,9 @@ export const zhHant: Messages = {
       statusChecking: '正在檢查…',
       statusUnknown: '無法檢查',
       statusNoProvider: '請選擇提供者以使用 AI 動作',
+      indexEnable: '啟用索引',
     },
     capture: {
-      legend: '擷取',
       enabled: '記錄歷史',
       autoPaste: '自動貼上',
       autoPasteHelp: '將所選項目貼到正在使用的 App 中。',
@@ -465,14 +469,13 @@ export const zhHant: Messages = {
       maxTotalBytes: '總儲存上限',
       maxTotalBytesPlaceholder: '0 = 不限',
       maxTotalBytesHelp: '釘選的項目不計入此上限，也不會因此被刪除。',
-      maxBytes: '每項最大位元組數',
-      maxImageBytes: '每張圖片最大位元組數',
+      maxBytes: '單項最大大小',
+      maxImageBytes: '單張圖片最大大小',
       maxImageBytesHelp:
         '圖片與文字上限分開保存，因此較大的截圖也會被記錄。數值越大，擷取時佔用的記憶體越多。',
       pasteDelayMs: '貼上延遲（ms）',
     },
     privacy: {
-      legend: '篩選器',
       appDenylistPasswordManagers: '封鎖密碼管理器',
       appDenylistPasswordManagersHelp:
         '使用精確的應用程式識別碼封鎖內建預設(1Password、Bitwarden、KeePassXC、Apple Passwords)的複製。預設內容為固定,無法編輯。除非你需要透過剪貼簿從密碼管理器貼上,否則建議保持開啟。',
@@ -518,7 +521,6 @@ export const zhHant: Messages = {
       permanentDeleteOnDelete: '刪除項目後立即從磁碟清除',
       permanentDeleteOnDeleteHelp:
         '啟用後，刪除項目時會立即從磁碟清除。停用時，刪除的項目會立刻從清單中消失，但要稍後在定期清理時才從磁碟清除。Secret 項目一律立即清除。',
-      purgeDeletedNow: '立即從磁碟清除已刪除項目',
       purgeDeletedRunning: '正在清除…',
       purgeDeletedDone: '已從磁碟清除 {count} 個已刪除項目。',
       cloudSyncTitle: '資料夾位於同步資料夾內',
@@ -534,10 +536,16 @@ export const zhHant: Messages = {
         invalidSyntax: '正規表示式語法錯誤：{error}。請用 \\\\ 跳脫字面元字元，或改寫樣式。',
         empty: '空白項目——請刪除空行或填入樣式。',
       },
+      recordingSection: '記錄內容與敏感資訊',
+      exclusionSection: '排除的 App 與模式',
+      deletionSection: '刪除',
+      purgeDeletedLabel: '從磁碟清除已刪除的項目',
+      purgeDeletedButton: '立即清除',
+      appDenylistPatternsShort: '每行一個 App 名稱、Bundle ID 或路徑片段。',
+      regexDenylistShort: '每行一個正規表示式，符合的內容不會被儲存。',
     },
     cli: {
-      legend: 'CLI',
-      ipcEnabled: '允許來自 CLI 的 IPC 連線',
+      ipcEnabled: '允許來自 CLI 的連線',
       install: {
         legend: '命令列工具',
         help: '將隨附的 `nagori` 命令列工具安裝到 ~/.local/bin，即可在終端機中搜尋與貼上歷史記錄。',
@@ -556,7 +564,6 @@ export const zhHant: Messages = {
       },
     },
     appearance: {
-      legend: '外觀',
       paletteSection: '面板',
       locale: '語言',
       theme: '主題',
@@ -573,7 +580,6 @@ export const zhHant: Messages = {
       },
     },
     integration: {
-      legend: '系統整合',
       autoLaunch: '登入時自動啟動',
       menuBar: '顯示常駐圖示',
       menuBarMacos: '在選單列中顯示',
@@ -585,14 +591,12 @@ export const zhHant: Messages = {
       confirmClearHistoryHelp: '清除會刪除所有未釘選的項目且無法復原。關閉後將不再詢問。',
     },
     display: {
-      legend: '面板顯示',
       rowCount: '可見列數',
       rowCountHelp: '捲動前面板顯示的最大列數（3–20）。',
       previewPane: '顯示預覽窗格',
       previewPaneHelp: '關閉後，歷史清單會佔滿整個寬度。',
     },
     hotkeys: {
-      legend: '快速鍵',
       paletteHeading: '面板內快速鍵',
       secondaryHeading: '全域快速鍵',
       secondaryHelp: '無需開啟面板即可執行。',
@@ -647,7 +651,6 @@ export const zhHant: Messages = {
       platform: '平台',
       tier: '層級',
       openSetup: '開啟設定',
-      columns: { capability: '功能', status: '狀態', detail: '詳細' },
       statuses: {
         available: '可用',
         unsupported: '不支援',

@@ -9,17 +9,17 @@
   // own line instead of squeezing the label.
   type Props = {
     label: string;
-    description?: string;
+    description?: string | undefined;
     // id of the native control the label names. When given the label is a
     // real `<label for>`, so clicking it focuses / toggles the control
     // exactly as the browser does; otherwise the control is expected to use
     // `aria-labelledby={labelId}`.
-    controlId?: string;
+    controlId?: string | undefined;
     // Keep the control on its own line under the label (multi-line inputs,
     // wide pickers).
     stacked?: boolean;
     disabled?: boolean;
-    testId?: string;
+    testId?: string | undefined;
     // The trailing control. Receives the label / description ids.
     children?: Snippet<[SettingsRowIds]>;
     // Content under the label and control spanning the full row width: an
@@ -121,6 +121,8 @@
     flex-basis: auto;
   }
   .stacked .control {
+    flex-direction: column;
+    align-items: stretch;
     justify-content: flex-start;
     margin-left: 0;
   }

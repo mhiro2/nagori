@@ -1,14 +1,21 @@
 <script lang="ts">
-  import { getAiAvailability, getSemanticIndexStatus, rebuildSemanticIndex } from '../lib/commands';
-  import type { Messages } from '../lib/i18n/locales/en';
-  import { isTauri } from '../lib/tauri';
+  import {
+    getAiAvailability,
+    getSemanticIndexStatus,
+    rebuildSemanticIndex,
+  } from '../../lib/commands';
+  import type { Messages } from '../../lib/i18n/locales/en';
+  import { isTauri } from '../../lib/tauri';
   import type {
     AiAvailability,
     AiProviderKind,
     AppSettings,
     SemanticIndexStatus,
-  } from '../lib/types';
-  import { imageTextRecognitionSupported } from '../stores/capabilities.svelte';
+  } from '../../lib/types';
+  import { imageTextRecognitionSupported } from '../../stores/capabilities.svelte';
+  import SettingsRow from './SettingsRow.svelte';
+  import SettingsSection from './SettingsSection.svelte';
+  import SettingsToggle from './SettingsToggle.svelte';
 
   type Props = {
     settings: AppSettings;
@@ -137,116 +144,125 @@
     if (!isTauri()) return;
     void rebuildSemanticIndex();
   };
+
+  const uid = $props.id();
+  const ids = {
+    enabled: `${uid}-enabled`,
+    provider: `${uid}-provider`,
+    streaming: `${uid}-streaming`,
+    semantic: `${uid}-semantic`,
+    acPower: `${uid}-ac-power`,
+    imageText: `${uid}-image-text`,
+  };
 </script>
 
-<fieldset>
-  <legend>{t.settings.ai.legend}</legend>
-  <label>
-    <input type="checkbox" bind:checked={settings.ai.enabled} onchange={() => scheduleSave(0)} />
-    {t.settings.ai.enabled}
-  </label>
-  <p class="help">{t.settings.ai.enabledHelp}</p>
-
-  <label class="stack">
-    <span>{t.settings.ai.provider}</span>
-    <select value={settings.ai.provider} onchange={onProviderChange}>
+<SettingsSection>
+  <SettingsRow
+    label={t.settings.ai.enabled}
+    description={t.settings.ai.enabledHelp}
+    controlId={ids.enabled}
+  >
+    {#snippet children({ descriptionId })}
+      <SettingsToggle
+        id={ids.enabled}
+        bind:checked={settings.ai.enabled}
+        describedby={descriptionId}
+        onchange={() => scheduleSave(0)}
+      />
+    {/snippet}
+  </SettingsRow>
+  <SettingsRow label={t.settings.ai.provider} controlId={ids.provider}>
+    <select id={ids.provider} value={settings.ai.provider} onchange={onProviderChange}>
       <option value="disabled">{t.settings.ai.providerDisabled}</option>
       <option value="appleNative">{t.settings.ai.providerApple}</option>
     </select>
-  </label>
+  </SettingsRow>
+  <SettingsRow
+    label={t.settings.ai.allowStreaming}
+    description={t.settings.ai.allowStreamingHelp}
+    controlId={ids.streaming}
+  >
+    {#snippet children({ descriptionId })}
+      <SettingsToggle
+        id={ids.streaming}
+        bind:checked={settings.ai.allowStreaming}
+        describedby={descriptionId}
+        onchange={() => scheduleSave(0)}
+      />
+    {/snippet}
+  </SettingsRow>
+  <SettingsRow label={t.settings.ai.status}>
+    <span class="value" data-testid="ai-status" aria-live="polite">{statusLabel}</span>
+  </SettingsRow>
+</SettingsSection>
 
-  <label>
-    <input
-      type="checkbox"
-      bind:checked={settings.ai.allowStreaming}
-      onchange={() => scheduleSave(0)}
-    />
-    {t.settings.ai.allowStreaming}
-  </label>
-  <p class="help">{t.settings.ai.allowStreamingHelp}</p>
-
-  <p class="status" data-testid="ai-status" aria-live="polite">
-    {t.settings.ai.status}: {statusLabel}
-  </p>
-</fieldset>
-
-<fieldset>
-  <legend>{t.settings.ai.semanticIndex}</legend>
-  <label>
-    <input
-      type="checkbox"
-      bind:checked={settings.ai.semanticIndexEnabled}
-      onchange={() => scheduleSave(0)}
-    />
-    {t.settings.ai.semanticIndex}
-  </label>
-  <p class="help">{t.settings.ai.semanticIndexHelp}</p>
+<SettingsSection title={t.settings.ai.semanticIndex}>
+  <SettingsRow
+    label={t.settings.ai.indexEnable}
+    description={t.settings.ai.semanticIndexHelp}
+    controlId={ids.semantic}
+  >
+    {#snippet children({ descriptionId })}
+      <SettingsToggle
+        id={ids.semantic}
+        bind:checked={settings.ai.semanticIndexEnabled}
+        describedby={descriptionId}
+        onchange={() => scheduleSave(0)}
+      />
+    {/snippet}
+  </SettingsRow>
 
   {#if settings.ai.semanticIndexEnabled}
-    <label>
-      <input
-        type="checkbox"
-        bind:checked={settings.ai.semanticIndexAcPowerOnly}
-        onchange={() => scheduleSave(0)}
-      />
-      {t.settings.ai.semanticIndexAcPowerOnly}
-    </label>
-    <p class="help">{t.settings.ai.semanticIndexAcPowerOnlyHelp}</p>
-
-    <div class="index-row">
-      <button type="button" onclick={onRebuild}>{t.settings.ai.semanticIndexRebuild}</button>
-      {#if semanticStatus}
-        <span class="status">
-          {t.settings.ai.semanticIndexStatus}: {semanticStateLabel}
-          {#if semanticDetail}
-            {semanticDetail}
-          {/if}
-        </span>
-      {/if}
-    </div>
+    <SettingsRow
+      label={t.settings.ai.semanticIndexAcPowerOnly}
+      description={t.settings.ai.semanticIndexAcPowerOnlyHelp}
+      controlId={ids.acPower}
+    >
+      {#snippet children({ descriptionId })}
+        <SettingsToggle
+          id={ids.acPower}
+          bind:checked={settings.ai.semanticIndexAcPowerOnly}
+          describedby={descriptionId}
+          onchange={() => scheduleSave(0)}
+        />
+      {/snippet}
+    </SettingsRow>
+    <SettingsRow
+      label={t.settings.ai.semanticIndexStatus}
+      description={semanticStatus
+        ? `${semanticStateLabel}${semanticDetail ? ` ${semanticDetail}` : ''}`
+        : undefined}
+    >
+      <button type="button" class="settings-button" onclick={onRebuild}>
+        {t.settings.ai.semanticIndexRebuild}
+      </button>
+    </SettingsRow>
   {/if}
-</fieldset>
+</SettingsSection>
 
 {#if imageTextRecognitionSupported()}
-  <fieldset>
-    <legend>{t.settings.ai.imageTextIndex}</legend>
-    <label>
-      <input
-        type="checkbox"
-        data-testid="image-text-index-toggle"
-        bind:checked={settings.ai.imageTextIndexEnabled}
-        onchange={() => scheduleSave(0)}
-      />
-      {t.settings.ai.imageTextIndex}
-    </label>
-    <p class="help">{t.settings.ai.imageTextIndexHelp}</p>
-  </fieldset>
+  <SettingsSection title={t.settings.ai.imageTextIndex}>
+    <SettingsRow
+      label={t.settings.ai.indexEnable}
+      description={t.settings.ai.imageTextIndexHelp}
+      controlId={ids.imageText}
+    >
+      {#snippet children({ descriptionId })}
+        <SettingsToggle
+          id={ids.imageText}
+          testId="image-text-index-toggle"
+          bind:checked={settings.ai.imageTextIndexEnabled}
+          describedby={descriptionId}
+          onchange={() => scheduleSave(0)}
+        />
+      {/snippet}
+    </SettingsRow>
+  </SettingsSection>
 {/if}
 
 <style>
-  .help {
-    margin: 0.25rem 0 0.75rem;
-    color: var(--muted, rgba(255, 255, 255, 0.5));
-    font-size: 0.8125rem;
-  }
-  .stack {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    margin: 0.5rem 0;
-  }
-  .status {
-    margin: 0.5rem 0 0;
-    font-size: 0.8125rem;
-    color: var(--muted, rgba(255, 255, 255, 0.6));
-  }
-  .index-row {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin: 0.5rem 0 0;
-  }
-  .index-row .status {
-    margin: 0;
+  .value {
+    color: var(--muted);
+    font-size: 0.9286rem;
   }
 </style>

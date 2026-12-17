@@ -498,6 +498,10 @@ export type Messages = {
     statusSaved: string;
     statusError: string;
     tauriRequired: string;
+    // Opens the longer explanation folded under a settings row.
+    moreInfo: string;
+    // Unit shown after size fields.
+    unitMib: string;
     tabs: {
       setup: string;
       general: string;
@@ -527,8 +531,10 @@ export type Messages = {
     shortcuts: {
       openPaletteSection: string;
     };
+    advanced: {
+      limitsSection: string;
+    };
     ai: {
-      legend: string;
       enabled: string;
       enabledHelp: string;
       provider: string;
@@ -570,9 +576,10 @@ export type Messages = {
       statusUnknown: string;
       // AI is on but no provider is selected, so no action can run.
       statusNoProvider: string;
+      // Switch row inside an index section, whose heading names the index.
+      indexEnable: string;
     };
     capture: {
-      legend: string;
       enabled: string;
       autoPaste: string;
       autoPasteHelp: string;
@@ -596,7 +603,6 @@ export type Messages = {
       pasteDelayMs: string;
     };
     privacy: {
-      legend: string;
       appDenylistPasswordManagers: string;
       appDenylistPasswordManagersHelp: string;
       appDenylistPresetLoading: string;
@@ -633,7 +639,6 @@ export type Messages = {
       storeFullConfirm: string;
       permanentDeleteOnDelete: string;
       permanentDeleteOnDeleteHelp: string;
-      purgeDeletedNow: string;
       purgeDeletedRunning: string;
       purgeDeletedDone: string;
       cloudSyncTitle: string;
@@ -647,9 +652,17 @@ export type Messages = {
         invalidSyntax: string;
         empty: string;
       };
+      recordingSection: string;
+      exclusionSection: string;
+      deletionSection: string;
+      purgeDeletedLabel: string;
+      purgeDeletedButton: string;
+      // One-line summaries shown above the pattern lists; the full rules
+      // fold behind "More info".
+      appDenylistPatternsShort: string;
+      regexDenylistShort: string;
     };
     cli: {
-      legend: string;
       ipcEnabled: string;
       install: {
         legend: string;
@@ -668,7 +681,6 @@ export type Messages = {
       };
     };
     appearance: {
-      legend: string;
       paletteSection: string;
       locale: string;
       theme: string;
@@ -681,7 +693,6 @@ export type Messages = {
       };
     };
     integration: {
-      legend: string;
       autoLaunch: string;
       menuBar: string;
       // macOS calls the tray the menu bar.
@@ -695,14 +706,12 @@ export type Messages = {
       confirmClearHistoryHelp: string;
     };
     display: {
-      legend: string;
       rowCount: string;
       rowCountHelp: string;
       previewPane: string;
       previewPaneHelp: string;
     };
     hotkeys: {
-      legend: string;
       paletteHeading: string;
       secondaryHeading: string;
       secondaryHelp: string;
@@ -755,7 +764,6 @@ export type Messages = {
       platform: string;
       tier: string;
       openSetup: string;
-      columns: { capability: string; status: string; detail: string };
       statuses: {
         available: string;
         unsupported: string;
@@ -1227,6 +1235,8 @@ export const en: Messages = {
     statusSaved: 'Saved',
     statusError: 'Save failed: {error}',
     tauriRequired: 'Saving settings requires the Tauri runtime.',
+    moreInfo: 'More info',
+    unitMib: 'MiB',
     tabs: {
       setup: 'Setup',
       general: 'General',
@@ -1252,8 +1262,10 @@ export const en: Messages = {
     shortcuts: {
       openPaletteSection: 'Open the palette',
     },
+    advanced: {
+      limitsSection: 'Item size and pasting',
+    },
     ai: {
-      legend: 'AI',
       enabled: 'Enable AI actions',
       enabledHelp:
         'Model-backed actions like Summarize run fully on-device via Apple Intelligence. Off by default.',
@@ -1289,9 +1301,9 @@ export const en: Messages = {
       statusChecking: 'Checking…',
       statusUnknown: 'Could not check',
       statusNoProvider: 'Choose a provider to use AI actions',
+      indexEnable: 'Enable the index',
     },
     capture: {
-      legend: 'Capture',
       enabled: 'Record clipboard history',
       autoPaste: 'Auto-paste',
       autoPasteHelp: 'Pastes the chosen item into the app you were using.',
@@ -1313,14 +1325,13 @@ export const en: Messages = {
       maxTotalBytesPlaceholder: '0 = unlimited',
       maxTotalBytesHelp:
         'Pinned entries do not count toward this limit and are never removed by it.',
-      maxBytes: 'Max bytes per entry',
-      maxImageBytes: 'Max bytes per image',
+      maxBytes: 'Maximum size per item',
+      maxImageBytes: 'Maximum size per image',
       maxImageBytesHelp:
         'Images are kept separately from the text limit, so large screenshots are still recorded. Higher values use more memory while capturing.',
       pasteDelayMs: 'Paste delay (ms)',
     },
     privacy: {
-      legend: 'Filters',
       appDenylistPasswordManagers: 'Block password managers',
       appDenylistPasswordManagersHelp:
         'Drops captures from bundled password managers (1Password, Bitwarden, KeePassXC, Apple Passwords) by exact app identifier. The preset is fixed; recommended on unless you actively copy from a password manager via the clipboard.',
@@ -1368,7 +1379,6 @@ export const en: Messages = {
       permanentDeleteOnDelete: 'Delete entries permanently',
       permanentDeleteOnDeleteHelp:
         'When on, deleting an entry erases it from disk immediately. When off, a deleted entry disappears from the list right away but is erased from disk a little later during routine cleanup. Secret entries are always erased immediately.',
-      purgeDeletedNow: 'Purge deleted entries now',
       purgeDeletedRunning: 'Purging…',
       purgeDeletedDone: 'Purged {count} deleted entries.',
       cloudSyncTitle: 'Data folder is inside a synced folder',
@@ -1386,10 +1396,16 @@ export const en: Messages = {
           'invalid regex syntax: {error}. Escape literal metacharacters with \\\\ or rewrite the pattern.',
         empty: 'empty entry — drop the blank line or write a pattern.',
       },
+      recordingSection: 'What gets recorded',
+      exclusionSection: 'Excluded apps and patterns',
+      deletionSection: 'Deleting',
+      purgeDeletedLabel: 'Erase deleted items from disk',
+      purgeDeletedButton: 'Erase now',
+      appDenylistPatternsShort: 'One app name, bundle ID or path fragment per line.',
+      regexDenylistShort: 'One regular expression per line. Matching content is not saved.',
     },
     cli: {
-      legend: 'CLI',
-      ipcEnabled: 'Allow CLI IPC connections',
+      ipcEnabled: 'Allow connections from the CLI',
       install: {
         legend: 'Command-line tool',
         help: 'Install the bundled `nagori` command-line tool into ~/.local/bin so you can search and paste history from a terminal.',
@@ -1410,7 +1426,6 @@ export const en: Messages = {
       },
     },
     appearance: {
-      legend: 'Appearance',
       paletteSection: 'Palette',
       locale: 'Language',
       theme: 'Theme',
@@ -1427,7 +1442,6 @@ export const en: Messages = {
       },
     },
     integration: {
-      legend: 'OS integration',
       autoLaunch: 'Launch at login',
       menuBar: 'Show tray icon',
       menuBarMacos: 'Show in menu bar',
@@ -1441,14 +1455,12 @@ export const en: Messages = {
         'Clearing removes every unpinned entry and cannot be undone. Turn this off to skip the confirmation.',
     },
     display: {
-      legend: 'Palette display',
       rowCount: 'Visible rows',
       rowCountHelp: 'Maximum number of result rows shown before scrolling (3–20).',
       previewPane: 'Show preview pane',
       previewPaneHelp: 'When off, the history list uses the full width.',
     },
     hotkeys: {
-      legend: 'Hotkeys',
       paletteHeading: 'Palette shortcuts',
       secondaryHeading: 'Global shortcuts',
       secondaryHelp: 'Run these without opening the palette.',
@@ -1503,7 +1515,6 @@ export const en: Messages = {
       platform: 'Platform',
       tier: 'Tier',
       openSetup: 'Open Setup',
-      columns: { capability: 'Capability', status: 'Status', detail: 'Detail' },
       statuses: {
         available: 'Available',
         unsupported: 'Unsupported',
