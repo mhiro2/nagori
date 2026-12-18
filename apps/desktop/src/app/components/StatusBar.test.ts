@@ -255,6 +255,15 @@ describe('StatusBar action hints', () => {
     expect(getByTestId('status-confirm-hint').textContent).not.toContain('Copy');
   });
 
+  it('says why the selection stopped growing at the limit', async () => {
+    const { getByTestId, queryByTestId, rerender } = render(StatusBar, {
+      props: { ...props, selectedCount: 100 },
+    });
+    expect(queryByTestId('status-selection-limit')).toBeNull();
+    await rerender({ ...props, selectedCount: 100, selectionLimit: 100 });
+    expect(getByTestId('status-selection-limit').textContent).toContain('100');
+  });
+
   it('swaps the actions for the bulk copy and its way out while rows are selected', async () => {
     const onCopySelection = vi.fn();
     const onClearSelection = vi.fn();

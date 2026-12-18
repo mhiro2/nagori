@@ -2007,7 +2007,11 @@ not duplicate runtime logic.
   clears the group and selects the clicked row without executing it; explicit
   confirm / copy bindings keep the combined-copy behavior. Shift+↑/↓
   (`multi-extend-next` / `multi-extend-prev`) grows or shrinks a contiguous
-  range from the cursor (`extendMultiSelect`). The range is held by entry id —
+  range from the cursor (`extendMultiSelect`). Every way of growing the
+  selection stops at `MAX_MULTI_SELECTION` (100, mirroring
+  `MAX_COMBINED_COPY_ENTRIES`): select-all takes the first rows, a range fills
+  from its anchor, a toggle or range step past it is refused, and the footer
+  says the limit was reached. The range is held by entry id —
   anchor, moving end, and the selection that existed before it started, which
   always survives shrinking. Any other selection change, plain navigation
   (arrows, Home / End, hovering onto another row), showing the palette again,
@@ -2142,8 +2146,13 @@ not duplicate runtime logic.
   give the width to the content: while the preview pane is showing they are
   *compact*, keeping only the privacy marker and the age in the trailing
   metadata, and the source app and match reason rest in the pane's footer
-  instead (both return to the row when the pane is turned off). The leading
-  check-mark column is reserved only while a multi-selection exists. A
+  instead (both return to the row when the pane is turned off). Each row has a
+  checkbox (a sibling button, like the pin toggle) that adds it to the
+  multi-selection without pasting: before anything is selected it shows only
+  on the hovered selected row, in place of the source icon so the row never
+  shifts, and once a selection exists every row reserves a leading column for
+  it. The right-click menu offers the same entry (*Select*) and, on the
+  selection, *Clear selection*. A
   selected row that grows to two lines was considered and rejected: the rows
   below would shift under a stationary pointer (and hover selects), the list
   height is sized from a fixed per-row height, and the pane already shows

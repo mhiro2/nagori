@@ -27,6 +27,10 @@ export const fr: Messages = {
     screenshotBadge: 'Capture',
     selectionLeftList:
       'L’élément sélectionné a quitté la liste, rien n’a donc été fait. Choisissez de nouveau un élément.',
+    multiSelect: {
+      add: 'Sélectionner',
+      remove: 'Retirer de la sélection',
+    },
     pinnedSection: {
       title: 'Épinglés',
       history: 'Historique',
@@ -218,6 +222,7 @@ export const fr: Messages = {
     fullHistorySearch: 'Recherche dans tout l’historique',
     combinedCopyHint: 'Les lignes copiées sont réunies et enregistrées comme nouvel élément',
     clearSelection: 'Effacer la sélection',
+    selectionLimit: (n) => `Jusqu’à ${n.toLocaleString('fr')} éléments sélectionnables à la fois`,
     selectionCleared: 'Sélection effacée',
     autoPasteOff: 'Collage automatique désactivé — Accessibilité non accordée',
     autoPasteOffShort: '⚠ Collage automatique désactivé',
@@ -368,6 +373,9 @@ export const fr: Messages = {
     copyAs: 'Copier en tant que…',
     pin: 'Épingler',
     unpin: 'Désépingler',
+    addToSelection: 'Sélectionner',
+    removeFromSelection: 'Retirer de la sélection',
+    clearSelection: 'Effacer la sélection',
     actions: 'Actions…',
     delete: 'Supprimer',
   },

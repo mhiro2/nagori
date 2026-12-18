@@ -25,6 +25,10 @@ export const ja: Messages = {
     screenshotBadge: 'スクショ',
     selectionLeftList:
       '選択していた項目が一覧から消えたため、実行しませんでした。項目を選び直してください。',
+    multiSelect: {
+      add: '選択に追加',
+      remove: '選択から外す',
+    },
     pinnedSection: {
       title: 'ピン留め',
       history: '履歴',
@@ -204,6 +208,7 @@ export const ja: Messages = {
     fullHistorySearch: '全履歴を検索',
     combinedCopyHint: 'コピーした内容はつなげて新しい項目として保存されます',
     clearSelection: '選択を解除',
+    selectionLimit: (n: number): string => `一度に選べるのは ${n.toLocaleString('ja')} 件までです`,
     selectionCleared: '選択を解除しました',
     autoPasteOff: '自動ペースト OFF — Accessibility 未許可',
     autoPasteOffShort: '⚠ 自動ペースト OFF',
@@ -354,6 +359,9 @@ export const ja: Messages = {
     copyAs: '形式を選んでコピー…',
     pin: 'ピン留め',
     unpin: 'ピン解除',
+    addToSelection: '選択に追加',
+    removeFromSelection: '選択から外す',
+    clearSelection: '選択を解除',
     actions: 'アクション…',
     delete: '削除',
   },

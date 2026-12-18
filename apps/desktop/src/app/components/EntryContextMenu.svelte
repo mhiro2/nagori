@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
 
   import { messages } from '../lib/i18n/index.svelte';
   import { closeEntryContextMenu, entryContextMenuState } from '../stores/entryContextMenu.svelte';
@@ -12,6 +12,12 @@
     pasteEntryById,
     togglePinEntry,
   } from '../stores/searchActions';
+  import {
+    clearMultiSelect,
+    multiSelectState,
+    toggleMultiSelect,
+  } from '../stores/searchMultiSelect.svelte';
+  import { searchState } from '../stores/searchQuery.svelte';
   import { settingsState } from '../stores/settings.svelte';
 
   type Props = {
@@ -48,6 +54,12 @@
           label: t.contextMenu.copy,
           run: () => void copyEntriesByIds(ids),
         },
+        {
+          kind: 'item',
+          key: 'clearSelection',
+          label: t.contextMenu.clearSelection,
+          run: clearMultiSelect,
+        },
         { kind: 'separator', key: 'sep-multi' },
         {
           kind: 'item',
@@ -58,6 +70,8 @@
       ];
     }
     const id = ids[0]!;
+    // Read when the menu opens: its rows describe the selection as it was.
+    const inSelection = untrack(() => multiSelectState.selected.has(id));
     const pinned = entryContextMenuState.primaryPinned;
     const single: MenuRow[] = [
       {
@@ -86,6 +100,34 @@
         label: pinned ? t.contextMenu.unpin : t.contextMenu.pin,
         run: () => void togglePinEntry({ id, pinned }),
       },
+      // Mouse entry to multi-select: the row joins (or starts) the selection,
+      // and the checkboxes that appear show how to add more. A row that is
+      // the whole selection on its own offers to leave it instead — adding it
+      // again would toggle it off.
+      inSelection
+        ? {
+            kind: 'item',
+            key: 'removeFromSelection',
+            label: t.contextMenu.removeFromSelection,
+            run: () => {
+              if (multiSelectState.selected.has(id)) toggleMultiSelect(id);
+            },
+          }
+        : {
+            kind: 'item',
+            key: 'addToSelection',
+            label: t.contextMenu.addToSelection,
+            run: () => {
+              // The row may have left the list while the menu was open; a
+              // selection only ever holds rows the user can see.
+              if (
+                !multiSelectState.selected.has(id) &&
+                searchState.results.some((r) => r.id === id)
+              ) {
+                toggleMultiSelect(id);
+              }
+            },
+          },
       { kind: 'separator', key: 'sep-actions' },
       { kind: 'item', key: 'actions', label: t.contextMenu.actions, run: () => onOpenActions(id) },
       { kind: 'separator', key: 'sep-delete' },

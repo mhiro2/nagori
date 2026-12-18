@@ -23,6 +23,10 @@ export const zhHans: Messages = {
     fallback: '(Tauri 运行时未启动) 最近复制的项目将在此处显示。',
     screenshotBadge: '截图',
     selectionLeftList: '所选条目已不在列表中，因此未执行任何操作。请重新选择条目。',
+    multiSelect: {
+      add: '加入选择',
+      remove: '移出选择',
+    },
     pinnedSection: {
       title: '已固定',
       history: '历史记录',
@@ -194,6 +198,7 @@ export const zhHans: Messages = {
     fullHistorySearch: '全部历史搜索',
     combinedCopyHint: '复制的内容会合并后保存为新项目',
     clearSelection: '取消选择',
+    selectionLimit: (n) => `一次最多可选择 ${n.toLocaleString('zh-Hans')} 个条目`,
     selectionCleared: '已取消选择',
     autoPasteOff: '自动粘贴已关闭 — 未授予 Accessibility',
     autoPasteOffShort: '⚠ 自动粘贴已关闭',
@@ -336,6 +341,9 @@ export const zhHans: Messages = {
     copyAs: '选择格式复制…',
     pin: '固定',
     unpin: '取消固定',
+    addToSelection: '加入选择',
+    removeFromSelection: '移出选择',
+    clearSelection: '取消选择',
     actions: '操作…',
     delete: '删除',
   },

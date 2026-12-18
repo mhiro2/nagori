@@ -103,7 +103,7 @@ describe('ResultItem', () => {
   });
 
   it('disables result and pin activation while actions own the list', () => {
-    const { getByRole } = render(ResultItem, {
+    const { getByRole, container } = render(ResultItem, {
       props: {
         item: sample(),
         index: 0,
@@ -114,7 +114,8 @@ describe('ResultItem', () => {
       },
     });
     expect((getByRole('option') as HTMLButtonElement).disabled).toBe(true);
-    expect((getByRole('button') as HTMLButtonElement).disabled).toBe(true);
+    expect((container.querySelector('.pin-toggle') as HTMLButtonElement).disabled).toBe(true);
+    expect((container.querySelector('.multi-toggle') as HTMLButtonElement).disabled).toBe(true);
     getByRole('option').focus();
     expect(document.activeElement).not.toBe(getByRole('option'));
   });
@@ -762,12 +763,26 @@ describe('ResultItem layout', () => {
     expect(container.querySelector('.sens')?.textContent).toBe('Masked');
   });
 
-  it('reserves the check-mark column only while a multi-selection exists', async () => {
+  it('reserves the checkbox column only while a multi-selection exists', async () => {
     const item = sample();
     const { container, rerender } = render(ResultItem, { props: { ...props, item } });
-    expect(container.querySelector('.multi-mark')).toBeNull();
+    expect(container.querySelector('.result-row.multi')).toBeNull();
     await rerender({ ...props, item, multiActive: true, marked: true });
-    expect(container.querySelector('.multi-mark.on svg')).toBeTruthy();
+    expect(container.querySelector('.result-row.multi')).toBeTruthy();
+    expect(container.querySelector('.multi-toggle.on svg')).toBeTruthy();
+  });
+
+  it('toggles the row into the multi-selection from its checkbox without pasting', async () => {
+    const onToggleMulti = vi.fn();
+    const onConfirm = vi.fn();
+    const { getByTestId } = render(ResultItem, {
+      props: { ...props, item: sample(), onToggleMulti, onConfirm },
+    });
+    const box = getByTestId('row-multi-toggle');
+    expect(box.getAttribute('aria-pressed')).toBe('false');
+    await fireEvent.click(box);
+    expect(onToggleMulti).toHaveBeenCalledWith(props.index);
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 
   it('shows a thumbnail for public image rows and the kind icon otherwise', () => {

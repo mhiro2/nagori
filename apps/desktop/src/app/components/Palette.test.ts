@@ -513,6 +513,14 @@ describe('Palette', () => {
       expect(selectedIds()).toEqual(['b', 'c']);
     });
 
+    it('adds a row from its checkbox without pasting it', async () => {
+      searchState.results = rangeRows();
+      const { getAllByTestId } = render(Palette);
+      await fireEvent.click(getAllByTestId('row-multi-toggle')[2]!);
+      expect(selectedIds()).toEqual(['c']);
+      expect(confirmSelection).not.toHaveBeenCalled();
+    });
+
     it('does not pick rows hidden behind the expanded preview', async () => {
       followCursor();
       searchState.results = rangeRows();

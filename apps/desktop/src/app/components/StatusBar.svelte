@@ -20,6 +20,9 @@
     loading: boolean;
     errorMessage: string | undefined;
     selectedCount?: number;
+    // Growing the selection last stopped at this many rows (the bulk-action
+    // limit); `undefined` while it did not.
+    selectionLimit?: number | undefined;
     // The results on screen came from the full-history search.
     fullHistory?: boolean;
     bindings?: readonly Binding[];
@@ -45,6 +48,7 @@
     loading,
     errorMessage,
     selectedCount = 0,
+    selectionLimit,
     fullHistory = false,
     bindings,
     enterOpensUrl = false,
@@ -253,6 +257,12 @@
           <span class="multi" data-testid="status-selected-count"
             >{t.status.selectedCount(selectedCount)}</span
           >
+          {#if selectionLimit !== undefined}
+            <span class="dot">·</span>
+            <span data-testid="status-selection-limit"
+              >{t.status.selectionLimit(selectionLimit)}</span
+            >
+          {/if}
         {:else if loading}
           <span>{t.palette.searching}</span>
         {:else}

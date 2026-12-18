@@ -24,6 +24,10 @@ export const ko: Messages = {
     fallback: '(Tauri 런타임이 시작되지 않음) 최근에 복사한 항목이 여기에 표시됩니다.',
     screenshotBadge: '스크린샷',
     selectionLeftList: '선택한 항목이 목록에서 사라져 실행하지 않았습니다. 항목을 다시 선택하세요.',
+    multiSelect: {
+      add: '선택에 추가',
+      remove: '선택 해제',
+    },
     pinnedSection: {
       title: '고정됨',
       history: '기록',
@@ -203,6 +207,7 @@ export const ko: Messages = {
     fullHistorySearch: '전체 기록 검색',
     combinedCopyHint: '복사한 내용은 합쳐서 새 항목으로 저장됩니다',
     clearSelection: '선택 해제',
+    selectionLimit: (n) => `한 번에 최대 ${n.toLocaleString('ko')}개까지 선택할 수 있습니다`,
     selectionCleared: '선택 해제됨',
     autoPasteOff: '자동 붙여넣기 꺼짐 — Accessibility 권한 없음',
     autoPasteOffShort: '⚠ 자동 붙여넣기 꺼짐',
@@ -352,6 +357,9 @@ export const ko: Messages = {
     copyAs: '형식을 선택하여 복사…',
     pin: '고정',
     unpin: '고정 해제',
+    addToSelection: '선택에 추가',
+    removeFromSelection: '선택 해제',
+    clearSelection: '선택 해제',
     actions: '동작…',
     delete: '삭제',
   },

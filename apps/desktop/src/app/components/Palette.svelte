@@ -56,6 +56,7 @@
     clearMultiSelect,
     endKeyboardRange,
     extendMultiSelect,
+    MAX_MULTI_SELECTION,
     multiSelectState,
     rangeSelectMulti,
     selectAllMulti,
@@ -374,6 +375,13 @@
   const clearSelectionFromBar = (): void => {
     clearMultiSelect();
     searchBox?.focus();
+  };
+  // A row's checkbox adds it to the multi-selection or takes it out, never
+  // pasting. Inert while the action menu freezes the list, like the pin button.
+  const handleToggleMulti = (index: number): void => {
+    if (actionsOpen) return;
+    const id = searchState.results[index]?.id;
+    if (id !== undefined) toggleMultiSelect(id);
   };
   const toggleMultiSelectCurrent = (): void => {
     if (actionsOpen) return;
@@ -878,6 +886,7 @@
           onConfirm={handleConfirm}
           onTogglePin={handleTogglePin}
           onContextMenu={handleContextMenu}
+          onToggleMulti={handleToggleMulti}
           canLoadMore={canLoadMoreResults()}
           limitReached={resultLimitReached()}
           paged={resultsPaged()}
@@ -948,6 +957,7 @@
     loading={searchState.loading}
     errorMessage={searchState.errorMessage ?? settingsState.errorMessage}
     selectedCount={multiSelectState.selected.size}
+    selectionLimit={multiSelectState.limitReached ? MAX_MULTI_SELECTION : undefined}
     bindings={paletteBindings}
     enterOpensUrl={previewExpanded && previewEnterOpensUrl}
     onOpenActions={toggleActions}

@@ -5,6 +5,7 @@ import {
   endKeyboardRange,
   extendMultiSelect,
   isMultiSelected,
+  MAX_MULTI_SELECTION,
   multiSelectState,
   rangeSelectMulti,
   reconcileMultiSelect,
@@ -184,5 +185,60 @@ describe('extendMultiSelect', () => {
   it('parks the shift-click anchor on the range anchor', () => {
     extendMultiSelect(ids, 'b', 1);
     expect(multiSelectState.anchor).toBe('b');
+  });
+});
+
+const ids = (count: number): string[] => Array.from({ length: count }, (_, i) => `id-${i}`);
+
+describe('selection limit', () => {
+  it('selects only the first rows when all are more than the limit', () => {
+    const all = ids(MAX_MULTI_SELECTION + 5);
+    selectAllMulti(all);
+    expect(multiSelectState.selected.size).toBe(MAX_MULTI_SELECTION);
+    expect(isMultiSelected('id-0')).toBe(true);
+    expect(isMultiSelected(`id-${MAX_MULTI_SELECTION}`)).toBe(false);
+    expect(multiSelectState.limitReached).toBe(true);
+  });
+
+  it('refuses a toggle past the limit and clears the note once a row is taken out', () => {
+    selectAllMulti(ids(MAX_MULTI_SELECTION));
+    expect(multiSelectState.limitReached).toBe(false);
+    toggleMultiSelect('extra');
+    expect(isMultiSelected('extra')).toBe(false);
+    expect(multiSelectState.limitReached).toBe(true);
+    toggleMultiSelect('id-0');
+    expect(multiSelectState.limitReached).toBe(false);
+    expect(multiSelectState.selected.size).toBe(MAX_MULTI_SELECTION - 1);
+  });
+
+  it('fills a shift-click range from its anchor up to the limit', () => {
+    const all = ids(MAX_MULTI_SELECTION + 10);
+    toggleMultiSelect('id-0');
+    rangeSelectMulti(all, `id-${MAX_MULTI_SELECTION + 9}`);
+    expect(multiSelectState.selected.size).toBe(MAX_MULTI_SELECTION);
+    expect(isMultiSelected(`id-${MAX_MULTI_SELECTION - 1}`)).toBe(true);
+    expect(isMultiSelected(`id-${MAX_MULTI_SELECTION}`)).toBe(false);
+    expect(multiSelectState.limitReached).toBe(true);
+  });
+
+  it('stops a keyboard range at the limit and keeps its head', () => {
+    const all = ids(MAX_MULTI_SELECTION + 2);
+    let head = 'id-0';
+    for (let i = 0; i < MAX_MULTI_SELECTION - 1; i += 1) {
+      head = extendMultiSelect(all, head, 1) ?? head;
+    }
+    expect(multiSelectState.selected.size).toBe(MAX_MULTI_SELECTION);
+    expect(extendMultiSelect(all, head, 1)).toBeUndefined();
+    expect(multiSelectState.limitReached).toBe(true);
+    expect(multiSelectState.selected.size).toBe(MAX_MULTI_SELECTION);
+    // Shrinking back is always allowed.
+    expect(extendMultiSelect(all, head, -1)).toBe(`id-${MAX_MULTI_SELECTION - 2}`);
+    expect(multiSelectState.limitReached).toBe(false);
+  });
+
+  it('clears the note with the selection', () => {
+    selectAllMulti(ids(MAX_MULTI_SELECTION + 1));
+    clearMultiSelect();
+    expect(multiSelectState.limitReached).toBe(false);
   });
 });

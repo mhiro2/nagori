@@ -37,6 +37,12 @@ export type Messages = {
     // Status note when a paste / copy / pin / delete was dropped because the
     // highlighted entry left the list while the action waited for a refresh.
     selectionLeftList: string;
+    // Accessible names of a row's checkbox, which adds the row to the
+    // multi-selection or takes it out.
+    multiSelect: {
+      add: string;
+      remove: string;
+    };
     pinnedSection: {
       title: string;
       history: string;
@@ -265,6 +271,9 @@ export type Messages = {
     combinedCopyHint: string;
     // Selection-bar button that leaves multi-select mode.
     clearSelection: string;
+    // Shown beside the count when growing the selection stopped at the
+    // bulk-action limit.
+    selectionLimit: CountFormatter;
     // Announced when the multi-selection is emptied.
     selectionCleared: string;
     // Compact accessibility indicator surfaced in the palette StatusBar
@@ -464,6 +473,12 @@ export type Messages = {
     copyAs: string;
     pin: string;
     unpin: string;
+    // Adds the right-clicked row to the multi-selection (starting one).
+    addToSelection: string;
+    // Offered instead when the right-clicked row is the whole selection.
+    removeFromSelection: string;
+    // Shown for a right-click on the multi-selection: leaves multi-select.
+    clearSelection: string;
     // Opens the action inspector (quick / AI transforms) for the entry.
     actions: string;
     delete: string;
@@ -877,6 +892,10 @@ export const en: Messages = {
     screenshotBadge: 'Screenshot',
     selectionLeftList:
       'The selected entry left the list, so nothing was done. Choose an entry again.',
+    multiSelect: {
+      add: 'Select',
+      remove: 'Deselect',
+    },
     pinnedSection: {
       title: 'Pinned',
       history: 'History',
@@ -1045,6 +1064,7 @@ export const en: Messages = {
     fullHistorySearch: 'Full-history search',
     combinedCopyHint: 'The copied rows are joined and saved as a new item',
     clearSelection: 'Clear selection',
+    selectionLimit: (n) => `Up to ${n.toLocaleString('en')} entries can be selected at once`,
     selectionCleared: 'Selection cleared',
     autoPasteOff: 'Auto-paste off — Accessibility not granted',
     autoPasteOffShort: '⚠ Auto-paste off',
@@ -1193,6 +1213,9 @@ export const en: Messages = {
     copyAs: 'Copy as…',
     pin: 'Pin',
     unpin: 'Unpin',
+    addToSelection: 'Select',
+    removeFromSelection: 'Deselect',
+    clearSelection: 'Clear selection',
     actions: 'Actions…',
     delete: 'Delete',
   },
