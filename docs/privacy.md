@@ -198,17 +198,20 @@ extension ID is stored, indexed or logged. The skip is audited as
 `capture_skipped` (`password_manager_extension`), and the palette's
 status bar says the last copy came from a password-manager extension.
 
-An extension is covered while the preset — or a rule with the same
-bundle ID — blocks that manager's desktop app. Turning **Block password
-managers** off lets its extension's copies through again, unless a
-rule you added still blocks that desktop app by bundle ID.
+Every listed extension is covered while **Block password managers** is
+on, including LastPass, whose desktop app the preset does not list.
+Turning it off stops this check; a copy that carries a "do not record"
+marker is still skipped. A bundle-ID rule for the 1Password or Bitwarden
+desktop app set outside Settings keeps that manager's extension covered,
+but a pattern in **Apps to exclude** does not.
 
 | Extension (Chrome Web Store ID) | Copy made from | Status |
 |---|---|---|
 | Bitwarden (`nngceckbapebfimnlniiiahkandclblb`) | Extension popup | Skipped (checked on a real device) |
 | 1Password (`aeblfdkhhhdcdjpifhhbdiojplfjncoa`) | Extension popup | Listed, not yet checked on a real device |
-| Either | In-page autofill menu, context menu, extension page in a tab | Not yet checked. A menu drawn inside a web page is tagged with that page's URL, so a copy from it is recorded as a Chrome copy |
-| Either | The manager's web vault (an ordinary web page) | Recorded as a Chrome copy, by design |
+| LastPass (`hdokiejnpimakedhajhdlcegeplioahd`) | Extension popup | Listed, not yet checked on a real device |
+| Any | In-page autofill menu, context menu, extension page in a tab | Not yet checked. A menu drawn inside a web page is tagged with that page's URL, so a copy from it is recorded as a Chrome copy |
+| Any | The manager's web vault (an ordinary web page) | Recorded as a Chrome copy, by design |
 
 Not covered:
 
@@ -225,8 +228,8 @@ Not covered:
 Pages can write the tag too, so it can only add exclusions: a forged tag
 can make nagori skip a copy, never record one it would otherwise skip.
 Where a copy is not covered, pause capture from the tray or settings
-before copying a secret, or copy it from the manager's desktop app,
-which the preset blocks.
+before copying a secret. For 1Password or Bitwarden you can also copy it
+from the desktop app, which the preset blocks.
 
 ### Apps to exclude (free-text substring, default empty)
 

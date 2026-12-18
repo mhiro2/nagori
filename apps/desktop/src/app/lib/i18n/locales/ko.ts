@@ -520,7 +520,7 @@ export const ko: Messages = {
         '“API 키·개인 키 등”이 “그대로 저장”으로 설정되어 있어, 끄면 API 키 등이 평문으로 저장됩니다. DB는 암호화되지 않아 디스크와 백업에서 원문을 복원할 수 있습니다.',
       appDenylistPasswordManagers: '비밀번호 관리자 차단',
       appDenylistPasswordManagersHelp:
-        '번들 프리셋(1Password, Bitwarden, KeePassXC, Apple Passwords)에서의 복사를 정확한 앱 식별자로 차단합니다. 프리셋 내용은 고정되어 편집할 수 없습니다. 비밀번호 관리자에서 클립보드로 붙여넣을 일이 없다면 켜둔 채로 두는 것을 권장합니다. macOS에서는 브라우저가 출처를 식별할 수 있으면 1Password와 Bitwarden Chrome 확장 프로그램에서의 복사도 차단합니다.',
+        '번들 프리셋(1Password, Bitwarden, KeePassXC, Apple Passwords)에서의 복사를 정확한 앱 식별자로 차단합니다. 프리셋 내용은 고정되어 편집할 수 없습니다. 비밀번호 관리자에서 클립보드로 붙여넣을 일이 없다면 켜둔 채로 두는 것을 권장합니다. macOS에서는 브라우저가 출처를 식별할 수 있으면 1Password, Bitwarden, LastPass Chrome 확장 프로그램에서의 복사도 차단합니다.',
       appDenylistPresetLoading: '비밀번호 관리자 목록을 불러오는 중…',
       appDenylistPresetFailed:
         '비밀번호 관리자 목록을 불러오지 못해 아직 이 보호 기능을 켤 수 없습니다.',

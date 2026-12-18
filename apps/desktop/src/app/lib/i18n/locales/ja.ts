@@ -525,7 +525,7 @@ export const ja: Messages = {
         '「API キー・秘密鍵など」が「そのまま保存」のため、オフにすると API キーなどが平文で保存されます。DB は暗号化されておらず、ディスクやバックアップから原文を取り出せる状態になります。',
       appDenylistPasswordManagers: 'パスワードマネージャをブロック',
       appDenylistPasswordManagersHelp:
-        '同梱プリセット（1Password / Bitwarden / KeePassXC / Apple Passwords）からのコピーを正確なアプリ識別子で除外します。プリセットの内容は固定で編集できません。クリップボード経由でこれらから貼り付ける必要がない限り、有効のままにしておくことを推奨します。macOS では、1Password と Bitwarden の Chrome 拡張からのコピーも、コピー元を識別できる場合に除外します。',
+        '同梱プリセット（1Password / Bitwarden / KeePassXC / Apple Passwords）からのコピーを正確なアプリ識別子で除外します。プリセットの内容は固定で編集できません。クリップボード経由でこれらから貼り付ける必要がない限り、有効のままにしておくことを推奨します。macOS では、1Password・Bitwarden・LastPass の Chrome 拡張からのコピーも、コピー元を識別できる場合に除外します。',
       appDenylistPresetLoading: 'パスワードマネージャーの一覧を読み込んでいます…',
       appDenylistPresetFailed:
         'パスワードマネージャーの一覧を読み込めなかったため、この保護をまだオンにできません。',

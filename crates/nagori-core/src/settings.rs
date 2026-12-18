@@ -309,9 +309,10 @@ pub struct PasswordManagerExtension {
     pub extension_id: &'static str,
     pub label: &'static str,
     /// macOS bundle IDs of the same manager's desktop app in
-    /// [`PASSWORD_MANAGER_PRESET`]. The extension is excluded while the
-    /// source-app denylist blocks any of them, so switching the preset (or
-    /// that one app) off lets the extension's copies through again.
+    /// [`PASSWORD_MANAGER_PRESET`], empty when the preset carries none.
+    /// Besides the preset itself, a rule that blocks any of them by bundle ID
+    /// keeps the extension excluded (see
+    /// [`AppSettings::excluded_browser_extensions`]).
     pub desktop_bundle_ids: &'static [&'static str],
 }
 
@@ -336,6 +337,13 @@ pub const PASSWORD_MANAGER_EXTENSIONS: &[PasswordManagerExtension] = &[
         extension_id: "nngceckbapebfimnlniiiahkandclblb",
         label: "Bitwarden",
         desktop_bundle_ids: &["com.bitwarden.desktop"],
+    },
+    PasswordManagerExtension {
+        extension_id: "hdokiejnpimakedhajhdlcegeplioahd",
+        label: "LastPass",
+        // The preset carries no LastPass desktop app, so only the preset
+        // toggle itself covers this extension.
+        desktop_bundle_ids: &[],
     },
 ];
 
@@ -852,26 +860,43 @@ impl AppSettings {
     /// Extension IDs from [`PASSWORD_MANAGER_EXTENSIONS`] whose copies the
     /// clipboard reader should skip, given the current source-app denylist.
     ///
-    /// An extension is listed while the denylist blocks its manager's macOS
-    /// desktop app by bundle ID — the bundled preset, or a rule the user typed
-    /// with the same identifier. Pattern rules do not count: their substring
-    /// match was written against app names, not against this list.
+    /// Every extension is listed while the password-manager preset is on —
+    /// the denylist holds any rule stamped [`RuleSource::Preset`], which is
+    /// how the Settings toggle reads it. The test is deliberately not "the
+    /// denylist holds this manager's preset rule": a saved denylist keeps the
+    /// preset rules of the build that saved it, and some listed managers have
+    /// no desktop rule in the preset at all.
+    ///
+    /// With the preset off, an extension stays listed while another rule
+    /// blocks its manager's macOS desktop app by bundle ID. Pattern rules do
+    /// not count: their substring match was written against app names, not
+    /// against this list.
     #[must_use]
     pub fn excluded_browser_extensions(&self) -> Vec<&'static str> {
+        let preset_on = self.app_denylist.iter().any(|rule| {
+            matches!(
+                rule,
+                AppDenyRule::SourceApp {
+                    source: RuleSource::Preset,
+                    ..
+                }
+            )
+        });
         PASSWORD_MANAGER_EXTENSIONS
             .iter()
             .filter(|ext| {
-                self.app_denylist.iter().any(|rule| match rule {
-                    AppDenyRule::SourceApp {
-                        kind: SourceAppIdKind::MacosBundleId,
-                        value,
-                        ..
-                    } => ext
-                        .desktop_bundle_ids
-                        .iter()
-                        .any(|id| id.eq_ignore_ascii_case(value.trim())),
-                    _ => false,
-                })
+                preset_on
+                    || self.app_denylist.iter().any(|rule| match rule {
+                        AppDenyRule::SourceApp {
+                            kind: SourceAppIdKind::MacosBundleId,
+                            value,
+                            ..
+                        } => ext
+                            .desktop_bundle_ids
+                            .iter()
+                            .any(|id| id.eq_ignore_ascii_case(value.trim())),
+                        _ => false,
+                    })
             })
             .map(|ext| ext.extension_id)
             .collect()
@@ -1444,9 +1469,9 @@ mod tests {
             settings.excluded_browser_extensions(),
             vec!["nngceckbapebfimnlniiiahkandclblb"]
         );
-        // Any of 1Password's bundle IDs covers its extension.
+        // Any of a manager's bundle IDs covers its extension.
         let settings = AppSettings {
-            app_denylist: vec![rule("com.agilebits.onepassword7", RuleSource::Preset)],
+            app_denylist: vec![rule("com.agilebits.onepassword7", RuleSource::Manual)],
             ..AppSettings::default()
         };
         assert_eq!(
@@ -1456,17 +1481,54 @@ mod tests {
     }
 
     #[test]
+    fn any_preset_rule_covers_every_extension() {
+        // A denylist saved by an older build may hold only some preset rules,
+        // and LastPass has no desktop rule in the preset at all.
+        let settings = AppSettings {
+            app_denylist: vec![AppDenyRule::SourceApp {
+                kind: SourceAppIdKind::MacosBundleId,
+                value: "com.bitwarden.desktop".to_owned(),
+                label: Some("Bitwarden".to_owned()),
+                source: RuleSource::Preset,
+            }],
+            ..AppSettings::default()
+        };
+        let known: Vec<_> = PASSWORD_MANAGER_EXTENSIONS
+            .iter()
+            .map(|ext| ext.extension_id)
+            .collect();
+        assert_eq!(settings.excluded_browser_extensions(), known);
+    }
+
+    #[test]
+    fn every_extension_names_desktop_apps_the_preset_carries() {
+        for ext in PASSWORD_MANAGER_EXTENSIONS {
+            for id in ext.desktop_bundle_ids {
+                assert!(
+                    PASSWORD_MANAGER_PRESET.iter().any(|entry| {
+                        entry.kind == SourceAppIdKind::MacosBundleId && entry.value == *id
+                    }),
+                    "{} names {id}, which the preset does not carry",
+                    ext.label
+                );
+            }
+        }
+    }
+
+    #[test]
     fn pattern_and_other_platform_rules_do_not_exclude_extensions() {
         let settings = AppSettings {
             app_denylist: vec![
                 AppDenyRule::Pattern {
                     value: "bitwarden".to_owned(),
                 },
+                // Typed by hand: any preset-stamped rule would mean the
+                // preset is on, which covers every extension.
                 AppDenyRule::SourceApp {
                     kind: SourceAppIdKind::WindowsExeName,
                     value: "1password".to_owned(),
                     label: None,
-                    source: RuleSource::Preset,
+                    source: RuleSource::Manual,
                 },
                 AppDenyRule::SourceApp {
                     kind: SourceAppIdKind::MacosBundleId,

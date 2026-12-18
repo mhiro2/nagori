@@ -1443,7 +1443,7 @@ export const en: Messages = {
         'API keys and similar are set to Store as is, so secrets will then be stored in plain text. The database is not encrypted, so they can be recovered from disk and from backups.',
       appDenylistPasswordManagers: 'Block password managers',
       appDenylistPasswordManagersHelp:
-        'Drops captures from bundled password managers (1Password, Bitwarden, KeePassXC, Apple Passwords) by exact app identifier. The preset is fixed; recommended on unless you actively copy from a password manager via the clipboard. On macOS, copies from the 1Password and Bitwarden Chrome extensions are also dropped when the browser identifies them as the source.',
+        'Drops captures from bundled password managers (1Password, Bitwarden, KeePassXC, Apple Passwords) by exact app identifier. The preset is fixed; recommended on unless you actively copy from a password manager via the clipboard. On macOS, copies from the 1Password, Bitwarden, and LastPass Chrome extensions are also dropped when the browser identifies them as the source.',
       appDenylistPresetLoading: 'Loading the password manager list…',
       appDenylistPresetFailed:
         "Couldn't load the password manager list, so this protection can't be turned on yet.",

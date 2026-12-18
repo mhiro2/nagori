@@ -546,7 +546,7 @@ export const de: Messages = {
         'Da API-Schlüssel u. Ä. auf „Unverändert speichern“ stehen, werden Geheimnisse dann im Klartext gespeichert. Die Datenbank ist unverschlüsselt; sie sind von der Festplatte und aus Backups rekonstruierbar.',
       appDenylistPasswordManagers: 'Passwortmanager blockieren',
       appDenylistPasswordManagersHelp:
-        'Verwirft Erfassungen aus den mitgelieferten Passwortmanagern (1Password, Bitwarden, KeePassXC, Apple Passwords) anhand exakter App-Identifier. Die Preset-Einträge sind fest und nicht editierbar. Empfohlen — lass die Option an, sofern du nicht aktiv aus einem Passwortmanager über die Zwischenablage einfügen musst. Unter macOS werden auch Kopien aus den Chrome-Erweiterungen von 1Password und Bitwarden verworfen, wenn der Browser sie als Quelle ausweist.',
+        'Verwirft Erfassungen aus den mitgelieferten Passwortmanagern (1Password, Bitwarden, KeePassXC, Apple Passwords) anhand exakter App-Identifier. Die Preset-Einträge sind fest und nicht editierbar. Empfohlen — lass die Option an, sofern du nicht aktiv aus einem Passwortmanager über die Zwischenablage einfügen musst. Unter macOS werden auch Kopien aus den Chrome-Erweiterungen von 1Password, Bitwarden und LastPass verworfen, wenn der Browser sie als Quelle ausweist.',
       appDenylistPresetLoading: 'Liste der Passwort-Manager wird geladen …',
       appDenylistPresetFailed:
         'Die Liste der Passwort-Manager konnte nicht geladen werden, daher lässt sich dieser Schutz noch nicht einschalten.',

@@ -325,9 +325,11 @@ Notes (`crates/nagori-daemon/src/capture_loop.rs`,
   factory.
 - Password-manager browser extensions are excluded in the reader, before
   the body read, because their copies come from the browser's bundle ID.
-  `AppSettings::excluded_browser_extensions` lists the
-  `PASSWORD_MANAGER_EXTENSIONS` whose desktop app the denylist blocks by
-  bundle ID, and the capture loop hands that list to
+  `AppSettings::excluded_browser_extensions` lists every
+  `PASSWORD_MANAGER_EXTENSIONS` entry while the denylist holds any preset
+  rule (a saved denylist keeps an older build's preset rules, and LastPass
+  has no desktop rule in the preset), and otherwise those whose desktop app
+  a rule blocks by bundle ID; the capture loop hands that list to
   `ClipboardReader::set_excluded_browser_extensions` at construction and
   on every `update_settings`. The macOS adapter checks it in the same two
   probes as the owner markers, after them: it reads only the
