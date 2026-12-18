@@ -1,14 +1,16 @@
 import type { AppSettings } from './types';
 
-export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+// A successful save is silent: the header shows `saving` only for a save that
+// takes noticeably long, and `error` until a later save succeeds.
+export type SaveStatus = 'idle' | 'saving' | 'error';
 
 export type SettingsSaveControllerOptions = {
   buildSnapshot: () => AppSettings;
   updateSettings: (snapshot: AppSettings) => Promise<unknown>;
   describeError: (err: unknown) => string;
-  // How long the "Saved" pill lingers after a successful round-trip
-  // before the header collapses back to `idle`.
-  savedHoldMs?: number;
+  // How long a save may run before the header says "Saving…". Quick saves
+  // finish before it and never flash a status.
+  savingNoticeDelayMs?: number;
   // Cool-down between automatic retries after a failed save. Without this
   // a transient backend hiccup would strand the failed snapshot until the
   // next edit or unmount.
@@ -19,7 +21,7 @@ export type SettingsSaveControllerOptions = {
   onSaveSuccess?: () => void;
 };
 
-const DEFAULT_SAVED_HOLD_MS = 1500;
+const DEFAULT_SAVING_NOTICE_DELAY_MS = 600;
 const DEFAULT_RETRY_DELAY_MS = 5000;
 
 /**
@@ -49,7 +51,7 @@ export class SettingsSaveController {
   // actually reaches disk.
   #externalMergeDuringInflight = false;
   #pendingTimer: ReturnType<typeof setTimeout> | null = null;
-  #savedTimer: ReturnType<typeof setTimeout> | null = null;
+  #savingTimer: ReturnType<typeof setTimeout> | null = null;
   #retryTimer: ReturnType<typeof setTimeout> | null = null;
   // The exact JSON payload that failed, captured at the moment of
   // failure. The retry re-sends this verbatim instead of re-reading
@@ -66,11 +68,11 @@ export class SettingsSaveController {
   // retry / unmount flush can re-send the payload the backend rejected.
   #lastPersistedJson = '';
 
-  readonly #savedHoldMs: number;
+  readonly #savingNoticeDelayMs: number;
   readonly #retryDelayMs: number;
 
   constructor(private readonly opts: SettingsSaveControllerOptions) {
-    this.#savedHoldMs = opts.savedHoldMs ?? DEFAULT_SAVED_HOLD_MS;
+    this.#savingNoticeDelayMs = opts.savingNoticeDelayMs ?? DEFAULT_SAVING_NOTICE_DELAY_MS;
     this.#retryDelayMs = opts.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
   }
 
@@ -196,17 +198,27 @@ export class SettingsSaveController {
     // live `$state` proxy so a follow-up edit while `updateSettings`
     // is in flight can't mutate the snapshot mid-call.
     const snapshotJson = overrideJson ?? JSON.stringify(this.opts.buildSnapshot());
-    if (snapshotJson === this.#lastSentJson) return;
+    if (snapshotJson === this.#lastSentJson) {
+      // Nothing new to send — a queued follow-up whose edit was undone, say.
+      // The save before it has settled, so a slow-save notice it left goes.
+      this.#clearSavingTimer();
+      if (this.saveStatus === 'saving') this.saveStatus = 'idle';
+      return;
+    }
     const snapshot: AppSettings = JSON.parse(snapshotJson);
     // Record the send *before* awaiting so a follow-up commit during
     // the in-flight window can short-circuit if it ends up emitting the
     // same payload.
     this.#lastSentJson = snapshotJson;
 
-    this.saveStatus = 'saving';
-    if (this.#savedTimer !== null) {
-      clearTimeout(this.#savedTimer);
-      this.#savedTimer = null;
+    // A failure stays on screen until a save succeeds, so only arm the slow-
+    // save notice while no error is showing. A notice already armed by an
+    // earlier save of this burst keeps its original deadline.
+    if (this.saveStatus !== 'error' && this.#savingTimer === null) {
+      this.#savingTimer = setTimeout(() => {
+        this.#savingTimer = null;
+        if (this.#inflight !== null && this.saveStatus === 'idle') this.saveStatus = 'saving';
+      }, this.#savingNoticeDelayMs);
     }
 
     this.#inflight = (async () => {
@@ -224,18 +236,16 @@ export class SettingsSaveController {
           this.#lastPersistedJson = snapshotJson;
         }
         if (this.#destroyed) return;
-        // If another edit was already queued while we were in flight
-        // skip the "Saved" pill — the next commit will flip the header
-        // back to "Saving…" within the same tick anyway.
+        // A landed save clears any failure at once. If another edit was
+        // queued while we were in flight, a slow-save notice stays until
+        // that follow-up settles.
+        this.saveError = undefined;
+        if (this.saveStatus === 'error') this.saveStatus = 'idle';
         if (!this.#queued) {
-          this.saveStatus = 'saved';
-          this.saveError = undefined;
-          this.opts.onSaveSuccess?.();
-          this.#savedTimer = setTimeout(() => {
-            this.#savedTimer = null;
-            if (this.saveStatus === 'saved') this.saveStatus = 'idle';
-          }, this.#savedHoldMs);
+          this.#clearSavingTimer();
+          this.saveStatus = 'idle';
         }
+        this.opts.onSaveSuccess?.();
         // A retry timer left over from an earlier failure is now moot —
         // the most recent snapshot has landed.
         this.clearRetryTimer();
@@ -255,6 +265,7 @@ export class SettingsSaveController {
         // only when it doesn't.
         this.#lastSentJson = this.#lastPersistedJson;
         if (this.#destroyed) return;
+        this.#clearSavingTimer();
         this.saveStatus = 'error';
         this.saveError = this.opts.describeError(err);
         if (this.#externalMergeDuringInflight) {
@@ -329,11 +340,15 @@ export class SettingsSaveController {
       clearTimeout(this.#pendingTimer);
       this.#pendingTimer = null;
     }
-    if (this.#savedTimer !== null) {
-      clearTimeout(this.#savedTimer);
-      this.#savedTimer = null;
-    }
+    this.#clearSavingTimer();
     this.clearRetryTimer();
+  }
+
+  #clearSavingTimer(): void {
+    if (this.#savingTimer !== null) {
+      clearTimeout(this.#savingTimer);
+      this.#savingTimer = null;
+    }
   }
 
   /**

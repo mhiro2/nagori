@@ -307,10 +307,7 @@ async fn ai_action_blocked_when_input_exceeds_max_bytes() {
     // A body over the per-action byte cap is refused rather than truncated.
     let (runtime, _) = runtime_with_mock_ai();
     runtime
-        .save_settings(ai_enabled_settings(AppSettings {
-            max_entry_size_bytes: 256 * 1024,
-            ..AppSettings::default()
-        }))
+        .save_settings(ai_enabled_settings(AppSettings::default()))
         .await
         .expect("save settings");
     let large = "a".repeat(65 * 1024);

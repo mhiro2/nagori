@@ -54,6 +54,11 @@ const { handlers, readyState, AI_EVENTS } = vi.hoisted(
   }),
 );
 
+// The fill form refuses text past the fixed entry ceiling; tests shrink it so
+// they need no megabyte fixtures.
+const limits = vi.hoisted(() => ({ MAX_TEXT_ENTRY_SIZE_BYTES: 512 * 1024 }));
+vi.mock('../lib/limits', () => limits);
+
 vi.mock('../lib/tauri', () => ({
   isTauri: vi.fn(() => true),
   TAURI_EVENTS: AI_EVENTS,
@@ -108,7 +113,6 @@ import {
   getAiAvailability,
   getEditableEntryText,
   getEntryLabel,
-  getSettings,
   pasteTextFromPalette,
   recognizeImageText,
   runQuickAction,
@@ -600,14 +604,8 @@ describe('ActionInspector', () => {
   });
 
   describe('filling in a named pin', () => {
-    beforeEach(() => {
-      vi.mocked(getSettings).mockResolvedValue({ maxEntrySizeBytes: 512 * 1024 } as Awaited<
-        ReturnType<typeof getSettings>
-      >);
-    });
-
     afterEach(() => {
-      settingsState.settings = undefined;
+      limits.MAX_TEXT_ENTRY_SIZE_BYTES = 512 * 1024;
     });
 
     it('asks once per field and opens the filled text as a one-off output', async () => {
@@ -704,9 +702,7 @@ describe('ActionInspector', () => {
 
     it('refuses a filled text larger than the entry size limit', async () => {
       const user = userEvent.setup();
-      settingsState.settings = { maxEntrySizeBytes: 16 } as unknown as NonNullable<
-        typeof settingsState.settings
-      >;
+      limits.MAX_TEXT_ENTRY_SIZE_BYTES = 16;
       vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
       const { getByTestId, queryByTestId, getByRole } = render(ActionInspector, {
         props: { open: true, target: namedPin(), onClose: () => {} },
@@ -720,9 +716,7 @@ describe('ActionInspector', () => {
 
     it('keeps an edited fill within the size limit on copy and paste', async () => {
       const user = userEvent.setup();
-      settingsState.settings = { maxEntrySizeBytes: 16 } as unknown as NonNullable<
-        typeof settingsState.settings
-      >;
+      limits.MAX_TEXT_ENTRY_SIZE_BYTES = 16;
       vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
       const { getByTestId, getByRole, getAllByRole } = render(ActionInspector, {
         props: { open: true, target: namedPin(), onClose: () => {} },
@@ -763,27 +757,6 @@ describe('ActionInspector', () => {
       );
     });
 
-    it('reads the size limit when this window has not loaded settings, and fails closed', async () => {
-      const user = userEvent.setup();
-      vi.mocked(getSettings).mockResolvedValueOnce({ maxEntrySizeBytes: 8 } as Awaited<
-        ReturnType<typeof getSettings>
-      >);
-      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
-      const { getByTestId, getByRole, queryByTestId } = render(ActionInspector, {
-        props: { open: true, target: namedPin(), onClose: () => {} },
-      });
-      await user.click(getByTestId('entry-fill-template'));
-      await user.type(getByTestId('template-field'), 'Ada Lovelace');
-      await user.click(getByTestId('template-fill-submit'));
-      expect(getByRole('alert').textContent).toContain('size limit');
-
-      await user.click(getByRole('button', { name: 'Cancel' }));
-      vi.mocked(getSettings).mockRejectedValueOnce(new Error('settings unavailable'));
-      await user.click(getByTestId('entry-fill-template'));
-      expect(queryByTestId('template-fill-form')).toBeNull();
-      expect(getByRole('alert').textContent).toContain('settings unavailable');
-    });
-
     it('refuses a pin with more fields than the form offers', async () => {
       const user = userEvent.setup();
       const text = Array.from({ length: 40 }, (_, index) => `{{f${index}}}`).join(' ');
@@ -820,9 +793,7 @@ describe('ActionInspector', () => {
 
     it('keeps the cut text in the editor when the copy fails or is refused', async () => {
       const user = userEvent.setup();
-      settingsState.settings = { maxEntrySizeBytes: 16 } as unknown as NonNullable<
-        typeof settingsState.settings
-      >;
+      limits.MAX_TEXT_ENTRY_SIZE_BYTES = 16;
       vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}!');
       const { getByTestId } = render(ActionInspector, {
         props: { open: true, target: namedPin(), onClose: () => {} },
@@ -894,9 +865,7 @@ describe('ActionInspector', () => {
 
     it('accepts a whitespace-only value and clears a stale size error on input', async () => {
       const user = userEvent.setup();
-      settingsState.settings = { maxEntrySizeBytes: 16 } as unknown as NonNullable<
-        typeof settingsState.settings
-      >;
+      limits.MAX_TEXT_ENTRY_SIZE_BYTES = 16;
       vi.mocked(getEditableEntryText).mockResolvedValue('a{{sep}}b');
       const { getByTestId, queryByRole } = render(ActionInspector, {
         props: { open: true, target: namedPin(), onClose: () => {} },

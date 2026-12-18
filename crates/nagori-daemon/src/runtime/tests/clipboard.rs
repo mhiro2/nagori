@@ -15,11 +15,11 @@ use super::{
 
 #[tokio::test]
 async fn add_text_refuses_text_that_would_not_fit_the_transport_once_escaped() {
-    // Inside `max_entry_size_bytes` in raw bytes, six times that on the wire.
+    // Inside `MAX_ENTRY_SIZE_BYTES` in raw bytes, six times that on the wire.
     // Storing it would leave a row the CLI and the desktop could never fetch.
     let (runtime, _) = runtime_with_memory_clipboard();
     let text = "\u{1}".repeat(200_000);
-    assert!(text.len() < nagori_core::AppSettings::default().max_entry_size_bytes);
+    assert!(text.len() < nagori_core::MAX_ENTRY_SIZE_BYTES);
 
     let err = runtime
         .add_text(text)
@@ -641,20 +641,10 @@ async fn preview_entries_combined_cuts_a_long_join() {
 #[tokio::test]
 async fn preview_entries_combined_flags_a_join_over_the_entry_limit() {
     let (runtime, _clipboard) = runtime_with_memory_clipboard();
-    runtime
-        .store()
-        .save_settings(AppSettings {
-            max_entry_size_bytes: 6_000,
-            ..AppSettings::default()
-        })
-        .await
-        .expect("save settings");
-    let first = runtime
-        .add_text("a".repeat(3_000))
-        .await
-        .expect("add first");
+    let half = nagori_core::MAX_ENTRY_SIZE_BYTES / 2;
+    let first = runtime.add_text("a".repeat(half)).await.expect("add first");
     let second = runtime
-        .add_text("b".repeat(3_000))
+        .add_text("b".repeat(half))
         .await
         .expect("add second");
 
@@ -818,21 +808,17 @@ async fn preview_entries_combined_shows_a_long_sensitive_join_past_the_list_exce
 
 #[tokio::test]
 async fn copy_entries_combined_refuses_over_budget_without_touching_db_or_clipboard() {
-    // The join is admitted against `max_entry_size_bytes` while the buffer is
+    // The join is admitted against `MAX_ENTRY_SIZE_BYTES` while the buffer is
     // being built, so an over-budget selection fails before anything is
     // stored or published — the previous shape read every body, joined them,
     // and only then hit the same limit.
     let (runtime, clipboard) = runtime_with_memory_clipboard();
-    runtime
-        .store()
-        .save_settings(AppSettings {
-            max_entry_size_bytes: 32,
-            ..AppSettings::default()
-        })
+    let half = nagori_core::MAX_ENTRY_SIZE_BYTES / 2;
+    let first = runtime.add_text("a".repeat(half)).await.expect("add first");
+    let second = runtime
+        .add_text("b".repeat(half))
         .await
-        .expect("save settings");
-    let first = runtime.add_text("a".repeat(20)).await.expect("add first");
-    let second = runtime.add_text("b".repeat(20)).await.expect("add second");
+        .expect("add second");
     let before = runtime.list_recent(100).await.expect("list recent").len();
 
     let err = runtime

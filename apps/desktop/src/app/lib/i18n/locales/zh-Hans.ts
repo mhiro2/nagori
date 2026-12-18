@@ -380,8 +380,7 @@ export const zhHans: Messages = {
     backToPalette: '返回面板',
     loading: '加载中…',
     statusSaving: '保存中…',
-    statusSaved: '已保存',
-    statusError: '保存失败：{error}',
+    statusError: '更改未保存（{error}）',
     tauriRequired: '保存设置需要 Tauri 运行时。',
     moreInfo: '了解详情',
     unitMib: 'MiB',
@@ -411,7 +410,7 @@ export const zhHans: Messages = {
       openPaletteSection: '打开面板',
     },
     advanced: {
-      limitsSection: '单项大小与粘贴',
+      pasteSection: '粘贴',
     },
     ai: {
       enabled: '启用 AI 操作',
@@ -470,10 +469,6 @@ export const zhHans: Messages = {
       maxTotalBytes: '总存储上限',
       maxTotalBytesPlaceholder: '0 = 无限制',
       maxTotalBytesHelp: '固定条目不计入此上限，也不会因此被删除。',
-      maxBytes: '单项最大大小',
-      maxImageBytes: '单张图片最大大小',
-      maxImageBytesHelp:
-        '图片与文本上限分开保存，因此较大的截图也会被记录。数值越大，捕获时占用的内存越多。',
       pasteDelayMs: '粘贴延迟（ms）',
     },
     privacy: {

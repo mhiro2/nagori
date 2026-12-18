@@ -779,7 +779,7 @@ async fn copy_entry_while_palette_open(
 ///
 /// The admission rules — duplicate ids collapsed, the selection capped at
 /// `nagori_core::MAX_COMBINED_COPY_ENTRIES`, the join refused once it would
-/// exceed `max_entry_size_bytes`, image / file-list and non-`Public`/`Unknown`
+/// exceed `MAX_ENTRY_SIZE_BYTES`, image / file-list and non-`Public`/`Unknown`
 /// rows skipped — live in `NagoriRuntime::copy_entries_combined` so the join is
 /// bounded before any body is read. Every id is parsed up front, so a malformed
 /// one fails the whole call without half-copying the selection.

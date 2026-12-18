@@ -1,18 +1,20 @@
 //! Wire and storage size ceilings shared across crates.
 //!
 //! The IPC newline-delimited JSON transport refuses lines larger than
-//! [`MAX_IPC_BYTES`]. Any clipboard entry that the user can configure to be
-//! captured (`max_entry_size_bytes`) has to fit into the same envelope after
-//! JSON escaping, otherwise the desktop / CLI surfaces silently fail to load
-//! it back. To keep the two consistent we expose the IPC ceiling here and use
-//! it as the upper bound for `max_entry_size_bytes`, leaving headroom for the
-//! envelope (token, request kind, JSON quoting, etc).
+//! [`MAX_IPC_BYTES`]. Any text entry that is captured has to fit into the same
+//! envelope after JSON escaping, otherwise the desktop / CLI surfaces silently
+//! fail to load it back. To keep the two consistent we expose the IPC ceiling
+//! here and derive the fixed text-entry ceiling [`MAX_ENTRY_SIZE_BYTES`] from
+//! it, leaving headroom for the envelope (token, request kind, JSON quoting,
+//! etc). Entry sizes are not user settings: users bound the history as a
+//! whole (count, age, total bytes) instead.
 
 /// Maximum size of a single IPC line (request or response) in bytes. Lines
 /// larger than this are rejected by both ends of the transport.
 pub const MAX_IPC_BYTES: usize = 1024 * 1024;
 
-/// Upper bound for the user-tunable `max_entry_size_bytes` setting.
+/// Largest text entry (plain / html / rtf / file-URL list, summed) that is
+/// captured or stored.
 ///
 /// Set to ~75% of [`MAX_IPC_BYTES`], leaving room for typical JSON escaping
 /// (~1.1× for ASCII text) and the envelope overhead. Escape-dense text can
@@ -26,7 +28,7 @@ pub const MAX_ENTRY_SIZE_BYTES: usize = (MAX_IPC_BYTES * 3) / 4;
 /// join.
 ///
 /// The joined text is a single clipboard entry, so it is already bounded by
-/// `max_entry_size_bytes`. This cap bounds the *work* instead: without it a
+/// [`MAX_ENTRY_SIZE_BYTES`]. This cap bounds the *work* instead: without it a
 /// selection of N entries makes the daemon read N full bodies out of storage
 /// before discovering that the join cannot fit, so a large multi-selection of
 /// maximum-size entries would allocate hundreds of megabytes only to fail. 100
@@ -37,7 +39,7 @@ pub const MAX_COMBINED_COPY_ENTRIES: usize = 100;
 /// Hard cap on decoded image pixel count for clipboard image captures and
 /// copy-back.
 ///
-/// `max_entry_size_bytes` only inspects the encoded bytes on the wire, but
+/// The entry-size ceilings only inspect the encoded bytes on the wire, but
 /// encoded formats like PNG / JPEG / WebP can advertise huge dimensions in
 /// a tiny payload (a few-KB PNG can decode to a 16 GB RGBA buffer). Capping
 /// the decoded pixel count is the only defence against that asymmetry, and
@@ -51,23 +53,18 @@ pub const MAX_COMBINED_COPY_ENTRIES: usize = 100;
 /// crash the daemon.
 pub const MAX_DECODED_IMAGE_PIXELS: u64 = 64 * 1024 * 1024;
 
-/// Upper bound for the user-tunable `max_image_entry_size_bytes` setting.
+/// Largest image entry that is captured or stored.
 ///
 /// Deliberately *not* tied to [`MAX_IPC_BYTES`] the way [`MAX_ENTRY_SIZE_BYTES`]
 /// is: image payloads never cross the IPC line as inline JSON. The desktop
 /// streams them through the `nagori-image://` custom scheme straight to the
 /// `WebView`, copy-back reads the `SQLite` BLOB in-process, and the image
-/// `EntryDto` carries only a `mime`/`byte_count` summary — so the only ceilings
-/// that bound an image are decode safety ([`MAX_DECODED_IMAGE_PIXELS`], 64 MP →
-/// 256 MB RGBA) and the per-representation storage budget, both enforced
-/// independently of this value.
-///
-/// 64 MiB sits comfortably under those while accepting any screenshot a decode
-/// can survive. Raising the user setting toward this ceiling is an
-/// expert / high-memory choice — raw TIFF/DIB, the decoded RGBA buffer, and the
-/// re-encoded PNG can all coexist for one clip — so the shipped default sits
-/// far lower (see `settings::default_max_image_entry_size_bytes`).
-pub const MAX_IMAGE_ENTRY_SIZE_BYTES: usize = 64 * 1024 * 1024;
+/// `EntryDto` carries only a `mime`/`byte_count` summary — so what bounds an
+/// image is decode safety ([`MAX_DECODED_IMAGE_PIXELS`], 64 MP → 256 MB RGBA)
+/// and memory: raw TIFF/DIB, the decoded RGBA buffer, and the re-encoded PNG
+/// can all coexist for one clip. 16 MiB covers an 8K screenshot's encoded PNG
+/// while keeping that peak modest.
+pub const MAX_IMAGE_ENTRY_SIZE_BYTES: usize = 16 * 1024 * 1024;
 
 /// Per-content-kind byte budgets applied while reading the clipboard and while
 /// trimming an entry's stored representation set.
@@ -118,6 +115,11 @@ impl ReadBudget {
         self.text_bytes.saturating_add(self.image_bytes)
     }
 }
+
+/// The budgets every capture is read and trimmed against: the fixed text and
+/// image entry ceilings.
+pub const CAPTURE_READ_BUDGET: ReadBudget =
+    ReadBudget::new(MAX_ENTRY_SIZE_BYTES, MAX_IMAGE_ENTRY_SIZE_BYTES);
 
 /// Bytes reserved inside an IPC line for everything that is not entry text:
 /// the response envelope (`{"Entries":[…]}`), the protocol token, and the

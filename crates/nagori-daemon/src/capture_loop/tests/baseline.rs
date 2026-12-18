@@ -1,6 +1,8 @@
 use super::super::*;
 use super::loop_for;
 
+use nagori_core::MAX_ENTRY_SIZE_BYTES;
+
 use nagori_platform::{ClipboardWriter, MemoryClipboard};
 use nagori_storage::SqliteStore;
 
@@ -148,56 +150,6 @@ async fn pristine_baseline_skips_pre_launch_clip_over_hard_limit() {
         .expect("post-launch clip should be inserted");
     let stored = store.get(id).await.unwrap().expect("stored row");
     assert_eq!(stored.plain_text(), Some("small"));
-}
-
-#[tokio::test]
-async fn pristine_baseline_hashes_clip_over_setting_but_under_hard_limit() {
-    // A pre-launch clip larger than the *current* `max_entry_size_bytes` but
-    // within the hard limit must still have its dedup hash anchored at the
-    // baseline. Otherwise, raising the setting above the clip's size and then
-    // hitting a wake-gap resync would re-capture the pre-launch clip instead
-    // of recognising it. This locks the baseline read to the hard limit, not
-    // the live setting.
-    let clipboard = Arc::new(MemoryClipboard::new());
-    // 64 bytes: over the initial 16-byte budget, far under the hard limit.
-    clipboard
-        .write_text(&"y".repeat(64))
-        .await
-        .expect("seed clipboard");
-    let store = SqliteStore::open_memory().expect("memory store");
-    let settings = AppSettings {
-        capture_initial_clipboard_on_launch: false,
-        max_entry_size_bytes: 16,
-        ..AppSettings::default()
-    };
-    let mut loop_ = loop_for(clipboard.clone(), store.clone(), settings);
-
-    // Baseline tick: the clip is over the 16-byte setting but the bounded
-    // read uses the hard limit, so the body is read and its hash anchored.
-    let t0 = SystemTime::now();
-    assert!(loop_.capture_once_at(t0).await.unwrap().is_none());
-    assert!(loop_.dedup.last_content_hash.is_some());
-    assert!(store.list_recent(10).await.unwrap().is_empty());
-
-    // The user raises the budget so the 64-byte clip would now be capturable.
-    loop_.update_settings(AppSettings {
-        capture_initial_clipboard_on_launch: false,
-        max_entry_size_bytes: 128,
-        ..AppSettings::default()
-    });
-
-    // A wake-gap resync (>30s) forces a content-aware re-read of the same,
-    // unchanged pre-launch clip. The anchored hash recognises it, so it is
-    // skipped rather than promoted into history.
-    assert!(
-        loop_
-            .capture_once_at(t0 + Duration::from_secs(31))
-            .await
-            .unwrap()
-            .is_none(),
-        "the unchanged pre-launch clip must not be captured after a setting raise + wake",
-    );
-    assert!(store.list_recent(10).await.unwrap().is_empty());
 }
 
 #[tokio::test]

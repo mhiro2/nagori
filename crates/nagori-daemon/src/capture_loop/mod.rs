@@ -3,11 +3,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use nagori_core::{
-    AppError, AppSettings, AuditLog, ClipboardContent, ClipboardSequence, ContentKind,
-    EntryFactory, EntryId, EntryRepository, MAX_ENTRY_SIZE_BYTES, MAX_ENTRY_TEXT_WIRE_BYTES,
-    MAX_IMAGE_ENTRY_SIZE_BYTES, ReadBudget, Result, SecretAction, SecretDropReason, Sensitivity,
-    SensitivityClassifier, SensitivityReason, StoredClipboardRepresentation, entry_text_fits_wire,
-    factory::compute_representation_set_hash, json_escaped_len,
+    AppError, AppSettings, AuditLog, CAPTURE_READ_BUDGET, ClipboardContent, ClipboardSequence,
+    ContentKind, EntryFactory, EntryId, EntryRepository, MAX_ENTRY_TEXT_WIRE_BYTES, ReadBudget,
+    Result, SecretAction, SecretDropReason, Sensitivity, SensitivityClassifier, SensitivityReason,
+    StoredClipboardRepresentation, entry_text_fits_wire, factory::compute_representation_set_hash,
+    json_escaped_len,
 };
 use nagori_ipc::CaptureEventCategory;
 use nagori_platform::{CapturedSnapshot, ClipboardExclusionKind, ClipboardReader, WindowBehavior};
@@ -645,6 +645,10 @@ pub struct CaptureLoop<R, E, A> {
     /// because silently dropping the broken rule would let secret matches the
     /// user asked us to redact slip into history.
     classifier: std::result::Result<SensitivityClassifier, String>,
+    /// Per-kind byte budgets each clip is read and trimmed against: the fixed
+    /// entry ceilings ([`CAPTURE_READ_BUDGET`]). A field so tests can exercise
+    /// the oversized paths without megabyte fixtures.
+    read_budget: ReadBudget,
     /// Dedup / baseline state. Grouped so the optimistic refresh and its
     /// failure rollback stay a single operation instead of three hand-kept
     /// fields — see [`DedupState`].
@@ -724,6 +728,7 @@ where
             audit,
             settings: Arc::new(settings),
             classifier,
+            read_budget: CAPTURE_READ_BUDGET,
             dedup,
             window: None,
             failures: CaptureFailurePolicy::new(),
@@ -975,9 +980,12 @@ where
     /// platform error propagates first, keeping us in the pristine state so
     /// the next tick retries instead of stranding the loop with no baseline.
     async fn seed_baseline(&mut self) -> Result<()> {
-        // Per-kind hard ceilings, independent of the user's live budgets.
-        let budget = ReadBudget::new(MAX_ENTRY_SIZE_BYTES, MAX_IMAGE_ENTRY_SIZE_BYTES);
-        match self.reader.current_snapshot_with_max(budget).await? {
+        // The same per-kind ceilings every capture reads against.
+        match self
+            .reader
+            .current_snapshot_with_max(self.read_budget)
+            .await?
+        {
             CapturedSnapshot::Captured(snapshot) => {
                 self.dedup.anchor_decided(snapshot.sequence.clone());
                 self.dedup.last_content_hash = EntryFactory::from_snapshot(snapshot)
@@ -1256,7 +1264,7 @@ where
     /// the caller owns the dedup rollback for that case.
     /// Whether `entry`'s text still fits an IPC frame once JSON-escaped.
     ///
-    /// The `max_entry_size_bytes` gate bounds what storage holds; this one
+    /// The text-entry size gate bounds what storage holds; this one
     /// bounds what a client can read back. `EntryDto` carries the plain text
     /// inline as a JSON string and escaping is not length-preserving, so a
     /// control-character body well under the raw ceiling can still exceed the
@@ -1306,7 +1314,7 @@ where
         if payload_bytes == 0 {
             return Ok(Admission::Dropped);
         }
-        let size_limit = primary_size_limit(entry.content_kind(), settings);
+        let size_limit = primary_size_limit(entry.content_kind(), self.read_budget);
         if payload_bytes > size_limit {
             warn!(
                 bytes = payload_bytes,
@@ -1394,7 +1402,7 @@ where
         // budget, text/rich/file ones against the text budget; when anything
         // is dropped the set hash has to be recomputed so dedupe matches what
         // storage actually wrote.
-        if entry.trim_alternatives_to_budget(settings.read_budget()) {
+        if entry.trim_alternatives_to_budget(self.read_budget) {
             let new_hash = compute_representation_set_hash(&entry.pending_representations);
             entry.metadata.representation_set_hash = Some(new_hash);
         }
@@ -1487,8 +1495,8 @@ where
         // check at the bottom. But a future refactor that adds an extra
         // `.await` boundary, or moves capture into its own task, would
         // re-open that race — and the consequence is observably wrong:
-        // a tick could read the *new* `max_entry_size_bytes` for the
-        // pre-read cap and the *old* `capture_kinds` for the post-read
+        // a tick could read the *new* `secret_handling` for one check
+        // and the *old* `capture_kinds` for the post-read
         // filter, producing inconsistent admission decisions for one
         // clip. Take one snapshot and use it everywhere — an `Arc` bump,
         // so this is cheap to do every poll.
@@ -1532,7 +1540,7 @@ where
         // ⌘C → ⌘Tab → paste flows.
         let sequence = self
             .reader
-            .current_sequence_with_max(settings.read_budget())
+            .current_sequence_with_max(self.read_budget)
             .await?;
         // Peek without consuming. We only clear `force_content_check` after
         // the body read succeeds — otherwise a transient `current_snapshot`
@@ -1567,7 +1575,7 @@ where
 
         let mut snapshot = match self
             .reader
-            .current_snapshot_with_max(settings.read_budget())
+            .current_snapshot_with_max(self.read_budget)
             .await?
         {
             CapturedSnapshot::Captured(snapshot) => snapshot,
@@ -1824,14 +1832,14 @@ fn primary_payload_bytes(entry: &nagori_core::ClipboardEntry) -> usize {
 
 /// Byte budget gating an entry's primary payload, chosen by content kind.
 ///
-/// Image primaries answer to the larger `max_image_entry_size_bytes` because
-/// their bytes never cross the IPC line inline (the desktop streams them via a
-/// custom scheme; copy-back reads the BLOB in-process). Everything else stays
-/// bounded by the IPC-tied `max_entry_size_bytes`.
-const fn primary_size_limit(kind: ContentKind, settings: &AppSettings) -> usize {
+/// Image primaries answer to the larger image budget because their bytes
+/// never cross the IPC line inline (the desktop streams them via a custom
+/// scheme; copy-back reads the BLOB in-process). Everything else stays bounded
+/// by the IPC-tied text budget.
+const fn primary_size_limit(kind: ContentKind, budget: ReadBudget) -> usize {
     match kind {
-        ContentKind::Image => settings.max_image_entry_size_bytes,
-        _ => settings.max_entry_size_bytes,
+        ContentKind::Image => budget.image_bytes,
+        _ => budget.text_bytes,
     }
 }
 

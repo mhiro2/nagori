@@ -300,8 +300,8 @@ denylist is an `OR` of every line.
 
 Your privacy choices — the app denylist, the regex denylist, which
 content kinds are captured, whether capture is on at all, whether the
-clipboard is captured at launch, whether the CLI endpoint is served, the
-two entry-size budgets, how long history is kept, whether it is cleared
+clipboard is captured at launch, whether the CLI endpoint is served, how
+long history is kept, whether it is cleared
 on quit, whether deletes are permanent, how secrets are handled, whether
 sensitive captures are blocked outright, whether the updater probes on
 launch, and OTP detection — are read strictly. If the stored settings are missing any
@@ -505,7 +505,7 @@ deleted) rather than embedded.
 
 Policy changes also invalidate the index as a whole: the settings
 that decide what may reach the model (`regex_denylist`, the app
-denylist, OTP detection, the entry-size ceiling) are fingerprinted
+denylist, OTP detection) are fingerprinted
 and stored with the vectors. Editing any of them deletes the stored
 vectors immediately — even while the index is disabled or the
 embedding model is unavailable — and the index is rebuilt under the

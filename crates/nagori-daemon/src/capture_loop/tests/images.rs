@@ -1,5 +1,7 @@
 use super::super::*;
 
+use nagori_core::{MAX_ENTRY_SIZE_BYTES, MAX_IMAGE_ENTRY_SIZE_BYTES};
+
 use nagori_storage::SqliteStore;
 
 #[tokio::test]
@@ -175,7 +177,7 @@ async fn capture_once_records_image_dimensions_from_header() {
 async fn capture_once_skips_oversized_image_payloads() {
     // The size guard must be denominated in image byte_count for image
     // snapshots, and measured against the *image* budget
-    // (`max_image_entry_size_bytes`) rather than the text budget — an image
+    // rather than the text budget — an image
     // over its own budget is still dropped.
     use std::sync::Mutex;
 
@@ -224,11 +226,8 @@ async fn capture_once_skips_oversized_image_payloads() {
         seq_called: Mutex::new(false),
     };
     let store = SqliteStore::open_memory().expect("memory store");
-    let settings = AppSettings {
-        max_image_entry_size_bytes: 64,
-        ..AppSettings::default()
-    };
-    let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), settings);
+    let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
+    loop_.read_budget = ReadBudget::new(MAX_ENTRY_SIZE_BYTES, 64);
 
     assert!(loop_.capture_once().await.unwrap().is_none());
     assert!(store.list_recent(10).await.unwrap().is_empty());
@@ -238,7 +237,7 @@ async fn capture_once_skips_oversized_image_payloads() {
 async fn capture_once_admits_image_over_text_budget_but_within_image_budget() {
     // The motivating fix: a screenshot that exceeds the (small, IPC-tied)
     // text budget must still be captured as long as it fits the separate,
-    // larger image budget. Pre-fix the single `max_entry_size_bytes` budget
+    // larger image budget. Pre-fix the single text budget
     // dropped every Retina screenshot as `oversized`.
     use std::sync::Mutex;
 
@@ -285,12 +284,8 @@ async fn capture_once_admits_image_over_text_budget_but_within_image_budget() {
         seq_called: Mutex::new(false),
     };
     let store = SqliteStore::open_memory().expect("memory store");
-    let settings = AppSettings {
-        max_entry_size_bytes: 1024,
-        max_image_entry_size_bytes: 1024 * 1024,
-        ..AppSettings::default()
-    };
-    let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), settings);
+    let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
+    loop_.read_budget = ReadBudget::new(1024, 1024 * 1024);
 
     let id = loop_
         .capture_once()
@@ -310,7 +305,7 @@ async fn capture_once_skips_oversized_rich_text_primary() {
     // sibling with a large markup body has to be rejected by the size
     // guard. Pre-fix, the guard inspected `plain_text().len()` which
     // sees the trimmed plain-text projection, so a multi-KB markup body
-    // slipped past a small `max_entry_size_bytes` budget.
+    // slipped past a small text budget.
     use std::sync::Mutex;
 
     use async_trait::async_trait;
@@ -364,11 +359,8 @@ async fn capture_once_skips_oversized_rich_text_primary() {
         seq_called: Mutex::new(false),
     };
     let store = SqliteStore::open_memory().expect("memory store");
-    let settings = AppSettings {
-        max_entry_size_bytes: 64,
-        ..AppSettings::default()
-    };
-    let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), settings);
+    let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
+    loop_.read_budget = ReadBudget::new(64, MAX_IMAGE_ENTRY_SIZE_BYTES);
 
     assert!(loop_.capture_once().await.unwrap().is_none());
     assert!(store.list_recent(10).await.unwrap().is_empty());

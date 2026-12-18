@@ -397,8 +397,7 @@ export const ko: Messages = {
     backToPalette: '팔레트로 돌아가기',
     loading: '불러오는 중…',
     statusSaving: '저장 중…',
-    statusSaved: '저장됨',
-    statusError: '저장 실패: {error}',
+    statusError: '변경 사항이 저장되지 않았습니다 ({error})',
     tauriRequired: '설정 저장에는 Tauri 런타임이 필요합니다.',
     moreInfo: '자세히 보기',
     unitMib: 'MiB',
@@ -429,7 +428,7 @@ export const ko: Messages = {
       openPaletteSection: '팔레트 열기',
     },
     advanced: {
-      limitsSection: '항목 크기와 붙여넣기',
+      pasteSection: '붙여넣기',
     },
     ai: {
       enabled: 'AI 동작 사용',
@@ -490,10 +489,6 @@ export const ko: Messages = {
       maxTotalBytes: '전체 저장 용량 제한',
       maxTotalBytesPlaceholder: '0 = 무제한',
       maxTotalBytesHelp: '고정된 항목은 이 제한에 포함되지 않으며 제한 때문에 삭제되지 않습니다.',
-      maxBytes: '항목당 최대 크기',
-      maxImageBytes: '이미지당 최대 크기',
-      maxImageBytesHelp:
-        '이미지는 텍스트 한도와 별도로 보관되어 큰 스크린샷도 기록됩니다. 값이 클수록 캡처 시 메모리를 더 사용합니다.',
       pasteDelayMs: '붙여넣기 지연(ms)',
     },
     privacy: {

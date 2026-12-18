@@ -4,8 +4,9 @@ use regex::{Regex, RegexBuilder};
 
 use crate::{
     AppError, AppSettings, ClipboardContent, ClipboardEntry, ContentHash, PREVIEW_MAX_CHARS,
-    RepresentationDataRef, Result, Sensitivity, SensitivityReason, SourceApp, make_preview,
-    normalize_text,
+    RepresentationDataRef, Result, Sensitivity, SensitivityReason, SourceApp,
+    limits::MAX_ENTRY_SIZE_BYTES,
+    make_preview, normalize_text,
     settings::{AppDenyRule, MAX_USER_REGEX_COUNT, SecretHandling, SourceAppIdKind},
 };
 
@@ -87,6 +88,9 @@ pub enum SecretDropReason {
 pub struct SensitivityClassifier {
     settings: AppSettings,
     user_regexes: Vec<Regex>,
+    // The text-entry ceiling a body is measured against; the fixed
+    // [`MAX_ENTRY_SIZE_BYTES`] outside tests.
+    max_entry_bytes: usize,
 }
 
 impl SensitivityClassifier {
@@ -127,7 +131,16 @@ impl SensitivityClassifier {
         Ok(Self {
             settings,
             user_regexes,
+            max_entry_bytes: MAX_ENTRY_SIZE_BYTES,
         })
+    }
+
+    /// Measure bodies against a smaller ceiling, so size checks can be
+    /// exercised without megabyte fixtures.
+    #[cfg(test)]
+    pub(crate) const fn with_max_entry_bytes(mut self, max_entry_bytes: usize) -> Self {
+        self.max_entry_bytes = max_entry_bytes;
+        self
     }
 
     pub fn classify(&self, entry: &ClipboardEntry) -> SensitivityClassification {
@@ -155,7 +168,7 @@ impl SensitivityClassifier {
         text_payloads.sort_unstable();
         text_payloads.dedup();
         let classified_len: usize = text_payloads.iter().map(|s| s.len()).sum();
-        if classified_len > self.settings.max_entry_size_bytes {
+        if classified_len > self.max_entry_bytes {
             reasons.push(SensitivityReason::Oversized);
         }
 
@@ -266,7 +279,7 @@ impl SensitivityClassifier {
 
         let mut reasons = Vec::new();
         let sized_len: usize = counted.iter().map(|s| s.len()).sum();
-        if sized_len > self.settings.max_entry_size_bytes {
+        if sized_len > self.max_entry_bytes {
             reasons.push(SensitivityReason::Oversized);
         }
         if let Some(source) = source

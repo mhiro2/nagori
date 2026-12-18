@@ -57,13 +57,10 @@ async fn capture_once_skips_disabled_content_kind_before_classification() {
 async fn capture_once_skips_oversized_blocked_text() {
     let clipboard = Arc::new(MemoryClipboard::new());
     let store = SqliteStore::open_memory().expect("memory store");
-    // Drop max_entry_size_bytes so any short clip is classified as
-    // oversized and the capture loop must skip insertion.
-    let settings = AppSettings {
-        max_entry_size_bytes: 4,
-        ..AppSettings::default()
-    };
-    let mut loop_ = loop_for(clipboard.clone(), store.clone(), settings);
+    // Shrink the text budget so any short clip is oversized and the capture
+    // loop must skip insertion.
+    let mut loop_ = loop_for(clipboard.clone(), store.clone(), AppSettings::default());
+    loop_.read_budget = ReadBudget::new(4, 4);
     clipboard
         .write_text("this is too long for the policy")
         .await
@@ -75,7 +72,7 @@ async fn capture_once_skips_oversized_blocked_text() {
 
 #[tokio::test]
 async fn capture_once_skips_text_that_would_not_fit_the_transport_once_escaped() {
-    // 200 KB of control characters: well inside `max_entry_size_bytes`, but
+    // 200 KB of control characters: well inside `MAX_ENTRY_SIZE_BYTES`, but
     // six times that on the wire, so no client could ever read the row back.
     // Storing it would leave an entry the daemon holds and the desktop / CLI
     // cannot fetch — the drop is what keeps "stored" and "readable" the same
@@ -84,7 +81,7 @@ async fn capture_once_skips_text_that_would_not_fit_the_transport_once_escaped()
     let store = SqliteStore::open_memory().expect("memory store");
     let settings = AppSettings::default();
     let text = "\u{1}".repeat(200_000);
-    assert!(text.len() < settings.max_entry_size_bytes);
+    assert!(text.len() < nagori_core::MAX_ENTRY_SIZE_BYTES);
     assert!(nagori_core::json_escaped_len(&text) > nagori_core::MAX_IPC_BYTES);
 
     let mut loop_ = loop_for(clipboard.clone(), store.clone(), settings);

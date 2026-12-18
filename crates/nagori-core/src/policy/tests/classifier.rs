@@ -91,11 +91,9 @@ fn oversized_gate_counts_markup_not_just_plain_text() {
         markup_kind: Some(RichTextMarkup::Html),
     });
     let entry = EntryFactory::from_content(content, None, None);
-    let settings = AppSettings {
-        max_entry_size_bytes: 32,
-        ..Default::default()
-    };
-    let classifier = SensitivityClassifier::try_new(settings).unwrap();
+    let classifier = SensitivityClassifier::try_new(AppSettings::default())
+        .unwrap()
+        .with_max_entry_bytes(32);
 
     let result = classifier.classify(&entry);
 
@@ -414,11 +412,9 @@ fn classifies_user_regex_match_as_blocked() {
 #[test]
 fn oversized_entries_are_blocked() {
     let entry = EntryFactory::from_text("abcdef");
-    let settings = AppSettings {
-        max_entry_size_bytes: 3,
-        ..Default::default()
-    };
-    let classifier = SensitivityClassifier::try_new(settings).unwrap();
+    let classifier = SensitivityClassifier::try_new(AppSettings::default())
+        .unwrap()
+        .with_max_entry_bytes(3);
 
     let result = classifier.classify(&entry);
 
@@ -461,8 +457,9 @@ fn assess_semantic_text_honours_app_denylist_and_size_ceiling() {
     settings.app_denylist.push(AppDenyRule::Pattern {
         value: "example-vault".to_owned(),
     });
-    settings.max_entry_size_bytes = 16;
-    let classifier = SensitivityClassifier::try_new(settings).unwrap();
+    let classifier = SensitivityClassifier::try_new(settings)
+        .unwrap()
+        .with_max_entry_bytes(16);
 
     let vault = SourceApp {
         bundle_id: Some("com.example-vault.app".to_owned()),
@@ -489,12 +486,10 @@ fn assess_semantic_texts_charges_the_size_ceiling_to_sized_payloads_only() {
     // limit at capture would come back `Oversized` and be refused forever.
     let body = "Ticket Notes For The Release";
     let normalized = crate::text::normalize_text(body);
-    let settings = AppSettings {
-        // Wide enough for the body alone, too tight for body + projection.
-        max_entry_size_bytes: body.len() + 4,
-        ..Default::default()
-    };
-    let classifier = SensitivityClassifier::try_new(settings).unwrap();
+    // Wide enough for the body alone, too tight for body + projection.
+    let classifier = SensitivityClassifier::try_new(AppSettings::default())
+        .unwrap()
+        .with_max_entry_bytes(body.len() + 4);
 
     assert_eq!(
         classifier.assess_semantic_texts(&[normalized.as_str()], &[body], None),

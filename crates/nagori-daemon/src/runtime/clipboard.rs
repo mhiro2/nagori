@@ -79,9 +79,8 @@ use std::time::{Duration, Instant, SystemTime};
 use nagori_core::{
     AppError, ClipboardContent, ClipboardEntry, CombineSeparator, EntryFactory, EntryId,
     EntryRepository, MAX_COMBINED_COPY_ENTRIES, MAX_ENTRY_SIZE_BYTES, MAX_ENTRY_TEXT_WIRE_BYTES,
-    PasteFailureReason, PasteFormat, Result, Sensitivity, SettingsRepository,
-    StoredClipboardRepresentation, is_text_safe_for_default_output, json_escaped_len,
-    select_representation,
+    PasteFailureReason, PasteFormat, Result, Sensitivity, StoredClipboardRepresentation,
+    is_text_safe_for_default_output, json_escaped_len, select_representation,
 };
 use nagori_platform::{PreparedClipboardWrite, RestoreTarget, SelfWriteTracking};
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard, oneshot};
@@ -316,7 +315,7 @@ impl ClipboardLease {
         let combined = self.runtime.build_combined_copy(ids, separator).await?;
         // Classify and admit the joined text before writing anything, so a
         // policy that refuses it leaves both the clipboard and the history
-        // untouched. The clone is bounded by `max_entry_size_bytes`
+        // untouched. The clone is bounded by `MAX_ENTRY_SIZE_BYTES`
         // (`build_combined_copy` refuses anything larger), so it costs one
         // buffer, not one per selected entry.
         let entry = self.runtime.prepare_text_entry(combined).await?;
@@ -775,7 +774,7 @@ impl NagoriRuntime {
     ///
     /// Bounded on three axes *before* anything is written: the de-duplicated
     /// selection may not exceed [`MAX_COMBINED_COPY_ENTRIES`], the joined text
-    /// may not exceed the configured `max_entry_size_bytes`, and each body is
+    /// may not exceed [`MAX_ENTRY_SIZE_BYTES`], and each body is
     /// appended to one buffer instead of being collected into a `Vec<String>`
     /// and joined afterwards. Reading N bodies into a vector and joining them
     /// allocated the selection twice over, so a large multi-selection of
@@ -790,8 +789,7 @@ impl NagoriRuntime {
         ids: &[EntryId],
         separator: CombineSeparator,
     ) -> Result<String> {
-        // Fail closed: without settings there is no budget to admit against.
-        let budget = self.store.get_settings().await?.max_entry_size_bytes;
+        let budget = MAX_ENTRY_SIZE_BYTES;
         let mut combined = String::new();
         let mut size = JoinSize::default();
         let included = self
@@ -839,7 +837,7 @@ impl NagoriRuntime {
         ids: &[EntryId],
         separator: CombineSeparator,
     ) -> Result<CombinedPreview> {
-        let budget = self.store.get_settings().await?.max_entry_size_bytes;
+        let budget = MAX_ENTRY_SIZE_BYTES;
         let mut joined = String::new();
         let mut size = JoinSize::default();
         let mut over_limit = false;
@@ -897,7 +895,7 @@ impl NagoriRuntime {
         // stale UI set, a hand-built IPC request) neither doubles the body nor
         // eats into the entry budget twice. Cap the count *before* the first
         // body is read, so an over-large selection costs one pass over 16-byte
-        // ids instead of N reads of up to `max_entry_size_bytes` each. The
+        // ids instead of N reads of up to `MAX_ENTRY_SIZE_BYTES` each. The
         // capacities are bounded by the cap rather than by `ids.len()` so the
         // caller cannot make the daemon reserve for a selection it is about to
         // refuse.

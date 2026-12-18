@@ -526,7 +526,6 @@ export type Messages = {
     backToPalette: string;
     loading: string;
     statusSaving: string;
-    statusSaved: string;
     statusError: string;
     tauriRequired: string;
     // Opens the longer explanation folded under a settings row.
@@ -564,7 +563,7 @@ export type Messages = {
       openPaletteSection: string;
     };
     advanced: {
-      limitsSection: string;
+      pasteSection: string;
     };
     ai: {
       enabled: string;
@@ -629,9 +628,6 @@ export type Messages = {
       maxTotalBytes: string;
       maxTotalBytesPlaceholder: string;
       maxTotalBytesHelp: string;
-      maxBytes: string;
-      maxImageBytes: string;
-      maxImageBytesHelp: string;
       pasteDelayMs: string;
     };
     privacy: {
@@ -1308,8 +1304,7 @@ export const en: Messages = {
     backToPalette: 'Back to palette',
     loading: 'Loading…',
     statusSaving: 'Saving…',
-    statusSaved: 'Saved',
-    statusError: 'Save failed: {error}',
+    statusError: 'Changes not saved ({error})',
     tauriRequired: 'Saving settings requires the Tauri runtime.',
     moreInfo: 'More info',
     unitMib: 'MiB',
@@ -1340,7 +1335,7 @@ export const en: Messages = {
       openPaletteSection: 'Open the palette',
     },
     advanced: {
-      limitsSection: 'Item size and pasting',
+      pasteSection: 'Pasting',
     },
     ai: {
       enabled: 'Enable AI actions',
@@ -1402,10 +1397,6 @@ export const en: Messages = {
       maxTotalBytesPlaceholder: '0 = unlimited',
       maxTotalBytesHelp:
         'Pinned entries do not count toward this limit and are never removed by it.',
-      maxBytes: 'Maximum size per item',
-      maxImageBytes: 'Maximum size per image',
-      maxImageBytesHelp:
-        'Images are kept separately from the text limit, so large screenshots are still recorded. Higher values use more memory while capturing.',
       pasteDelayMs: 'Paste delay (ms)',
     },
     privacy: {

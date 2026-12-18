@@ -4,9 +4,10 @@ use std::time::Instant;
 
 use nagori_core::{
     AppError, AuditLog, ClipboardContent, ClipboardEntry, CombineSeparator, EntryFactory, EntryId,
-    EntryLabel, EntryRepository, MAX_ENTRY_TEXT_WIRE_BYTES, PasteFormat, PasteOption, Result,
-    SecretAction, SecretDropReason, Sensitivity, SensitivityClassifier, SensitivityReason,
-    SettingsRepository, SourceApp, build_paste_options, entry_text_fits_wire, json_escaped_len,
+    EntryLabel, EntryRepository, MAX_ENTRY_SIZE_BYTES, MAX_ENTRY_TEXT_WIRE_BYTES, PasteFormat,
+    PasteOption, Result, SecretAction, SecretDropReason, Sensitivity, SensitivityClassifier,
+    SensitivityReason, SettingsRepository, SourceApp, build_paste_options, entry_text_fits_wire,
+    json_escaped_len,
 };
 
 use crate::ipc_handler::result_code;
@@ -153,10 +154,9 @@ impl NagoriRuntime {
                 "entry text must not be empty".to_owned(),
             ));
         }
-        if text.len() > settings.max_entry_size_bytes {
+        if text.len() > MAX_ENTRY_SIZE_BYTES {
             return Err(AppError::Policy(format!(
-                "entry exceeds max_entry_size_bytes ({})",
-                settings.max_entry_size_bytes
+                "entry exceeds the {MAX_ENTRY_SIZE_BYTES}-byte text limit"
             )));
         }
         let mut entry = EntryFactory::from_text(text);
@@ -313,7 +313,7 @@ impl NagoriRuntime {
     ///
     /// Duplicate ids are collapsed, the selection is capped at
     /// [`nagori_core::MAX_COMBINED_COPY_ENTRIES`], and the join is refused
-    /// (`InvalidInput`) once it would exceed `max_entry_size_bytes` — all
+    /// (`InvalidInput`) once it would exceed [`MAX_ENTRY_SIZE_BYTES`] — all
     /// before anything is stored or published, so an over-limit selection
     /// leaves neither the database nor the clipboard touched. Image / file-list entries and any
     /// non-`Public`/`Unknown` row are skipped; the multi-select UI surfaces

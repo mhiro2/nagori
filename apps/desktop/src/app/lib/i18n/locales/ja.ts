@@ -401,8 +401,7 @@ export const ja: Messages = {
     backToPalette: 'パレットへ戻る',
     loading: '読み込み中…',
     statusSaving: '保存中…',
-    statusSaved: '保存しました',
-    statusError: '保存に失敗しました: {error}',
+    statusError: '変更は保存されていません（{error}）',
     tauriRequired: '設定の保存には Tauri ランタイムが必要です。',
     moreInfo: '詳しく見る',
     unitMib: 'MiB',
@@ -433,7 +432,7 @@ export const ja: Messages = {
       openPaletteSection: 'パレットを開く',
     },
     advanced: {
-      limitsSection: '1 件の上限とペースト',
+      pasteSection: 'ペースト',
     },
     ai: {
       enabled: 'AI アクションを有効化',
@@ -495,10 +494,6 @@ export const ja: Messages = {
       maxTotalBytesPlaceholder: '0 で無制限',
       maxTotalBytesHelp:
         'ピン留めした項目はこの上限に含まれず、上限による削除の対象にもなりません。',
-      maxBytes: '1 件あたりの最大サイズ',
-      maxImageBytes: '画像 1 件あたりの最大サイズ',
-      maxImageBytesHelp:
-        '画像はテキストの上限とは別に保持されるため、大きなスクリーンショットも記録されます。値を大きくすると取り込み時のメモリ使用量が増えます。',
       pasteDelayMs: 'ペースト遅延（ms）',
     },
     privacy: {
