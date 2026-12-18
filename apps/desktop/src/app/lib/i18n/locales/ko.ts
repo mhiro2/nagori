@@ -620,6 +620,13 @@ export const ko: Messages = {
       previewPaneHelp: '끄면 기록 목록이 전체 너비를 사용합니다.',
       previewPaneCompactNote:
         '간결하게 보기에서는 미리보기를 필요할 때만 엽니다. 이 설정은 나란히 보기에서만 적용됩니다.',
+      palettePosition: '팔레트를 여는 위치',
+      palettePositionHelp:
+        '포인터 근처에서는 가장 최근 항목이 마우스 아래에 옵니다. 화면 가운데는 매번 같은 곳에 열립니다.',
+      palettePositionOptions: {
+        center: '화면 가운데',
+        pointer: '마우스 포인터 근처',
+      },
       paletteLayout: '팔레트 레이아웃',
       paletteLayoutHelp:
         '간결하게는 좁은 목록만 보여 주고, 미리보기를 열거나 여러 항목을 선택할 때만 오른쪽으로 넓힙니다.',

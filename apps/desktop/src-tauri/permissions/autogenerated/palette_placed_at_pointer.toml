@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-palette-placed-at-pointer"
+description = "Enables the palette_placed_at_pointer command without any pre-configured scope."
+commands.allow = ["palette_placed_at_pointer"]
+
+[[permission]]
+identifier = "deny-palette-placed-at-pointer"
+description = "Denies the palette_placed_at_pointer command without any pre-configured scope."
+commands.deny = ["palette_placed_at_pointer"]

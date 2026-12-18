@@ -465,6 +465,9 @@ pub struct AppSettings {
     /// palette becomes single-column for higher information density.
     #[serde(default = "default_show_preview_pane")]
     pub show_preview_pane: bool,
+    /// Where the palette opens on the monitor under the pointer.
+    #[serde(default)]
+    pub palette_position: PalettePosition,
     /// How the palette lays out the list and the preview.
     #[serde(default)]
     pub palette_layout: PaletteLayout,
@@ -628,6 +631,18 @@ pub enum RecentOrder {
     #[default]
     ByRecency,
     ByUseCount,
+}
+
+/// Where the palette opens on the monitor under the pointer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PalettePosition {
+    /// Centred in the monitor's work area, the same place every time.
+    #[default]
+    Center,
+    /// With the pointer over the first result row, so a mouse user's first
+    /// pick is under the hand.
+    Pointer,
 }
 
 /// How the palette lays out the result list and the preview.
@@ -1318,6 +1333,7 @@ impl Default for AppSettings {
             secondary_hotkeys: BTreeMap::new(),
             palette_row_count: default_palette_row_count(),
             show_preview_pane: default_show_preview_pane(),
+            palette_position: PalettePosition::default(),
             palette_layout: PaletteLayout::default(),
             show_in_menu_bar: default_show_in_menu_bar(),
             clear_on_quit: false,

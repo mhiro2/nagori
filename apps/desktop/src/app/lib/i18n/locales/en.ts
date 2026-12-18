@@ -1,7 +1,7 @@
 // English is the base locale. The `Messages` interface defines the canonical
 // translation key set; every other dictionary must satisfy it structurally.
 
-import type { CombineBlock, CombineSeparator, PaletteLayout } from '../../types';
+import type { CombineBlock, CombineSeparator, PaletteLayout, PalettePosition } from '../../types';
 
 export type CountFormatter = (count: number) => string;
 
@@ -738,6 +738,9 @@ export type Messages = {
       paletteLayout: string;
       paletteLayoutHelp: string;
       paletteLayoutOptions: Record<PaletteLayout, string>;
+      palettePosition: string;
+      palettePositionHelp: string;
+      palettePositionOptions: Record<PalettePosition, string>;
     };
     hotkeys: {
       paletteHeading: string;
@@ -1514,6 +1517,13 @@ export const en: Messages = {
       previewPaneHelp: 'When off, the history list uses the full width.',
       previewPaneCompactNote:
         'The compact layout opens the preview on request, so this applies only side by side.',
+      palettePosition: 'Where the palette opens',
+      palettePositionHelp:
+        'Near the pointer puts the newest entry under the mouse; the center is the same place every time.',
+      palettePositionOptions: {
+        center: 'Center of the screen',
+        pointer: 'Near the pointer',
+      },
       paletteLayout: 'Palette layout',
       paletteLayoutHelp:
         'Compact keeps a narrow list and opens the preview to its right only when you ask for it or select several entries.',

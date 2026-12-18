@@ -645,6 +645,13 @@ export const es: Messages = {
       previewPaneHelp: 'Si está desactivado, la lista del historial ocupa todo el ancho.',
       previewPaneCompactNote:
         'El diseño compacto abre la vista previa cuando la pides; esto solo se aplica lado a lado.',
+      palettePosition: 'Dónde se abre la paleta',
+      palettePositionHelp:
+        'Junto al puntero deja la entrada más reciente bajo el ratón; el centro es siempre el mismo lugar.',
+      palettePositionOptions: {
+        center: 'Centro de la pantalla',
+        pointer: 'Junto al puntero',
+      },
       paletteLayout: 'Diseño de la paleta',
       paletteLayoutHelp:
         'Compacto muestra una lista estrecha y abre la vista previa a su derecha solo cuando la pides o seleccionas varias entradas.',

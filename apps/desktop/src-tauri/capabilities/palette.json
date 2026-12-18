@@ -11,6 +11,8 @@
     "allow-fit-palette-height",
     "allow-current-palette-session",
     "allow-fit-palette-width",
+    "allow-align-palette-to-pointer",
+    "allow-palette-placed-at-pointer",
     "allow-hide-palette",
     "allow-open-settings",
     "allow-open-permissions-window",

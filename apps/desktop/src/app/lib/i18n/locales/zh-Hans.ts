@@ -592,6 +592,12 @@ export const zhHans: Messages = {
       previewPane: '显示预览栏',
       previewPaneHelp: '关闭后，历史列表将占满整个宽度。',
       previewPaneCompactNote: '紧凑模式仅在需要时打开预览，此设置仅适用于并排显示。',
+      palettePosition: '面板打开位置',
+      palettePositionHelp: '在指针附近时，最新条目会出现在鼠标下方；屏幕中央则每次都在同一位置。',
+      palettePositionOptions: {
+        center: '屏幕中央',
+        pointer: '鼠标指针附近',
+      },
       paletteLayout: '面板布局',
       paletteLayoutHelp: '紧凑模式只显示窄列表，仅在打开预览或多选时向右展开。',
       paletteLayoutOptions: {

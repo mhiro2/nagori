@@ -122,6 +122,7 @@ const baseSettings = (overrides: Partial<AppSettings> = {}): AppSettings => ({
   secondaryHotkeys: {},
   paletteRowCount: 8,
   showPreviewPane: true,
+  palettePosition: 'center',
   paletteLayout: 'split',
   showInMenuBar: true,
   clearOnQuit: false,

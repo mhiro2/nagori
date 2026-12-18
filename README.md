@@ -117,7 +117,9 @@ compatibility matrix and troubleshooting.
    global hotkey (default `Cmd+Shift+V` on macOS, `Ctrl+Shift+V` on Windows/Linux). On
    Linux Wayland the registration fails and you toggle the palette from the
    tray icon instead.
-2. Press the hotkey to open the palette, type to search, arrow keys to
+2. Press the hotkey to open the palette (centred on the screen under the
+   pointer, or at the pointer itself with **Settings → Appearance → Where the
+   palette opens**), type to search, arrow keys to
    navigate, **Enter** to paste the highlighted entry back into the previous
    window. **Cmd/Ctrl+Shift+Enter** pastes in an alternate format — and opens a
    picker when the entry can be pasted as more than one (files / image / text).

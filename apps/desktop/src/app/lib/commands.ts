@@ -63,6 +63,19 @@ export const currentPaletteSession = (): Promise<number | null> =>
 export const fitPaletteHeight = (height: number): Promise<void> =>
   invoke('fit_palette_height', { height });
 
+// Move the palette so the pointer position it was opened at sits at (`x`, `y`)
+// logical points from its top-left corner (only when it opens at the pointer,
+// and only for the showing `session` it was measured in); the backend also
+// keeps the measurement for the next opening.
+// Resolves whether the measured row landed under the pointer: false when the
+// window had to move aside to stay on screen (or did not move at all).
+export const alignPaletteToPointer = (session: number, x: number, y: number): Promise<boolean> =>
+  invoke('align_palette_to_pointer', { session, x, y });
+
+// Whether the `session` showing was placed with the pointer over its rows.
+export const palettePlacedAtPointer = (session: number): Promise<boolean> =>
+  invoke('palette_placed_at_pointer', { session });
+
 // Size the palette window to `width` logical pixels. `recenter` centres it in
 // its monitor's work area; otherwise it keeps its left edge (moving left only
 // to stay on screen), so a pane opening on the right leaves the list in place.
