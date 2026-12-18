@@ -13,29 +13,30 @@ const FOCUSABLE = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
-// Wraps Tab / Shift+Tab around the dialog's own controls so focus never walks
-// out onto the search box or the result list behind the overlay. When every
-// control is disabled (a request in flight) focus parks on the dialog itself.
+// Cycles Tab / Shift+Tab through the dialog's own controls so focus never
+// walks out onto the content behind the overlay. Every step is moved here
+// rather than left to the browser: with macOS Full Keyboard Access off, the
+// webview's own Tab skips buttons, and focus would land behind the dialog
+// where its Escape handler can no longer hear it. When every control is
+// disabled (a request in flight) focus parks on the dialog itself.
 export const trapTabFocus = (event: KeyboardEvent, dialog: HTMLElement): void => {
   if (event.key !== 'Tab') return;
+  event.preventDefault();
   const items = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
-  const first = items[0];
-  const last = items.at(-1);
-  if (!first || !last) {
-    event.preventDefault();
+  if (items.length === 0) {
     dialog.focus();
     return;
   }
   const active = document.activeElement;
-  if (event.shiftKey) {
-    if (active === first || active === dialog || !dialog.contains(active)) {
-      event.preventDefault();
-      last.focus();
-    }
-  } else if (active === last || !dialog.contains(active)) {
-    event.preventDefault();
-    first.focus();
-  }
+  const index = active instanceof HTMLElement ? items.indexOf(active) : -1;
+  const step = event.shiftKey ? -1 : 1;
+  const next =
+    index === -1
+      ? event.shiftKey
+        ? items.length - 1
+        : 0
+      : (index + step + items.length) % items.length;
+  items[next]?.focus();
 };
 
 // Moves focus into the dialog on mount and hands it back to whatever held it

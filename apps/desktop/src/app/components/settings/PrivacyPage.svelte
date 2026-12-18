@@ -18,6 +18,7 @@
   import SettingsRow from './SettingsRow.svelte';
   import SettingsSection from './SettingsSection.svelte';
   import SettingsToggle from './SettingsToggle.svelte';
+  import StoreFullConfirmDialog from './StoreFullConfirmDialog.svelte';
 
   type Props = {
     settings: AppSettings;
@@ -105,20 +106,27 @@
     }
   });
 
+  let storeFullConfirmOpen = $state(false);
+
   const onSecretHandlingChange = (event: Event): void => {
     const select = event.currentTarget as HTMLSelectElement;
     const next = select.value as SecretHandling;
     if (next === 'store_full' && settings.secretHandling !== 'store_full') {
       // Plaintext storage cannot be taken back from a copied disk image, and
       // the database is not encrypted at rest — so the switch to it needs an
-      // explicit confirmation rather than a stray click.
-      const ok = window.confirm(t.settings.privacy.storeFullConfirm);
-      if (!ok) {
-        select.value = settings.secretHandling;
-        return;
-      }
+      // explicit confirmation rather than a stray click. The select shows the
+      // current value until the dialog is accepted.
+      select.value = settings.secretHandling;
+      storeFullConfirmOpen = true;
+      return;
     }
     settings.secretHandling = next;
+    scheduleSave(0);
+  };
+
+  const acceptStoreFull = (): void => {
+    storeFullConfirmOpen = false;
+    settings.secretHandling = 'store_full';
     scheduleSave(0);
   };
 </script>
@@ -446,6 +454,18 @@
     {/snippet}
   </SettingsRow>
 </SettingsSection>
+
+<!-- Outside every section: a settings group positions its rows relatively,
+     which would pin the fixed overlay inside the group instead of the window. -->
+{#if storeFullConfirmOpen}
+  <StoreFullConfirmDialog
+    labels={t.settings.privacy.storeFullConfirm}
+    onConfirm={acceptStoreFull}
+    onCancel={() => {
+      storeFullConfirmOpen = false;
+    }}
+  />
+{/if}
 
 <style>
   .kinds {
