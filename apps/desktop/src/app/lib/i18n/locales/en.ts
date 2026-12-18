@@ -72,6 +72,8 @@ export type Messages = {
       held: string;
       // Shown under the header once the section reaches the backend cap.
       capped: CountFormatter;
+      // Lists the pins past the first few of an open section.
+      showAll: CountFormatter;
     };
     // Footer under a result list that filled its page: `showing` labels the
     // page with a "show more" button, `reached` replaces both once the backend
@@ -973,6 +975,7 @@ export const en: Messages = {
       held: 'Selected pins keep this section open. Clear the selection to fold it.',
       capped: (count) =>
         `Showing the first ${count.toLocaleString('en')} pins. Search to find the others.`,
+      showAll: (count) => `Show all (${count.toLocaleString('en')} more)`,
     },
     resultLimit: {
       showing: (count) => `Showing the top ${count.toLocaleString('en')} entries.`,

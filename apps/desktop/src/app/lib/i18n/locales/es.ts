@@ -60,6 +60,7 @@ export const es: Messages = {
       held: 'Las entradas fijadas seleccionadas mantienen esta sección abierta. Borra la selección para plegarla.',
       capped: (count) =>
         `Se muestran las primeras ${count.toLocaleString('es')} entradas fijadas. Busca para encontrar las demás.`,
+      showAll: (count) => `Mostrar todo (${count.toLocaleString('es')} más)`,
     },
     resultLimit: {
       showing: (count: number): string =>

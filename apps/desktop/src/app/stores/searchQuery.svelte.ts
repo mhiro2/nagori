@@ -11,6 +11,7 @@ import { isTauri } from '../lib/tauri';
 import type { SearchFilters, SearchMode, SearchRequest, SearchResultDto } from '../lib/types';
 import { currentFilters, filterChoice } from './searchFilters.svelte';
 import { multiSelectState, reconcileMultiSelect } from './searchMultiSelect.svelte';
+import { settingsState } from './settings.svelte';
 
 const fallbackFixture = (): SearchResultDto[] => [
   {
@@ -46,13 +47,18 @@ type SearchState = {
   // (leave the scroll position alone) without racing the throttle.
   appliedQuery: string;
   // The rows on screen, in order. For the recent listing with no filters the
-  // pinned entries are a section of their own (`pinned`): folded away by
-  // default so the newest copy is the first row, and placed ahead of the
-  // history only while `pinnedExpanded`.
+  // pinned entries are a section of their own (`pinned`), placed ahead of the
+  // history only while `pinnedExpanded`: the first `pinnedPreviewRows()` of
+  // them, or all of them once `pinnedShowAll`.
   results: SearchResultDto[];
   // Pinned entries of a sectioned recent listing; empty for any other list.
   pinned: SearchResultDto[];
   pinnedExpanded: boolean;
+  pinnedShowAll: boolean;
+  // How many pins lead `results` right now. Kept as state rather than derived
+  // from the settings: the row count can change after the list was laid out,
+  // and the pin / history boundary must follow the list on screen.
+  pinnedShown: number;
   // The `limit` the on-screen `results` were requested with. A result set that
   // fills it may have more matches behind it, which is what the "show more"
   // footer keys off.
@@ -76,6 +82,8 @@ export const searchState = $state<SearchState>({
   results: [],
   pinned: [],
   pinnedExpanded: false,
+  pinnedShowAll: false,
+  pinnedShown: 0,
   resultLimit: RESULT_PAGE_SIZE,
   selectedIndex: 0,
   loading: false,
@@ -168,35 +176,95 @@ const nextSelectedIndex = (nextResults: SearchResultDto[], nextQuery: string): n
   return Math.max(0, Math.min(index, nextResults.length - 1));
 };
 
+// An open pin section lists at most this many pins above the history until
+// the user asks for the rest, so the newest history entries stay on screen
+// however many entries are pinned.
+export const PINNED_PREVIEW_ROWS = 3;
+
+// Rows the section header and the history heading take from the list, plus
+// the history rows that must stay in sight below the pins.
+const PINNED_RESERVED_ROWS = 4;
+
+/// Pins an open section lists before "show all": up to `PINNED_PREVIEW_ROWS`,
+/// fewer when the palette shows few rows, so the selected history row is never
+/// pushed out of sight. With no room at all the section opens folded.
+export const pinnedPreviewRows = (): number => {
+  const rows = settingsState.settings?.paletteRowCount ?? 12;
+  return Math.max(0, Math.min(PINNED_PREVIEW_ROWS, rows - PINNED_RESERVED_ROWS));
+};
+
+// Whether the user wants the pin section open, as last chosen from its header.
+// It lasts as long as the palette's webview (the app session) and survives
+// reopening, pasting and clearing the search. Before any choice the section
+// opens, so the first pin shows up where the user can see it. Openings made
+// for the user (moving the cursor into the pins, a selected pin, a list with
+// no history) never change it.
+let pinnedPreference: boolean | undefined;
+
+const pinnedPreferredOpen = (): boolean => (pinnedPreference ?? true) && pinnedPreviewRows() > 0;
+
+/// Pins of an open section that are on screen above the history.
+export const visiblePinnedCount = (): number =>
+  searchState.pinnedExpanded ? searchState.pinnedShown : 0;
+
+/// Index of the newest history row: the row a reopened palette and a fresh
+/// listing select, so Enter keeps pasting the latest copy even with the pins
+/// open above it. With no history rows it is the first row.
+export const historyTopIndex = (): number => {
+  const pins = visiblePinnedCount();
+  return searchState.results.length > pins ? pins : 0;
+};
+
 // Publish a result set produced for `query`. The cursor is computed against the
 // outgoing list before it is replaced, so no intermediate `selectedIndex = 0`
 // is ever observable by effects.
 //
-// A `sectioned` response lists the pinned entries ahead of the history. The
-// pin section starts folded for a new listing or a reopened palette, and a
-// same-query refresh keeps it as the user left it — or opens it when the
-// selected entry moved into it (the user just pinned it), so the cursor stays
-// on that entry instead of the next Enter acting on whatever took its row.
-// It also opens while the multi-selection holds a pin, which folding would
-// silently drop from the selection. With no history to show it stays open, or
-// the pins would be out of reach behind an empty list.
+// A `sectioned` response lists the pinned entries ahead of the history. A new
+// listing or a reopened palette opens or folds the pin section as the user
+// last chose (see `pinnedPreference`) and selects the newest history row. A
+// same-query refresh keeps the section as it is on screen, follows the first
+// pins to arrive into the preferred state, and opens it when the selected
+// entry moved into it (the user just pinned it), so the cursor stays on that
+// entry instead of the next Enter acting on whatever took its row. It also
+// opens while the multi-selection holds a pin, which folding would silently
+// drop from the selection. With no history to show it stays open, or the pins
+// would be out of reach behind an empty list.
 const applyResults = (incoming: SearchResultDto[], query: string, sectioned = false): void => {
   const pinned = sectioned ? incoming.filter((r) => r.pinned) : [];
   const history = sectioned ? incoming.filter((r) => !r.pinned) : incoming;
   const fresh = cursorToTopPending || query !== searchState.appliedQuery;
+  const firstPins = searchState.pinned.length === 0;
   const selectedId = searchState.results[searchState.selectedIndex]?.id;
-  const followsIntoPins = !fresh && pinned.some((r) => r.id === selectedId);
-  const keepsSelectedPins = pinned.some((r) => multiSelectState.selected.has(r.id));
+  const selectedPin = fresh ? -1 : pinned.findIndex((r) => r.id === selectedId);
+  const lastMarkedPin = pinned.findLastIndex((r) => multiSelectState.selected.has(r.id));
   const expanded =
     pinned.length > 0 &&
     (history.length === 0 ||
-      keepsSelectedPins ||
-      (!fresh && (searchState.pinnedExpanded || followsIntoPins)));
-  const results = expanded ? [...pinned, ...history] : history;
-  const selectedIndex = nextSelectedIndex(results, query);
+      lastMarkedPin >= 0 ||
+      selectedPin >= 0 ||
+      (fresh || firstPins ? pinnedPreferredOpen() : searchState.pinnedExpanded));
+  // Every pin a row the user is acting on needs stays reachable on screen.
+  const showAll =
+    history.length === 0 ||
+    (!fresh && searchState.pinnedShowAll) ||
+    Math.max(selectedPin, lastMarkedPin) >= pinnedPreviewRows();
+  const shownPins = showAll ? pinned : pinned.slice(0, pinnedPreviewRows());
+  const results = expanded ? [...shownPins, ...history] : history;
+  // A fresh listing starts on the newest history row, and so does a cursor
+  // that was outside the pins but would otherwise land on another entry among
+  // them (the first listing, a section opening above it). It stays on a pin
+  // only when the user moved it there or the entry it was on was just pinned.
+  const historyTop = expanded && history.length > 0 ? shownPins.length : 0;
+  const cursorInPins = !fresh && searchState.selectedIndex < visiblePinnedCount();
+  const anchored = nextSelectedIndex(results, query);
+  const strayIntoPins =
+    !cursorInPins && anchored < historyTop && results[anchored]?.id !== selectedId;
+  const selectedIndex = fresh || strayIntoPins ? historyTop : anchored;
   searchState.results = results;
   searchState.pinned = pinned;
   searchState.pinnedExpanded = expanded;
+  searchState.pinnedShowAll = expanded && showAll;
+  searchState.pinnedShown = expanded ? shownPins.length : 0;
   searchState.appliedQuery = query;
   searchState.selectedIndex = selectedIndex;
   cursorToTopPending = false;
@@ -205,17 +273,41 @@ const applyResults = (incoming: SearchResultDto[], query: string, sectioned = fa
 
 /// Rows of the result set that are not part of an expanded pin section: the
 /// page the backend `limit` was applied to.
-export const historyResultCount = (): number =>
-  searchState.results.length - (searchState.pinnedExpanded ? searchState.pinned.length : 0);
+export const historyResultCount = (): number => searchState.results.length - visiblePinnedCount();
 
-/// Unfold the pin section above the history, keeping the cursor on the row it
-/// was on. Returns whether there was a folded section to open.
-export const expandPinnedSection = (): boolean => {
+/// Put every pin of an open section on screen, keeping the cursor on its row.
+/// Returns whether any pins were hidden.
+export const showAllPins = (): boolean => {
+  if (!searchState.pinnedExpanded || searchState.pinnedShowAll) return false;
+  const shown = visiblePinnedCount();
+  const hidden = searchState.pinned.slice(shown);
+  searchState.pinnedShowAll = true;
+  searchState.pinnedShown = searchState.pinned.length;
+  if (hidden.length === 0) return false;
+  const index = searchState.selectedIndex;
+  searchState.results = [
+    ...searchState.results.slice(0, shown),
+    ...hidden,
+    ...searchState.results.slice(shown),
+  ];
+  if (index >= shown) searchState.selectedIndex = index + hidden.length;
+  return true;
+};
+
+/// Open the pin section above the history, keeping the cursor on the row it
+/// was on. `all` lists every pin rather than the first few. Returns whether
+/// there was a folded section to open.
+export const expandPinnedSection = (all = false): boolean => {
   if (searchState.pinnedExpanded || searchState.pinned.length === 0) return false;
-  const count = searchState.pinned.length;
-  searchState.results = [...searchState.pinned, ...searchState.results];
-  searchState.selectedIndex += count;
+  const shown =
+    all || searchState.pinned.length <= pinnedPreviewRows()
+      ? searchState.pinned
+      : searchState.pinned.slice(0, pinnedPreviewRows());
+  searchState.results = [...shown, ...searchState.results];
+  searchState.selectedIndex += shown.length;
   searchState.pinnedExpanded = true;
+  searchState.pinnedShowAll = shown.length === searchState.pinned.length;
+  searchState.pinnedShown = shown.length;
   return true;
 };
 
@@ -230,19 +322,50 @@ export const pinnedSectionHeld = (): boolean =>
 /// history to fall back to.
 export const collapsePinnedSection = (): void => {
   if (!searchState.pinnedExpanded || pinnedSectionHeld()) return;
-  const count = searchState.pinned.length;
+  const count = visiblePinnedCount();
   const history = searchState.results.slice(count);
   if (history.length === 0) return;
   const index = searchState.selectedIndex;
   searchState.results = history;
   searchState.selectedIndex = Math.max(0, index - count);
   searchState.pinnedExpanded = false;
+  searchState.pinnedShowAll = false;
+  searchState.pinnedShown = 0;
   reconcileMultiSelect(history.map((r) => r.id));
 };
 
+/// The section header's open / fold toggle: the user's explicit choice, kept
+/// for later listings and reopenings (see `pinnedPreference`).
 export const togglePinnedSection = (): void => {
-  if (searchState.pinnedExpanded) collapsePinnedSection();
-  else expandPinnedSection();
+  const wasExpanded = searchState.pinnedExpanded;
+  if (wasExpanded) collapsePinnedSection();
+  // With no room for a preview, opening lists every pin.
+  else expandPinnedSection(pinnedPreviewRows() === 0);
+  // A press that could not fold the section (selected pins hold it open, or
+  // there is no history) records nothing, so it cannot undo the user's
+  // earlier choice.
+  if (searchState.pinnedExpanded !== wasExpanded) pinnedPreference = searchState.pinnedExpanded;
+};
+
+/// Return the pin section to how a reopened palette shows it: open or folded
+/// as the user last chose, with the first few pins, and the cursor on the
+/// newest history row. A section held open by selected pins stays as it is.
+const resetPinnedSectionForReopen = (): void => {
+  if (pinnedSectionHeld()) {
+    searchState.selectedIndex = historyTopIndex();
+    return;
+  }
+  const history = searchState.results.slice(visiblePinnedCount());
+  searchState.pinnedExpanded = false;
+  searchState.pinnedShowAll = false;
+  searchState.pinnedShown = 0;
+  searchState.results = history;
+  searchState.selectedIndex = 0;
+  if (history.length === 0 || pinnedPreferredOpen()) {
+    expandPinnedSection(history.length === 0);
+    searchState.selectedIndex = historyTopIndex();
+  }
+  reconcileMultiSelect(searchState.results.map((r) => r.id));
 };
 
 // The expanded limit applies only to the query + filter combination it was
@@ -554,10 +677,9 @@ const resultsSettled = (): boolean =>
 /// starts on the first row.
 export const resumePendingQuery = async (): Promise<void> => {
   if (resultsSettled()) {
-    // Fold the pins as a fresh listing would (kept open while the kept
+    // Lay the pins out as a fresh listing would (kept open while the kept
     // multi-selection holds one).
-    collapsePinnedSection();
-    searchState.selectedIndex = 0;
+    resetPinnedSectionForReopen();
     return;
   }
   await runQuery(searchState.query, { cursorToTop: true });
@@ -579,7 +701,7 @@ export const runQuery = async (
   // Any explicit run preempts a parked throttled one.
   pendingQueryRaw = undefined;
   if (options.cursorToTop === true) {
-    searchState.selectedIndex = 0;
+    searchState.selectedIndex = historyTopIndex();
     cursorToTopPending = true;
   }
   setQuery(raw);
@@ -624,4 +746,7 @@ export const resetSearchRuntimeForTest = (): void => {
   resolveSettledWaiters();
   searchState.pinned = [];
   searchState.pinnedExpanded = false;
+  searchState.pinnedShowAll = false;
+  searchState.pinnedShown = 0;
+  pinnedPreference = undefined;
 };

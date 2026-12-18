@@ -5,7 +5,13 @@
 
 import type { SearchResultDto } from '../lib/types';
 import { clearFormatNotice } from './formatNotice';
-import { expandPinnedSection, releaseCursorToTop, searchState } from './searchQuery.svelte';
+import {
+  expandPinnedSection,
+  releaseCursorToTop,
+  searchState,
+  showAllPins,
+  visiblePinnedCount,
+} from './searchQuery.svelte';
 
 const moveCursor = (index: number): void => {
   releaseCursorToTop();
@@ -20,9 +26,20 @@ export const selectNext = (): void => {
 
 // Moving up from the newest history row unfolds the pin section above it and
 // lands on the last pin, so the pins sit one keystroke away without taking
-// rows from the history when the palette opens.
+// rows from the history when the palette opens. An open section that shows
+// only its first pins lists the rest on the same keystroke, so every pin is
+// reachable from the keyboard.
 export const selectPrev = (): void => {
-  if (searchState.selectedIndex === 0 && expandPinnedSection()) {
+  if (searchState.selectedIndex === 0 && expandPinnedSection(true)) {
+    moveCursor(searchState.selectedIndex - 1);
+    return;
+  }
+  if (
+    searchState.pinnedExpanded &&
+    !searchState.pinnedShowAll &&
+    searchState.selectedIndex === visiblePinnedCount() &&
+    showAllPins()
+  ) {
     moveCursor(searchState.selectedIndex - 1);
     return;
   }

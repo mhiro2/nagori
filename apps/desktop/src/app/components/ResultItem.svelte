@@ -338,11 +338,6 @@
     {:else}
       <span class="preview"><HighlightedText text={previewText} {query} /></span>
     {/if}
-    {#if item.pinned}
-      <span class="pinned-mark" data-testid="row-pinned" title={t.rankReason.pinned}
-        ><Icon name="pin" size={14} /></span
-      >
-    {/if}
 
     <span class="meta">
       {#if rankChip && !compact}<span
@@ -358,16 +353,16 @@
     </span>
   </button>
 
-  <!-- Dedicated trailing pin column. A sibling of the row button rather than a
-       child so it stays a real <button> (no button-in-button), and clicking it
-       toggles the pin without bubbling into the row's paste handler. Hidden
-       until the row is hovered/selected (hover selects the row via the button's
-       onmousemove), shown solid once pinned — so the affordance is discoverable
-       by mouse, not only via the ⌘P shortcut. -->
+  <!-- Dedicated trailing pin column, the one place a row shows its pin: a
+       filled pin after the time once pinned, and an outline on the hovered
+       selected row otherwise. A sibling of the row button rather than a child
+       so it stays a real <button> (no button-in-button), and clicking it
+       toggles the pin without bubbling into the row's paste handler. -->
   <button
     type="button"
     class="pin-toggle"
     class:active={item.pinned}
+    data-testid={item.pinned ? 'row-pinned' : undefined}
     disabled={locked}
     tabindex="-1"
     aria-pressed={item.pinned}
@@ -443,6 +438,8 @@
      re-anchor the selection through `runQuery` and cancel the run). */
   .result-row.locked .pin-toggle {
     pointer-events: none;
+  }
+  .result-row.locked .pin-toggle:not(.active) {
     opacity: 0;
   }
   .result-item {
@@ -461,12 +458,12 @@
     text-align: left;
     cursor: pointer;
   }
-  /* Trailing pin affordance, shown only while the pointer is on the selected
-     row, so a row reached with the keyboard stays clean (pinned rows carry
-     the gold mark beside their text either way). Requiring `.selected` as
-     well as `:hover` keeps a stale `:hover` (WKWebView drops mouseleave on
-     fast vertical moves) from lighting more than the one selected row. Width
-     is reserved unconditionally so revealing it never shifts the row. */
+  /* Trailing pin column. A pinned row always shows a filled gold pin here;
+     on other rows the outline appears only while the pointer is on the
+     selected row, so a row reached with the keyboard stays clean. Requiring
+     `.selected` as well as `:hover` keeps a stale `:hover` (WKWebView drops
+     mouseleave on fast vertical moves) from lighting more than the one
+     selected row. Width is reserved unconditionally so the time never moves. */
   .pin-toggle {
     flex: none;
     display: flex;
@@ -485,6 +482,10 @@
   }
   .pin-toggle.active {
     color: var(--palette-pin, #d9b778);
+    opacity: 1;
+  }
+  .pin-toggle.active :global(svg path:first-child) {
+    fill: currentColor;
   }
   .result-row.selected:hover .pin-toggle {
     opacity: 0.6;
@@ -683,11 +684,6 @@
     font-size: 0.65rem;
     font-weight: 600;
     white-space: nowrap;
-  }
-  .pinned-mark {
-    flex: none;
-    display: flex;
-    color: var(--palette-pin, #d9b778);
   }
   .meta {
     display: flex;

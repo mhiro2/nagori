@@ -869,11 +869,20 @@ recent listings — read in one transaction (`recent_entries_sectioned`), so an
 entry pinned or unpinned meanwhile lands in exactly one half — and returns them
 in that order, so `limit` pages only the
 history and a long pin list never pushes the newest copies off the page. The
-palette keeps the pins in a folded section above the history: opening the
-palette lands on the newest copy, and arrow-up from it (or the section header)
-unfolds the pins (the header starts at the first pin, so dozens of pins are
-not scrolled past; arrow-up lands on the last one). The section cannot fold
-while the multi-selection holds one of its pins, and its header says why.
+palette keeps the pins in a section above the history whose header opens and
+folds it. That header choice lasts for the app session (reopening, pasting,
+clearing the search keep it; before any choice the section is open), while
+openings the palette makes on its own — arrow-up into the pins, a pin in the
+multi-selection, a list with nothing but pins — never change it. An open
+section lists its first three pins (fewer when the palette shows few rows, and
+none — the section opens folded — when it shows four or fewer) and offers the
+rest from a *Show all* button beside the header; arrow-up from the newest
+history row lists them all and lands on the last pin, and the header opens at
+the first pin. Scrolling back to the top on a reopen keeps the selected row in
+view. Every listing and reopening
+selects the newest history row, so Enter keeps pasting the latest copy with
+the pins on screen. The section cannot fold while the multi-selection holds
+one of its pins, and its header says why.
 An open section that reached the cap says so and points to
 search for the rest. Typed queries and filtered listings rank pins with every
 other row instead.
@@ -2137,9 +2146,10 @@ not duplicate runtime logic.
   of the same size while that loads or where there is none. The selected
   row is an inset, rounded band with a hairline edge, distinct from the
   lighter hover wash and from the focus ring drawn while the list holds
-  keyboard focus. A pinned row carries a gold pin beside its text, and the
-  pin toggle at the end of a row appears only while the pointer is on the
-  selected row, so a row reached with the keyboard stays clean. A named
+  keyboard focus. A row shows its pin in one place, the pin toggle after the
+  time: filled gold on a pinned row, and on other rows an outline only while
+  the pointer is on the selected row, so a row reached with the keyboard
+  stays clean. Clicking it toggles the pin without pasting the row. A named
   entry leads with its name. URL rows show the host and path only — a
   service name would read like the app the entry came from. Code rows show
   their first line with text on it. Hover selects a row only

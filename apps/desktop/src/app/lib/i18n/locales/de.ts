@@ -61,6 +61,7 @@ export const de: Messages = {
       held: 'Ausgewählte angeheftete Einträge halten diesen Bereich offen. Hebe die Auswahl auf, um ihn einzuklappen.',
       capped: (count) =>
         `Die ersten ${count.toLocaleString('de')} angehefteten Einträge werden angezeigt. Suche nach den übrigen.`,
+      showAll: (count) => `Alle anzeigen (${count.toLocaleString('de')} weitere)`,
     },
     resultLimit: {
       showing: (count: number): string =>

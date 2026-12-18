@@ -99,6 +99,22 @@ describe('ResultList', () => {
     expect(options[1]?.id).toBe('result-option-b');
   });
 
+  it('keeps the selected row in view when scrolled back to the top', () => {
+    // A reopen selects the newest history row below the pins; jumping to the
+    // top must not leave that row out of sight in a short list.
+    const items = [sample({ id: 'p1', pinned: true }), sample({ id: 'h1' }), sample({ id: 'h2' })];
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const { component, container } = render(ResultList, {
+      props: { items, selectedIndex: 1, onSelect: () => {}, onConfirm: () => {} },
+    });
+    spy.mockClear();
+    component.scrollToTop();
+    const rowEls = container.querySelectorAll('.result-item');
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.contexts[0]).toBe(rowEls[1]);
+    spy.mockRestore();
+  });
+
   it('auto-scrolls for navigation, new queries, and a moved selection on refresh', async () => {
     const itemsA = [sample({ id: 'a' }), sample({ id: 'b' }), sample({ id: 'c' })];
     const spy = vi.spyOn(Element.prototype, 'scrollIntoView');
@@ -392,6 +408,7 @@ describe('ResultList pin section', () => {
         onConfirm: () => {},
         pinnedCount: 2,
         pinnedExpanded: true,
+        pinnedShown: 2,
         canLoadMore: true,
       },
     });
@@ -408,6 +425,37 @@ describe('ResultList pin section', () => {
       heading.compareDocumentPosition(options[2] as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(container.querySelector('.limit-notice')?.textContent).toContain('50');
+  });
+
+  it('offers the pins past the first few from the pin header', async () => {
+    const onShowAllPins = vi.fn();
+    const items = [
+      sample({ id: 'p1', pinned: true }),
+      sample({ id: 'p2', pinned: true }),
+      sample({ id: 'p3', pinned: true }),
+      ...rows(2),
+    ];
+    const { getByTestId } = render(ResultList, {
+      props: {
+        items,
+        selectedIndex: 3,
+        onSelect: () => {},
+        onConfirm: () => {},
+        pinnedCount: 7,
+        pinnedExpanded: true,
+        pinnedShown: 3,
+        onShowAllPins,
+      },
+    });
+    const showAll = getByTestId('pinned-show-all');
+    expect(showAll.textContent).toBe('Show all (4 more)');
+    // A real control beside the header, outside the listbox and its hidden
+    // history heading.
+    expect(showAll.closest('[aria-hidden="true"]')).toBeNull();
+    expect(showAll.closest('[role="listbox"]')).toBeNull();
+    expect(getByTestId('pinned-section-toggle').parentElement).toBe(showAll.parentElement);
+    await fireEvent.click(showAll);
+    expect(onShowAllPins).toHaveBeenCalledOnce();
   });
   it('hands focus to the highlighted row when the focused header goes away', async () => {
     const props = {

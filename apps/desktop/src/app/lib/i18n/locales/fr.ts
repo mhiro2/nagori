@@ -60,6 +60,7 @@ export const fr: Messages = {
       held: 'Des éléments épinglés sélectionnés gardent cette section ouverte. Effacez la sélection pour la replier.',
       capped: (count) =>
         `Affichage des ${count.toLocaleString('fr')} premiers éléments épinglés. Recherchez pour trouver les autres.`,
+      showAll: (count) => `Tout afficher (${count.toLocaleString('fr')} de plus)`,
     },
     resultLimit: {
       showing: (count: number): string =>

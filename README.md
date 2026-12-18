@@ -137,8 +137,10 @@ compatibility matrix and troubleshooting.
    when it has more than one.
    **Right-click** a row for a context menu with the same actions (paste, copy,
    paste as…, pin, *Actions…*, delete) so they are reachable by mouse.
-   Pinned entries wait in a folded section above the history: press **↑** on
-   the newest entry (or click the section header) to reach them.
+   Pinned entries sit in a section above the history, which stays open or
+   folded as you last left it; the newest entry stays selected either way.
+   Press **↑** on the newest entry (or click the section header) to reach
+   them.
 3. Use **Settings** for privacy and hotkey configuration. **Settings →
    Appearance → Palette layout → Compact** trades the side-by-side preview for a
    narrow list that opens the preview to its right only on request. Run `nagori doctor`
