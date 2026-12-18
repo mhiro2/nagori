@@ -693,17 +693,15 @@ fn redact_text_scrubs_private_keys() {
 }
 
 #[test]
-fn otp_redacted_preview_does_not_leak_raw_code() {
-    // OTPs classify as Secret and `redacted_preview` runs through
-    // `classifier.redact`, which strips the bare 6–8 digit body — so the
-    // preview is exactly the marker, with no digit of the code left over.
+fn otp_codes_are_blocked_with_no_preview() {
+    // A blocked code is dropped whole, so nothing of it — not even a
+    // redacted preview — is produced.
     let classifier = SensitivityClassifier::try_new(AppSettings::default()).unwrap();
     for code in ["482931", "4829157", "48291573"] {
         let entry = EntryFactory::from_text(code);
         let result = classifier.classify(&entry);
-        assert_eq!(result.sensitivity, Sensitivity::Secret, "code {code}");
-        let preview = result.redacted_preview.expect("Secret must yield preview");
-        assert_eq!(preview, "[REDACTED]", "code {code}");
+        assert_eq!(result.sensitivity, Sensitivity::Blocked, "code {code}");
+        assert!(result.redacted_preview.is_none(), "code {code}");
     }
 }
 
@@ -858,8 +856,9 @@ fn store_redacted_drops_otp_only_body_without_mutation() {
     let raw = "482915";
     let mut entry = EntryFactory::from_text(raw);
     let classifier = SensitivityClassifier::try_new(AppSettings::default()).unwrap();
-    entry.sensitivity = classifier.classify(&entry).sensitivity;
-    assert_eq!(entry.sensitivity, Sensitivity::Secret);
+    // Classification blocks a detected code outright; this exercises the
+    // fully-redacted drop for a Secret body that redacts to nothing.
+    entry.sensitivity = Sensitivity::Secret;
     let hash_before = entry.metadata.content_hash.value.clone();
     let preview_before = entry.search.preview.clone();
     let pending_before = entry.pending_representations.clone();

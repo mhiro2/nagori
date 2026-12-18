@@ -514,6 +514,34 @@ export const de: Messages = {
       pasteDelayMs: 'Einfügeverzögerung (ms)',
     },
     privacy: {
+      appDenylistPatterns: 'Auszuschließende Apps',
+      appDenylistPatternsExample: 'Beispiel: Slack oder com.example.app',
+      regexDenylist: 'Auszuschließende Muster',
+      regexDenylistExample: 'Beispiel: INTERNAL-\\d+',
+      exclusionNone: 'Keine',
+      exclusionCount: (count) =>
+        count === 1 ? '1 Eintrag' : `${count.toLocaleString('de')} Einträge`,
+      exclusionErrors: (count) => `${count.toLocaleString('de')} Fehler`,
+      exclusionEdit: 'Bearbeiten',
+      exclusionDone: 'Fertig',
+      secretHandling: 'API-Schlüssel, private Schlüssel u. Ä.',
+      secretHandlingHelp: 'Wie als geheim erkannte Inhalte gespeichert werden.',
+      secretHandlingOptions: {
+        block: 'Nicht speichern',
+        store_redacted: 'Maskiert speichern (Standard)',
+        store_full: 'Unverändert speichern',
+      },
+      secretHandlingDescriptions: {
+        block: 'Im Verlauf bleibt nichts zurück.',
+        store_redacted:
+          'Ersetzt den geheimen Teil durch eine Maske; der Originalwert wird nicht behalten.',
+        store_full: 'Behält den Originalwert und blendet ihn nur in Liste und Vorschau aus.',
+      },
+      blockSensitiveCaptures: 'Vertrauliche Informationen nie speichern',
+      blockSensitiveCapturesHelp:
+        'Wenn aktiv, landen private Inhalte und API-Schlüssel nie im Verlauf.',
+      storeFullUnblockBody:
+        'Da API-Schlüssel u. Ä. auf „Unverändert speichern“ stehen, werden Geheimnisse dann im Klartext gespeichert. Die Datenbank ist unverschlüsselt; sie sind von der Festplatte und aus Backups rekonstruierbar.',
       appDenylistPasswordManagers: 'Passwortmanager blockieren',
       appDenylistPasswordManagersHelp:
         'Verwirft Erfassungen aus den mitgelieferten Passwortmanagern (1Password, Bitwarden, KeePassXC, Apple Passwords) anhand exakter App-Identifier. Die Preset-Einträge sind fest und nicht editierbar. Empfohlen — lass die Option an, sofern du nicht aktiv aus einem Passwortmanager über die Zwischenablage einfügen musst.',
@@ -521,28 +549,15 @@ export const de: Messages = {
       appDenylistPresetFailed:
         'Die Liste der Passwort-Manager konnte nicht geladen werden, daher lässt sich dieser Schutz noch nicht einschalten.',
       appDenylistPresetRetry: 'Erneut versuchen',
-      appDenylistPatterns: 'Eigene Muster',
       appDenylistPatternsHelp:
         'Ein Teilstring pro Zeile — Erfassungen werden verworfen, wenn Quell-App-Name, Bundle-ID oder Programmpfad einen Eintrag enthält (case-insensitiv). Nutze diese Liste für Apps außerhalb des Presets, z. B. Dashlane, LastPass oder interne Tools.',
       appDenylistUnsupported:
         'Deine Desktop-Sitzung legt die Vordergrund-App nicht offen, daher würde App-spezifisches Blockieren stillschweigend nichts treffen. Nutze stattdessen die Regex-Sperrliste oder die Erfassungstypen unten, um Erfassungen einzuschränken.',
-      regexDenylist: 'Regex-Sperrliste',
       regexDenylistHelp:
         'Ein Muster pro Zeile (z. B. INTERNAL-\\d+). Treffer landen nicht im Verlauf. Jedes Muster sollte unter 256 Byte (UTF-8) lang sein und maximal 3 Ebenen unmaskierter ( )-Klammern enthalten – komplexe Regeln bitte auf mehrere Zeilen aufteilen, statt Gruppen zu verschachteln.',
-      secretHandling: 'Umgang mit Geheimnissen',
-      secretHandlingHelp:
-        'Was passieren soll, wenn ein Eintrag als Geheimnis erkannt wird (API-Schlüssel, JWTs, private Schlüssel …).',
-      secretHandlingOptions: {
-        block: 'Blockieren – nicht speichern',
-        store_redacted: 'Geschwärzt speichern (Standard)',
-        store_full: 'Vollständig speichern (Vorschau bleibt geschwärzt)',
-      },
-      blockSensitiveCaptures: 'Private und geheime Einträge nie speichern',
-      blockSensitiveCapturesHelp:
-        'Speichert keinen Eintrag, der als Private oder Secret erkannt wird (etwa Passwörter oder API-Schlüssel). Strenger als der Geheimnis-Modus oben, der weiterhin eine maskierte Kopie behalten kann.',
       otpDetection: 'Einmalcodes erkennen',
       otpDetectionHelp:
-        'Behandelt einen Eintrag, der nur aus einer 6- bis 8-stelligen Zahl besteht, als Einmalcode und schwärzt oder blockiert ihn wie andere Geheimnisse.',
+        'Behandelt einen Eintrag, der nur aus einer 6- bis 8-stelligen Zahl besteht, als Einmalcode und speichert ihn nie, unabhängig von der Einstellung für API-Schlüssel.',
       captureKinds: 'Erfassungsarten',
       captureKindsHelp: 'Deaktivierte Arten werden vor der Geheimnis-Klassifikation ausgefiltert.',
       captureKindOptions: {
@@ -555,7 +570,7 @@ export const de: Messages = {
         unknown: 'Unbekannt',
       },
       storeFullWarning:
-        'Warnung: „Vollständig speichern“ behält API-Schlüssel, JWTs und private Schlüssel im lokalen SQLite-DB. Die Datenbank ist nicht im Ruhezustand verschlüsselt – jeder mit Lesezugriff auf Ihr Home-Verzeichnis (Backups, Sync-Clients, Schadsoftware) kann die Geheimnisse wiederherstellen. Wählen Sie „Geschwärzt speichern“, sofern Sie das Risiko nicht eingeschätzt haben.',
+        'Warnung: „Unverändert speichern“ behält API-Schlüssel, JWTs und private Schlüssel im lokalen SQLite-DB. Die Datenbank ist nicht im Ruhezustand verschlüsselt – jeder mit Lesezugriff auf Ihr Home-Verzeichnis (Backups, Sync-Clients, Schadsoftware) kann die Geheimnisse wiederherstellen. Wählen Sie „Maskiert speichern“, sofern Sie das Risiko nicht eingeschätzt haben.',
       storeFullConfirm: {
         title: 'Geheimnisse im Klartext speichern?',
         body: 'Die Datenbank ist unverschlüsselt; rohe Geheimnisse sind von der Festplatte und aus jedem Backup mit dem Datenverzeichnis rekonstruierbar.',

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../lib/tauri', async () => (await import('../test-helpers/moduleMocks')).tauriMock());
@@ -242,6 +243,15 @@ afterEach(() => {
 // subscribes to `settings_changed`; hotkey-failure subscription lives at
 // the App level (see `App.test.ts`), driven through the shared
 // `hotkeyFailureState` store this view derives `hotkeyError` from.
+// The exclusion lists fold to a summary; open both editors so their
+// textareas are in the DOM.
+const openExclusionEditors = async (container: HTMLElement): Promise<void> => {
+  const folded = container.querySelectorAll<HTMLButtonElement>(
+    '[data-testid$="-denylist-row"] button[aria-expanded="false"]',
+  );
+  await Promise.all(Array.from(folded, (button) => fireEvent.click(button)));
+};
+
 // The Advanced tab's paste-delay field, a debounced number input.
 const pasteDelayField = (container: HTMLElement): HTMLInputElement =>
   container.querySelector('input[type="number"]') as HTMLInputElement;
@@ -304,6 +314,11 @@ describe('SettingsView', () => {
     await view2.findByRole('button', { name: 'Back to palette' });
     const privacyTab = await view2.findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
+    // Folded, the list shows how many entries it holds.
+    expect(
+      view2.container.querySelector('[data-testid="app-denylist-row"]')?.textContent,
+    ).toContain('1 entry');
+    await openExclusionEditors(view2.container);
     await waitFor(() => {
       const textareas = view2.container.querySelectorAll('textarea');
       // First textarea on Privacy is the custom-patterns one; the
@@ -316,7 +331,7 @@ describe('SettingsView', () => {
     const { findByRole, queryByText } = render(SettingsView);
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
-    expect(queryByText('Custom patterns')).toBeTruthy();
+    expect(queryByText('Apps to exclude')).toBeTruthy();
     expect(privacyTab.getAttribute('aria-selected')).toBe('true');
   });
 
@@ -448,6 +463,7 @@ describe('SettingsView', () => {
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
 
+    await openExclusionEditors(container);
     const textareas = container.querySelectorAll('textarea');
     expect(textareas.length).toBeGreaterThanOrEqual(2);
     const regexTextarea = textareas[1] as HTMLTextAreaElement;
@@ -478,6 +494,7 @@ describe('SettingsView', () => {
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
 
+    await openExclusionEditors(container);
     const regexTextarea = container.querySelectorAll('textarea')[1] as HTMLTextAreaElement;
     await fireEvent.input(regexTextarea, { target: { value: '(' } });
     await vi.advanceTimersByTimeAsync(600);
@@ -545,6 +562,7 @@ describe('SettingsView', () => {
     // Switch to Privacy so the app-denylist textarea is mounted.
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
+    await openExclusionEditors(container);
     const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
     await fireEvent.input(textarea, { target: { value: 'NewApp' } });
     // Inside the debounce window — without the unmount flush this would
@@ -638,6 +656,7 @@ describe('SettingsView', () => {
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
 
+    await openExclusionEditors(container);
     const regexTextarea = container.querySelectorAll('textarea')[1] as HTMLTextAreaElement;
     await fireEvent.input(regexTextarea, { target: { value: '(' } });
     await vi.advanceTimersByTimeAsync(600);
@@ -694,7 +713,7 @@ describe('SettingsView', () => {
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
 
-    const select = getByDisplayValue('Store redacted (default)') as HTMLSelectElement;
+    const select = getByDisplayValue('Store masked (default)') as HTMLSelectElement;
 
     // The macOS webview answers `window.confirm` with false without showing
     // anything, so the switch must never depend on it.
@@ -727,7 +746,7 @@ describe('SettingsView', () => {
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
 
-    const select = getByDisplayValue('Store redacted (default)') as HTMLSelectElement;
+    const select = getByDisplayValue('Store masked (default)') as HTMLSelectElement;
     await fireEvent.change(select, { target: { value: 'store_full' } });
     const dialog = await findByRole('alertdialog');
     await fireEvent.keyDown(dialog, { key: 'Escape' });
@@ -745,7 +764,7 @@ describe('SettingsView', () => {
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
 
-    const select = getByDisplayValue('Store redacted (default)') as HTMLSelectElement;
+    const select = getByDisplayValue('Store masked (default)') as HTMLSelectElement;
     await fireEvent.change(select, { target: { value: 'store_full' } });
     await findByRole('alertdialog');
     const cancel = getByTestId('store-full-confirm-cancel');
@@ -772,7 +791,7 @@ describe('SettingsView', () => {
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
 
-    const select = getByDisplayValue('Store redacted (default)') as HTMLSelectElement;
+    const select = getByDisplayValue('Store masked (default)') as HTMLSelectElement;
     await fireEvent.change(select, { target: { value: 'store_full' } });
     await findByRole('alertdialog');
 
@@ -801,6 +820,7 @@ describe('SettingsView', () => {
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
 
+    await openExclusionEditors(container);
     const regexTextarea = container.querySelectorAll('textarea')[1] as HTMLTextAreaElement;
     await fireEvent.input(regexTextarea, { target: { value: '\n(' } });
 
@@ -818,7 +838,7 @@ describe('SettingsView', () => {
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
 
-    const select = getByDisplayValue('Store redacted (default)') as HTMLSelectElement;
+    const select = getByDisplayValue('Store masked (default)') as HTMLSelectElement;
 
     await fireEvent.change(select, { target: { value: 'store_full' } });
     await findByRole('alertdialog');
@@ -837,6 +857,113 @@ describe('SettingsView', () => {
     });
     const sent = vi.mocked(updateSettings).mock.calls[0]?.[0];
     expect(sent?.secretHandling).toBe('store_full');
+  });
+
+  it('hides the per-secret choice while sensitive information is blocked outright', async () => {
+    vi.mocked(updateSettings).mockResolvedValue();
+    const { findByRole, findByLabelText, queryByTestId, getByText, queryByText } =
+      render(SettingsView);
+    await fireEvent.click(await findByRole('tab', { name: 'Privacy' }));
+    // Off: the choice is shown with what the picked option leaves behind,
+    // and only that one.
+    expect(queryByTestId('secret-handling-row')).toBeTruthy();
+    expect(
+      getByText('Replaces the secret part with a mask; the original value is not kept.'),
+    ).toBeTruthy();
+    expect(queryByText('Leaves nothing in the history.')).toBeNull();
+
+    const block = (await findByLabelText('Never store sensitive information')) as HTMLInputElement;
+    await fireEvent.click(block);
+    await waitFor(() => expect(queryByTestId('secret-handling-row')).toBeNull());
+    await waitFor(() => expect(updateSettings).toHaveBeenCalled());
+    expect(vi.mocked(updateSettings).mock.calls.at(-1)?.[0]?.blockSensitiveCaptures).toBe(true);
+  });
+
+  it('asks before an unblock would start storing secrets as is', async () => {
+    vi.mocked(getSettings).mockResolvedValueOnce({
+      ...baseSettings(),
+      blockSensitiveCaptures: true,
+      secretHandling: 'store_full',
+    });
+    vi.mocked(updateSettings).mockResolvedValue();
+    const { findByRole, findByLabelText, getByTestId, queryByRole, queryByTestId } =
+      render(SettingsView);
+    await fireEvent.click(await findByRole('tab', { name: 'Privacy' }));
+    const block = (await findByLabelText('Never store sensitive information')) as HTMLInputElement;
+
+    await fireEvent.click(block);
+    await findByRole('alertdialog');
+    // Still blocked while the question is open, and cancelling keeps it so.
+    expect(block.checked).toBe(true);
+    await fireEvent.click(getByTestId('store-full-confirm-cancel'));
+    await waitFor(() => expect(queryByRole('alertdialog')).toBeNull());
+    expect(block.checked).toBe(true);
+    expect(queryByTestId('secret-handling-row')).toBeNull();
+    expect(updateSettings).not.toHaveBeenCalled();
+
+    await fireEvent.click(block);
+    await findByRole('alertdialog');
+    await fireEvent.click(getByTestId('store-full-confirm-accept'));
+    await waitFor(() => expect(updateSettings).toHaveBeenCalled());
+    const sent = vi.mocked(updateSettings).mock.calls.at(-1)?.[0];
+    expect(sent?.blockSensitiveCaptures).toBe(false);
+    expect(sent?.secretHandling).toBe('store_full');
+  });
+
+  it('never mixes a local unblock with a remote store-as-is choice', async () => {
+    // The user unblocks (with "store masked" picked) while another client
+    // switches to "store as is" with the block still on. Neither change alone
+    // stores secrets in full, so the merge must not combine them.
+    let resolveFirst!: () => void;
+    vi.mocked(updateSettings)
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValue();
+    vi.mocked(getSettings).mockResolvedValueOnce({
+      ...baseSettings(),
+      blockSensitiveCaptures: true,
+      secretHandling: 'store_redacted',
+    });
+    const events = captureSettingsChangedHandler();
+    const { findByRole, findByLabelText } = render(SettingsView);
+    await fireEvent.click(await findByRole('tab', { name: 'Privacy' }));
+    const block = (await findByLabelText('Never store sensitive information')) as HTMLInputElement;
+    await fireEvent.click(block);
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
+
+    events.fire({ ...baseSettings(), blockSensitiveCaptures: true, secretHandling: 'store_full' });
+    resolveFirst();
+    // The local pair is kept whole: unblocked, with "store masked".
+    const select = (await findByLabelText(
+      'API keys, private keys and similar',
+    )) as HTMLSelectElement;
+    expect(select.value).toBe('store_redacted');
+    await tick();
+    for (const [sent] of vi.mocked(updateSettings).mock.calls) {
+      expect(!sent.blockSensitiveCaptures && sent.secretHandling === 'store_full').toBe(false);
+    }
+  });
+
+  it('keeps regex errors in sight after the pattern editor is closed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { findByRole, container, queryByRole } = render(SettingsView);
+    await fireEvent.click(await findByRole('tab', { name: 'Privacy' }));
+    const regexRow = container.querySelector('[data-testid="regex-denylist-row"]') as HTMLElement;
+    expect(regexRow.textContent).toContain('None');
+
+    await openExclusionEditors(container);
+    const regexTextarea = container.querySelectorAll('textarea')[1] as HTMLTextAreaElement;
+    await fireEvent.input(regexTextarea, { target: { value: '(' } });
+    const done = regexRow.querySelector('button[aria-expanded="true"]') as HTMLButtonElement;
+    await fireEvent.click(done);
+
+    expect(regexRow.querySelector('textarea')).toBeNull();
+    expect(regexRow.textContent).toContain('1 error');
+    expect(queryByRole('alert')?.textContent ?? '').toMatch(/Line 1/);
   });
 
   it('saves the OTP detection toggle from the Privacy tab', async () => {
@@ -990,6 +1117,7 @@ describe('SettingsView', () => {
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
 
+    await openExclusionEditors(container);
     const appDenylistTextarea = container.querySelectorAll('textarea')[0] as HTMLTextAreaElement;
     expect(appDenylistTextarea).toBeTruthy();
     await fireEvent.input(appDenylistTextarea, { target: { value: 'MyApp' } });
@@ -1008,6 +1136,7 @@ describe('SettingsView', () => {
     });
     // Preserved: the user's textarea edit is untouched.
     await fireEvent.click(privacyTab);
+    await openExclusionEditors(container);
     const preserved = container.querySelectorAll('textarea')[0] as HTMLTextAreaElement;
     expect(preserved.value).toBe('MyApp');
     // And no autosave fires from the merge itself.
@@ -1038,6 +1167,7 @@ describe('SettingsView', () => {
     // path leaves the textarea alone.
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
+    await openExclusionEditors(container);
     const appDenylistTextarea = container.querySelectorAll('textarea')[0] as HTMLTextAreaElement;
     expect(appDenylistTextarea).toBeTruthy();
     await fireEvent.input(appDenylistTextarea, { target: { value: 'EchoTest' } });
@@ -1063,6 +1193,7 @@ describe('SettingsView', () => {
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
 
+    await openExclusionEditors(container);
     const appDenylistTextarea = container.querySelectorAll('textarea')[0] as HTMLTextAreaElement;
     expect(appDenylistTextarea).toBeTruthy();
     // The user types a new entry — debounce is pending, no save has fired.
@@ -1313,6 +1444,7 @@ describe('SettingsView', () => {
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
 
+    await openExclusionEditors(container);
     const textareas = container.querySelectorAll('textarea');
     const regexTextarea = textareas[1] as HTMLTextAreaElement;
     await fireEvent.input(regexTextarea, { target: { value: '(' } });

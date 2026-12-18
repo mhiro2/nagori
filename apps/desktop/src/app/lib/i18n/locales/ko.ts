@@ -491,6 +491,31 @@ export const ko: Messages = {
       pasteDelayMs: '붙여넣기 지연(ms)',
     },
     privacy: {
+      appDenylistPatterns: '제외할 앱',
+      appDenylistPatternsExample: '예: Slack, com.example.app',
+      regexDenylist: '제외할 패턴',
+      regexDenylistExample: '예: INTERNAL-\\d+',
+      exclusionNone: '설정 안 됨',
+      exclusionCount: (count) => `${count.toLocaleString('ko')}개`,
+      exclusionErrors: (count) => `오류 ${count.toLocaleString('ko')}개`,
+      exclusionEdit: '편집',
+      exclusionDone: '닫기',
+      secretHandling: 'API 키·개인 키 등',
+      secretHandlingHelp: '비밀로 판정된 내용을 저장하는 방법입니다.',
+      secretHandlingOptions: {
+        block: '저장하지 않음',
+        store_redacted: '마스킹하여 저장(기본값)',
+        store_full: '그대로 저장',
+      },
+      secretHandlingDescriptions: {
+        block: '기록에 아무것도 남기지 않습니다.',
+        store_redacted: '비밀 부분을 마스킹으로 바꿔 저장합니다. 원래 값은 남지 않습니다.',
+        store_full: '원래 값을 저장하고 목록과 미리보기에서만 가립니다.',
+      },
+      blockSensitiveCaptures: '민감한 정보는 절대 저장하지 않음',
+      blockSensitiveCapturesHelp: '켜면 비공개 내용과 API 키를 기록에 남기지 않습니다.',
+      storeFullUnblockBody:
+        '“API 키·개인 키 등”이 “그대로 저장”으로 설정되어 있어, 끄면 API 키 등이 평문으로 저장됩니다. DB는 암호화되지 않아 디스크와 백업에서 원문을 복원할 수 있습니다.',
       appDenylistPasswordManagers: '비밀번호 관리자 차단',
       appDenylistPasswordManagersHelp:
         '번들 프리셋(1Password, Bitwarden, KeePassXC, Apple Passwords)에서의 복사를 정확한 앱 식별자로 차단합니다. 프리셋 내용은 고정되어 편집할 수 없습니다. 비밀번호 관리자에서 클립보드로 붙여넣을 일이 없다면 켜둔 채로 두는 것을 권장합니다.',
@@ -498,27 +523,15 @@ export const ko: Messages = {
       appDenylistPresetFailed:
         '비밀번호 관리자 목록을 불러오지 못해 아직 이 보호 기능을 켤 수 없습니다.',
       appDenylistPresetRetry: '다시 시도',
-      appDenylistPatterns: '사용자 지정 패턴',
       appDenylistPatternsHelp:
         '한 줄에 부분 문자열 하나씩 입력합니다. 소스 앱 이름, 번들 ID, 실행 파일 경로 중 하나라도 포함되면 캡처되지 않습니다(대소문자 구분 없음). 프리셋에 없는 앱(Dashlane / LastPass / 사내 도구 등)을 차단하고 싶을 때 여기에 추가하세요.',
       appDenylistUnsupported:
         '현재 데스크톱 세션은 최상위 앱 정보를 제공하지 않으므로 앱별 차단이 동작하지 않습니다. 아래의 정규식 차단 목록이나 캡처 종류로 캡처 범위를 제한하세요.',
-      regexDenylist: '정규식 차단 목록',
       regexDenylistHelp:
         '한 줄에 하나의 패턴(예: INTERNAL-\\d+). 일치하는 내용은 기록에 저장되지 않습니다. 각 패턴은 256바이트(UTF-8) 이하, 이스케이프하지 않은 ( ) 중첩은 최대 3단계까지 유지하세요. 복잡한 규칙은 그룹을 중첩하지 말고 여러 줄로 나눠 작성합니다.',
-      secretHandling: '보안 정보 처리',
-      secretHandlingHelp: 'API 키, JWT, 개인 키 등 비밀 정보로 분류된 항목을 저장할 때의 동작.',
-      secretHandlingOptions: {
-        block: '저장하지 않음(차단)',
-        store_redacted: '마스킹된 상태로 저장(기본값)',
-        store_full: '원문 그대로 저장(미리보기는 마스킹)',
-      },
-      blockSensitiveCaptures: '비공개·기밀 항목 저장 안 함',
-      blockSensitiveCapturesHelp:
-        '비밀번호나 API 키처럼 Private 또는 Secret으로 판정된 항목을 전혀 저장하지 않습니다. 마스킹된 사본을 남길 수 있는 위의 보안 정보 처리 모드보다 강력합니다.',
       otpDetection: '일회용 코드 감지',
       otpDetectionHelp:
-        '6~8자리 숫자로만 이루어진 항목을 일회용 코드로 간주하여 다른 보안 정보와 마찬가지로 마스킹하거나 저장하지 않습니다.',
+        '6~8자리 숫자로만 이루어진 항목을 일회용 코드로 간주하여, API 키 저장 방법 설정과 관계없이 기록에 남기지 않습니다.',
       captureKinds: '캡처 대상',
       captureKindsHelp: '꺼진 종류는 보안 정보 분류 전에 제외됩니다.',
       captureKindOptions: {
@@ -531,7 +544,7 @@ export const ko: Messages = {
         unknown: '알 수 없음',
       },
       storeFullWarning:
-        "경고: '원문 그대로 저장'을 선택하면 API 키, JWT, 개인 키와 같은 비밀이 로컬 SQLite DB에 평문으로 남습니다. DB는 암호화되어 있지 않으므로 홈 디렉터리에 접근할 수 있는 모든 주체(백업, 동기화 클라이언트, 악성코드 등)가 비밀을 복원할 수 있습니다. 위험을 충분히 이해하지 못했다면 '마스킹된 상태로 저장'을 권장합니다.",
+        "경고: '그대로 저장'을 선택하면 API 키, JWT, 개인 키와 같은 비밀이 로컬 SQLite DB에 평문으로 남습니다. DB는 암호화되어 있지 않으므로 홈 디렉터리에 접근할 수 있는 모든 주체(백업, 동기화 클라이언트, 악성코드 등)가 비밀을 복원할 수 있습니다. 위험을 충분히 이해하지 못했다면 '마스킹하여 저장'을 권장합니다.",
       storeFullConfirm: {
         title: '비밀을 평문으로 저장하시겠습니까?',
         body: 'DB는 암호화되지 않으며, 데이터 디렉터리 백업을 포함해 디스크에서 원문을 복원할 수 있습니다.',

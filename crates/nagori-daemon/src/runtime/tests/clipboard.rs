@@ -41,13 +41,13 @@ async fn add_text_refuses_text_that_would_not_fit_the_transport_once_escaped() {
 
 #[tokio::test]
 async fn add_text_rejects_fully_redacted_secret_and_audits() {
-    // A bare OTP body redacts to nothing but `[REDACTED]` under the default
+    // A bare token body redacts to nothing but `[REDACTED]` under the default
     // `StoreRedacted`, so `add_text` must refuse it (nothing information-bearing
     // to store) with a self-contained Policy error and audit the drop as
     // `secret_redacted_dropped`.
     let (runtime, _) = runtime_with_memory_clipboard();
     let err = runtime
-        .add_text("482915".to_owned())
+        .add_text("ghp_abcdefghijklmnopqrstuvwxyz123456".to_owned())
         .await
         .expect_err("fully-redacted secret must be refused");
     assert!(

@@ -25,9 +25,9 @@
     <td width="50%">
       <img src="./assets/feature-privacy.gif" alt="Secrets scrubbed before they touch disk" /><br/>
       <b>Secrets scrubbed before they touch disk</b><br/>
-      API keys, tokens, cards and OTPs (one-time codes; detection can be
-      turned off in Settings → Privacy) are redacted on capture — a clip that
-      is nothing but the secret is dropped instead of stored — and clips your
+      API keys, tokens and cards are redacted on capture — a clip that is
+      nothing but the secret is dropped instead of stored — one-time codes are
+      never stored (detection can be turned off in Settings → Privacy), and clips your
       password manager marks "do not record" are skipped entirely. Everything
       stays in a local SQLite file — no cloud.
     </td>
@@ -197,7 +197,7 @@ running as your user can read your history. Keep the data directory off
 cleartext sync targets — Settings → Privacy and `nagori doctor` both warn if it
 sits inside iCloud Drive / Dropbox / OneDrive. Settings also offers **Delete
 entries permanently**, **Purge deleted entries now**, **Clear non-pinned
-history on quit**, retention limits, and **Block all sensitive captures**. The
+history on quit**, retention limits, and **Never store sensitive information**. The
 full posture is in [`docs/privacy.md`](./docs/privacy.md) and
 [`ARCHITECTURE.md` §19](./ARCHITECTURE.md#19-security-notes).
 
@@ -236,9 +236,9 @@ OS-downloaded language packs / embedding assets. See
   …, from the hostname alone — no network), and pixel dimensions, file size,
   and a *Screenshot* hint on image rows.
 - Built-in secret classifier that redacts API keys, JWTs, AWS / GitHub tokens,
-  PEM blocks, credit-card numbers, and OTPs (one-time codes other than those
-  that read as an 8-digit date; the OTP check can be disabled in Settings →
-  Privacy) before they are written to disk —
+  PEM blocks and credit-card numbers before they are written to disk, and
+  drops OTPs (one-time codes other than those that read as an 8-digit date;
+  the OTP check can be disabled in Settings → Privacy) outright —
   a clip that redacts down to nothing but the secret is dropped rather than
   stored (a card number instead keeps its last four digits and is stored) —
   plus a user regex denylist for project-specific patterns.

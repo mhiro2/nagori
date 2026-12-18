@@ -496,6 +496,31 @@ export const ja: Messages = {
       pasteDelayMs: 'ペースト遅延（ms）',
     },
     privacy: {
+      appDenylistPatterns: '除外するアプリ',
+      appDenylistPatternsExample: '例: Slack、com.example.app',
+      regexDenylist: '除外するパターン',
+      regexDenylistExample: '例: INTERNAL-\\d+',
+      exclusionNone: '未設定',
+      exclusionCount: (count: number): string => `${count.toLocaleString('ja')} 件`,
+      exclusionErrors: (count: number): string => `${count.toLocaleString('ja')} 件のエラー`,
+      exclusionEdit: '編集',
+      exclusionDone: '閉じる',
+      secretHandling: 'API キー・秘密鍵など',
+      secretHandlingHelp: '機密と判定した内容をどう保存するかを選びます。',
+      secretHandlingOptions: {
+        block: '保存しない',
+        store_redacted: '伏せ字で保存（既定）',
+        store_full: 'そのまま保存',
+      },
+      secretHandlingDescriptions: {
+        block: '履歴に何も残しません。',
+        store_redacted: '機密の部分を伏せ字に置き換えて保存します。元の値は残りません。',
+        store_full: '元の値を保存し、一覧とプレビューでは伏せて表示します。',
+      },
+      blockSensitiveCaptures: '機密情報を一切保存しない',
+      blockSensitiveCapturesHelp: 'オンにすると、プライベートな内容や API キーを履歴に残しません。',
+      storeFullUnblockBody:
+        '「API キー・秘密鍵など」が「そのまま保存」のため、オフにすると API キーなどが平文で保存されます。DB は暗号化されておらず、ディスクやバックアップから原文を取り出せる状態になります。',
       appDenylistPasswordManagers: 'パスワードマネージャをブロック',
       appDenylistPasswordManagersHelp:
         '同梱プリセット（1Password / Bitwarden / KeePassXC / Apple Passwords）からのコピーを正確なアプリ識別子で除外します。プリセットの内容は固定で編集できません。クリップボード経由でこれらから貼り付ける必要がない限り、有効のままにしておくことを推奨します。',
@@ -503,28 +528,15 @@ export const ja: Messages = {
       appDenylistPresetFailed:
         'パスワードマネージャーの一覧を読み込めなかったため、この保護をまだオンにできません。',
       appDenylistPresetRetry: '再試行',
-      appDenylistPatterns: 'カスタムパターン',
       appDenylistPatternsHelp:
         '1 行に 1 つ部分文字列を記入してください。送信元アプリ名・バンドル ID・実行ファイルパスのいずれかに含まれる場合は取り込みません（大文字小文字は区別しません）。プリセットに無いアプリ（Dashlane / LastPass / 社内ツール等）をブロックしたい場合にここへ追加してください。',
       appDenylistUnsupported:
         'このデスクトップ環境は最前面のアプリ情報を提供しないため、アプリ単位のブロックは機能しません。下の正規表現拒否リストや「取り込む種類」で取り込み範囲を制限してください。',
-      regexDenylist: '正規表現拒否リスト',
       regexDenylistHelp:
         '1 行に 1 つパターンを記入（例: INTERNAL-\\d+）。一致した内容は履歴に保存されません。各パターンは 256 バイト（UTF-8）以内、エスケープしていない ( ) の入れ子は 3 段までに収めてください。複雑なルールは入れ子にせず、複数行に分けて書きます。',
-      secretHandling: 'シークレットの扱い',
-      secretHandlingHelp:
-        'API キー・JWT・秘密鍵などシークレットと判定された項目を保存するときの動作。',
-      secretHandlingOptions: {
-        block: '保存しない（拒否）',
-        store_redacted: 'マスク済みで保存（既定）',
-        store_full: 'そのまま保存（プレビューはマスク）',
-      },
-      blockSensitiveCaptures: 'プライベート・機密の項目を保存しない',
-      blockSensitiveCapturesHelp:
-        'パスワードや API キーなど、プライベートまたはシークレットと判定された内容を一切保存しません。上の「シークレットの扱い」はマスクした内容を残せますが、こちらは何も残しません。',
       otpDetection: 'ワンタイムコードの検出',
       otpDetectionHelp:
-        '6〜8桁の数字だけの項目をワンタイムコードとみなし、他の機密情報と同じように保存しない扱いにします。',
+        '6〜8桁の数字だけの項目をワンタイムコードとみなし、保存方法の設定にかかわらず履歴に残しません。',
       captureKinds: '取り込み対象',
       captureKindsHelp: '無効にした種類はシークレット判定の前に除外されます。',
       captureKindOptions: {
@@ -537,7 +549,7 @@ export const ja: Messages = {
         unknown: '不明',
       },
       storeFullWarning:
-        '警告: 「そのまま保存」を選ぶと、API キー・JWT・秘密鍵などのシークレットがローカル SQLite に平文で残ります。DB は暗号化されていないため、ホームディレクトリへの読み取りアクセス（バックアップ、同期クライアント、マルウェアなど）から復元される恐れがあります。リスクを理解できない限り「マスク済みで保存」を推奨します。',
+        '警告: 「そのまま保存」を選ぶと、API キー・JWT・秘密鍵などのシークレットがローカル SQLite に平文で残ります。DB は暗号化されていないため、ホームディレクトリへの読み取りアクセス（バックアップ、同期クライアント、マルウェアなど）から復元される恐れがあります。リスクを理解できない限り「伏せ字で保存」を推奨します。',
       storeFullConfirm: {
         title: 'シークレットを平文で保存しますか？',
         body: 'DB は暗号化されておらず、データディレクトリのバックアップを含めディスク上から原文を取り出せる状態になります。',
