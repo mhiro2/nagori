@@ -1707,3 +1707,166 @@ fn secure_skip_marker_is_retired_by_a_later_clip_and_restored_on_rollback() {
         "anchoring another clip retires the marker for good"
     );
 }
+
+/// Reader whose snapshots name the browser extension a copy came from, as the
+/// macOS adapter does for a `chrome-extension://` source tag.
+struct ExtensionOriginReader {
+    inner: MemoryClipboard,
+}
+
+#[async_trait::async_trait]
+impl ClipboardReader for ExtensionOriginReader {
+    async fn current_snapshot(&self) -> Result<nagori_core::ClipboardSnapshot> {
+        let mut snapshot = self.inner.current_snapshot().await?;
+        snapshot.source = Some(nagori_core::SourceApp {
+            bundle_id: Some("com.google.Chrome".to_owned()),
+            name: Some("Clipper Extension".to_owned()),
+            executable_path: None,
+        });
+        Ok(snapshot)
+    }
+    async fn current_sequence(&self) -> Result<ClipboardSequence> {
+        self.inner.current_sequence().await
+    }
+}
+
+struct ChromeFrontmost;
+
+#[async_trait::async_trait]
+impl nagori_platform::WindowBehavior for ChromeFrontmost {
+    async fn frontmost_app(&self) -> Result<Option<nagori_platform::FrontmostApp>> {
+        Ok(Some(nagori_platform::FrontmostApp {
+            source: nagori_core::SourceApp {
+                bundle_id: Some("com.google.Chrome".to_owned()),
+                name: Some("Google Chrome".to_owned()),
+                executable_path: Some("/Applications/Google Chrome.app".to_owned()),
+            },
+            window_title: None,
+        }))
+    }
+    async fn show_palette(&self) -> Result<()> {
+        Ok(())
+    }
+    async fn hide_palette(&self) -> Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_copy_from_a_browser_extension_is_named_after_it_and_keeps_the_browser_identity() {
+    let reader = Arc::new(ExtensionOriginReader {
+        inner: MemoryClipboard::new(),
+    });
+    let store = SqliteStore::open_memory().expect("memory store");
+    let mut loop_ = CaptureLoop::new(
+        reader.clone(),
+        store.clone(),
+        store.clone(),
+        AppSettings::default(),
+    )
+    .with_window(Arc::new(ChromeFrontmost));
+    loop_.dedup.pristine = false;
+    reader
+        .inner
+        .write_text("ordinary value")
+        .await
+        .expect("clipboard write");
+
+    assert!(loop_.capture_once().await.unwrap().is_some());
+    let entries = store.list_recent(10).await.unwrap();
+    let source = entries[0].metadata.source.clone().expect("source recorded");
+    assert_eq!(
+        source.name.as_deref(),
+        Some("Clipper Extension (Google Chrome)")
+    );
+    assert_eq!(source.bundle_id.as_deref(), Some("com.google.Chrome"));
+    assert_eq!(
+        source.executable_path.as_deref(),
+        Some("/Applications/Google Chrome.app")
+    );
+}
+
+#[tokio::test]
+async fn naming_an_extension_does_not_unblock_its_browser() {
+    let reader = Arc::new(ExtensionOriginReader {
+        inner: MemoryClipboard::new(),
+    });
+    let store = SqliteStore::open_memory().expect("memory store");
+    let settings = AppSettings {
+        app_denylist: vec![nagori_core::AppDenyRule::SourceApp {
+            kind: nagori_core::SourceAppIdKind::MacosBundleId,
+            value: "com.google.Chrome".to_owned(),
+            label: None,
+            source: nagori_core::RuleSource::Manual,
+        }],
+        ..AppSettings::default()
+    };
+    let mut loop_ = CaptureLoop::new(reader.clone(), store.clone(), store.clone(), settings)
+        .with_window(Arc::new(ChromeFrontmost));
+    loop_.dedup.pristine = false;
+    reader
+        .inner
+        .write_text("ordinary value")
+        .await
+        .expect("clipboard write");
+
+    assert!(loop_.capture_once().await.unwrap().is_none());
+    assert!(store.list_recent(10).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn naming_an_extension_does_not_dodge_a_browser_name_pattern() {
+    let reader = Arc::new(ExtensionOriginReader {
+        inner: MemoryClipboard::new(),
+    });
+    let store = SqliteStore::open_memory().expect("memory store");
+    let settings = AppSettings {
+        app_denylist: vec![nagori_core::AppDenyRule::Pattern {
+            value: "Google Chrome".to_owned(),
+        }],
+        ..AppSettings::default()
+    };
+    let mut loop_ = CaptureLoop::new(reader.clone(), store.clone(), store.clone(), settings)
+        .with_window(Arc::new(ChromeFrontmost));
+    loop_.dedup.pristine = false;
+    reader
+        .inner
+        .write_text("ordinary value")
+        .await
+        .expect("clipboard write");
+
+    assert!(loop_.capture_once().await.unwrap().is_none());
+    assert!(store.list_recent(10).await.unwrap().is_empty());
+}
+
+#[test]
+fn an_origin_name_applies_only_to_the_app_it_was_found_in() {
+    let app = |bundle_id: &str, name: &str| nagori_core::SourceApp {
+        bundle_id: Some(bundle_id.to_owned()),
+        name: Some(name.to_owned()),
+        executable_path: None,
+    };
+    let origin = Some(app("com.google.Chrome", "Clipper Extension"));
+    // Same app: named after the origin, keeping the app's own name.
+    assert_eq!(
+        with_origin_name(
+            Some(app("COM.GOOGLE.CHROME", "Google Chrome")),
+            origin.clone()
+        ),
+        Some(app(
+            "COM.GOOGLE.CHROME",
+            "Clipper Extension (Google Chrome)"
+        ))
+    );
+    // Focus moved to another app between the two samples: left alone.
+    assert_eq!(
+        with_origin_name(Some(app("com.apple.Notes", "Notes")), origin.clone()),
+        Some(app("com.apple.Notes", "Notes"))
+    );
+    assert_eq!(with_origin_name(None, origin), None);
+    // No origin: the recorded app as is.
+    assert_eq!(
+        with_origin_name(Some(app("com.apple.Notes", "Notes")), None),
+        Some(app("com.apple.Notes", "Notes"))
+    );
+}

@@ -167,6 +167,8 @@ impl MacosClipboard {
 }
 
 #[cfg(target_os = "macos")]
+mod extension_name;
+#[cfg(target_os = "macos")]
 mod file_url;
 mod read;
 mod transcode;

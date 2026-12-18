@@ -1651,9 +1651,12 @@ where
         let rollback = self
             .dedup
             .begin_clip(snapshot.sequence.clone(), force_content_check);
-        if snapshot.source.is_none() {
-            snapshot.source = self.recovered_capture_source(&snapshot.sequence, frontmost_source);
-        }
+        // An adapter sets a snapshot's source only to name where inside the
+        // frontmost app the copy came from (see `with_origin_name`). Policy
+        // sees the frontmost app as it is; the name is applied once the entry
+        // is admitted.
+        let origin = snapshot.source.take();
+        snapshot.source = self.recovered_capture_source(&snapshot.sequence, frontmost_source);
 
         let Some(entry) = EntryFactory::from_snapshot(snapshot) else {
             // An empty snapshot can mean we read the pasteboard mid-write: an
@@ -1688,7 +1691,7 @@ where
         }
         self.dedup.last_content_hash = Some(dedupe_hash);
 
-        let entry = match self.admit_entry(entry, &settings).await {
+        let mut entry = match self.admit_entry(entry, &settings).await {
             Ok(Admission::Ready(entry)) => *entry,
             Ok(Admission::Dropped) => return Ok(None),
             Err(err) => {
@@ -1701,6 +1704,7 @@ where
             }
         };
 
+        entry.metadata.source = with_origin_name(entry.metadata.source.take(), origin);
         self.persist_entry(entry, rollback).await
     }
 
@@ -1901,6 +1905,56 @@ fn probe_image_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
         return None;
     }
     Some((width, height))
+}
+
+/// The source stored for an admitted capture: the frontmost `app`, named
+/// after the copy's origin when the clipboard adapter could name one, as
+/// `<origin> (<app name>)`.
+///
+/// An adapter sets a snapshot's source only to name where inside the
+/// frontmost app the copy came from (a browser extension's popup, which runs
+/// in the browser's process). The name is applied after classification, so
+/// the source-app denylist — name patterns included — judges the browser
+/// itself, and a forged origin cannot steer a copy around a rule. The stored
+/// name keeps the app's own name inside it, so a name pattern that matches
+/// the app still matches when the policy re-checks stored history (the
+/// semantic index does), and the bundle ID and path stay the app's, which the
+/// palette's icon keys on.
+///
+/// When the origin names the app it was found in, the name is applied only
+/// if that is the recorded app: the adapter samples focus separately, and a
+/// switch in between must not put one app's label on another.
+fn with_origin_name(
+    app: Option<nagori_core::SourceApp>,
+    origin: Option<nagori_core::SourceApp>,
+) -> Option<nagori_core::SourceApp> {
+    let Some(origin) = origin else {
+        return app;
+    };
+    let Some(name) = origin.name else {
+        return app;
+    };
+    if let Some(origin_app) = origin.bundle_id.as_deref() {
+        let same_app = app
+            .as_ref()
+            .and_then(|app| app.bundle_id.as_deref())
+            .is_some_and(|recorded| recorded.eq_ignore_ascii_case(origin_app));
+        if !same_app {
+            return app;
+        }
+    }
+    let name = match app.as_ref().and_then(|app| app.name.as_deref()) {
+        Some(app_name) => format!("{name} ({app_name})"),
+        None => name,
+    };
+    Some(nagori_core::SourceApp {
+        name: Some(name),
+        ..app.unwrap_or(nagori_core::SourceApp {
+            bundle_id: None,
+            name: None,
+            executable_path: None,
+        })
+    })
 }
 
 #[cfg(test)]

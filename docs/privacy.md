@@ -193,8 +193,9 @@ page or extension with the URL of the page it was made in
 extensions below, nagori skips the copy the same way it skips an owner
 marker: normally **before reading the clipboard body**, and, when the tag
 arrives only after nagori has read the body, by discarding that body
-unstored. The tag is read only to decide the skip: neither the URL nor the
-extension ID is stored, indexed or logged. The skip is audited as
+unstored. Neither the URL nor the extension ID is stored, indexed or
+logged (other extensions' copies are named after the extension, see
+below). The skip is audited as
 `capture_skipped` (`password_manager_extension`), and the palette's
 status bar says the last copy came from a password-manager extension.
 
@@ -230,6 +231,39 @@ can make nagori skip a copy, never record one it would otherwise skip.
 Where a copy is not covered, pause capture from the tray or settings
 before copying a secret. For 1Password or Bitwarden you can also copy it
 from the desktop app, which the preset blocks.
+
+### Copies from other browser extensions (macOS)
+
+A copy from an extension that is not skipped — any other extension, or
+a password manager's while **Block password managers** is off — is shown
+under the extension's name, followed by the browser's: for example
+`Clipper Extension (Google Chrome)`. In the palette's app filter it is
+listed under that name too, apart from the browser's other copies. This works in
+Chrome (and its Beta, Dev and Canary channels), Chromium, Brave, Edge,
+Vivaldi and Arc, and only while one of them is the frontmost app; nagori
+does not read the tag for naming anywhere else.
+
+Only the stored name changes, and only after the copy has passed the
+app rules: the rules, **Apps to exclude** patterns included, judge the browser itself,
+and the entry keeps the browser's bundle ID and icon. Because the stored
+name still contains the browser's name, a rule you add later that
+matches the browser also matches these copies. If nagori sees a
+different app in front when it reads the copy than when it noticed it,
+the copy is not renamed.
+
+The password managers above are named from nagori's list. Any other
+extension is named from the `manifest.json` of the newest installed
+version nagori finds in that browser's profile folders under
+`~/Library/Application Support`; nagori reads that file and, for a
+localized name, the extension's default-locale `messages.json`, skips
+links it meets inside the browser's folder, and reads nothing else.
+Nothing is cached. The lookup runs after the clipboard read and nagori
+waits at most 50 ms for it. Naming is best effort: when
+the name is not found in time, or Chrome writes the tag only after
+nagori has read the copy, the copy keeps the browser's name. A copy from a web page also keeps the
+browser's name: nagori does not record the page's URL or domain.
+
+The tag can be forged, so the name is a label, not proof of origin.
 
 ### Apps to exclude (free-text substring, default empty)
 

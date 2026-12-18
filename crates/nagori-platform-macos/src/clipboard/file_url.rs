@@ -11,6 +11,8 @@ use objc2_app_kit::{
 use objc2_foundation::{NSArray, NSString, NSURL};
 
 #[cfg(target_os = "macos")]
+use super::extension_name::is_extension_id;
+#[cfg(target_os = "macos")]
 use super::{CHROMIUM_SOURCE_URL_TYPE, MAX_SOURCE_URL_BYTES};
 use super::{CONCEALED_MARKERS, MAX_FILE_URL_ITEMS, TRANSIENT_MARKERS};
 
@@ -105,12 +107,17 @@ pub(super) fn pasteboard_exclusion(extensions: &[&str]) -> Option<ClipboardExclu
 #[cfg(target_os = "macos")]
 pub(super) fn post_read_exclusion(
     extensions: &[&str],
+    name_origin: bool,
     settle: std::time::Duration,
 ) -> LateSourceTag {
     objc2::rc::autoreleasepool(|_pool| {
         let pb = NSPasteboard::generalPasteboard();
         exclusion_for(&pb).map_or_else(
-            || late_extension_exclusion_for(&pb, extensions, || std::thread::sleep(settle)),
+            || {
+                late_extension_exclusion_for(&pb, extensions, name_origin, || {
+                    std::thread::sleep(settle);
+                })
+            },
             LateSourceTag::Excluded,
         )
     })
@@ -148,12 +155,14 @@ fn source_url_tag(pb: &NSPasteboard) -> Option<Vec<u8>> {
 
 /// Outcome of [`late_extension_exclusion_for`].
 #[cfg(target_os = "macos")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum LateSourceTag {
     /// The tag names an excluded extension.
     Excluded(ClipboardExclusionKind),
-    /// Not an excluded extension's copy.
-    Clear,
+    /// Not an excluded extension's copy. Carries the ID of the extension the
+    /// tag names, if it names one, so the copy can be shown under that
+    /// extension's name.
+    Clear(Option<String>),
 }
 
 /// Wait once for a source tag that may still be on its way, then re-test it.
@@ -167,24 +176,37 @@ pub(super) enum LateSourceTag {
 /// carries a tag is decided from that tag without waiting. The tag is read
 /// once per decision, so one that lands between two probes cannot be seen as
 /// present by one and skipped by the other.
+///
+/// With `name_origin` set (the copy was made in a browser whose extensions can
+/// be named) the tag is read even when no extension is excluded, without
+/// waiting, to learn which extension made the copy. Naming is best effort: a
+/// tag that lands later leaves the copy under the browser's name.
 #[cfg(target_os = "macos")]
 pub(super) fn late_extension_exclusion_for(
     pb: &NSPasteboard,
     extensions: &[&str],
+    name_origin: bool,
     wait: impl FnOnce(),
 ) -> LateSourceTag {
-    if extensions.is_empty() {
-        return LateSourceTag::Clear;
+    if extensions.is_empty() && !name_origin {
+        return LateSourceTag::Clear(None);
     }
-    if let Some(raw) = source_url_tag(pb) {
-        return if is_excluded_extension_source(&raw, extensions) {
+    let decide = |raw: Option<Vec<u8>>| {
+        let id = raw.as_deref().and_then(extension_id_of_source);
+        if id.as_deref().is_some_and(|id| extensions.contains(&id)) {
             LateSourceTag::Excluded(ClipboardExclusionKind::PasswordManagerExtension)
         } else {
-            LateSourceTag::Clear
-        };
+            LateSourceTag::Clear(id)
+        }
+    };
+    if let Some(raw) = source_url_tag(pb) {
+        return decide(Some(raw));
+    }
+    if extensions.is_empty() {
+        return LateSourceTag::Clear(None);
     }
     wait();
-    extension_exclusion_for(pb, extensions).map_or(LateSourceTag::Clear, LateSourceTag::Excluded)
+    decide(source_url_tag(pb))
 }
 
 /// Whether a raw `org.chromium.source-url` payload names one of `extensions`.
@@ -198,6 +220,15 @@ pub(super) fn late_extension_exclusion_for(
 /// malformed falls back to a normal capture.
 #[cfg(target_os = "macos")]
 pub(super) fn is_excluded_extension_source(raw: &[u8], extensions: &[&str]) -> bool {
+    extension_id_of_source(raw).is_some_and(|id| extensions.contains(&id.as_str()))
+}
+
+/// The extension ID a raw `org.chromium.source-url` payload names: the host of
+/// a `chrome-extension://` URL in its first [`MAX_SOURCE_URL_BYTES`], when that
+/// host has the shape of an extension ID. A web page's tag, or anything
+/// malformed, names none.
+#[cfg(target_os = "macos")]
+pub(super) fn extension_id_of_source(raw: &[u8]) -> Option<String> {
     let head = &raw[..raw.len().min(MAX_SOURCE_URL_BYTES)];
     // A cut through a multi-byte character only loses the tail of the path.
     let text = match std::str::from_utf8(head) {
@@ -205,15 +236,15 @@ pub(super) fn is_excluded_extension_source(raw: &[u8], extensions: &[&str]) -> b
         Err(err) if err.error_len().is_none() => {
             std::str::from_utf8(&head[..err.valid_up_to()]).unwrap_or_default()
         }
-        Err(_) => return false,
+        Err(_) => return None,
     };
-    let Ok(url) = url::Url::parse(text.trim()) else {
-        return false;
-    };
-    url.scheme() == "chrome-extension"
-        && url
-            .host_str()
-            .is_some_and(|host| extensions.contains(&host))
+    let url = url::Url::parse(text.trim()).ok()?;
+    if url.scheme() != "chrome-extension" {
+        return None;
+    }
+    url.host_str()
+        .filter(|host| is_extension_id(host))
+        .map(str::to_owned)
 }
 
 /// Marker test for a specific pasteboard. Split out from

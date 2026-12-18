@@ -16,6 +16,11 @@ pub struct EntryLifecycle {
 pub struct ClipboardSnapshot {
     pub sequence: ClipboardSequence,
     pub captured_at: OffsetDateTime,
+    /// The app the copy came from. A clipboard reader cannot know it — the
+    /// capture loop fills it from the frontmost app. A reader sets it only to
+    /// name where inside that app the copy was made (a browser extension), as
+    /// a name and the bundle ID of the app it was found in; the capture loop
+    /// classifies against the frontmost app and applies that name afterwards.
     pub source: Option<SourceApp>,
     pub representations: Vec<ClipboardRepresentation>,
 }

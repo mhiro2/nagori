@@ -351,6 +351,29 @@ Notes (`crates/nagori-daemon/src/capture_loop.rs`,
   `CaptureSkipKind::PasswordManagerExtension` notice. The tag can be
   forged, so it only ever adds exclusions. Other adapters keep the
   trait's no-op default.
+- A copy from an extension that is not excluded is named after it. When
+  the frontmost app is one of `CHROMIUM_BROWSERS`, the post-read probe
+  reads the tag even with no extension excluded (no wait) and hands back
+  the extension ID it names (`LateSourceTag::Clear(Some(id))`; hosts that
+  are not 32 `a`–`p` characters are ignored). A settled attempt reports it
+  as an `ExtensionOrigin` beside the snapshot; after the read gate,
+  `extension_display_name` resolves it — the `PASSWORD_MANAGER_EXTENSIONS`
+  label, or the `name` in the `manifest.json` of the newest installed
+  version it finds (each directory listing is capped, and an unreadable
+  newest install falls back to the next) across that browser's profile
+  folders (`__MSG_<key>__` via the
+  default-locale `messages.json`), skipping links met below the browser's
+  data directory, on the blocking pool, single flight, uncached; the
+  caller waits at most `NAME_LOOKUP_TIMEOUT` and aborts a lookup that has
+  not started. The adapter returns the name with the browser's bundle ID
+  as the snapshot `source`. The capture loop classifies against the
+  frontmost app and only then applies the name (`with_origin_name`), and
+  only when that app's bundle ID matches the origin's, as
+  `<extension> (<app name>)`, keeping its bundle ID and path. The denylist
+  (name patterns included) and the palette icon see the browser, a later
+  name pattern still matches the stored name when the semantic index
+  re-checks history, and a forged tag can only relabel a copy that was
+  admitted anyway.
 - Owner exclusion markers (the nspasteboard.org convention types
   `org.nspasteboard.ConcealedType`, set by password managers, and
   `org.nspasteboard.TransientType`, set for throwaway values) are an

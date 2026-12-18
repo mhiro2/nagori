@@ -4,6 +4,7 @@
 
 mod capture;
 mod exclusion;
+mod extension_name;
 mod file_url;
 mod round_trip;
 mod transcode;

@@ -18,6 +18,13 @@ use super::MAX_TEXT_REP_BYTES;
 #[cfg(target_os = "macos")]
 use super::SOURCE_TAG_SETTLE;
 #[cfg(target_os = "macos")]
+use nagori_core::SourceApp;
+
+#[cfg(target_os = "macos")]
+use super::extension_name::{
+    ChromiumBrowser, ExtensionOrigin, chromium_browser, extension_display_name,
+};
+#[cfg(target_os = "macos")]
 use super::file_url::{
     LateSourceTag, oversized_payload, pasteboard_exclusion, plain_text_byte_len,
     post_read_exclusion,
@@ -34,6 +41,13 @@ use super::{MacosClipboard, pasteboard_sequence};
 /// (the read runs on the blocking pool, so sleeping is fine) lets the foreign
 /// writer settle, raising the odds the next attempt reads a stable changeCount.
 const TORN_RETRY_BACKOFF: Duration = Duration::from_millis(1);
+
+/// The extension a settled read's copy came from, named after the read (see
+/// [`name_after_origin`]). Never set off macOS.
+#[cfg(target_os = "macos")]
+type Origin = Option<ExtensionOrigin>;
+#[cfg(not(target_os = "macos"))]
+type Origin = Option<std::convert::Infallible>;
 
 #[async_trait]
 impl ClipboardReader for MacosClipboard {
@@ -58,7 +72,8 @@ impl ClipboardReader for MacosClipboard {
         let captured = self
             .read_gate
             .run("current_snapshot", CLIPBOARD_OP_TIMEOUT, move || {
-                capture_snapshot_attempts(&clipboard, &extensions)
+                // Only the capture path names a copy's origin.
+                capture_snapshot_attempts(&clipboard, &extensions).map(|(captured, _)| captured)
             })
             .await
             .map_err(|err| AppError::Platform(err.to_string()))??;
@@ -107,6 +122,8 @@ impl ClipboardReader for MacosClipboard {
             )
             .await
             .map_err(|err| AppError::Platform(err.to_string()))??;
+        let (captured, origin) = captured;
+        let captured = name_after_origin(captured, origin).await;
         // Normalise any captured TIFF to PNG off the read timeout, then
         // re-apply the image budget to the transcoded image (see
         // `finalize_captured`).
@@ -171,10 +188,13 @@ fn capture_snapshot_with_max(
     clipboard: &Mutex<Clipboard>,
     budget: ReadBudget,
     extensions: &[&str],
-) -> Result<CapturedSnapshot> {
-    resolve_capture_attempts(SNAPSHOT_CAPTURE_MAX_RETRIES, TORN_RETRY_BACKOFF, || {
-        capture_attempt(clipboard, Some(budget), extensions)
-    })
+) -> Result<(CapturedSnapshot, Origin)> {
+    let mut origin = None;
+    let captured =
+        resolve_capture_attempts(SNAPSHOT_CAPTURE_MAX_RETRIES, TORN_RETRY_BACKOFF, || {
+            capture_attempt(clipboard, Some(budget), extensions, &mut origin)
+        })?;
+    Ok((captured, origin))
 }
 
 /// Unbounded snapshot read with the same torn-snapshot retry as
@@ -184,10 +204,46 @@ fn capture_snapshot_with_max(
 fn capture_snapshot_attempts(
     clipboard: &Mutex<Clipboard>,
     extensions: &[&str],
-) -> Result<CapturedSnapshot> {
-    resolve_capture_attempts(SNAPSHOT_CAPTURE_MAX_RETRIES, TORN_RETRY_BACKOFF, || {
-        capture_attempt(clipboard, None, extensions)
-    })
+) -> Result<(CapturedSnapshot, Origin)> {
+    let mut origin = None;
+    let captured =
+        resolve_capture_attempts(SNAPSHOT_CAPTURE_MAX_RETRIES, TORN_RETRY_BACKOFF, || {
+            capture_attempt(clipboard, None, extensions, &mut origin)
+        })?;
+    Ok((captured, origin))
+}
+
+/// Name a captured copy after the extension it came from, if the read found
+/// one. Runs after the read gate and the pasteboard lock are released, since
+/// naming an unknown extension reads its manifest from disk (bounded by
+/// `NAME_LOOKUP_TIMEOUT`). The snapshot's `source` then carries that name and
+/// the browser's bundle ID; the capture loop supplies the rest of the
+/// frontmost app's identity.
+#[cfg(target_os = "macos")]
+async fn name_after_origin(captured: CapturedSnapshot, origin: Origin) -> CapturedSnapshot {
+    match (captured, origin) {
+        (CapturedSnapshot::Captured(mut snapshot), Some(origin)) => {
+            // The browser's bundle ID travels with the name so the capture
+            // loop applies it only if that browser is still the app it
+            // recorded.
+            let bundle_id = origin.browser.bundle_id.to_owned();
+            if let Some(name) = extension_display_name(origin).await {
+                snapshot.source = Some(SourceApp {
+                    bundle_id: Some(bundle_id),
+                    name: Some(name),
+                    executable_path: None,
+                });
+            }
+            CapturedSnapshot::Captured(snapshot)
+        }
+        (captured, _) => captured,
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+#[allow(clippy::unused_async)]
+async fn name_after_origin(captured: CapturedSnapshot, _origin: Origin) -> CapturedSnapshot {
+    captured
 }
 
 /// Drive the torn-snapshot retry loop: return the first `Settled` snapshot, or
@@ -257,12 +313,20 @@ fn capture_attempt(
     clipboard: &Mutex<Clipboard>,
     budget: Option<ReadBudget>,
     extensions: &[&str],
+    origin: &mut Origin,
 ) -> Result<CaptureAttempt> {
+    // Each attempt reports only its own origin.
+    *origin = None;
     // Recover from a poisoned guard rather than failing the read: the arboard
     // clipboard has no Rust invariant a prior panic could leave broken, and
     // erroring here would wedge every later capture behind one historical panic.
     let mut guard = lock_clipboard_recovering(clipboard);
     let before = pasteboard_sequence();
+    // A copy can be named after an extension only in a Chromium browser we
+    // know the profile folders of; anywhere else the source tag is not read
+    // for naming at all.
+    #[cfg(target_os = "macos")]
+    let browser = frontmost_chromium_browser();
 
     // Owner-declared exclusion marker (nspasteboard.org Concealed / Transient)
     // takes precedence over everything else: a password manager's secret is
@@ -382,19 +446,25 @@ fn capture_attempt(
     // Chromium writes its source tag after the text under the same
     // `changeCount`, so an untagged clip may still be mid-publish: wait once
     // for the tag before accepting it (see `late_extension_exclusion_for`).
+    // A tag naming an extension that is not excluded is kept, to name the
+    // copy after that extension.
     #[cfg(target_os = "macos")]
-    if let LateSourceTag::Excluded(kind) = post_read_exclusion(extensions, SOURCE_TAG_SETTLE) {
-        let after = pasteboard_sequence();
-        drop(guard);
-        return Ok(settle(
-            &before,
-            &after,
-            CapturedSnapshot::Excluded {
-                sequence: after.clone(),
-                kind,
-            },
-        ));
-    }
+    let source_extension =
+        match post_read_exclusion(extensions, browser.is_some(), SOURCE_TAG_SETTLE) {
+            LateSourceTag::Excluded(kind) => {
+                let after = pasteboard_sequence();
+                drop(guard);
+                return Ok(settle(
+                    &before,
+                    &after,
+                    CapturedSnapshot::Excluded {
+                        sequence: after.clone(),
+                        kind,
+                    },
+                ));
+            }
+            LateSourceTag::Clear(id) => id,
+        };
 
     let after = pasteboard_sequence();
     // While an extension is excluded, a torn attempt keeps no body. The body
@@ -407,6 +477,18 @@ fn capture_attempt(
         representations.clear();
     }
     drop(guard);
+    // Report the extension a settled read's copy came from; it is named once
+    // the read is over. A torn read is not named: its tag may belong to a
+    // later clip.
+    #[cfg(target_os = "macos")]
+    if before == after {
+        *origin = browser
+            .zip(source_extension)
+            .map(|(browser, extension_id)| ExtensionOrigin {
+                browser,
+                extension_id,
+            });
+    }
     Ok(settle(
         &before,
         &after,
@@ -417,6 +499,15 @@ fn capture_attempt(
             representations,
         }),
     ))
+}
+
+/// The frontmost app, if it is a Chromium browser whose extensions can be
+/// named.
+#[cfg(target_os = "macos")]
+fn frontmost_chromium_browser() -> Option<&'static ChromiumBrowser> {
+    crate::window::frontmost_bundle_id()
+        .as_deref()
+        .and_then(chromium_browser)
 }
 
 /// Classify an attempt's result by whether the changeCount stayed stable
