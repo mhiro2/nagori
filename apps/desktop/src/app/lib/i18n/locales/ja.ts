@@ -569,7 +569,6 @@ export const ja: Messages = {
       recentOrderOptions: {
         by_recency: '新しい順',
         by_use_count: '使用回数順',
-        pinned_first_then_recency: 'ピン留め優先',
       },
     },
     integration: {

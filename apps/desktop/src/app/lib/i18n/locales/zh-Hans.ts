@@ -541,7 +541,6 @@ export const zhHans: Messages = {
       recentOrderOptions: {
         by_recency: '最近优先',
         by_use_count: '常用优先',
-        pinned_first_then_recency: '固定优先',
       },
     },
     integration: {

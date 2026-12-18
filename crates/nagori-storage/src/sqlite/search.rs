@@ -1314,7 +1314,6 @@ const fn recent_order_sql(order: RecentOrder) -> &'static str {
         RecentOrder::ByUseCount => {
             "ORDER BY e.use_count DESC, COALESCE(e.last_used_at, e.created_at) DESC, e.created_at DESC"
         }
-        RecentOrder::PinnedFirstThenRecency => "ORDER BY e.pinned DESC, e.created_at DESC",
     }
 }
 

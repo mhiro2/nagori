@@ -339,7 +339,6 @@ impl Default for PasteFormatDto {
 pub enum RecentOrderDto {
     ByRecency,
     ByUseCount,
-    PinnedFirstThenRecency,
 }
 
 impl From<RecentOrder> for RecentOrderDto {
@@ -347,7 +346,6 @@ impl From<RecentOrder> for RecentOrderDto {
         match value {
             RecentOrder::ByRecency => Self::ByRecency,
             RecentOrder::ByUseCount => Self::ByUseCount,
-            RecentOrder::PinnedFirstThenRecency => Self::PinnedFirstThenRecency,
         }
     }
 }
@@ -357,7 +355,6 @@ impl From<RecentOrderDto> for RecentOrder {
         match value {
             RecentOrderDto::ByRecency => Self::ByRecency,
             RecentOrderDto::ByUseCount => Self::ByUseCount,
-            RecentOrderDto::PinnedFirstThenRecency => Self::PinnedFirstThenRecency,
         }
     }
 }

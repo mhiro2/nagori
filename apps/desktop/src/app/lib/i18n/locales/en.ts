@@ -668,7 +668,6 @@ export type Messages = {
       recentOrderOptions: {
         by_recency: string;
         by_use_count: string;
-        pinned_first_then_recency: string;
       };
     };
     integration: {
@@ -1409,7 +1408,6 @@ export const en: Messages = {
       recentOrderOptions: {
         by_recency: 'Most recent',
         by_use_count: 'Most used',
-        pinned_first_then_recency: 'Pinned first',
       },
     },
     integration: {

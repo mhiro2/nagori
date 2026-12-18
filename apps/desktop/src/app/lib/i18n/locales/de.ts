@@ -587,7 +587,6 @@ export const de: Messages = {
       recentOrderOptions: {
         by_recency: 'Neueste zuerst',
         by_use_count: 'Häufigste zuerst',
-        pinned_first_then_recency: 'Angeheftete zuerst',
       },
     },
     integration: {

@@ -52,7 +52,7 @@ impl NagoriRuntime {
         // `refresh_settings_from_store` lands, when it still holds
         // `AppSettings::default()`. A search racing that window (palette opened
         // before the async startup refresh finishes) refreshes the watch itself
-        // so a persisted `ByUseCount` / `PinnedFirstThenRecency` is honoured
+        // so a persisted `ByUseCount` is honoured
         // from the very first keystroke; this pays the old per-search store
         // read at most a handful of times.
         query.recent_order = if self.settings_watch_seeded() {

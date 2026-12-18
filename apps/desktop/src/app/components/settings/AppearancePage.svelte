@@ -131,9 +131,6 @@
     >
       <option value="by_recency">{t.settings.appearance.recentOrderOptions.by_recency}</option>
       <option value="by_use_count">{t.settings.appearance.recentOrderOptions.by_use_count}</option>
-      <option value="pinned_first_then_recency"
-        >{t.settings.appearance.recentOrderOptions.pinned_first_then_recency}</option
-      >
     </select>
   </SettingsRow>
 </SettingsSection>
