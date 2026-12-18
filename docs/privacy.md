@@ -175,9 +175,58 @@ silently match nothing there.
 Tracking the full universe of password managers would be a
 moving-target maintenance burden, so the preset only covers the
 clients we can confidently pin with stable identifiers. For
-anything outside the list — Dashlane, LastPass desktop, Enpass,
-1Password browser extensions running inside a host browser, an
+anything outside the list — Dashlane, LastPass desktop, Enpass, an
 internal tool you want to exclude — use **Apps to exclude** below.
+Browser extensions are covered separately; see the next section.
+
+### Password-manager browser extensions (macOS)
+
+A browser extension copies from inside the browser, so the source app
+is the browser itself. Blocking the browser's bundle ID would drop
+every ordinary copy from it too, and a separate browser profile does
+not help: all profiles share the same bundle ID.
+
+On macOS, Chrome and other Chromium-based browsers tag a copy made by a
+page or extension with the URL of the page it was made in
+(`org.chromium.source-url`) — for an extension's own popup, its
+`chrome-extension://` address. When that URL is the origin of one of the
+extensions below, nagori skips the copy the same way it skips an owner
+marker: normally **before reading the clipboard body**, and, when the tag
+arrives only after nagori has read the body, by discarding that body
+unstored. The tag is read only to decide the skip: neither the URL nor the
+extension ID is stored, indexed or logged. The skip is audited as
+`capture_skipped` (`password_manager_extension`), and the palette's
+status bar says the last copy came from a password-manager extension.
+
+An extension is covered while the preset — or a rule with the same
+bundle ID — blocks that manager's desktop app. Turning **Block password
+managers** off lets its extension's copies through again, unless a
+rule you added still blocks that desktop app by bundle ID.
+
+| Extension (Chrome Web Store ID) | Copy made from | Status |
+|---|---|---|
+| Bitwarden (`nngceckbapebfimnlniiiahkandclblb`) | Extension popup | Skipped (checked on a real device) |
+| 1Password (`aeblfdkhhhdcdjpifhhbdiojplfjncoa`) | Extension popup | Listed, not yet checked on a real device |
+| Either | In-page autofill menu, context menu, extension page in a tab | Not yet checked. A menu drawn inside a web page is tagged with that page's URL, so a copy from it is recorded as a Chrome copy |
+| Either | The manager's web vault (an ordinary web page) | Recorded as a Chrome copy, by design |
+
+Not covered:
+
+- A copy whose tag is missing or names an ordinary web page. nagori does
+  not guess: it records the copy as coming from the browser and runs the
+  usual secret detection on it. Chrome writes the tag just after the copied
+  text, so when the tag is missing nagori waits a few milliseconds for it
+  before deciding; a browser that is slower than that is not covered.
+- Builds of these extensions from other stores (such as Microsoft Edge
+  Add-ons, which use different IDs), other password-manager extensions,
+  and browsers that do not set the tag (Safari, Firefox).
+- Windows and Linux.
+
+Pages can write the tag too, so it can only add exclusions: a forged tag
+can make nagori skip a copy, never record one it would otherwise skip.
+Where a copy is not covered, pause capture from the tray or settings
+before copying a secret, or copy it from the manager's desktop app,
+which the preset blocks.
 
 ### Apps to exclude (free-text substring, default empty)
 
@@ -193,9 +242,8 @@ These patterns are the right place for:
 - Password managers not in the bundled preset (Dashlane, LastPass,
   Enpass, …).
 - Internal / company tools you do not want clipped to history.
-- Browser-extension password managers, by matching the host
-  browser's bundle ID when the extension is open in a dedicated
-  profile.
+- A browser you only use for credentials. Matching its bundle ID
+  drops every copy from that browser, whatever the profile.
 
 ## Owner exclusion markers (all platforms, always on)
 

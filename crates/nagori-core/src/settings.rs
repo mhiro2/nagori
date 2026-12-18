@@ -293,6 +293,52 @@ pub const PASSWORD_MANAGER_PRESET: &[PresetEntry] = &[
     },
 ];
 
+/// A password manager's Chromium browser extension.
+///
+/// The extension runs inside the browser process, so the browser's own bundle
+/// ID is what the source-app denylist sees: blocking Chrome would also drop
+/// every ordinary copy from it. Chromium instead tags a renderer-initiated
+/// copy with the origin that made it, and for an extension popup or offscreen
+/// document that origin is `chrome-extension://<extension_id>/`. Adapters that
+/// can read that tag compare its host with [`Self::extension_id`] by exact
+/// match.
+#[derive(Debug, Clone, Copy)]
+pub struct PasswordManagerExtension {
+    /// Chrome Web Store extension ID: the host of the extension's
+    /// `chrome-extension://` origin. Lowercase `a`–`p`, 32 characters.
+    pub extension_id: &'static str,
+    pub label: &'static str,
+    /// macOS bundle IDs of the same manager's desktop app in
+    /// [`PASSWORD_MANAGER_PRESET`]. The extension is excluded while the
+    /// source-app denylist blocks any of them, so switching the preset (or
+    /// that one app) off lets the extension's copies through again.
+    pub desktop_bundle_ids: &'static [&'static str],
+}
+
+/// Password-manager browser extensions whose copies are skipped before the
+/// clipboard body is read.
+///
+/// Hardcoded for the same reason as [`PASSWORD_MANAGER_PRESET`]. The source
+/// tag is written by whoever publishes the clip, so a third party can forge
+/// it: the list only ever adds exclusions, it never makes a clip *more* likely
+/// to be recorded.
+pub const PASSWORD_MANAGER_EXTENSIONS: &[PasswordManagerExtension] = &[
+    PasswordManagerExtension {
+        extension_id: "aeblfdkhhhdcdjpifhhbdiojplfjncoa",
+        label: "1Password",
+        desktop_bundle_ids: &[
+            "com.1password.1password",
+            "com.agilebits.onepassword7",
+            "com.agilebits.onepassword4",
+        ],
+    },
+    PasswordManagerExtension {
+        extension_id: "nngceckbapebfimnlniiiahkandclblb",
+        label: "Bitwarden",
+        desktop_bundle_ids: &["com.bitwarden.desktop"],
+    },
+];
+
 /// Expand [`PASSWORD_MANAGER_PRESET`] into concrete [`AppDenyRule`]s.
 ///
 /// Each rule is stamped with `RuleSource::Preset` so the Settings UI
@@ -803,6 +849,34 @@ impl Locale {
 }
 
 impl AppSettings {
+    /// Extension IDs from [`PASSWORD_MANAGER_EXTENSIONS`] whose copies the
+    /// clipboard reader should skip, given the current source-app denylist.
+    ///
+    /// An extension is listed while the denylist blocks its manager's macOS
+    /// desktop app by bundle ID — the bundled preset, or a rule the user typed
+    /// with the same identifier. Pattern rules do not count: their substring
+    /// match was written against app names, not against this list.
+    #[must_use]
+    pub fn excluded_browser_extensions(&self) -> Vec<&'static str> {
+        PASSWORD_MANAGER_EXTENSIONS
+            .iter()
+            .filter(|ext| {
+                self.app_denylist.iter().any(|rule| match rule {
+                    AppDenyRule::SourceApp {
+                        kind: SourceAppIdKind::MacosBundleId,
+                        value,
+                        ..
+                    } => ext
+                        .desktop_bundle_ids
+                        .iter()
+                        .any(|id| id.eq_ignore_ascii_case(value.trim())),
+                    _ => false,
+                })
+            })
+            .map(|ext| ext.extension_id)
+            .collect()
+    }
+
     /// Fingerprint of every setting that decides *what content* may reach the
     /// embedding model: the user `regex_denylist`, the source-app denylist,
     /// and OTP detection. Stored in `semantic_index_meta` alongside the vectors so a
@@ -1333,6 +1407,78 @@ pub fn default_capture_kinds() -> BTreeSet<ContentKind> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_default_preset_excludes_every_known_password_manager_extension() {
+        let ids = AppSettings::default().excluded_browser_extensions();
+        let known: Vec<_> = PASSWORD_MANAGER_EXTENSIONS
+            .iter()
+            .map(|ext| ext.extension_id)
+            .collect();
+        assert_eq!(ids, known);
+    }
+
+    #[test]
+    fn an_empty_denylist_excludes_no_extension() {
+        let settings = AppSettings {
+            app_denylist: Vec::new(),
+            ..AppSettings::default()
+        };
+        assert!(settings.excluded_browser_extensions().is_empty());
+    }
+
+    #[test]
+    fn an_extension_follows_its_own_desktop_app_rule() {
+        let rule = |value: &str, source| AppDenyRule::SourceApp {
+            kind: SourceAppIdKind::MacosBundleId,
+            value: value.to_owned(),
+            label: None,
+            source,
+        };
+        // Only Bitwarden's desktop app is blocked, by a user-typed rule.
+        let settings = AppSettings {
+            app_denylist: vec![rule(" com.Bitwarden.desktop ", RuleSource::Manual)],
+            ..AppSettings::default()
+        };
+        assert_eq!(
+            settings.excluded_browser_extensions(),
+            vec!["nngceckbapebfimnlniiiahkandclblb"]
+        );
+        // Any of 1Password's bundle IDs covers its extension.
+        let settings = AppSettings {
+            app_denylist: vec![rule("com.agilebits.onepassword7", RuleSource::Preset)],
+            ..AppSettings::default()
+        };
+        assert_eq!(
+            settings.excluded_browser_extensions(),
+            vec!["aeblfdkhhhdcdjpifhhbdiojplfjncoa"]
+        );
+    }
+
+    #[test]
+    fn pattern_and_other_platform_rules_do_not_exclude_extensions() {
+        let settings = AppSettings {
+            app_denylist: vec![
+                AppDenyRule::Pattern {
+                    value: "bitwarden".to_owned(),
+                },
+                AppDenyRule::SourceApp {
+                    kind: SourceAppIdKind::WindowsExeName,
+                    value: "1password".to_owned(),
+                    label: None,
+                    source: RuleSource::Preset,
+                },
+                AppDenyRule::SourceApp {
+                    kind: SourceAppIdKind::MacosBundleId,
+                    value: "com.bitwarden".to_owned(),
+                    label: None,
+                    source: RuleSource::Manual,
+                },
+            ],
+            ..AppSettings::default()
+        };
+        assert!(settings.excluded_browser_extensions().is_empty());
+    }
 
     #[test]
     fn save_refuses_a_total_budget_below_one_mib() {

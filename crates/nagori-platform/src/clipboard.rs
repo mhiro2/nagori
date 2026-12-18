@@ -61,6 +61,11 @@ pub enum ClipboardExclusionKind {
     Concealed,
     /// Transient content the owner does not want persisted.
     Transient,
+    /// Copied by a known password-manager browser extension, recognised from
+    /// the browser's source-origin tag rather than an owner marker (see
+    /// [`ClipboardReader::set_excluded_browser_extensions`]). Only adapters
+    /// that can read such a tag report it.
+    PasswordManagerExtension,
 }
 
 /// Outcome of [`ClipboardReader::current_snapshot_with_max`].
@@ -191,6 +196,19 @@ pub trait ClipboardReader: Send + Sync {
     /// milliseconds around the write itself.
     fn self_write_tracking(&self) -> SelfWriteTracking {
         SelfWriteTracking::Untracked
+    }
+
+    /// Chromium extension IDs whose copies to skip before the body is read,
+    /// as [`ClipboardExclusionKind::PasswordManagerExtension`].
+    ///
+    /// The capture loop sets this from
+    /// `AppSettings::excluded_browser_extensions` whenever its settings
+    /// change. Adapters compare the host of the copy's
+    /// `chrome-extension://` source origin with these IDs by exact match; the
+    /// default ignores the list, for platforms where the browser does not
+    /// publish a source origin.
+    fn set_excluded_browser_extensions(&self, ids: &[&'static str]) {
+        let _ = ids;
     }
 
     /// Like [`Self::current_sequence`], but allows platforms that must read
@@ -431,6 +449,10 @@ impl<T: ClipboardReader + ?Sized> ClipboardReader for Arc<T> {
 
     fn self_write_tracking(&self) -> SelfWriteTracking {
         (**self).self_write_tracking()
+    }
+
+    fn set_excluded_browser_extensions(&self, ids: &[&'static str]) {
+        (**self).set_excluded_browser_extensions(ids);
     }
 
     async fn current_sequence_with_max(&self, budget: ReadBudget) -> Result<ClipboardSequence> {

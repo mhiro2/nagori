@@ -1,4 +1,7 @@
-use super::super::file_url::exclusion_for;
+use super::super::file_url::{
+    LateSourceTag, exclusion_for, extension_exclusion_for, is_excluded_extension_source,
+    late_extension_exclusion_for,
+};
 use super::super::write::{mark_items_concealed, publish_concealed_item, write_pasteboard_items};
 use super::super::*;
 
@@ -25,14 +28,20 @@ use objc2_foundation::{NSArray, NSString};
 /// `NSPasteboardItem` may only be written once, and a pasteboard that
 /// already refused a write is not worth a second one.
 fn pasteboard_with_types(types: &[&str]) -> Retained<NSPasteboard> {
+    let pairs: Vec<_> = types.iter().map(|ty| (*ty, "marker")).collect();
+    pasteboard_with_strings(&pairs)
+}
+
+/// [`pasteboard_with_types`] with a chosen string payload per type.
+fn pasteboard_with_strings(pairs: &[(&str, &str)]) -> Retained<NSPasteboard> {
     const ATTEMPTS: u32 = 5;
     for attempt in 1..=ATTEMPTS {
         let pb = NSPasteboard::pasteboardWithUniqueName();
         pb.clearContents();
         let item = NSPasteboardItem::new();
-        for ty in types {
+        for (ty, value) in pairs {
             assert!(
-                item.setString_forType(&NSString::from_str("marker"), &NSString::from_str(ty)),
+                item.setString_forType(&NSString::from_str(value), &NSString::from_str(ty)),
                 "NSPasteboardItem rejected type {ty}"
             );
         }
@@ -43,7 +52,7 @@ fn pasteboard_with_types(types: &[&str]) -> Retained<NSPasteboard> {
             std::thread::sleep(Duration::from_millis(20 * u64::from(attempt)));
         }
     }
-    panic!("NSPasteboard refused the marker item {ATTEMPTS} times (types: {types:?})");
+    panic!("NSPasteboard refused the marker item {ATTEMPTS} times (types: {pairs:?})");
 }
 
 #[test]
@@ -183,5 +192,174 @@ fn concealed_item_publish_carries_payload_and_marker() {
                 .as_deref(),
             Some("hunter2")
         );
+    });
+}
+
+const BITWARDEN: &str = "nngceckbapebfimnlniiiahkandclblb";
+const ONE_PASSWORD: &str = "aeblfdkhhhdcdjpifhhbdiojplfjncoa";
+const SOURCE_URL: &str = "org.chromium.source-url";
+
+fn is_excluded(url: &str) -> bool {
+    is_excluded_extension_source(url.as_bytes(), &[BITWARDEN, ONE_PASSWORD])
+}
+
+#[test]
+fn extension_source_matches_a_listed_extension_origin_only() {
+    assert!(is_excluded(&format!(
+        "chrome-extension://{BITWARDEN}/popup/index.html"
+    )));
+    assert!(is_excluded(&format!("chrome-extension://{ONE_PASSWORD}/")));
+    assert!(is_excluded(&format!(
+        " chrome-extension://{BITWARDEN}/offscreen.html\n"
+    )));
+    // An extension not on the list, or an ID one character off.
+    assert!(!is_excluded(
+        "chrome-extension://cjpalhdlnbpafiamejdnhcphjbkeiagm/popup.html"
+    ));
+    assert!(!is_excluded(&format!(
+        "chrome-extension://{}x/",
+        &BITWARDEN[..31]
+    )));
+    assert!(!is_excluded(&format!("chrome-extension://{BITWARDEN}x/")));
+    // Ordinary pages that merely mention an extension ID.
+    assert!(!is_excluded(&format!("https://{BITWARDEN}.example.com/")));
+    assert!(!is_excluded(&format!(
+        "https://example.com/?from=chrome-extension://{BITWARDEN}/"
+    )));
+    assert!(!is_excluded(&format!(
+        "https://chromewebstore.google.com/detail/bitwarden/{BITWARDEN}"
+    )));
+    assert!(!is_excluded(&format!("moz-extension://{BITWARDEN}/")));
+}
+
+#[test]
+fn extension_source_ignores_missing_malformed_and_oversized_tags() {
+    assert!(!is_excluded(""));
+    assert!(!is_excluded(BITWARDEN));
+    assert!(!is_excluded("chrome-extension://"));
+    assert!(!is_excluded_extension_source(
+        &[0xff, 0xfe, b'c'],
+        &[BITWARDEN]
+    ));
+    // Past the examined prefix nothing is parsed, so a huge tag whose host
+    // is not a listed extension stays a normal capture.
+    let padded = format!(
+        "https://example.com/{}chrome-extension://{BITWARDEN}/",
+        "a".repeat(5000)
+    );
+    assert!(!is_excluded(&padded));
+    // Nothing to look for: never a match.
+    assert!(!is_excluded_extension_source(
+        format!("chrome-extension://{BITWARDEN}/").as_bytes(),
+        &[]
+    ));
+}
+
+#[test]
+fn extension_exclusion_reads_the_source_url_type() {
+    objc2::rc::autoreleasepool(|_| {
+        let url = format!("chrome-extension://{BITWARDEN}/popup/index.html");
+        let pb = pasteboard_with_strings(&[
+            ("public.utf8-plain-text", "dummy-value"),
+            (SOURCE_URL, &url),
+        ]);
+        assert_eq!(
+            extension_exclusion_for(&pb, &[BITWARDEN]),
+            Some(ClipboardExclusionKind::PasswordManagerExtension)
+        );
+        // The setting is off for this manager.
+        assert_eq!(extension_exclusion_for(&pb, &[ONE_PASSWORD]), None);
+        assert_eq!(extension_exclusion_for(&pb, &[]), None);
+    });
+}
+
+#[test]
+fn extension_exclusion_leaves_web_and_untagged_copies_alone() {
+    objc2::rc::autoreleasepool(|_| {
+        let web = pasteboard_with_strings(&[
+            ("public.utf8-plain-text", "dummy-value"),
+            (SOURCE_URL, "https://vault.bitwarden.com/#/vault"),
+        ]);
+        assert_eq!(extension_exclusion_for(&web, &[BITWARDEN]), None);
+        let untagged = pasteboard_with_strings(&[("public.utf8-plain-text", "dummy-value")]);
+        assert_eq!(extension_exclusion_for(&untagged, &[BITWARDEN]), None);
+    });
+}
+
+#[test]
+fn owner_marker_keeps_its_kind_on_an_extension_copy() {
+    // `exclusion_for` runs first in `pasteboard_exclusion`, so a marked
+    // extension copy is still reported as `Concealed`.
+    objc2::rc::autoreleasepool(|_| {
+        let url = format!("chrome-extension://{BITWARDEN}/popup/index.html");
+        let pb =
+            pasteboard_with_strings(&[("org.nspasteboard.ConcealedType", ""), (SOURCE_URL, &url)]);
+        assert_eq!(exclusion_for(&pb), Some(ClipboardExclusionKind::Concealed));
+    });
+}
+
+#[test]
+fn extension_source_matches_a_long_extension_url_by_its_prefix() {
+    let long = format!(
+        "chrome-extension://{BITWARDEN}/popup/index.html#/{}",
+        "a".repeat(10_000)
+    );
+    assert!(is_excluded(&long));
+    // The cut lands inside a multi-byte character.
+    let prefix = format!("chrome-extension://{BITWARDEN}/");
+    let filler = "a".repeat(super::super::MAX_SOURCE_URL_BYTES - prefix.len() - 1);
+    assert!(is_excluded(&format!("{prefix}{filler}é")));
+}
+
+#[test]
+fn late_extension_exclusion_catches_a_tag_written_after_the_text() {
+    objc2::rc::autoreleasepool(|_| {
+        let pb = pasteboard_with_strings(&[("public.utf8-plain-text", "dummy-value")]);
+        let url = format!("chrome-extension://{BITWARDEN}/popup/index.html");
+        let mut waited = false;
+        let kind = late_extension_exclusion_for(&pb, &[BITWARDEN], || {
+            waited = true;
+            // Chromium adds the tag with its own `setString:forType:` once
+            // the text is on the pasteboard.
+            let ty = NSString::from_str(SOURCE_URL);
+            assert!(pb.setString_forType(&NSString::from_str(&url), &ty));
+        });
+        assert!(waited);
+        assert_eq!(
+            kind,
+            LateSourceTag::Excluded(ClipboardExclusionKind::PasswordManagerExtension)
+        );
+    });
+}
+
+#[test]
+fn late_extension_exclusion_does_not_wait_when_it_cannot_change_the_outcome() {
+    objc2::rc::autoreleasepool(|_| {
+        // Already tagged: decided from the tag without waiting.
+        let web = pasteboard_with_strings(&[
+            ("public.utf8-plain-text", "dummy-value"),
+            (SOURCE_URL, "https://example.com/"),
+        ]);
+        let kind = late_extension_exclusion_for(&web, &[BITWARDEN], || panic!("waited"));
+        assert_eq!(kind, LateSourceTag::Clear);
+        let url = format!("chrome-extension://{BITWARDEN}/popup/index.html");
+        let tagged = pasteboard_with_strings(&[
+            ("public.utf8-plain-text", "dummy-value"),
+            (SOURCE_URL, &url),
+        ]);
+        let kind = late_extension_exclusion_for(&tagged, &[BITWARDEN], || panic!("waited"));
+        assert_eq!(
+            kind,
+            LateSourceTag::Excluded(ClipboardExclusionKind::PasswordManagerExtension)
+        );
+        // No extension excluded: nothing to wait for.
+        let untagged = pasteboard_with_strings(&[("public.utf8-plain-text", "dummy-value")]);
+        let kind = late_extension_exclusion_for(&untagged, &[], || panic!("waited"));
+        assert_eq!(kind, LateSourceTag::Clear);
+        // An untagged clip that stays untagged is clear after the wait.
+        let mut waited = false;
+        let kind = late_extension_exclusion_for(&untagged, &[BITWARDEN], || waited = true);
+        assert!(waited);
+        assert_eq!(kind, LateSourceTag::Clear);
     });
 }

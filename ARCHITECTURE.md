@@ -323,6 +323,32 @@ Notes (`crates/nagori-daemon/src/capture_loop.rs`,
 - `app_denylist` is enforced inside `SensitivityClassifier::classify`
   against the snapshot's `source` (bundle id / name), not in the
   factory.
+- Password-manager browser extensions are excluded in the reader, before
+  the body read, because their copies come from the browser's bundle ID.
+  `AppSettings::excluded_browser_extensions` lists the
+  `PASSWORD_MANAGER_EXTENSIONS` whose desktop app the denylist blocks by
+  bundle ID, and the capture loop hands that list to
+  `ClipboardReader::set_excluded_browser_extensions` at construction and
+  on every `update_settings`. The macOS adapter checks it in the same two
+  probes as the owner markers, after them: it reads only the
+  `org.chromium.source-url` tag, parses its first 4 KiB as a URL, and
+  requires the `chrome-extension` scheme and a host equal to a listed ID.
+  Chromium writes that tag with its own `setString:forType:` after the
+  text, under the same `changeCount`, so a read can land in between: when
+  an extension is excluded and the clip has no tag yet, the post-read probe
+  waits once (`SOURCE_TAG_SETTLE`, 15 ms) and reads the tag again. While an
+  extension is excluded, a torn attempt keeps no body (an empty snapshot,
+  which the loop re-reads on its next tick), so a body read before its tag
+  landed is never paired with a later clip's tag. A writer slower than the
+  wait is the residual gap. Chromium tags
+  the main frame's URL, so an extension frame embedded in a web page
+  (an in-page autofill menu) carries the page's URL and is not covered.
+  A match surfaces as `CapturedSnapshot::Excluded { kind:
+  PasswordManagerExtension }`; the loop audits it
+  (`password_manager_extension`) and, unlike an owner marker, raises a
+  `CaptureSkipKind::PasswordManagerExtension` notice. The tag can be
+  forged, so it only ever adds exclusions. Other adapters keep the
+  trait's no-op default.
 - Owner exclusion markers (the nspasteboard.org convention types
   `org.nspasteboard.ConcealedType`, set by password managers, and
   `org.nspasteboard.TransientType`, set for throwaway values) are an
@@ -3523,8 +3549,9 @@ tokens where the two overlap (`capture_skipped` / `entry_blocked` /
 and operators see one vocabulary. `capture_skipped` carries the reason as
 its detail: `kind_disabled`, `oversized` (raw bytes over the per-kind
 budget), `oversized_escaped` (fits storage, would not fit an IPC frame once
-JSON-escaped), and the owner-marker exclusions `concealed_marker` /
-`transient_marker`.
+JSON-escaped), the owner-marker exclusions `concealed_marker` /
+`transient_marker`, and `password_manager_extension` (a copy from an
+excluded password-manager browser extension).
 
 ---
 

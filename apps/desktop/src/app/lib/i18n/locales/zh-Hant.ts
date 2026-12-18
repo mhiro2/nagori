@@ -248,6 +248,7 @@ export const zhHant: Messages = {
       label: '⚠ 複製內容未儲存',
       otp: '最近一次複製被判定為一次性驗證碼，因此未儲存。',
       secret: '最近一次複製被判定為機密資訊，因此未儲存。',
+      passwordManagerExtension: '最近一次複製來自密碼管理器瀏覽器擴充功能，因此未儲存。',
     },
   },
   actionMenu: {
@@ -499,7 +500,7 @@ export const zhHant: Messages = {
         '由於「API 金鑰、私密金鑰等」設為「原樣儲存」，關閉後 API 金鑰等將以明文儲存。資料庫未加密，可從磁碟和備份中復原原文。',
       appDenylistPasswordManagers: '封鎖密碼管理器',
       appDenylistPasswordManagersHelp:
-        '使用精確的應用程式識別碼封鎖內建預設(1Password、Bitwarden、KeePassXC、Apple Passwords)的複製。預設內容為固定,無法編輯。除非你需要透過剪貼簿從密碼管理器貼上,否則建議保持開啟。',
+        '使用精確的應用程式識別碼封鎖內建預設(1Password、Bitwarden、KeePassXC、Apple Passwords)的複製。預設內容為固定,無法編輯。除非你需要透過剪貼簿從密碼管理器貼上,否則建議保持開啟。在 macOS 上，若瀏覽器能識別複製來源，也會封鎖來自 1Password 與 Bitwarden Chrome 擴充功能的複製。',
       appDenylistPresetLoading: '正在載入密碼管理器清單…',
       appDenylistPresetFailed: '無法載入密碼管理器清單，因此暫時無法開啟此保護。',
       appDenylistPresetRetry: '重試',

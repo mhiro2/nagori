@@ -10,6 +10,8 @@ use objc2_app_kit::{
 #[cfg(target_os = "macos")]
 use objc2_foundation::{NSArray, NSString, NSURL};
 
+#[cfg(target_os = "macos")]
+use super::{CHROMIUM_SOURCE_URL_TYPE, MAX_SOURCE_URL_BYTES};
 use super::{CONCEALED_MARKERS, MAX_FILE_URL_ITEMS, TRANSIENT_MARKERS};
 
 #[cfg(target_os = "macos")]
@@ -71,7 +73,9 @@ pub(super) fn collect_file_url_paths(
 }
 
 /// Detect an owner-declared "do not record this" marker on the general
-/// pasteboard, returning the [`ClipboardExclusionKind`] when present.
+/// pasteboard, returning the [`ClipboardExclusionKind`] when present. Without
+/// a marker, a copy whose Chromium source origin is one of `extensions` is
+/// reported as [`ClipboardExclusionKind::PasswordManagerExtension`].
 ///
 /// `availableTypeFromArray` returns the first candidate type the pasteboard
 /// offers, so listing `Concealed` before `Transient` fixes the priority the
@@ -82,12 +86,134 @@ pub(super) fn collect_file_url_paths(
 /// read in [`capture_attempt`], mirroring how the capture loop skips a secure
 /// focus before reading the clipboard.
 #[cfg(target_os = "macos")]
-pub(super) fn pasteboard_exclusion() -> Option<ClipboardExclusionKind> {
+pub(super) fn pasteboard_exclusion(extensions: &[&str]) -> Option<ClipboardExclusionKind> {
     // Same autoreleasepool discipline as `oversized_payload` /
     // `pasteboard_sequence`: drain the AppKit temporaries (`+generalPasteboard`,
     // the candidate NSStrings, the returned type) on every call so the
     // blocking-pool thread does not accumulate them across polls.
-    objc2::rc::autoreleasepool(|_pool| exclusion_for(&NSPasteboard::generalPasteboard()))
+    objc2::rc::autoreleasepool(|_pool| {
+        let pb = NSPasteboard::generalPasteboard();
+        // Owner markers first: they are honoured whatever the settings say,
+        // and a marked clip keeps its `Concealed` / `Transient` kind.
+        exclusion_for(&pb).or_else(|| extension_exclusion_for(&pb, extensions))
+    })
+}
+
+/// The post-read probe on the general pasteboard: owner markers first, then
+/// [`late_extension_exclusion_for`], sleeping for `settle` when it has to
+/// wait. The source tag is fetched once per decision.
+#[cfg(target_os = "macos")]
+pub(super) fn post_read_exclusion(
+    extensions: &[&str],
+    settle: std::time::Duration,
+) -> LateSourceTag {
+    objc2::rc::autoreleasepool(|_pool| {
+        let pb = NSPasteboard::generalPasteboard();
+        exclusion_for(&pb).map_or_else(
+            || late_extension_exclusion_for(&pb, extensions, || std::thread::sleep(settle)),
+            LateSourceTag::Excluded,
+        )
+    })
+}
+
+/// Source-origin test for a specific pasteboard, split out like
+/// [`exclusion_for`] so a unit test can run it on an isolated pasteboard.
+///
+/// Reads only the `org.chromium.source-url` tag — never the body — and only
+/// when there is an extension to look for.
+#[cfg(target_os = "macos")]
+pub(super) fn extension_exclusion_for(
+    pb: &NSPasteboard,
+    extensions: &[&str],
+) -> Option<ClipboardExclusionKind> {
+    if extensions.is_empty() {
+        return None;
+    }
+    let raw = source_url_tag(pb)?;
+    is_excluded_extension_source(&raw, extensions)
+        .then_some(ClipboardExclusionKind::PasswordManagerExtension)
+}
+
+/// The first [`MAX_SOURCE_URL_BYTES`] of the pasteboard's
+/// `org.chromium.source-url` tag, or `None` when it has none. Only that
+/// prefix is copied out of the `NSData`.
+#[cfg(target_os = "macos")]
+fn source_url_tag(pb: &NSPasteboard) -> Option<Vec<u8>> {
+    let data = pb.dataForType(&NSString::from_str(CHROMIUM_SOURCE_URL_TYPE))?;
+    // SAFETY: `dataForType` hands us our own retained `NSData`; nothing else
+    // holds it, so its bytes cannot change while this borrow lives.
+    let bytes = unsafe { data.as_bytes_unchecked() };
+    Some(bytes[..bytes.len().min(MAX_SOURCE_URL_BYTES)].to_vec())
+}
+
+/// Outcome of [`late_extension_exclusion_for`].
+#[cfg(target_os = "macos")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LateSourceTag {
+    /// The tag names an excluded extension.
+    Excluded(ClipboardExclusionKind),
+    /// Not an excluded extension's copy.
+    Clear,
+}
+
+/// Wait once for a source tag that may still be on its way, then re-test it.
+///
+/// Chromium publishes a copy as separate `setString:forType:` calls after a
+/// single `prepareForNewContents`, and writes `org.chromium.source-url` after
+/// the text. `changeCount` only moves at the start, so a read that lands
+/// between the two sees an untagged clip under the final sequence, and no
+/// later poll would look at it again. When there is an extension to look for
+/// and no tag yet, `wait` gives the writer time to finish; a clip that already
+/// carries a tag is decided from that tag without waiting. The tag is read
+/// once per decision, so one that lands between two probes cannot be seen as
+/// present by one and skipped by the other.
+#[cfg(target_os = "macos")]
+pub(super) fn late_extension_exclusion_for(
+    pb: &NSPasteboard,
+    extensions: &[&str],
+    wait: impl FnOnce(),
+) -> LateSourceTag {
+    if extensions.is_empty() {
+        return LateSourceTag::Clear;
+    }
+    if let Some(raw) = source_url_tag(pb) {
+        return if is_excluded_extension_source(&raw, extensions) {
+            LateSourceTag::Excluded(ClipboardExclusionKind::PasswordManagerExtension)
+        } else {
+            LateSourceTag::Clear
+        };
+    }
+    wait();
+    extension_exclusion_for(pb, extensions).map_or(LateSourceTag::Clear, LateSourceTag::Excluded)
+}
+
+/// Whether a raw `org.chromium.source-url` payload names one of `extensions`.
+///
+/// Only the first [`MAX_SOURCE_URL_BYTES`] are examined: the scheme and host
+/// come first, and a long path or query on an extension page must not push
+/// the match out of reach. The prefix must parse as a URL with the
+/// `chrome-extension` scheme and a host equal to one of the IDs. No substring
+/// or prefix test on the host: a web page whose URL merely contains an
+/// extension ID, or an ID one character off, is not a match, and anything
+/// malformed falls back to a normal capture.
+#[cfg(target_os = "macos")]
+pub(super) fn is_excluded_extension_source(raw: &[u8], extensions: &[&str]) -> bool {
+    let head = &raw[..raw.len().min(MAX_SOURCE_URL_BYTES)];
+    // A cut through a multi-byte character only loses the tail of the path.
+    let text = match std::str::from_utf8(head) {
+        Ok(text) => text,
+        Err(err) if err.error_len().is_none() => {
+            std::str::from_utf8(&head[..err.valid_up_to()]).unwrap_or_default()
+        }
+        Err(_) => return false,
+    };
+    let Ok(url) = url::Url::parse(text.trim()) else {
+        return false;
+    };
+    url.scheme() == "chrome-extension"
+        && url
+            .host_str()
+            .is_some_and(|host| extensions.contains(&host))
 }
 
 /// Marker test for a specific pasteboard. Split out from

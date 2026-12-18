@@ -281,6 +281,8 @@ export const es: Messages = {
       label: '⚠ Copia no guardada',
       otp: 'La última copia parecía un código de un solo uso y no se guardó.',
       secret: 'La última copia se clasificó como información confidencial y no se guardó.',
+      passwordManagerExtension:
+        'La última copia procedía de una extensión de navegador de un gestor de contraseñas y no se guardó.',
     },
   },
   actionMenu: {
@@ -542,7 +544,7 @@ export const es: Messages = {
         'Como las claves de API y similares están en «Guardar tal cual», los secretos se guardarán en texto plano. La base de datos no está cifrada y se pueden recuperar del disco y de las copias de seguridad.',
       appDenylistPasswordManagers: 'Bloquear gestores de contraseñas',
       appDenylistPasswordManagersHelp:
-        'Descarta las capturas de los gestores de contraseñas incluidos (1Password, Bitwarden, KeePassXC, Apple Passwords) usando identificadores exactos de app. El preset es fijo y no editable. Recomendado; déjalo activado salvo que necesites pegar activamente desde un gestor de contraseñas vía el portapapeles.',
+        'Descarta las capturas de los gestores de contraseñas incluidos (1Password, Bitwarden, KeePassXC, Apple Passwords) usando identificadores exactos de app. El preset es fijo y no editable. Recomendado; déjalo activado salvo que necesites pegar activamente desde un gestor de contraseñas vía el portapapeles. En macOS también se descartan las copias de las extensiones de Chrome de 1Password y Bitwarden cuando el navegador las identifica como origen.',
       appDenylistPresetLoading: 'Cargando la lista de gestores de contraseñas…',
       appDenylistPresetFailed:
         'No se pudo cargar la lista de gestores de contraseñas, así que esta protección aún no se puede activar.',
