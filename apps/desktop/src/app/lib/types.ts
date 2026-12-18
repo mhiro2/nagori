@@ -445,7 +445,7 @@ export type PalettePosition = 'center' | 'pointer';
 
 // `split`: list and preview side by side. `compact`: a narrow list that
 // widens to the right while the preview is open or rows are multi-selected.
-export type PaletteLayout = 'split' | 'compact';
+export type PaletteLayout = 'split' | 'list_only' | 'compact';
 export type Appearance = 'light' | 'dark' | 'system';
 export type UpdateChannel = 'stable';
 
@@ -492,16 +492,13 @@ export type AppSettings = {
   paletteHotkeys: Partial<Record<PaletteHotkeyAction, string>>;
   secondaryHotkeys: Partial<Record<SecondaryHotkeyAction, string>>;
   paletteRowCount: number;
-  showPreviewPane: boolean;
   palettePosition: PalettePosition;
   paletteLayout: PaletteLayout;
   showInMenuBar: boolean;
   clearOnQuit: boolean;
-  confirmClearHistory: boolean;
   permanentDeleteOnDelete: boolean;
   blockSensitiveCaptures: boolean;
   otpDetection: boolean;
-  captureInitialClipboardOnLaunch: boolean;
   autoUpdateCheck: boolean;
   updateChannel: UpdateChannel;
   maxThumbnailTotalBytes: number | null;

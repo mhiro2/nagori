@@ -34,6 +34,7 @@ async fn capture_once_skips_disabled_content_kind_before_classification() {
     let health = CaptureHealth::new();
     let mut loop_ =
         loop_for(clipboard.clone(), store.clone(), settings).with_capture_health(health.clone());
+    loop_.dedup.pristine = false;
     clipboard
         .write_text("plain text should be ignored")
         .await
@@ -109,6 +110,7 @@ async fn capture_once_stores_a_secret_whose_redacted_body_fits_the_transport() {
     assert!(nagori_core::json_escaped_len(&text) > nagori_core::MAX_IPC_BYTES);
 
     let mut loop_ = loop_for(clipboard.clone(), store.clone(), AppSettings::default());
+    loop_.dedup.pristine = false;
     clipboard.write_text(&text).await.expect("clipboard write");
 
     assert!(loop_.capture_once().await.unwrap().is_some());
@@ -166,6 +168,7 @@ async fn capture_once_blocks_secret_when_handling_is_block() {
         .with_capture_skip_notifier(Arc::new(move |notice| {
             sink.lock().unwrap().push(notice);
         }));
+    loop_.dedup.pristine = false;
     clipboard
         .write_text("token = ghp_abcdefghijklmnopqrstuvwxyz123456")
         .await
@@ -206,6 +209,7 @@ async fn capture_once_redacts_secret_by_default() {
     let clipboard = Arc::new(MemoryClipboard::new());
     let store = SqliteStore::open_memory().expect("memory store");
     let mut loop_ = loop_for(clipboard.clone(), store.clone(), AppSettings::default());
+    loop_.dedup.pristine = false;
     // Wrap the token in residual prose so redaction leaves surrounding text:
     // the entry stays information-bearing and exercises the redact-AND-persist
     // path (a token-only body now fully redacts and is dropped instead).
@@ -241,6 +245,7 @@ async fn capture_once_keeps_secret_full_when_opted_in() {
         ..AppSettings::default()
     };
     let mut loop_ = loop_for(clipboard.clone(), store.clone(), settings);
+    loop_.dedup.pristine = false;
     clipboard
         .write_text("token = ghp_abcdefghijklmnopqrstuvwxyz123456")
         .await
@@ -271,6 +276,7 @@ async fn capture_once_drops_fully_redacted_secret_and_notifies() {
         .with_capture_skip_notifier(Arc::new(move |notice| {
             sink.lock().unwrap().push(notice);
         }));
+    loop_.dedup.pristine = false;
     clipboard
         .write_text("482915")
         .await
@@ -303,6 +309,7 @@ async fn capture_once_persists_otp_body_as_public_when_otp_detection_off() {
         ..AppSettings::default()
     };
     let mut loop_ = loop_for(clipboard.clone(), store.clone(), settings);
+    loop_.dedup.pristine = false;
     clipboard
         .write_text("482915")
         .await

@@ -31,7 +31,6 @@
     capture: `${uid}-capture`,
     autoPaste: `${uid}-auto-paste`,
     pasteFormat: `${uid}-paste-format`,
-    initialClipboard: `${uid}-initial-clipboard`,
     autoLaunch: `${uid}-auto-launch`,
     menuBar: `${uid}-menu-bar`,
   };
@@ -153,14 +152,6 @@
       <option value="preserve">{t.settings.capture.pasteFormatOptions.preserve}</option>
       <option value="plain_text">{t.settings.capture.pasteFormatOptions.plain_text}</option>
     </select>
-  </SettingsRow>
-
-  <SettingsRow label={t.settings.capture.captureInitialClipboard} controlId={ids.initialClipboard}>
-    <SettingsToggle
-      id={ids.initialClipboard}
-      bind:checked={settings.captureInitialClipboardOnLaunch}
-      onchange={() => scheduleSave(0)}
-    />
   </SettingsRow>
 </SettingsSection>
 

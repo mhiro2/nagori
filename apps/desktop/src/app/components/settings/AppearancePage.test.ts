@@ -1,4 +1,4 @@
-import { cleanup, render } from '@testing-library/svelte';
+import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { en } from '../../lib/i18n/locales/en';
@@ -10,7 +10,6 @@ const settings = (overrides: Partial<AppSettings> = {}): AppSettings =>
     appearance: 'system',
     locale: 'system',
     paletteRowCount: 12,
-    showPreviewPane: true,
     paletteLayout: 'split',
     palettePosition: 'center',
     recentOrder: 'by_recency',
@@ -32,19 +31,27 @@ afterEach(() => {
 });
 
 describe('AppearancePage', () => {
-  it('keeps the preview pane switch for the side-by-side layout', () => {
-    const { getByRole } = render(AppearancePage, { props: props(settings()) });
-    const toggle = getByRole('checkbox', { name: en.settings.display.previewPane });
-    expect((toggle as HTMLInputElement).disabled).toBe(false);
+  it('offers the three layouts as pictures, with the current one checked', () => {
+    const { getByRole, getByText } = render(AppearancePage, { props: props(settings()) });
+    const options = en.settings.display.paletteLayoutOptions;
+    expect((getByRole('radio', { name: options.split }) as HTMLInputElement).checked).toBe(true);
+    expect((getByRole('radio', { name: options.list_only }) as HTMLInputElement).checked).toBe(
+      false,
+    );
+    expect((getByRole('radio', { name: options.compact }) as HTMLInputElement).checked).toBe(false);
+    // The note on compact sits under the pictures, not inside one card.
+    const note = getByText(new RegExp(en.settings.display.paletteLayoutCompactNote));
+    expect(note.closest('label')).toBeNull();
   });
 
-  it('disables the preview pane switch in the compact layout and says why', () => {
-    const value = settings({ paletteLayout: 'compact', showPreviewPane: false });
-    const { getByRole, getByText } = render(AppearancePage, { props: props(value) });
-    const toggle = getByRole('checkbox', { name: en.settings.display.previewPane });
-    expect((toggle as HTMLInputElement).disabled).toBe(true);
-    // The stored value is left alone for when the side-by-side layout returns.
-    expect((toggle as HTMLInputElement).checked).toBe(false);
-    expect(getByText(en.settings.display.previewPaneCompactNote)).toBeTruthy();
+  it('saves the layout picked from its picture', async () => {
+    const value = settings();
+    const view = props(value);
+    const { getByRole } = render(AppearancePage, { props: view });
+    await fireEvent.click(
+      getByRole('radio', { name: en.settings.display.paletteLayoutOptions.list_only }),
+    );
+    expect(value.paletteLayout).toBe('list_only');
+    expect(view.scheduleSave).toHaveBeenCalledWith(0);
   });
 });

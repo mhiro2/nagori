@@ -26,7 +26,6 @@ pub(crate) use self::preview::{
 // Helpers invoked from outside their defining submodule (the tray, the global
 // hotkeys, and `lib.rs`) keep their original `commands::*` paths via these
 // re-exports.
-pub(crate) use entry_commands::clear_non_pinned_and_previews;
 pub(crate) use paste_commands::{emit_paste_failed_with_reason, paste_failure_reason};
 pub(crate) use window_commands::{recenter_palette_on_cursor_monitor, show_settings_window};
 

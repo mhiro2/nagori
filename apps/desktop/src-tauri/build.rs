@@ -21,12 +21,9 @@ fn main() {
     // invoked from a webview today and stay unreachable from one.
     //
     // `clear_history` *is* granted to the palette: clearing is a palette action
-    // now, not a global shortcut. Its companion `set_confirm_clear_history` is
-    // granted for the confirmation dialog's "don't ask again" box — a
-    // single-field mutation, deliberately not the whole `update_settings`
-    // surface. Neither widens the palette's blast radius: the window already
-    // holds `delete_entries`, so a compromised palette could erase the same
-    // rows by enumerating ids. The confirmation dialog is a UX guard against a
+    // now, not a global shortcut. It does not widen the palette's blast radius:
+    // the window already holds `delete_entries`, so a compromised palette could
+    // erase the same rows by enumerating ids. The confirmation dialog is a UX guard against a
     // mistyped chord, *not* a security boundary — the backend does not (and
     // cannot usefully) verify that a human saw it.
     //
@@ -88,7 +85,6 @@ fn main() {
             "data_dir_sync_warning",
             "update_settings",
             "set_capture_enabled",
-            "set_confirm_clear_history",
             "get_permissions",
             "get_capabilities",
             "last_hotkey_failure",

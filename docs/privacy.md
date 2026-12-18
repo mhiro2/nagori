@@ -257,13 +257,19 @@ Windows clipboard history and the Windows cloud clipboard therefore do not
 keep an item nagori itself treats as sensitive. Other items are copied back
 unmarked.
 
+## What was copied before nagori started
+
+Whatever is on the clipboard when nagori starts was copied while it was not
+running, so it is **not** recorded. nagori only notes it so the first copy
+you make afterwards is recognised as new; the clipboard itself is left as it
+is, and you can still paste it as usual.
+
 ## Pausing capture
 
 While capture is paused from the tray or settings, nagori does not read the
 clipboard at all. When capture resumes, whatever is on the clipboard at that
 moment was copied during the pause, so it is **not** recorded. This holds
-even when "capture the clipboard at launch" is on and the app was started
-paused, and a clip that was being read at the instant you paused is dropped
+when the app was started paused too, and a clip that was being read at the instant you paused is dropped
 too. Recording picks up again with the first copy nagori sees after its
 first clipboard poll following the resume; a copy made in the fraction of a
 second between resuming and that poll is treated as part of the pause.
@@ -299,8 +305,7 @@ denylist is an `OR` of every line.
 ## Damaged settings stop capture
 
 Your privacy choices — the app denylist, the regex denylist, which
-content kinds are captured, whether capture is on at all, whether the
-clipboard is captured at launch, whether the CLI endpoint is served, how
+content kinds are captured, whether capture is on at all, whether the CLI endpoint is served, how
 long history is kept, whether it is cleared
 on quit, whether deletes are permanent, how secrets are handled, whether
 sensitive captures are blocked outright, whether the updater probes on

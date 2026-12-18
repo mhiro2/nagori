@@ -4,13 +4,11 @@
   import {
     alignPaletteToPointer,
     palettePlacedAtPointer,
-    clearHistory,
     closePalette,
     fitPaletteHeight,
     fitPaletteWidth,
     openSettingsWindow,
   } from '../lib/commands';
-  import { describeError } from '../lib/errors';
   import { messages } from '../lib/i18n/index.svelte';
   import {
     buildBindings,
@@ -175,12 +173,7 @@
     );
     // The tray's "Clear History" item shows the palette and hands the
     // confirmation to this window, so the tray and the in-palette chord can
-    // never drift on what the user is asked. The dialog opens unconditionally:
-    // the event is only emitted after the *backend* read
-    // `confirm_clear_history` as true, and re-deciding here against this
-    // window's copy of the settings would skip the confirmation whenever the
-    // palette has not applied a `settings_changed` yet (e.g. right after the
-    // Settings window turned confirmation back on).
+    // never drift on what the user is asked.
     const offClearRequested = subscribe(TAURI_EVENTS.clearHistoryRequested, () => {
       clearConfirmOpen = true;
     });
@@ -190,23 +183,10 @@
     };
   });
 
-  // Clearing is destructive and irreversible, so it goes through the
-  // confirmation unless the user turned that off in the dialog itself.
+  // Clearing is destructive and irreversible, so it always goes through the
+  // confirmation.
   const requestClearHistory = (): void => {
-    if (settingsState.settings?.confirmClearHistory ?? true) {
-      clearConfirmOpen = true;
-      return;
-    }
-    void runClearHistory();
-  };
-
-  const runClearHistory = async (): Promise<void> => {
-    try {
-      await clearHistory();
-      afterClearHistory();
-    } catch (err) {
-      searchState.errorMessage = describeError(err);
-    }
+    clearConfirmOpen = true;
   };
 
   // The cleared rows are hidden the moment `clear_history` returns, so a plain
@@ -572,7 +552,9 @@
     !compactLayout && paletteWidth > 0 && paletteWidth < NARROW_PALETTE_WIDTH,
   );
   const showPreviewPane = $derived(
-    compactLayout ? compactPaneOpen : (settingsState.settings?.showPreviewPane ?? true) && !narrow,
+    compactLayout
+      ? compactPaneOpen
+      : settingsState.settings?.paletteLayout !== 'list_only' && !narrow,
   );
   const compactWidth = (): number =>
     COMPACT_LIST_WIDTH + (compactPaneOpen ? COMPACT_PANE_WIDTH : 0);

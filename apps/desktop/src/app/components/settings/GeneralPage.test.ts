@@ -20,7 +20,6 @@ const settings = (overrides: Partial<AppSettings> = {}): AppSettings =>
     captureEnabled: true,
     autoPasteEnabled: true,
     pasteFormatDefault: 'preserve',
-    captureInitialClipboardOnLaunch: true,
     autoLaunch: false,
     showInMenuBar: true,
     onboarding: {

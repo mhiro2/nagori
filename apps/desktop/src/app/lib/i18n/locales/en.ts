@@ -142,7 +142,6 @@ export type Messages = {
       title: string;
       description: string;
       undoWarning: string;
-      dontAskAgain: string;
       cancel: string;
       confirm: string;
       // Fallback when `clear_history` rejects with no describable code.
@@ -619,7 +618,6 @@ export type Messages = {
       pasteFormatDefault: string;
       pasteFormatOptions: { preserve: string; plain_text: string };
       hotkey: string;
-      captureInitialClipboard: string;
     };
     retention: {
       legend: string;
@@ -734,20 +732,13 @@ export type Messages = {
       menuBarRequired: string;
       clearOnQuit: string;
       clearOnQuitHelp: string;
-      // Whether "Clear history" asks first. The confirmation dialog's
-      // "don't ask again" box turns this off; this row is how it comes back.
-      confirmClearHistory: string;
-      confirmClearHistoryHelp: string;
     };
     display: {
       rowCount: string;
       rowCountHelp: string;
-      previewPane: string;
-      previewPaneHelp: string;
-      // Replaces the help while the compact layout makes the switch moot.
-      previewPaneCompactNote: string;
       paletteLayout: string;
-      paletteLayoutHelp: string;
+      // Under the compact layout's picture.
+      paletteLayoutCompactNote: string;
       paletteLayoutOptions: Record<PaletteLayout, string>;
       palettePosition: string;
       palettePositionHelp: string;
@@ -1022,7 +1013,6 @@ export const en: Messages = {
       title: 'Clear history?',
       description: 'Every unpinned item is deleted. Pinned items are kept.',
       undoWarning: "You can't undo this.",
-      dontAskAgain: "Don't ask again",
       cancel: 'Cancel',
       confirm: 'Clear',
       failed: 'Could not clear the history.',
@@ -1388,7 +1378,6 @@ export const en: Messages = {
         plain_text: 'Plain text',
       },
       hotkey: 'Global hotkey',
-      captureInitialClipboard: 'Record the clipboard at launch',
     },
     retention: {
       legend: 'Retention',
@@ -1524,17 +1513,10 @@ export const en: Messages = {
       clearOnQuit: 'Clear non-pinned history on quit',
       clearOnQuitHelp:
         'When the app exits, all non-pinned entries are removed. Pinned entries are preserved.',
-      confirmClearHistory: 'Confirm before clearing history',
-      confirmClearHistoryHelp:
-        'Clearing removes every unpinned entry and cannot be undone. Turn this off to skip the confirmation.',
     },
     display: {
       rowCount: 'Visible rows',
       rowCountHelp: 'Maximum number of result rows shown before scrolling (3–20).',
-      previewPane: 'Show preview pane',
-      previewPaneHelp: 'When off, the history list uses the full width.',
-      previewPaneCompactNote:
-        'The compact layout opens the preview on request, so this applies only side by side.',
       palettePosition: 'Where the palette opens',
       palettePositionHelp:
         'Near the pointer puts the newest entry under the mouse; the center is the same place every time.',
@@ -1543,10 +1525,10 @@ export const en: Messages = {
         pointer: 'Near the pointer',
       },
       paletteLayout: 'Palette layout',
-      paletteLayoutHelp:
-        'Compact keeps a narrow list and opens the preview to its right only when you ask for it or select several entries.',
+      paletteLayoutCompactNote: 'Widens to the right when needed',
       paletteLayoutOptions: {
-        split: 'Side by side',
+        split: 'List and preview',
+        list_only: 'List only (wide)',
         compact: 'Compact',
       },
     },

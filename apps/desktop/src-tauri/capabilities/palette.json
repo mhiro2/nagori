@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "palette-commands",
-  "description": "App commands the palette (`main`) webview is allowed to invoke: search (and cancelling a superseded search) and the source-app list behind its filter, the paste/copy/delete/pin row actions, naming an entry and replacing a text entry's body from the action inspector, copying or pasting a quick-action result without storing it, preview hydration, on-device text extraction from an image entry, the AI action inspector, the clear-history action and the single-field `set_confirm_clear_history` toggle its confirmation dialog writes (that dialog guards against a mistyped chord, not against a compromised webview — the window already holds `delete_entries`, which reaches the same rows), the status-bar capture toggle and Settings launcher, bringing up the permissions window from the auto-paste chip (the command only shows it for this window and never starts the grant), sizing its own window to the configured row count, a notification for an auto-paste failure that lands while it is hidden, and the shared read-only stores (settings / permissions / capabilities / last hotkey failure). It deliberately omits every privileged settings/installer command (`update_settings`, `install_cli`, the updater and semantic-index controls) so a compromised palette webview cannot reach them.",
+  "description": "App commands the palette (`main`) webview is allowed to invoke: search (and cancelling a superseded search) and the source-app list behind its filter, the paste/copy/delete/pin row actions, naming an entry and replacing a text entry's body from the action inspector, copying or pasting a quick-action result without storing it, preview hydration, on-device text extraction from an image entry, the AI action inspector, the clear-history action (its confirmation dialog guards against a mistyped chord, not against a compromised webview — the window already holds `delete_entries`, which reaches the same rows), the status-bar capture toggle and Settings launcher, bringing up the permissions window from the auto-paste chip (the command only shows it for this window and never starts the grant), sizing its own window to the configured row count, a notification for an auto-paste failure that lands while it is hidden, and the shared read-only stores (settings / permissions / capabilities / last hotkey failure). It deliberately omits every privileged settings/installer command (`update_settings`, `install_cli`, the updater and semantic-index controls) so a compromised palette webview cannot reach them.",
   "windows": ["main"],
   "permissions": [
     "allow-search-clipboard",
@@ -45,7 +45,6 @@
     "allow-save-ai-result",
     "allow-set-capture-enabled",
     "allow-clear-history",
-    "allow-set-confirm-clear-history",
     "allow-open-url-external",
     "allow-get-settings",
     "allow-get-permissions",

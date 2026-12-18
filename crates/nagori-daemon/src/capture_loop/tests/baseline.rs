@@ -56,6 +56,7 @@ async fn capture_once_invalidates_attached_search_cache() {
         AppSettings::default(),
     )
     .with_search_cache(cache.clone());
+    loop_.dedup.pristine = false;
     clipboard
         .write_text("captured value")
         .await
@@ -74,20 +75,16 @@ async fn capture_once_invalidates_attached_search_cache() {
 }
 
 #[tokio::test]
-async fn capture_once_skips_existing_clipboard_when_disabled_on_launch() {
-    // capture_initial_clipboard_on_launch=false: whatever was on the
-    // pasteboard before Nagori started must be ignored, but a *new*
-    // clip after that point should still be captured.
+async fn capture_once_skips_existing_clipboard_on_launch() {
+    // Whatever was on the pasteboard before Nagori started must be ignored,
+    // but a *new* clip after that point should still be captured.
     let clipboard = Arc::new(MemoryClipboard::new());
     clipboard
         .write_text("preexisting clipboard value")
         .await
         .expect("seed clipboard");
     let store = SqliteStore::open_memory().expect("memory store");
-    let settings = AppSettings {
-        capture_initial_clipboard_on_launch: false,
-        ..AppSettings::default()
-    };
+    let settings = AppSettings::default();
     let mut loop_ = loop_for(clipboard.clone(), store.clone(), settings);
 
     // First tick observes the existing sequence and discards it.
@@ -109,9 +106,50 @@ async fn capture_once_skips_existing_clipboard_when_disabled_on_launch() {
 }
 
 #[tokio::test]
+async fn first_copy_after_an_empty_launch_clipboard_is_captured() {
+    // Nothing on the clipboard at launch: the baseline anchors the empty
+    // state, and the first real copy afterwards is recorded.
+    let clipboard = Arc::new(MemoryClipboard::new());
+    let store = SqliteStore::open_memory().expect("memory store");
+    let mut loop_ = loop_for(clipboard.clone(), store.clone(), AppSettings::default());
+
+    assert!(loop_.capture_once().await.unwrap().is_none());
+    clipboard
+        .write_text("first copy")
+        .await
+        .expect("clipboard write");
+    let id = loop_
+        .capture_once()
+        .await
+        .unwrap()
+        .expect("the first copy after launch is captured");
+    let stored = store.get(id).await.unwrap().expect("stored row");
+    assert_eq!(stored.plain_text(), Some("first copy"));
+}
+
+#[tokio::test]
+async fn a_restart_does_not_record_the_unchanged_clipboard() {
+    // The clipboard still holds a clip copied before a restart (captured or
+    // not): the new loop's launch baseline skips it like any pre-launch clip.
+    let clipboard = Arc::new(MemoryClipboard::new());
+    let store = SqliteStore::open_memory().expect("memory store");
+    let mut first = loop_for(clipboard.clone(), store.clone(), AppSettings::default());
+    assert!(first.capture_once().await.unwrap().is_none());
+    clipboard
+        .write_text("copied before the restart")
+        .await
+        .expect("clipboard write");
+    assert!(first.capture_once().await.unwrap().is_some());
+    drop(first);
+
+    let mut restarted = loop_for(clipboard.clone(), store.clone(), AppSettings::default());
+    assert!(restarted.capture_once().await.unwrap().is_none());
+    assert_eq!(store.list_recent(10).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn pristine_baseline_skips_pre_launch_clip_over_hard_limit() {
-    // capture_initial_clipboard_on_launch=false with a pre-launch clip that
-    // exceeds the internal hard limit: the baseline read goes through the
+    // A pre-launch clip that exceeds the internal hard limit: the baseline read goes through the
     // bounded path (not the unbounded `current_snapshot`), recognises the
     // clip as oversized, anchors the sequence so it isn't re-probed, and
     // never inserts it. Such a clip can never be captured under any setting,
@@ -124,10 +162,7 @@ async fn pristine_baseline_skips_pre_launch_clip_over_hard_limit() {
         .await
         .expect("seed clipboard");
     let store = SqliteStore::open_memory().expect("memory store");
-    let settings = AppSettings {
-        capture_initial_clipboard_on_launch: false,
-        ..AppSettings::default()
-    };
+    let settings = AppSettings::default();
     let mut loop_ = loop_for(clipboard.clone(), store.clone(), settings);
 
     // First tick: the over-hard-limit pre-launch clip is the baseline. It is
@@ -200,6 +235,7 @@ async fn capture_once_resyncs_dedup_baseline_after_long_gap() {
     };
     let store = SqliteStore::open_memory().expect("memory store");
     let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
+    loop_.dedup.pristine = false;
 
     let t0 = SystemTime::now();
     let pre_id = loop_
@@ -241,9 +277,8 @@ async fn capture_once_resyncs_dedup_baseline_after_long_gap() {
 
 #[tokio::test]
 async fn capture_once_skips_unchanged_pre_launch_clip_after_resync_gap() {
-    // Regression for the privacy interaction between
-    // `capture_initial_clipboard_on_launch=false` and the wake-gap
-    // resync: if the user wakes the host without copying anything, the
+    // Regression for the privacy interaction between the launch baseline
+    // and the wake-gap resync: if the user wakes the host without copying anything, the
     // resync must not promote the still-pre-launch clipboard into the
     // store. The pristine launch path now anchors `last_content_hash`
     // to the initial clip's hash so the post-gap content cross-check
@@ -254,10 +289,7 @@ async fn capture_once_skips_unchanged_pre_launch_clip_after_resync_gap() {
         .await
         .expect("seed clipboard");
     let store = SqliteStore::open_memory().expect("memory store");
-    let settings = AppSettings {
-        capture_initial_clipboard_on_launch: false,
-        ..AppSettings::default()
-    };
+    let settings = AppSettings::default();
     let mut loop_ = loop_for(clipboard.clone(), store.clone(), settings);
 
     let t0 = SystemTime::now();
@@ -296,8 +328,7 @@ async fn capture_once_skips_unchanged_pre_launch_clip_after_resync_gap() {
 #[tokio::test]
 async fn pristine_skip_retries_on_snapshot_failure() {
     // Regression: the pristine launch path under
-    // `capture_initial_clipboard_on_launch=false` must not flip
-    // `pristine` until the snapshot read succeeds. Otherwise a single
+    // The launch baseline must not flip `pristine` until the snapshot read succeeds. Otherwise a single
     // platform-level read failure on tick 1 leaves the loop with no
     // baseline (pristine=false, last_sequence=None) and tick 2 happily
     // captures the still-pre-launch clipboard.
@@ -354,10 +385,7 @@ async fn pristine_skip_retries_on_snapshot_failure() {
         fail_until_attempt: 2,
     };
     let store = SqliteStore::open_memory().expect("memory store");
-    let settings = AppSettings {
-        capture_initial_clipboard_on_launch: false,
-        ..AppSettings::default()
-    };
+    let settings = AppSettings::default();
     let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), settings);
 
     // Tick 1: snapshot fails. pristine must stay true so tick 2 retries
@@ -431,6 +459,7 @@ async fn force_content_check_survives_snapshot_failure() {
     };
     let store = SqliteStore::open_memory().expect("memory store");
     let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
+    loop_.dedup.pristine = false;
 
     let t0 = SystemTime::now();
     // Tick 1 (attempt 1 of current_snapshot succeeds): pre-sleep clip
@@ -465,27 +494,23 @@ async fn force_content_check_survives_snapshot_failure() {
     assert_eq!(stored.plain_text(), Some("post-wake clip"));
 }
 
-#[tokio::test]
-async fn empty_midwrite_snapshot_does_not_strand_content_at_same_sequence() {
-    // Regression: on macOS `clearContents()` + `writeObjects()` is a
-    // *single* changeCount bump. If the capture loop polls between the two
-    // — observing an empty pasteboard at the new changeCount — it anchors
-    // that changeCount, and the real content then lands at the *same*
-    // changeCount. Without the empty-snapshot body re-read, the next tick
-    // dedup-skips it and the clip is stranded (the file-list E2E flake).
+/// A reader whose pasteboard can be observed mid-write: `text: None` is the
+/// empty window between an external writer's clear and its write, at the same
+/// sequence the content then lands at.
+mod mid_write {
     use std::sync::Mutex;
 
     use async_trait::async_trait;
     use nagori_core::{
-        ClipboardData, ClipboardRepresentation, ClipboardSequence, ClipboardSnapshot,
+        ClipboardData, ClipboardRepresentation, ClipboardSequence, ClipboardSnapshot, Result,
     };
     use nagori_platform::ClipboardReader;
     use time::OffsetDateTime;
 
-    struct MidWriteReader {
-        sequence: Mutex<ClipboardSequence>,
+    pub(super) struct MidWriteReader {
+        pub(super) sequence: Mutex<ClipboardSequence>,
         // `None` models the empty pasteboard observed mid-write.
-        text: Mutex<Option<String>>,
+        pub(super) text: Mutex<Option<String>>,
     }
 
     #[async_trait]
@@ -510,6 +535,20 @@ async fn empty_midwrite_snapshot_does_not_strand_content_at_same_sequence() {
             Ok(self.sequence.lock().unwrap().clone())
         }
     }
+}
+
+#[tokio::test]
+async fn empty_midwrite_snapshot_does_not_strand_content_at_same_sequence() {
+    // Regression: on macOS `clearContents()` + `writeObjects()` is a
+    // *single* changeCount bump. If the capture loop polls between the two
+    // — observing an empty pasteboard at the new changeCount — it anchors
+    // that changeCount, and the real content then lands at the *same*
+    // changeCount. Without the empty-snapshot body re-read, the next tick
+    // dedup-skips it and the clip is stranded (the file-list E2E flake).
+    use std::sync::Mutex;
+
+    use mid_write::MidWriteReader;
+    use nagori_core::ClipboardSequence;
 
     let reader = MidWriteReader {
         sequence: Mutex::new(ClipboardSequence::content_hash("seq-baseline")),
@@ -517,6 +556,7 @@ async fn empty_midwrite_snapshot_does_not_strand_content_at_same_sequence() {
     };
     let store = SqliteStore::open_memory().expect("memory store");
     let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
+    loop_.dedup.pristine = false;
 
     let t0 = SystemTime::now();
     // Tick 1: baseline clip captured, anchoring `last_sequence`.
@@ -554,10 +594,41 @@ async fn empty_midwrite_snapshot_does_not_strand_content_at_same_sequence() {
 }
 
 #[tokio::test]
+async fn a_copy_landing_while_the_launch_read_saw_an_empty_clipboard_is_captured() {
+    // The launch baseline can land in the empty window of a copy in progress
+    // (macOS clears and writes under one changeCount). That copy is made
+    // after launch, so the content landing at the same sequence is recorded
+    // rather than dedup-skipped.
+    use std::sync::Mutex;
+
+    use mid_write::MidWriteReader;
+    use nagori_core::ClipboardSequence;
+
+    let reader = MidWriteReader {
+        sequence: Mutex::new(ClipboardSequence::content_hash("seq-at-launch")),
+        text: Mutex::new(None),
+    };
+    let store = SqliteStore::open_memory().expect("memory store");
+    let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
+
+    let t0 = SystemTime::now();
+    assert!(loop_.capture_once_at(t0).await.unwrap().is_none());
+    *loop_.reader.text.lock().unwrap() = Some("copied during launch".to_owned());
+    let id = loop_
+        .capture_once_at(t0 + Duration::from_secs(1))
+        .await
+        .unwrap()
+        .expect("content landing at the launch sequence must be captured");
+    let stored = store.get(id).await.unwrap().expect("stored row");
+    assert_eq!(stored.plain_text(), Some("copied during launch"));
+}
+
+#[tokio::test]
 async fn update_settings_takes_effect_on_next_capture() {
     let clipboard = Arc::new(MemoryClipboard::new());
     let store = SqliteStore::open_memory().expect("memory store");
     let mut loop_ = loop_for(clipboard.clone(), store.clone(), AppSettings::default());
+    loop_.dedup.pristine = false;
 
     clipboard
         .write_text("first value")

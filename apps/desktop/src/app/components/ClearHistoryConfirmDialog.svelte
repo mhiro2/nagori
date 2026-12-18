@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { clearHistory, setConfirmClearHistory } from '../lib/commands';
+  import { clearHistory } from '../lib/commands';
   import { holdDialogFocus, trapTabFocus } from '../lib/dialogFocus';
   import { describeError } from '../lib/errors';
 
@@ -7,7 +7,6 @@
     title: string;
     description: string;
     undoWarning: string;
-    dontAskAgain: string;
     cancel: string;
     confirm: string;
     failed: string;
@@ -25,7 +24,6 @@
 
   let clearing = $state(false);
   let clearError = $state<string | undefined>(undefined);
-  let dontAskAgain = $state(false);
   let dialogEl = $state<HTMLDivElement | undefined>(undefined);
 
   // Focus the dialog on mount so screen readers announce the role and Escape
@@ -45,18 +43,6 @@
     clearing = true;
     clearError = undefined;
     try {
-      // Persist the suppression *before* clearing so the choice survives even
-      // if the clear itself fails — the user's answer to "stop asking me" is
-      // independent of whether this particular clear worked. A failure to
-      // record it must not block the clear, so it is swallowed: the worst case
-      // is being asked again next time.
-      if (dontAskAgain) {
-        try {
-          await setConfirmClearHistory(false);
-        } catch {
-          // Intentionally ignored — see above.
-        }
-      }
       await clearHistory();
       onCleared();
       onClose();
@@ -70,7 +56,7 @@
 
 <!-- Confirm modal for the destructive clear. Clearing is irreversible (the
      rows are hidden immediately and physically reclaimed moments later), so
-     the dialog states that plainly and defaults the suppression box to off. -->
+     the dialog states that plainly, every time. -->
 <div
   class="confirm-overlay"
   role="dialog"
@@ -111,15 +97,6 @@
     {#if clearError}
       <p class="error" role="alert">{clearError}</p>
     {/if}
-    <label class="suppress">
-      <input
-        type="checkbox"
-        data-testid="clear-history-confirm-suppress"
-        bind:checked={dontAskAgain}
-        disabled={clearing}
-      />
-      {labels.dontAskAgain}
-    </label>
     <div class="confirm-actions">
       <button
         type="button"
@@ -177,15 +154,6 @@
   }
   .confirm-card p.error {
     color: var(--danger, #f87171);
-  }
-  .suppress {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    margin-bottom: 0.75rem;
-    color: var(--fg-secondary, rgba(255, 255, 255, 0.72));
-    font-size: 0.8125rem;
-    cursor: pointer;
   }
   .confirm-actions {
     display: flex;

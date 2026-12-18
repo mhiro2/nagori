@@ -316,9 +316,7 @@ pub fn password_manager_preset_rules() -> Vec<AppDenyRule> {
 /// keys specifically. A blob missing `app_denylist` would load with the
 /// password-manager preset the user had removed; one missing `regex_denylist`
 /// with no user patterns at all; one missing `capture_kinds` would start
-/// capturing kinds the user had turned off; one missing
-/// `capture_initial_clipboard_on_launch` would capture whatever was on the
-/// pasteboard before launch; one missing `cli_ipc_enabled` would re-open the
+/// capturing kinds the user had turned off; one missing `cli_ipc_enabled` would re-open the
 /// CLI endpoint; and one missing either size budget would admit clips larger
 /// than the user allowed. The retention keys are here for the same reason from
 /// the other end: defaulting `history_retention_count` /
@@ -351,7 +349,6 @@ pub const REQUIRED_PRIVACY_KEYS: &[&str] = &[
     "regex_denylist",
     "capture_kinds",
     "capture_enabled",
-    "capture_initial_clipboard_on_launch",
     "cli_ipc_enabled",
     "secret_handling",
     "block_sensitive_captures",
@@ -446,14 +443,11 @@ pub struct AppSettings {
     /// in. Used purely for visual sizing — search itself is independent.
     #[serde(default = "default_palette_row_count")]
     pub palette_row_count: u32,
-    /// Whether the right-hand preview pane is shown. When `false` the
-    /// palette becomes single-column for higher information density.
-    #[serde(default = "default_show_preview_pane")]
-    pub show_preview_pane: bool,
     /// Where the palette opens on the monitor under the pointer.
     #[serde(default)]
     pub palette_position: PalettePosition,
-    /// How the palette lays out the list and the preview.
+    /// How the palette lays out the list and the preview: side by side, the
+    /// list alone at full width, or a narrow list that widens on demand.
     #[serde(default)]
     pub palette_layout: PaletteLayout,
     /// Whether the system tray icon is visible — the macOS menu bar
@@ -468,12 +462,6 @@ pub struct AppSettings {
     /// Pinned entries are always preserved.
     #[serde(default)]
     pub clear_on_quit: bool,
-    /// Whether "Clear history" asks for confirmation first. Defaults to `true`:
-    /// the action is destructive and irreversible, so the safe state is the one
-    /// a fresh install gets. The confirmation dialog offers to turn this off,
-    /// which is the only thing that ever writes `false` here.
-    #[serde(default = "default_confirm_clear_history")]
-    pub confirm_clear_history: bool,
     /// When `true`, per-entry delete performs an immediate hard delete instead
     /// of writing a tombstone for the maintenance loop to reclaim later.
     #[serde(default)]
@@ -493,12 +481,6 @@ pub struct AppSettings {
     /// entire migration story for the single settings blob).
     #[serde(default = "default_otp_detection")]
     pub otp_detection: bool,
-    /// When `false`, the capture loop discards the very first clipboard
-    /// sequence it sees on launch (skipping whatever was already on the
-    /// pasteboard before Nagori started). Default `true` preserves the
-    /// previous behaviour of capturing the existing clipboard contents.
-    #[serde(default = "default_capture_initial_clipboard_on_launch")]
-    pub capture_initial_clipboard_on_launch: bool,
     /// Whether the desktop shell probes the updater endpoint at startup to
     /// surface a "new version available" notification. Disabling this leaves
     /// the manual "Check for updates now" button as the only path.
@@ -637,6 +619,9 @@ pub enum PaletteLayout {
     /// The list and the preview side by side, always.
     #[default]
     Split,
+    /// The list alone at the full window width; the preview opens only on
+    /// demand, over the list.
+    ListOnly,
     /// A narrow list that widens to the right only while the preview is
     /// asked for or rows are multi-selected, keeping the list where it is.
     Compact,
@@ -1288,16 +1273,13 @@ impl Default for AppSettings {
             palette_hotkeys: BTreeMap::new(),
             secondary_hotkeys: BTreeMap::new(),
             palette_row_count: default_palette_row_count(),
-            show_preview_pane: default_show_preview_pane(),
             palette_position: PalettePosition::default(),
             palette_layout: PaletteLayout::default(),
             show_in_menu_bar: default_show_in_menu_bar(),
             clear_on_quit: false,
-            confirm_clear_history: default_confirm_clear_history(),
             permanent_delete_on_delete: false,
             block_sensitive_captures: false,
             otp_detection: default_otp_detection(),
-            capture_initial_clipboard_on_launch: default_capture_initial_clipboard_on_launch(),
             auto_update_check: default_auto_update_check(),
             update_channel: UpdateChannel::default(),
             onboarding: OnboardingSettings::default(),
@@ -1309,19 +1291,7 @@ pub const fn default_palette_row_count() -> u32 {
     12
 }
 
-pub const fn default_show_preview_pane() -> bool {
-    true
-}
-
 pub const fn default_show_in_menu_bar() -> bool {
-    true
-}
-
-pub const fn default_confirm_clear_history() -> bool {
-    true
-}
-
-pub const fn default_capture_initial_clipboard_on_launch() -> bool {
     true
 }
 
@@ -1621,6 +1591,57 @@ mod tests {
         value["app_denylist"] = serde_json::json!(["1Password", "Bitwarden"]);
         let raw = serde_json::to_string(&value).expect("blob serialize");
         assert!(AppSettings::from_complete_json(&raw).is_err());
+    }
+
+    #[test]
+    fn a_blob_from_before_the_settings_trim_keeps_every_other_choice() {
+        // Earlier releases persisted the launch-capture, clear-confirmation
+        // and preview-pane switches. Their keys are simply ignored now, and
+        // the privacy and retention choices stored beside them survive.
+        let mut value = serde_json::to_value(AppSettings {
+            regex_denylist: vec!["secret-[0-9]+".to_owned()],
+            history_retention_count: 42,
+            history_retention_days: Some(9),
+            clear_on_quit: true,
+            block_sensitive_captures: true,
+            palette_layout: PaletteLayout::Compact,
+            ..AppSettings::default()
+        })
+        .expect("settings serialize");
+        let object = value
+            .as_object_mut()
+            .expect("settings serialize to an object");
+        object.insert(
+            "capture_initial_clipboard_on_launch".to_owned(),
+            serde_json::json!(false),
+        );
+        object.insert("confirm_clear_history".to_owned(), serde_json::json!(false));
+        object.insert("show_preview_pane".to_owned(), serde_json::json!(false));
+        let raw = serde_json::to_string(&value).expect("blob serialize");
+
+        let settings = AppSettings::from_complete_json(&raw).expect("the old blob still reads");
+        assert_eq!(settings.regex_denylist, vec!["secret-[0-9]+".to_owned()]);
+        assert_eq!(settings.history_retention_count, 42);
+        assert_eq!(settings.history_retention_days, Some(9));
+        assert!(settings.clear_on_quit);
+        assert!(settings.block_sensitive_captures);
+        assert_eq!(settings.palette_layout, PaletteLayout::Compact);
+        let written = serde_json::to_value(&settings).expect("settings serialize");
+        for key in [
+            "capture_initial_clipboard_on_launch",
+            "confirm_clear_history",
+            "show_preview_pane",
+        ] {
+            assert!(written.get(key).is_none(), "{key} is no longer written");
+        }
+    }
+
+    #[test]
+    fn the_list_only_layout_round_trips() {
+        let value = serde_json::to_value(PaletteLayout::ListOnly).expect("layout serialize");
+        assert_eq!(value, serde_json::json!("list_only"));
+        let layout: PaletteLayout = serde_json::from_value(value).expect("layout deserialize");
+        assert_eq!(layout, PaletteLayout::ListOnly);
     }
 
     #[test]

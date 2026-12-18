@@ -299,7 +299,6 @@ pub fn run() {
             commands::settings_commands::data_dir_sync_warning,
             commands::settings_commands::update_settings,
             commands::settings_commands::set_capture_enabled,
-            commands::settings_commands::set_confirm_clear_history,
             commands::settings_commands::get_permissions,
             commands::settings_commands::get_capabilities,
             commands::settings_commands::last_hotkey_failure,

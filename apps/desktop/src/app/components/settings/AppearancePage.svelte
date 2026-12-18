@@ -12,7 +12,6 @@
   import Icon from '../Icon.svelte';
   import SettingsRow from './SettingsRow.svelte';
   import SettingsSection from './SettingsSection.svelte';
-  import SettingsToggle from './SettingsToggle.svelte';
 
   type Props = {
     settings: AppSettings;
@@ -38,13 +37,17 @@
   const ids = {
     locale: `${uid}-locale`,
     rowCount: `${uid}-row-count`,
-    previewPane: `${uid}-preview-pane`,
     palettePosition: `${uid}-palette-position`,
-    paletteLayout: `${uid}-palette-layout`,
     recentOrder: `${uid}-recent-order`,
   };
 
   const THEMES: readonly Appearance[] = ['system', 'light', 'dark'];
+  const LAYOUTS: readonly PaletteLayout[] = ['split', 'list_only', 'compact'];
+
+  const onLayoutChange = (layout: PaletteLayout): void => {
+    settings.paletteLayout = layout;
+    scheduleSave(0);
+  };
 </script>
 
 <SettingsSection title={t.settings.appearance.theme}>
@@ -77,6 +80,50 @@
       </label>
     {/each}
   </fieldset>
+</SettingsSection>
+
+<SettingsSection title={t.settings.display.paletteLayout}>
+  <!-- The same picture radio group as the theme: each picture shows how wide
+       the palette is and where the preview goes. -->
+  <fieldset class="themes layouts">
+    <legend class="visually-hidden">{t.settings.display.paletteLayout}</legend>
+    {#each LAYOUTS as layout (layout)}
+      <label class="theme" class:selected={settings.paletteLayout === layout}>
+        <input
+          type="radio"
+          name="{uid}-layout"
+          value={layout}
+          checked={settings.paletteLayout === layout}
+          onchange={() => onLayoutChange(layout)}
+        />
+        <span class="layout-swatch" data-layout-swatch={layout} aria-hidden="true">
+          <span class="layout-window">
+            <span class="layout-list">
+              <span class="mini-search"></span>
+              <span class="mini-row selected"></span>
+              <span class="mini-row"></span>
+              <span class="mini-row short"></span>
+            </span>
+            {#if layout === 'split'}
+              <span class="layout-preview"></span>
+            {/if}
+          </span>
+          {#if layout === 'compact'}
+            <span class="layout-grow"></span>
+          {/if}
+          {#if settings.paletteLayout === layout}
+            <span class="check"><Icon name="check" size={11} /></span>
+          {/if}
+        </span>
+        <span class="theme-label">{t.settings.display.paletteLayoutOptions[layout]}</span>
+      </label>
+    {/each}
+  </fieldset>
+  <!-- Under the pictures rather than inside one card, so the three cards keep
+       one height. -->
+  <p class="layout-note">
+    {t.settings.display.paletteLayoutOptions.compact}: {t.settings.display.paletteLayoutCompactNote}
+  </p>
 </SettingsSection>
 
 <SettingsSection>
@@ -115,25 +162,6 @@
       />
     {/snippet}
   </SettingsRow>
-  <!-- The compact layout opens its pane on request, so this switch does not
-       apply there; it keeps its value for the side-by-side layout. -->
-  <SettingsRow
-    label={t.settings.display.previewPane}
-    description={settings.paletteLayout === 'compact'
-      ? t.settings.display.previewPaneCompactNote
-      : t.settings.display.previewPaneHelp}
-    controlId={ids.previewPane}
-  >
-    {#snippet children({ descriptionId })}
-      <SettingsToggle
-        id={ids.previewPane}
-        bind:checked={settings.showPreviewPane}
-        disabled={settings.paletteLayout === 'compact'}
-        describedby={descriptionId}
-        onchange={() => scheduleSave(0)}
-      />
-    {/snippet}
-  </SettingsRow>
   <SettingsRow
     label={t.settings.display.palettePosition}
     description={t.settings.display.palettePositionHelp}
@@ -154,26 +182,6 @@
       </select>
     {/snippet}
   </SettingsRow>
-  <SettingsRow
-    label={t.settings.display.paletteLayout}
-    description={t.settings.display.paletteLayoutHelp}
-    controlId={ids.paletteLayout}
-  >
-    {#snippet children({ descriptionId })}
-      <select
-        id={ids.paletteLayout}
-        aria-describedby={descriptionId}
-        bind:value={settings.paletteLayout}
-        onchange={(e) => {
-          settings.paletteLayout = (e.target as HTMLSelectElement).value as PaletteLayout;
-          scheduleSave(0);
-        }}
-      >
-        <option value="split">{t.settings.display.paletteLayoutOptions.split}</option>
-        <option value="compact">{t.settings.display.paletteLayoutOptions.compact}</option>
-      </select>
-    {/snippet}
-  </SettingsRow>
   <SettingsRow label={t.settings.appearance.recentOrder} controlId={ids.recentOrder}>
     <select
       id={ids.recentOrder}
@@ -190,9 +198,11 @@
 </SettingsSection>
 
 <style>
+  /* Theme and layout pictures share one three-column grid, so both groups
+     line up at the same left and right edges across the page width. */
   .themes {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1rem;
     margin: 0;
     padding: 0.9rem 0.75rem 0.75rem;
@@ -221,7 +231,7 @@
   .swatch {
     position: relative;
     display: block;
-    width: 6.85rem;
+    width: 100%;
     height: 4.3rem;
     padding: 0.45rem;
     border-radius: 9px;
@@ -305,6 +315,70 @@
   }
   .theme-label {
     font-size: 0.8571rem;
+  }
+  /* Layout pictures follow the current theme. Every picture shares one
+     height; the width of the window inside it is the difference shown. */
+  .layout-swatch {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    gap: 0.2rem;
+    width: 100%;
+    height: 4.3rem;
+    padding: 0.45rem;
+    border-radius: 9px;
+    background: var(--settings-control-bg);
+    box-shadow: 0 0 0 1px var(--settings-group-border);
+    overflow: hidden;
+  }
+  .theme.selected .layout-swatch {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  .theme input:focus-visible + .layout-swatch {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+  }
+  .layout-window {
+    display: flex;
+    flex: 1 1 auto;
+    gap: 0.25rem;
+    padding: 0.3rem;
+    border-radius: 5px;
+    background: var(--bg);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+  }
+  .layout-swatch[data-layout-swatch='compact'] .layout-window {
+    flex: 0 0 55%;
+  }
+  .layout-list {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+  .layout-preview {
+    flex: 0 0 42%;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--fg) 9%, transparent);
+  }
+  /* Where the compact palette widens to when the preview is asked for. */
+  .layout-grow {
+    flex: 1 1 auto;
+    border: 1px dashed color-mix(in srgb, var(--fg) 30%, transparent);
+    border-radius: 5px;
+  }
+  .layout-swatch .mini-search,
+  .layout-swatch .mini-row:not(.selected) {
+    background: color-mix(in srgb, var(--fg) 16%, transparent);
+  }
+  .layout-swatch .mini-row.selected {
+    background: var(--accent);
+  }
+  .layout-note {
+    margin: 0;
+    padding: 0 0.75rem 0.75rem;
+    color: var(--muted);
+    font-size: 0.8125rem;
   }
   .theme.selected .theme-label {
     font-weight: 600;

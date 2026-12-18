@@ -103,7 +103,6 @@ export const ko: Messages = {
       title: '기록을 지울까요?',
       description: '고정하지 않은 항목이 모두 삭제됩니다. 고정한 항목은 유지됩니다.',
       undoWarning: '이 작업은 되돌릴 수 없습니다.',
-      dontAskAgain: '다시 묻지 않기',
       cancel: '취소',
       confirm: '지우기',
       failed: '기록을 지우지 못했습니다.',
@@ -479,7 +478,6 @@ export const ko: Messages = {
         plain_text: '일반 텍스트',
       },
       hotkey: '전역 단축키',
-      captureInitialClipboard: '시작 시 클립보드 기록',
     },
     retention: {
       legend: '보존',
@@ -613,17 +611,10 @@ export const ko: Messages = {
       clearOnQuit: '종료 시 고정되지 않은 기록 삭제',
       clearOnQuitHelp:
         '앱이 종료될 때 고정되지 않은 모든 항목을 제거합니다. 고정된 항목은 보존됩니다.',
-      confirmClearHistory: '기록을 지우기 전에 확인',
-      confirmClearHistoryHelp:
-        '지우면 고정하지 않은 항목이 모두 삭제되며 되돌릴 수 없습니다. 끄면 확인 없이 지웁니다.',
     },
     display: {
       rowCount: '표시 행 수',
       rowCountHelp: '스크롤 전 팔레트에 표시할 최대 행 수(3–20).',
-      previewPane: '미리보기 패널 표시',
-      previewPaneHelp: '끄면 기록 목록이 전체 너비를 사용합니다.',
-      previewPaneCompactNote:
-        '간결하게 보기에서는 미리보기를 필요할 때만 엽니다. 이 설정은 나란히 보기에서만 적용됩니다.',
       palettePosition: '팔레트를 여는 위치',
       palettePositionHelp:
         '포인터 근처에서는 가장 최근 항목이 마우스 아래에 옵니다. 화면 가운데는 매번 같은 곳에 열립니다.',
@@ -632,10 +623,10 @@ export const ko: Messages = {
         pointer: '마우스 포인터 근처',
       },
       paletteLayout: '팔레트 레이아웃',
-      paletteLayoutHelp:
-        '간결하게는 좁은 목록만 보여 주고, 미리보기를 열거나 여러 항목을 선택할 때만 오른쪽으로 넓힙니다.',
+      paletteLayoutCompactNote: '필요할 때 오른쪽으로 넓어집니다',
       paletteLayoutOptions: {
-        split: '나란히 보기',
+        split: '목록 + 미리보기',
+        list_only: '목록만 (넓게)',
         compact: '간결하게',
       },
     },

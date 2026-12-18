@@ -105,7 +105,6 @@ export const ja: Messages = {
       title: '履歴を消去しますか？',
       description: 'ピン留めしていない項目をすべて削除します。ピン留めした項目は残ります。',
       undoWarning: 'この操作は元に戻せません。',
-      dontAskAgain: '今後確認しない',
       cancel: 'キャンセル',
       confirm: '消去',
       failed: '履歴を消去できませんでした。',
@@ -483,7 +482,6 @@ export const ja: Messages = {
         plain_text: 'プレーンテキスト',
       },
       hotkey: 'グローバルホットキー',
-      captureInitialClipboard: '起動時のクリップボードを記録',
     },
     retention: {
       legend: '保持ポリシー',
@@ -619,17 +617,10 @@ export const ja: Messages = {
       clearOnQuit: '終了時にピン留め以外を削除',
       clearOnQuitHelp:
         'アプリ終了時にピン留めしていない履歴をすべて削除します。ピン留めした項目は残ります。',
-      confirmClearHistory: '履歴の消去前に確認する',
-      confirmClearHistoryHelp:
-        '消去するとピン留め以外の項目がすべて削除され、元に戻せません。オフにすると確認なしで消去します。',
     },
     display: {
       rowCount: '表示行数',
       rowCountHelp: 'スクロール前にパレットへ表示する最大行数（3〜20）。',
-      previewPane: 'プレビューペインを表示',
-      previewPaneHelp: 'オフにすると、履歴一覧が横幅いっぱいに広がります。',
-      previewPaneCompactNote:
-        'コンパクト表示ではプレビューを必要なときだけ開くため、この設定は「一覧とプレビューを並べる」でのみ使われます。',
       palettePosition: 'パレットを開く位置',
       palettePositionHelp:
         'マウスポインター付近では、最新の項目がポインターの下に来ます。画面中央は毎回同じ位置に開きます。',
@@ -638,10 +629,10 @@ export const ja: Messages = {
         pointer: 'マウスポインター付近',
       },
       paletteLayout: 'パレットのレイアウト',
-      paletteLayoutHelp:
-        'コンパクトでは細い一覧だけを表示し、プレビューを開いたときや複数選択したときだけ右に広げます。',
+      paletteLayoutCompactNote: '必要なときに右へ広がります',
       paletteLayoutOptions: {
-        split: '一覧とプレビューを並べる',
+        split: '一覧＋プレビュー',
+        list_only: '一覧のみ（ワイド）',
         compact: 'コンパクト',
       },
     },

@@ -142,13 +142,9 @@ async fn capture_once_skips_self_write() {
         sequence: sequence.clone(),
         self_write_seq: 5,
     };
-    // Skip the pristine pre-launch seed so the first tick reads the snapshot
-    // directly.
-    let settings = AppSettings {
-        capture_initial_clipboard_on_launch: true,
-        ..AppSettings::default()
-    };
-    let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), settings);
+    let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
+    // Skip the launch baseline so the first tick reads the snapshot directly.
+    loop_.dedup.pristine = false;
 
     // The clipboard holds the app's own copy-back at sequence 5 → skipped,
     // nothing inserted.
@@ -236,11 +232,9 @@ async fn self_write_suppression_yields_to_wake_gap_resync() {
         text: text.clone(),
         self_write_active: self_write_active.clone(),
     };
-    let settings = AppSettings {
-        capture_initial_clipboard_on_launch: true,
-        ..AppSettings::default()
-    };
-    let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), settings);
+    let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
+    // Skip the launch baseline so the first tick reads the snapshot directly.
+    loop_.dedup.pristine = false;
 
     let t0 = SystemTime::now();
     // Tick 1: an ordinary foreign capture at sequence 5.
@@ -284,6 +278,7 @@ async fn capture_once_notifies_after_successful_insert() {
     });
     let mut loop_ = loop_for(clipboard.clone(), store.clone(), AppSettings::default())
         .with_capture_notifier(notify_capture);
+    loop_.dedup.pristine = false;
 
     clipboard
         .write_text("notify me after insert")
@@ -308,6 +303,7 @@ async fn capture_once_survives_panicking_notifier() {
     let notify_capture = Arc::new(|_id| panic!("hook torn down"));
     let mut loop_ = loop_for(clipboard.clone(), store.clone(), AppSettings::default())
         .with_capture_notifier(notify_capture);
+    loop_.dedup.pristine = false;
 
     clipboard
         .write_text("notifier panics, insert still succeeds")
@@ -345,6 +341,7 @@ async fn capture_once_retries_after_transient_insert_failure() {
         store.clone(),
         AppSettings::default(),
     );
+    loop_.dedup.pristine = false;
 
     clipboard
         .write_text("clip that must survive a busy DB")
@@ -446,13 +443,9 @@ async fn capture_once_retries_after_insert_failure_on_same_changecount() {
         sequence: ClipboardSequence::content_hash("same-change-count"),
         snapshot_reads: AtomicUsize::new(0),
     };
-    // Skip the "ignore pre-launch clipboard" pristine path so the first
-    // tick reads the (empty) snapshot directly.
-    let settings = AppSettings {
-        capture_initial_clipboard_on_launch: true,
-        ..AppSettings::default()
-    };
-    let mut loop_ = CaptureLoop::new(reader, repo, store.clone(), settings);
+    let mut loop_ = CaptureLoop::new(reader, repo, store.clone(), AppSettings::default());
+    // Skip the launch baseline so the first tick reads the snapshot directly.
+    loop_.dedup.pristine = false;
 
     // Tick 1: empty snapshot → arms the wake-gap one-shot, anchors the
     // changeCount, inserts nothing.
