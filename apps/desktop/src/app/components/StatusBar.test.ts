@@ -264,6 +264,60 @@ describe('StatusBar action hints', () => {
     expect(getByTestId('status-selection-limit').textContent).toContain('100');
   });
 
+  it('labels the multi-selection Enter as copy-and-return when auto-paste is off', async () => {
+    settingsState.settings = baseSettings({ autoPasteEnabled: false });
+    const { getByTestId } = render(StatusBar, {
+      props: {
+        ...props,
+        selectedCount: 2,
+        combinableCount: 2,
+        onPasteSelection: vi.fn(),
+        onCopySelection: vi.fn(),
+        onClearSelection: vi.fn(),
+      },
+    });
+    await vi.waitFor(() =>
+      expect(getByTestId('status-paste-selection').textContent).toContain(
+        'Copy together and return (2)',
+      ),
+    );
+  });
+
+  it('counts what the join takes and disables it with the reason when blocked', async () => {
+    const { getByTestId, rerender } = render(StatusBar, {
+      props: {
+        ...props,
+        selectedCount: 3,
+        selectionLeftOut: 1,
+        combinableCount: 2,
+        onPasteSelection: vi.fn(),
+        onCopySelection: vi.fn(),
+        onClearSelection: vi.fn(),
+      },
+    });
+    expect(getByTestId('status-selected-count').textContent).toBe('3 selected');
+    expect(getByTestId('status-selection-left-out').textContent).toContain('1');
+    expect(getByTestId('status-paste-selection').textContent).toContain('Paste together (2)');
+    expect(getByTestId('status-copy-selection').getAttribute('aria-label')).toBe(
+      'Copy together (2)',
+    );
+    await rerender({
+      ...props,
+      selectedCount: 2,
+      selectionLeftOut: 2,
+      combinableCount: 0,
+      combineBlocked: 'Nothing to join',
+      onPasteSelection: vi.fn(),
+      onCopySelection: vi.fn(),
+      onClearSelection: vi.fn(),
+    });
+    const paste = getByTestId('status-paste-selection') as HTMLButtonElement;
+    expect(paste.disabled).toBe(true);
+    expect(paste.title).toBe('Nothing to join');
+    expect((getByTestId('status-copy-selection') as HTMLButtonElement).disabled).toBe(true);
+    expect((getByTestId('status-clear-selection') as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('swaps the actions for the bulk copy and its way out while rows are selected', async () => {
     const onCopySelection = vi.fn();
     const onClearSelection = vi.fn();
@@ -271,6 +325,8 @@ describe('StatusBar action hints', () => {
       props: {
         ...props,
         selectedCount: 3,
+        combinableCount: 3,
+        onPasteSelection: vi.fn(),
         onCopySelection,
         onClearSelection,
         onOpenActions: vi.fn(),
@@ -280,7 +336,8 @@ describe('StatusBar action hints', () => {
     expect(queryByTestId('status-confirm-hint')).toBeNull();
     expect(queryByTestId('status-open-actions')).toBeNull();
     const copy = getByTestId('status-copy-selection');
-    expect(copy.textContent).toContain('Copy in list order (3)');
+    expect(copy.textContent).toContain('Copy');
+    expect(getByTestId('status-paste-selection').textContent).toContain('Paste together (3)');
     // What the combined copy produces stays available as its description.
     const describedBy = copy.getAttribute('aria-describedby') ?? '';
     expect(document.getElementById(describedBy)?.textContent).toBe(

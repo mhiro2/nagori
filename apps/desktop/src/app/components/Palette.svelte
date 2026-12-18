@@ -27,14 +27,23 @@
     refreshCapabilities,
   } from '../stores/capabilities.svelte';
   import { clearCaptureSkip } from '../stores/captureSkipped.svelte';
+  import {
+    combineBlock,
+    combineCounts,
+    combinedPreviewFor,
+    combineState,
+    refreshCombinedPreview,
+    resetCombinedPreview,
+  } from '../stores/combine.svelte';
   import { entryContextMenuState, openEntryContextMenu } from '../stores/entryContextMenu.svelte';
   import {
-    endPaletteSession,
+    dismissPaletteSession,
     setFiltersRetained,
     takeReopenMode,
   } from '../stores/paletteSession.svelte';
   import { pasteFormatPickerState } from '../stores/pasteFormatPicker.svelte';
   import {
+    clearBulkActionError,
     confirmClickedEntry,
     confirmSelection,
     confirmSelectionWithAlternateFormat,
@@ -43,6 +52,7 @@
     copySelection,
     deleteMultiSelection,
     deleteSelection,
+    pasteMultiSelection,
     previewSelection,
     togglePinAt,
     togglePinSelection,
@@ -98,6 +108,7 @@
   import { showSettings } from '../stores/view.svelte';
   import ActionInspector from './ActionInspector.svelte';
   import ClearHistoryConfirmDialog from './ClearHistoryConfirmDialog.svelte';
+  import CombinedPreview from './CombinedPreview.svelte';
   import EntryContextMenu from './EntryContextMenu.svelte';
   import FilterChips from './FilterChips.svelte';
   import FilterMenu from './FilterMenu.svelte';
@@ -200,6 +211,43 @@
 
   const selected = $derived(currentSelection());
   const resultIds = $derived(searchState.results.map((r) => r.id));
+  // The multi-selected rows in list order, for the combined preview and the
+  // footer's left-out count.
+  const selectedRows = $derived(
+    multiSelectState.selected.size === 0
+      ? []
+      : searchState.results.filter((r) => multiSelectState.selected.has(r.id)),
+  );
+  const selectedIds = $derived(selectedRows.map((r) => r.id));
+  const selectionCounts = $derived(combineCounts(selectedRows));
+  // Why the combined paste / copy cannot run, in the footer's words.
+  const selectionBlocked = $derived.by(() => {
+    const block = combineBlock(selectionCounts, combinedPreviewFor(selectedIds));
+    return block === undefined ? undefined : t.palette.combine.blocked[block];
+  });
+  // The daemon's preview of the join follows the selection, its order and
+  // separator, whether or not the pane is showing: the footer needs to know
+  // when the join is too large. With nothing selected, the preview and any
+  // message a bulk action left about the old selection are dropped.
+  // A refreshed list (an edited body, a capture landing) asks again even for
+  // the same selection, since a selected entry's text may have changed.
+  let previewedResults = searchState.results;
+  $effect(() => {
+    const ids = selectedIds;
+    const results = searchState.results;
+    void combineState.reversed;
+    void combineState.separator;
+    void settingsState.settings?.revision;
+    if (ids.length === 0) {
+      resetCombinedPreview();
+      clearBulkActionError();
+      previewedResults = results;
+      return;
+    }
+    const refreshed = results !== previewedResults;
+    previewedResults = results;
+    void refreshCombinedPreview(ids, refreshed);
+  });
 
   // Focus model: the search input is a combobox that keeps focus while typing,
   // and the highlighted result is its active descendant. Tab moves focus into
@@ -368,6 +416,9 @@
   // Selection-bar actions. Both buttons unmount once the selection is gone, so
   // focus goes back to the search box instead of dropping to the document body
   // (where a following Enter would act on whatever row is highlighted).
+  const pasteSelectionFromBar = (): void => {
+    void pasteMultiSelection();
+  };
   const copySelectionFromBar = async (): Promise<void> => {
     await copyMultiSelection();
     if (multiSelectState.selected.size === 0) searchBox?.focus();
@@ -699,11 +750,13 @@
         // `previewExpanded` as well so a stale flag from an unmounted pane
         // can never wedge the palette's paste shut.
         if (previewExpanded && previewEnterOpensUrl) break;
-        if (multiSelectState.selected.size > 0) void copyMultiSelection();
+        if (multiSelectState.selected.size > 0) void pasteMultiSelection();
         else void confirmSelection();
         break;
       case 'confirm-alternate-format':
-        if (multiSelectState.selected.size > 0) void copyMultiSelection();
+        // A combined paste is plain text already, so the alternate format is
+        // the same paste.
+        if (multiSelectState.selected.size > 0) void pasteMultiSelection();
         else void confirmSelectionWithAlternateFormat();
         break;
       case 'copy':
@@ -763,7 +816,7 @@
           // typed milliseconds before Escape lands a `runQuery` against
           // the now-hidden window. For the same reason it ends the session
           // here, so an action still waiting on its search gives up.
-          endPaletteSession();
+          dismissPaletteSession();
           cancelPendingQuery();
           void closePalette();
         }
@@ -903,7 +956,11 @@
         />
       {/if}
     {/if}
-    {#if showPreviewPane || previewExpanded}
+    <!-- With the side pane hidden (turned off, or a narrow window) the
+         open-preview chord shows the combined preview full width instead. -->
+    {#if selectedRows.length > 0 && (showPreviewPane || previewExpanded)}
+      <CombinedPreview rows={selectedRows} />
+    {:else if showPreviewPane || previewExpanded}
       <PreviewPane
         item={selected}
         preview={previewMatchesSelection ? previewState.preview : undefined}
@@ -961,6 +1018,10 @@
     bindings={paletteBindings}
     enterOpensUrl={previewExpanded && previewEnterOpensUrl}
     onOpenActions={toggleActions}
+    onPasteSelection={pasteSelectionFromBar}
+    selectionLeftOut={selectionCounts.leftOut}
+    combinableCount={selectionCounts.combinable}
+    combineBlocked={selectionBlocked}
     onCopySelection={() => void copySelectionFromBar()}
     onClearSelection={clearSelectionFromBar}
     onOpenPreview={showPreviewPane && !previewExpanded
@@ -1021,7 +1082,8 @@
   .body.single-column :global(.result-list) {
     flex: 1;
   }
-  .body.preview-only :global(.preview-pane) {
+  .body.preview-only :global(.preview-pane),
+  .body.preview-only :global(.combined-preview) {
     flex: 1;
     width: auto;
   }

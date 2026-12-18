@@ -7,6 +7,7 @@ use crate::limits::ReadBudget;
 
 mod ai;
 pub mod code_language;
+mod combine;
 mod content;
 mod excerpt;
 mod file_path;
@@ -19,6 +20,7 @@ mod search;
 mod semantic;
 
 pub use ai::*;
+pub use combine::*;
 pub use content::*;
 pub use excerpt::*;
 pub use file_path::*;

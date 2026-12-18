@@ -4,13 +4,13 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use nagori_core::{
-    AppError, EntryId, MAX_COMBINED_COPY_ENTRIES, MAX_PASTE_DELAY_MS, PasteFailureReason,
-    PasteFormat,
+    AppError, CombineSeparator, EntryId, MAX_COMBINED_COPY_ENTRIES, MAX_PASTE_DELAY_MS,
+    PasteFailureReason, PasteFormat,
 };
 use nagori_platform::RestoreTarget;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
-use crate::dto::{PasteFormatDto, PasteOptionDto};
+use crate::dto::{CombinedPreviewDto, PasteFormatDto, PasteOptionDto};
 use crate::error::{CommandError, CommandResult};
 use crate::state::{AppState, PaletteTicket, RESTORE_TARGET_EXPECTED};
 
@@ -133,7 +133,12 @@ pub async fn paste_entry(
                 "auto-paste skipped: failed to restore frontmost app — copy succeeded, paste manually. Underlying error: {}",
                 cmd_err.message
             );
-            emit_paste_failed_with_reason(&app, &message, &PasteFailureReason::PreviousAppLost);
+            emit_paste_failed_with_reason(
+                &app,
+                &message,
+                &PasteFailureReason::PreviousAppLost,
+                None,
+            );
             return Err(CommandError { message, ..cmd_err });
         }
         // The settle delay and the copy above leave room for focus to move
@@ -153,7 +158,7 @@ pub async fn paste_entry(
             let reason = paste_failure_reason(&err);
             let cmd_err: CommandError = err.into();
             let message = synthesis_failure_message(&reason, &cmd_err.message);
-            emit_paste_failed_with_reason(&app, &message, &reason);
+            emit_paste_failed_with_reason(&app, &message, &reason, None);
             return Err(CommandError { message, ..cmd_err });
         }
     } else if let Err(err) = restored {
@@ -199,14 +204,23 @@ pub(crate) fn emit_paste_failed(app: &AppHandle, message: &str) {
 /// persistent diagnostic chip) instead of only a generic toast. The payload
 /// is `{ error, reason, tool? }`: `reason` is the stable machine token,
 /// `tool` is present only for `ToolMissing` (e.g. `wtype`).
+///
+/// `session` names the palette showing the paste was started in (see
+/// `PaletteTicket::id`), so the palette can tell a late failure of an earlier
+/// showing's paste from one of its own; pastes not started from the palette
+/// (the re-paste hotkey, IPC) carry none.
 pub(crate) fn emit_paste_failed_with_reason(
     app: &AppHandle,
     message: &str,
     reason: &PasteFailureReason,
+    session: Option<PaletteTicket>,
 ) {
     let mut payload = serde_json::json!({ "error": message, "reason": reason.token() });
     if let PasteFailureReason::ToolMissing { tool } = reason {
         payload["tool"] = serde_json::Value::String(tool.clone());
+    }
+    if let Some(session) = session {
+        payload["session"] = serde_json::Value::from(session.id());
     }
     let _ = app.emit_to("main", crate::PASTE_FAILED_EVENT, payload);
 }
@@ -280,7 +294,7 @@ pub(crate) fn paste_failure_reason(err: &AppError) -> PasteFailureReason {
 /// [`run_palette_paste`] with a recorder instead of a Tauri app.
 trait PaletteWindow: Sync {
     fn hide_palette(&self) -> CommandResult<()>;
-    fn paste_failed(&self, message: &str, reason: &PasteFailureReason);
+    fn paste_failed(&self, message: &str, reason: &PasteFailureReason, session: PaletteTicket);
 }
 
 impl PaletteWindow for AppHandle {
@@ -288,8 +302,8 @@ impl PaletteWindow for AppHandle {
         hide_main_palette(self)
     }
 
-    fn paste_failed(&self, message: &str, reason: &PasteFailureReason) {
-        emit_paste_failed_with_reason(self, message, reason);
+    fn paste_failed(&self, message: &str, reason: &PasteFailureReason, session: PaletteTicket) {
+        emit_paste_failed_with_reason(self, message, reason, Some(session));
     }
 }
 
@@ -396,6 +410,24 @@ enum PaletteCopyTarget {
     Format(EntryId, Option<PasteFormat>),
     Representation(EntryId, String),
     Text(String),
+    Combined(Vec<EntryId>, CombineSeparator),
+}
+
+/// The palette showing a palette command acts for. `requested` is the showing
+/// the palette sent the command from (`PaletteTicket::id`, learned through
+/// `current_palette_session`); a command for a showing that is no longer the
+/// open one — the palette was dismissed, or dismissed and shown again, while
+/// the request was on its way — gets none and is dropped, so it can never act
+/// for (paste into, hide, or copy over) a later showing. Without a number (the
+/// palette had not learned it yet) the open showing is used.
+fn palette_command_ticket(state: &AppState, requested: Option<u64>) -> Option<PaletteTicket> {
+    match requested {
+        Some(id) => {
+            let ticket = PaletteTicket::from_id(id);
+            state.palette_session_is_current(ticket).then_some(ticket)
+        }
+        None => state.palette_ticket(),
+    }
 }
 
 #[tauri::command]
@@ -404,12 +436,14 @@ pub async fn paste_entry_from_palette(
     state: State<'_, AppState>,
     entry_id: String,
     format: Option<PasteFormatDto>,
+    session: Option<u64>,
 ) -> CommandResult<()> {
     let entry_id = parse_entry_id(&entry_id)?;
     run_palette_paste(
         &app,
         &state,
         PaletteCopyTarget::Format(entry_id, format.map(Into::into)),
+        session,
     )
     .await
 }
@@ -424,12 +458,14 @@ pub async fn paste_entry_representation_from_palette(
     state: State<'_, AppState>,
     entry_id: String,
     mime: String,
+    session: Option<u64>,
 ) -> CommandResult<()> {
     let entry_id = parse_entry_id(&entry_id)?;
     run_palette_paste(
         &app,
         &state,
         PaletteCopyTarget::Representation(entry_id, mime),
+        session,
     )
     .await
 }
@@ -443,23 +479,32 @@ pub async fn paste_text_from_palette(
     app: AppHandle,
     state: State<'_, AppState>,
     text: String,
+    session: Option<u64>,
 ) -> CommandResult<()> {
-    run_palette_paste(&app, &state, PaletteCopyTarget::Text(text)).await
+    run_palette_paste(&app, &state, PaletteCopyTarget::Text(text), session).await
 }
 
 /// Copy a quick-action result to the clipboard without adding it to the
 /// history. The palette stays open so the result can still be saved.
 #[tauri::command]
-pub async fn copy_text_from_palette(state: State<'_, AppState>, text: String) -> CommandResult<()> {
-    copy_text_while_palette_open(&state, text).await
+pub async fn copy_text_from_palette(
+    state: State<'_, AppState>,
+    text: String,
+    session: Option<u64>,
+) -> CommandResult<()> {
+    copy_text_while_palette_open(&state, text, session).await
 }
 
 /// The flow behind [`copy_text_from_palette`]. Same rule as the palette paste
 /// and copy: once the palette is dismissed (before the request, while it waits
 /// for the lease, or while the write is prepared) the result is not written
 /// over what the user copied since.
-async fn copy_text_while_palette_open(state: &AppState, text: String) -> CommandResult<()> {
-    let Some(session) = state.palette_ticket() else {
+async fn copy_text_while_palette_open(
+    state: &AppState,
+    text: String,
+    requested: Option<u64>,
+) -> CommandResult<()> {
+    let Some(session) = palette_command_ticket(state, requested) else {
         return Err(CommandError::cancelled());
     };
     let mut lease = state.runtime.clipboard_lease().await;
@@ -494,11 +539,13 @@ async fn run_palette_paste(
     app: &impl PaletteWindow,
     state: &AppState,
     copy: PaletteCopyTarget,
+    requested: Option<u64>,
 ) -> CommandResult<()> {
     // The palette showing this paste belongs to. A request that arrives after
-    // the palette was dismissed is dropped: there is no target to restore, and
-    // pasting anyway would type into whatever the user moved on to.
-    let Some(session) = state.palette_ticket() else {
+    // the palette was dismissed (or reopened) is dropped: there is no target
+    // to restore, and pasting anyway would type into whatever the user moved
+    // on to.
+    let Some(session) = palette_command_ticket(state, requested) else {
         return Err(CommandError::cancelled());
     };
     // A failure here leaves the palette up with its session intact, so the
@@ -529,6 +576,10 @@ async fn run_palette_paste(
             .await
             .map(|publish| (publish, Some(entry_id))),
         PaletteCopyTarget::Text(text) => lease.publish_text(text).await.map(|p| (p, None)),
+        PaletteCopyTarget::Combined(ids, separator) => lease
+            .copy_entries_combined(&ids, separator)
+            .await
+            .map(|(publish, id)| (publish, Some(id))),
     };
     let (publish, entry_id) = copied.map_err(|err| copy_failure(state, session, err))?;
     // The write itself can take a while (a large image). If the palette was
@@ -592,7 +643,7 @@ async fn run_palette_paste(
             "auto-paste skipped: failed to restore frontmost app — copy succeeded, paste manually. Underlying error: {}",
             cmd_err.message
         );
-        app.paste_failed(&message, &PasteFailureReason::PreviousAppLost);
+        app.paste_failed(&message, &PasteFailureReason::PreviousAppLost, session);
         return Err(CommandError { message, ..cmd_err });
     }
 
@@ -641,7 +692,7 @@ async fn run_palette_paste(
         let reason = paste_failure_reason(&err);
         let cmd_err: CommandError = err.into();
         let message = synthesis_failure_message(&reason, &cmd_err.message);
-        app.paste_failed(&message, &reason);
+        app.paste_failed(&message, &reason, session);
         return Err(CommandError { message, ..cmd_err });
     }
     if let Some(entry_id) = entry_id {
@@ -655,12 +706,13 @@ pub async fn copy_entry_from_palette(
     app: AppHandle,
     state: State<'_, AppState>,
     entry_id: String,
+    session: Option<u64>,
 ) -> CommandResult<()> {
     let entry_id = parse_entry_id(&entry_id)?;
     // Same session rule as the paste path: a copy requested from a palette
     // that has since been dismissed is dropped, and one whose palette was
     // dismissed (or reopened) during the copy must not hide what is on screen.
-    copy_from_palette(&app, &state, entry_id).await
+    copy_from_palette(&app, &state, entry_id, session).await
 }
 
 /// The palette copy flow behind [`copy_entry_from_palette`], over the
@@ -669,8 +721,9 @@ async fn copy_from_palette(
     app: &impl PaletteWindow,
     state: &AppState,
     entry_id: EntryId,
+    requested: Option<u64>,
 ) -> CommandResult<()> {
-    let session = copy_entry_while_palette_open(state, entry_id).await?;
+    let session = copy_entry_while_palette_open(state, entry_id, requested).await?;
     if state.finish_palette_session(session).is_err() {
         return Err(CommandError::cancelled());
     }
@@ -683,9 +736,10 @@ async fn copy_from_palette(
 pub async fn copy_entry_in_palette(
     state: State<'_, AppState>,
     entry_id: String,
+    session: Option<u64>,
 ) -> CommandResult<()> {
     let entry_id = parse_entry_id(&entry_id)?;
-    copy_entry_while_palette_open(&state, entry_id)
+    copy_entry_while_palette_open(&state, entry_id, session)
         .await
         .map(drop)
 }
@@ -696,8 +750,9 @@ pub async fn copy_entry_in_palette(
 async fn copy_entry_while_palette_open(
     state: &AppState,
     entry_id: EntryId,
+    requested: Option<u64>,
 ) -> CommandResult<PaletteTicket> {
-    let Some(session) = state.palette_ticket() else {
+    let Some(session) = palette_command_ticket(state, requested) else {
         return Err(CommandError::cancelled());
     };
     // Take the lease here rather than through `runtime.copy_entry`, so the
@@ -718,9 +773,9 @@ async fn copy_entry_while_palette_open(
     Ok(session)
 }
 
-/// Concatenate the text of the selected entries with newline separators, store
-/// the result as one entry, and publish it to the system clipboard. Used by the
-/// palette's bulk copy action.
+/// Concatenate the text of the selected entries in the given order with
+/// `separator` between them, store the result as one entry, and publish it to
+/// the system clipboard. Used by the palette's bulk copy action.
 ///
 /// The admission rules — duplicate ids collapsed, the selection capped at
 /// `nagori_core::MAX_COMBINED_COPY_ENTRIES`, the join refused once it would
@@ -732,16 +787,62 @@ async fn copy_entry_while_palette_open(
 pub async fn copy_entries_combined(
     state: State<'_, AppState>,
     ids: Vec<String>,
+    separator: CombineSeparator,
+    session: Option<u64>,
 ) -> CommandResult<()> {
-    // De-duplicate and cap while parsing, so neither the id vector nor the set
-    // can grow past the ceiling the runtime enforces — a caller must not be
-    // able to make the command allocate for a selection that is about to be
-    // refused. The runtime repeats both rules for its other callers (IPC,
-    // in-process) and remains the authority on them.
+    let entry_ids = parse_combined_ids(&ids)?;
+    copy_combined_while_palette_open(&state, &entry_ids, separator, session).await
+}
+
+/// Join the selected entries like [`copy_entries_combined`] and paste the
+/// joined text into the app the palette was opened from, through the same
+/// hide → restore-focus → auto-paste path as a single entry.
+#[tauri::command]
+pub async fn paste_entries_combined(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    separator: CombineSeparator,
+    session: Option<u64>,
+) -> CommandResult<()> {
+    let entry_ids = parse_combined_ids(&ids)?;
+    run_palette_paste(
+        &app,
+        &state,
+        PaletteCopyTarget::Combined(entry_ids, separator),
+        session,
+    )
+    .await
+}
+
+/// What a combined copy / paste of `ids` would produce, for the palette's
+/// combined preview: the start of the joined text with its line breaks and
+/// indentation, how many entries the join takes, and whether it would be
+/// refused for size. Reads only; nothing is stored or published.
+#[tauri::command]
+pub async fn preview_entries_combined(
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    separator: CombineSeparator,
+) -> CommandResult<CombinedPreviewDto> {
+    let entry_ids = parse_combined_ids(&ids)?;
+    let preview = state
+        .runtime
+        .preview_entries_combined(&entry_ids, separator)
+        .await?;
+    Ok(preview.into())
+}
+
+/// Parse a combined copy's ids, de-duplicating and capping while parsing, so
+/// neither the id vector nor the set can grow past the ceiling the runtime
+/// enforces — a caller must not be able to make the command allocate for a
+/// selection that is about to be refused. The runtime repeats both rules for
+/// its other callers (IPC, in-process) and remains the authority on them.
+fn parse_combined_ids(ids: &[String]) -> CommandResult<Vec<EntryId>> {
     let capacity = ids.len().min(MAX_COMBINED_COPY_ENTRIES + 1);
     let mut seen = HashSet::with_capacity(capacity);
     let mut entry_ids = Vec::with_capacity(capacity);
-    for id in &ids {
+    for id in ids {
         let entry_id = parse_entry_id(id)?;
         if !seen.insert(entry_id) {
             continue;
@@ -753,7 +854,7 @@ pub async fn copy_entries_combined(
             )));
         }
     }
-    copy_combined_while_palette_open(&state, &entry_ids).await
+    Ok(entry_ids)
 }
 
 /// The flow behind [`copy_entries_combined`]. A bulk copy reads every selected
@@ -762,14 +863,16 @@ pub async fn copy_entries_combined(
 async fn copy_combined_while_palette_open(
     state: &AppState,
     entry_ids: &[EntryId],
+    separator: CombineSeparator,
+    requested: Option<u64>,
 ) -> CommandResult<()> {
-    let Some(session) = state.palette_ticket() else {
+    let Some(session) = palette_command_ticket(state, requested) else {
         return Err(CommandError::cancelled());
     };
     let mut lease = state.runtime.clipboard_lease().await;
     lease.require_before_publish(unless_palette_dismissed(state, session));
     lease
-        .copy_entries_combined(entry_ids)
+        .copy_entries_combined(entry_ids, separator)
         .await
         .map(drop)
         .map_err(|err| copy_failure(state, session, err))
@@ -816,6 +919,7 @@ mod palette_session_tests {
         hidden: AtomicUsize,
         hid: Notify,
         failures: Mutex<Vec<&'static str>>,
+        failure_sessions: Mutex<Vec<u64>>,
     }
 
     impl PaletteWindow for RecordingWindow {
@@ -825,8 +929,14 @@ mod palette_session_tests {
             Ok(())
         }
 
-        fn paste_failed(&self, _message: &str, reason: &PasteFailureReason) {
+        fn paste_failed(
+            &self,
+            _message: &str,
+            reason: &PasteFailureReason,
+            session: PaletteTicket,
+        ) {
             self.failures.lock().unwrap().push(reason.token());
+            self.failure_sessions.lock().unwrap().push(session.id());
         }
     }
 
@@ -837,6 +947,10 @@ mod palette_session_tests {
 
         fn failures(&self) -> Vec<&'static str> {
             self.failures.lock().unwrap().clone()
+        }
+
+        fn failure_sessions(&self) -> Vec<u64> {
+            self.failure_sessions.lock().unwrap().clone()
         }
     }
 
@@ -1043,7 +1157,7 @@ mod palette_session_tests {
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
 
-        run_palette_paste(&h.window, &h.state, text("hello"))
+        run_palette_paste(&h.window, &h.state, text("hello"), None)
             .await
             .expect("paste");
 
@@ -1060,7 +1174,7 @@ mod palette_session_tests {
             .begin_palette_session_with(Some(target("com.example.editor")));
         h.state.end_palette_session();
 
-        assert_cancelled(run_palette_paste(&h.window, &h.state, text("hello")).await);
+        assert_cancelled(run_palette_paste(&h.window, &h.state, text("hello"), None).await);
 
         assert_eq!(h.clipboard.inner.current_text(), None);
         assert_eq!(h.window.hidden(), 0);
@@ -1073,7 +1187,7 @@ mod palette_session_tests {
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
         let lease = h.state.runtime.clipboard_lease().await;
-        let paste = run_palette_paste(&h.window, &h.state, text("hello"));
+        let paste = run_palette_paste(&h.window, &h.state, text("hello"), None);
         tokio::pin!(paste);
         run_until_parked(&mut paste).await;
 
@@ -1092,7 +1206,7 @@ mod palette_session_tests {
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
         let lease = h.state.runtime.clipboard_lease().await;
-        let paste = run_palette_paste(&h.window, &h.state, text("hello"));
+        let paste = run_palette_paste(&h.window, &h.state, text("hello"), None);
         tokio::pin!(paste);
         run_until_parked(&mut paste).await;
 
@@ -1120,7 +1234,7 @@ mod palette_session_tests {
         let h = harness(HeldClipboard::held(), 0).await;
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
-        let paste = run_palette_paste(&h.window, &h.state, text("hello"));
+        let paste = run_palette_paste(&h.window, &h.state, text("hello"), None);
         tokio::pin!(paste);
         tokio::select! {
             _ = &mut paste => panic!("the paste finished before its copy was released"),
@@ -1147,7 +1261,7 @@ mod palette_session_tests {
         let h = harness(HeldClipboard::held_preparation(), 0).await;
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
-        let paste = run_palette_paste(&h.window, &h.state, text("hello"));
+        let paste = run_palette_paste(&h.window, &h.state, text("hello"), None);
         tokio::pin!(paste);
         tokio::select! {
             _ = &mut paste => panic!("the paste finished before its copy was prepared"),
@@ -1166,11 +1280,34 @@ mod palette_session_tests {
     }
 
     #[tokio::test]
+    async fn drops_a_paste_sent_for_a_showing_that_was_replaced() {
+        let h = harness(HeldClipboard::default(), 0).await;
+        h.state
+            .begin_palette_session_with(Some(target("com.example.editor")));
+        let sent_from = h.state.palette_ticket().expect("the palette is open");
+        // Dismissed and shown again (for another app) before the command ran.
+        h.state.end_palette_session();
+        h.state
+            .begin_palette_session_with(Some(target("com.example.other")));
+
+        let result =
+            run_palette_paste(&h.window, &h.state, text("hello"), Some(sent_from.id())).await;
+
+        assert_cancelled(result);
+        assert_eq!(h.clipboard.inner.current_text(), None);
+        assert_eq!(h.window.hidden(), 0);
+        assert!(h.paste.targets().is_empty());
+        // The newer showing is untouched and can still paste.
+        assert!(h.state.palette_ticket().is_some());
+    }
+
+    #[tokio::test]
     async fn skips_the_keystroke_when_the_palette_reopens_during_the_paste_delay() {
         let h = harness(HeldClipboard::default(), 500).await;
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
-        let paste = run_palette_paste(&h.window, &h.state, text("hello"));
+        let started_in = h.state.palette_ticket().expect("the palette is open");
+        let paste = run_palette_paste(&h.window, &h.state, text("hello"), None);
         tokio::pin!(paste);
         tokio::select! {
             _ = &mut paste => panic!("the paste finished before hiding the palette"),
@@ -1183,6 +1320,9 @@ mod palette_session_tests {
         let err = paste.await.expect_err("the keystroke should be skipped");
         assert_eq!(err.code, "paste_error");
         assert_eq!(h.window.failures(), ["previousAppLost"]);
+        // The notice names the showing the paste started in, not the one the
+        // palette was reopened as, so that showing is not taken for acted on.
+        assert_eq!(h.window.failure_sessions(), [started_in.id()]);
         assert!(h.paste.targets().is_empty());
         // Copy-only: the user can still paste by hand.
         assert_eq!(h.clipboard.inner.current_text().as_deref(), Some("hello"));
@@ -1193,7 +1333,7 @@ mod palette_session_tests {
         let h = harness(HeldClipboard::default(), 0).await;
         h.state.begin_palette_session_with(None);
 
-        let result = run_palette_paste(&h.window, &h.state, text("hello")).await;
+        let result = run_palette_paste(&h.window, &h.state, text("hello"), None).await;
 
         assert_eq!(h.clipboard.inner.current_text().as_deref(), Some("hello"));
         if RESTORE_TARGET_EXPECTED {
@@ -1217,7 +1357,7 @@ mod palette_session_tests {
         let h = harness(HeldClipboard::held_probe(), 0).await;
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
-        let paste = run_palette_paste(&h.window, &h.state, text("hello"));
+        let paste = run_palette_paste(&h.window, &h.state, text("hello"), None);
         tokio::pin!(paste);
         tokio::select! {
             _ = &mut paste => panic!("the paste finished before its probe was released"),
@@ -1249,7 +1389,7 @@ mod palette_session_tests {
             snapshot_pid: None,
         }));
 
-        let result = run_palette_paste(&h.window, &h.state, text("hello")).await;
+        let result = run_palette_paste(&h.window, &h.state, text("hello"), None).await;
 
         assert_eq!(h.clipboard.inner.current_text().as_deref(), Some("hello"));
         if RESTORE_TARGET_EXPECTED {
@@ -1277,7 +1417,7 @@ mod palette_session_tests {
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
 
-        copy_from_palette(&h.window, &h.state, id)
+        copy_from_palette(&h.window, &h.state, id, None)
             .await
             .expect("copy");
 
@@ -1292,7 +1432,7 @@ mod palette_session_tests {
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
         let lease = h.state.runtime.clipboard_lease().await;
-        let copy = copy_text_while_palette_open(&h.state, "result".to_owned());
+        let copy = copy_text_while_palette_open(&h.state, "result".to_owned(), None);
         tokio::pin!(copy);
         run_until_parked(&mut copy).await;
 
@@ -1309,7 +1449,7 @@ mod palette_session_tests {
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
 
-        copy_text_while_palette_open(&h.state, "result".to_owned())
+        copy_text_while_palette_open(&h.state, "result".to_owned(), None)
             .await
             .expect("copy");
 
@@ -1333,7 +1473,8 @@ mod palette_session_tests {
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
         let lease = h.state.runtime.clipboard_lease().await;
-        let copy = copy_combined_while_palette_open(&h.state, &ids);
+        let copy =
+            copy_combined_while_palette_open(&h.state, &ids, CombineSeparator::Newline, None);
         tokio::pin!(copy);
         run_until_parked(&mut copy).await;
 
@@ -1359,7 +1500,7 @@ mod palette_session_tests {
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
 
-        copy_entry_while_palette_open(&h.state, id)
+        copy_entry_while_palette_open(&h.state, id, None)
             .await
             .expect("copy");
 
@@ -1381,7 +1522,11 @@ mod palette_session_tests {
             .await
             .expect("add entry");
 
-        assert_cancelled(copy_entry_while_palette_open(&h.state, id).await.map(drop));
+        assert_cancelled(
+            copy_entry_while_palette_open(&h.state, id, None)
+                .await
+                .map(drop),
+        );
         assert_eq!(h.clipboard.inner.current_text(), None);
     }
 
@@ -1397,7 +1542,7 @@ mod palette_session_tests {
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
         let lease = h.state.runtime.clipboard_lease().await;
-        let copy = copy_from_palette(&h.window, &h.state, id);
+        let copy = copy_from_palette(&h.window, &h.state, id, None);
         tokio::pin!(copy);
         run_until_parked(&mut copy).await;
 

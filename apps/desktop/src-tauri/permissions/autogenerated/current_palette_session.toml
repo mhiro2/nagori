@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-current-palette-session"
+description = "Enables the current_palette_session command without any pre-configured scope."
+commands.allow = ["current_palette_session"]
+
+[[permission]]
+identifier = "deny-current-palette-session"
+description = "Denies the current_palette_session command without any pre-configured scope."
+commands.deny = ["current_palette_session"]

@@ -12,6 +12,8 @@ vi.mock('../stores/searchActions', () => ({
   deleteEntryById: vi.fn(),
   togglePinEntry: vi.fn(),
   copyEntriesByIds: vi.fn(),
+  pasteEntriesByIds: vi.fn(),
+  combineBlockedMessage: vi.fn(() => undefined),
   deleteEntriesByIds: vi.fn(),
 }));
 
@@ -21,8 +23,10 @@ import {
   openEntryContextMenu,
 } from '../stores/entryContextMenu.svelte';
 import {
+  combineBlockedMessage,
   copyEntriesByIds,
   copyEntryById,
+  pasteEntriesByIds,
   deleteEntriesByIds,
   deleteEntryById,
   openPasteFormatPickerFor,
@@ -236,14 +240,14 @@ describe('EntryContextMenu (multi target)', () => {
     });
   });
 
-  it('reduces to combined copy and bulk delete only', () => {
+  it('reduces to the combined paste / copy, clearing and bulk delete', () => {
     const { getByTestId, queryByTestId } = render(EntryContextMenu, {
       props: { onOpenActions: vi.fn() },
     });
+    expect(getByTestId('context-menu-paste')).toBeTruthy();
     expect(getByTestId('context-menu-copy')).toBeTruthy();
     expect(getByTestId('context-menu-delete')).toBeTruthy();
     // Per-entry rows make no sense for a multi-selection.
-    expect(queryByTestId('context-menu-paste')).toBeNull();
     expect(queryByTestId('context-menu-pasteAs')).toBeNull();
     expect(queryByTestId('context-menu-pin')).toBeNull();
     expect(queryByTestId('context-menu-actions')).toBeNull();
@@ -255,6 +259,36 @@ describe('EntryContextMenu (multi target)', () => {
     const { getByTestId } = render(EntryContextMenu, { props: { onOpenActions: vi.fn() } });
     await user.click(getByTestId('context-menu-clearSelection'));
     expect(multiSelectState.selected.size).toBe(0);
+  });
+
+  it('counts the join for paste / copy and the whole selection for delete', () => {
+    searchState.results = [
+      sampleSearchResult({ id: 'a' }),
+      sampleSearchResult({ id: 'b' }),
+      sampleSearchResult({ id: 'c', kind: 'image' }),
+    ];
+    const { getByTestId } = render(EntryContextMenu, { props: { onOpenActions: vi.fn() } });
+    expect(getByTestId('context-menu-paste').textContent).toContain('(2)');
+    expect(getByTestId('context-menu-copy').textContent).toContain('(2)');
+    expect(getByTestId('context-menu-delete').textContent).toContain('(3)');
+    searchState.results = [];
+  });
+
+  it('disables the combined rows with the reason when nothing can be joined', () => {
+    vi.mocked(combineBlockedMessage).mockReturnValueOnce('Nothing to join');
+    const { getByTestId } = render(EntryContextMenu, { props: { onOpenActions: vi.fn() } });
+    const paste = getByTestId('context-menu-paste') as HTMLButtonElement;
+    expect(paste.disabled).toBe(true);
+    expect(paste.title).toBe('Nothing to join');
+    expect((getByTestId('context-menu-copy') as HTMLButtonElement).disabled).toBe(true);
+    expect((getByTestId('context-menu-delete') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('paste routes to the combined paste with the captured ids', async () => {
+    const user = userEvent.setup();
+    const { getByTestId } = render(EntryContextMenu, { props: { onOpenActions: vi.fn() } });
+    await user.click(getByTestId('context-menu-paste'));
+    expect(pasteEntriesByIds).toHaveBeenCalledWith(['a', 'b', 'c']);
   });
 
   it('copy routes to the combined-copy bulk action with the captured ids', async () => {

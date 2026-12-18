@@ -22,6 +22,7 @@
     | 'info'
     | 'back'
     | 'chevron'
+    | 'swap'
     | 'edit'
     | 'tag'
     | 'form'
@@ -110,6 +111,8 @@
     <path d="M19 12H5M11 6l-6 6 6 6" />
   {:else if name === 'chevron'}
     <path d="m6 9 6 6 6-6" />
+  {:else if name === 'swap'}
+    <path d="M8 4v16M8 4 5 7M8 4l3 3M16 20V4M16 20l-3-3M16 20l3-3" />
   {:else if name === 'edit'}
     <path d="M4 20h4L19 9l-4-4L4 16z" />
     <path d="m13.5 6.5 4 4" />

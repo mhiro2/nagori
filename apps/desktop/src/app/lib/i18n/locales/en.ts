@@ -1,6 +1,8 @@
 // English is the base locale. The `Messages` interface defines the canonical
 // translation key set; every other dictionary must satisfy it structurally.
 
+import type { CombineBlock, CombineSeparator } from '../../types';
+
 export type CountFormatter = (count: number) => string;
 
 export type Messages = {
@@ -37,11 +39,31 @@ export type Messages = {
     // Status note when a paste / copy / pin / delete was dropped because the
     // highlighted entry left the list while the action waited for a refresh.
     selectionLeftList: string;
+    // A bulk action dropped because its rows changed before it ran: a row the
+    // right-click menu was opened for left the list, or the selection changed
+    // while the action waited for a search.
+    selectionChanged: string;
     // Accessible names of a row's checkbox, which adds the row to the
     // multi-selection or takes it out.
     multiSelect: {
       add: string;
       remove: string;
+    };
+    // The pane shown while rows are multi-selected: what the combined paste /
+    // copy produces and the controls for its order and separator.
+    combine: {
+      title: CountFormatter;
+      orderList: string;
+      orderReversed: string;
+      separator: string;
+      separators: Record<CombineSeparator, string>;
+      // Rows the join skips (images, files, masked entries).
+      leftOut: CountFormatter;
+      // Why the combined copy / paste is unavailable for the selection.
+      blocked: Record<CombineBlock, string>;
+      // The preview shows only the start of a long join.
+      truncated: CountFormatter;
+      loading: string;
     };
     pinnedSection: {
       title: string;
@@ -63,8 +85,10 @@ export type Messages = {
     };
     hints: {
       paste: string;
-      // The combined copy joins rows top to bottom as listed, which can be
-      // the reverse of the order they were copied in — the label says so.
+      // Enter on a multi-selection: paste the joined rows, or copy them and
+      // return when auto-paste is off.
+      pasteCombined: CountFormatter;
+      copyCombinedAndReturn: CountFormatter;
       copyCombined: CountFormatter;
       actions: string;
       settings: string;
@@ -274,6 +298,8 @@ export type Messages = {
     // Shown beside the count when growing the selection stopped at the
     // bulk-action limit.
     selectionLimit: CountFormatter;
+    // Selected rows the combined paste / copy skips.
+    selectionLeftOut: CountFormatter;
     // Announced when the multi-selection is emptied.
     selectionCleared: string;
     // Compact accessibility indicator surfaced in the palette StatusBar
@@ -479,6 +505,8 @@ export type Messages = {
     removeFromSelection: string;
     // Shown for a right-click on the multi-selection: leaves multi-select.
     clearSelection: string;
+    // Bulk delete of the selection, with how many entries it removes.
+    deleteCount: CountFormatter;
     // Opens the action inspector (quick / AI transforms) for the entry.
     actions: string;
     delete: string;
@@ -892,9 +920,30 @@ export const en: Messages = {
     screenshotBadge: 'Screenshot',
     selectionLeftList:
       'The selected entry left the list, so nothing was done. Choose an entry again.',
+    selectionChanged:
+      'The selection changed before this could run, so nothing was done. Select again.',
     multiSelect: {
       add: 'Select',
       remove: 'Deselect',
+    },
+    combine: {
+      title: (n) => `Joining ${n.toLocaleString('en')}`,
+      orderList: 'List order',
+      orderReversed: 'Reversed',
+      separator: 'Separator',
+      separators: {
+        newline: 'New line',
+        blank_line: 'Blank line',
+        space: 'Space',
+      },
+      leftOut: (n) => `${n.toLocaleString('en')} left out (images, files or masked entries)`,
+      blocked: {
+        nothing: 'Nothing selected can be joined: images, files and masked entries are left out.',
+        tooLarge: 'Joined, these entries exceed the size limit for one item. Select fewer.',
+      },
+      truncated: (n) =>
+        `Showing the first ${n.toLocaleString('en')} characters; copy and paste join the full text.`,
+      loading: 'Loading the joined text…',
     },
     pinnedSection: {
       title: 'Pinned',
@@ -912,7 +961,9 @@ export const en: Messages = {
     },
     hints: {
       paste: 'Paste',
-      copyCombined: (n) => `Copy in list order (${n.toLocaleString('en')})`,
+      pasteCombined: (n) => `Paste together (${n.toLocaleString('en')})`,
+      copyCombinedAndReturn: (n) => `Copy together and return (${n.toLocaleString('en')})`,
+      copyCombined: (n) => `Copy together (${n.toLocaleString('en')})`,
       actions: 'Actions',
       settings: 'Settings',
       preview: 'Preview',
@@ -1065,6 +1116,7 @@ export const en: Messages = {
     combinedCopyHint: 'The copied rows are joined and saved as a new item',
     clearSelection: 'Clear selection',
     selectionLimit: (n) => `Up to ${n.toLocaleString('en')} entries can be selected at once`,
+    selectionLeftOut: (n) => `${n.toLocaleString('en')} left out`,
     selectionCleared: 'Selection cleared',
     autoPasteOff: 'Auto-paste off — Accessibility not granted',
     autoPasteOffShort: '⚠ Auto-paste off',
@@ -1216,6 +1268,7 @@ export const en: Messages = {
     addToSelection: 'Select',
     removeFromSelection: 'Deselect',
     clearSelection: 'Clear selection',
+    deleteCount: (n) => `Delete (${n.toLocaleString('en')})`,
     actions: 'Actions…',
     delete: 'Delete',
   },

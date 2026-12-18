@@ -1165,6 +1165,38 @@ async fn a_failing_publish_check_stops_the_copy_after_its_preparation() {
 }
 
 #[tokio::test]
+async fn a_refused_combined_copy_leaves_no_history_row() {
+    // The joined text is stored only after its write lands, so a combined
+    // copy or paste dropped by the publish check (the palette dismissed while
+    // it ran) leaves neither the clipboard nor the history changed.
+    let (runtime, clipboard, _paste) = runtime_with_fake_native();
+    let first = runtime
+        .add_text("alpha".to_owned())
+        .await
+        .expect("add first");
+    let second = runtime
+        .add_text("beta".to_owned())
+        .await
+        .expect("add second");
+    let before = runtime.list_recent(100).await.expect("list recent").len();
+    let mut lease = runtime.clipboard_lease().await;
+    lease.require_before_publish(|| Err(AppError::Conflict("dismissed".to_owned())));
+
+    let err = lease
+        .copy_entries_combined(&[first, second], nagori_core::CombineSeparator::Newline)
+        .await
+        .expect_err("the publish check should stop the combined copy");
+    assert!(matches!(err, AppError::Conflict(_)));
+    assert!(clipboard.writes().is_empty(), "nothing may be published");
+    drop(lease);
+    assert_eq!(
+        runtime.list_recent(100).await.expect("list recent").len(),
+        before,
+        "no combined row may be stored",
+    );
+}
+
+#[tokio::test]
 async fn a_passing_publish_check_lets_text_through() {
     let (runtime, clipboard, _paste) = runtime_with_fake_native();
     let mut lease = runtime.clipboard_lease().await;

@@ -27,9 +27,32 @@ export const es: Messages = {
     screenshotBadge: 'Captura',
     selectionLeftList:
       'La entrada seleccionada salió de la lista, así que no se hizo nada. Vuelve a elegir una entrada.',
+    selectionChanged:
+      'La selección cambió antes de poder ejecutarlo, así que no se hizo nada. Vuelve a seleccionar.',
     multiSelect: {
       add: 'Seleccionar',
       remove: 'Quitar de la selección',
+    },
+    combine: {
+      title: (n) => `Uniendo ${n.toLocaleString('es')}`,
+      orderList: 'Orden de la lista',
+      orderReversed: 'Invertido',
+      separator: 'Separador',
+      separators: {
+        newline: 'Salto de línea',
+        blank_line: 'Línea en blanco',
+        space: 'Espacio',
+      },
+      leftOut: (n) => `${n.toLocaleString('es')} omitidas (imágenes, archivos o entradas ocultas)`,
+      blocked: {
+        nothing:
+          'No se puede unir nada de lo seleccionado: se omiten imágenes, archivos y entradas ocultas.',
+        tooLarge:
+          'Unidas, estas entradas superan el límite de tamaño de un elemento. Selecciona menos.',
+      },
+      truncated: (n) =>
+        `Se muestran los primeros ${n.toLocaleString('es')} caracteres; copiar y pegar unen el texto completo.`,
+      loading: 'Cargando el texto unido…',
     },
     pinnedSection: {
       title: 'Fijados',
@@ -48,7 +71,9 @@ export const es: Messages = {
     },
     hints: {
       paste: 'Pegar',
-      copyCombined: (n) => `Copiar en el orden de la lista (${n.toLocaleString('es')})`,
+      pasteCombined: (n) => `Pegar juntas (${n.toLocaleString('es')})`,
+      copyCombinedAndReturn: (n) => `Copiar juntas y volver (${n.toLocaleString('es')})`,
+      copyCombined: (n) => `Copiar juntas (${n.toLocaleString('es')})`,
       actions: 'Acciones',
       settings: 'Ajustes',
       preview: 'Vista previa',
@@ -222,6 +247,7 @@ export const es: Messages = {
     clearSelection: 'Borrar selección',
     selectionLimit: (n) =>
       `Se pueden seleccionar hasta ${n.toLocaleString('es')} entradas a la vez`,
+    selectionLeftOut: (n) => `${n.toLocaleString('es')} omitidas`,
     selectionCleared: 'Selección borrada',
     autoPasteOff: 'Pegado automático desactivado — Accesibilidad no autorizada',
     autoPasteOffShort: '⚠ Pegado automático desactivado',
@@ -376,6 +402,7 @@ export const es: Messages = {
     addToSelection: 'Seleccionar',
     removeFromSelection: 'Quitar de la selección',
     clearSelection: 'Borrar selección',
+    deleteCount: (n) => `Eliminar (${n.toLocaleString('es')})`,
     actions: 'Acciones…',
     delete: 'Eliminar',
   },

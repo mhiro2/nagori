@@ -23,6 +23,13 @@
     // Growing the selection last stopped at this many rows (the bulk-action
     // limit); `undefined` while it did not.
     selectionLimit?: number | undefined;
+    // Selected rows the combined paste / copy will skip (images, files,
+    // masked entries).
+    selectionLeftOut?: number;
+    // How many selected rows the combined paste / copy joins (the count their
+    // labels give), and why they cannot run, when they cannot.
+    combinableCount?: number;
+    combineBlocked?: string | undefined;
     // The results on screen came from the full-history search.
     fullHistory?: boolean;
     bindings?: readonly Binding[];
@@ -30,9 +37,10 @@
     // Opens the action inspector. When provided, the ⌘K hint becomes a button
     // so the actions are reachable by mouse, not only the keyboard shortcut.
     onOpenActions?: () => void;
-    // Copies the multi-selection as one combined item. Rendered as a button
-    // while rows are selected, so bulk copy is an explicit, clickable action
-    // rather than something only the confirm key reveals.
+    // Pastes / copies the multi-selection as one combined item. Rendered as
+    // buttons while rows are selected, so the bulk actions are explicit and
+    // clickable rather than something only the keys reveal.
+    onPasteSelection?: () => void;
     onCopySelection?: () => void;
     // Leaves multi-select mode without acting on the selection.
     onClearSelection?: () => void;
@@ -49,10 +57,14 @@
     errorMessage,
     selectedCount = 0,
     selectionLimit,
+    selectionLeftOut = 0,
+    combinableCount = 0,
+    combineBlocked,
     fullHistory = false,
     bindings,
     enterOpensUrl = false,
     onOpenActions,
+    onPasteSelection,
     onCopySelection,
     onClearSelection,
     onOpenPreview,
@@ -75,7 +87,9 @@
     enterOpensUrl
       ? t.preview.url.confirm
       : selectedCount > 0
-        ? t.palette.hints.copyCombined(selectedCount)
+        ? settingsState.settings?.autoPasteEnabled === false
+          ? t.palette.hints.copyCombinedAndReturn(combinableCount)
+          : t.palette.hints.pasteCombined(combinableCount)
         : settingsState.settings?.autoPasteEnabled === false
           ? t.contextMenu.copyAndReturn
           : t.palette.hints.paste,
@@ -257,6 +271,12 @@
           <span class="multi" data-testid="status-selected-count"
             >{t.status.selectedCount(selectedCount)}</span
           >
+          {#if selectionLeftOut > 0}
+            <span class="dot">·</span>
+            <span data-testid="status-selection-left-out"
+              >{t.status.selectionLeftOut(selectionLeftOut)}</span
+            >
+          {/if}
           {#if selectionLimit !== undefined}
             <span class="dot">·</span>
             <span data-testid="status-selection-limit"
@@ -326,15 +346,28 @@
         {#if onCopySelection}
           <button
             type="button"
-            class="hint-button primary-hint"
+            class="hint-button"
             data-testid="status-copy-selection"
-            title={t.status.combinedCopyHint}
+            title={combineBlocked ?? t.status.combinedCopyHint}
+            aria-label={t.palette.hints.copyCombined(combinableCount)}
             aria-describedby={combinedHintId}
+            disabled={combineBlocked !== undefined}
             onclick={onCopySelection}
           >
-            {#if shortcut('copy')}<kbd>{shortcut('copy')}</kbd>{/if}{t.palette.hints.copyCombined(
-              selectedCount,
-            )}
+            {#if shortcut('copy')}<kbd>{shortcut('copy')}</kbd>{/if}{t.contextMenu.copy}
+          </button>
+        {/if}
+        {#if onPasteSelection}
+          <button
+            type="button"
+            class="hint-button primary-hint"
+            data-testid="status-paste-selection"
+            title={combineBlocked ?? t.status.combinedCopyHint}
+            aria-describedby={combinedHintId}
+            disabled={combineBlocked !== undefined}
+            onclick={onPasteSelection}
+          >
+            {#if confirmHint}<kbd>{confirmHint}</kbd>{/if}{confirmLabel}
           </button>
         {/if}
       </span>

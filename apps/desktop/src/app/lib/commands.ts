@@ -9,6 +9,8 @@ import type {
   AiActionResult,
   AiAvailability,
   AppDenyRule,
+  CombinedPreview,
+  CombineSeparator,
   AppSettings,
   CliInstallResult,
   CliInstallStatus,
@@ -51,21 +53,39 @@ export const closePalette = (): Promise<void> => invoke('close_palette');
 export const notifyPasteFailure = (title: string, body: string): Promise<void> =>
   invoke('notify_paste_failure', { title, body });
 
+// The backend's number for the palette showing on screen, or `null` while the
+// palette is not open.
+export const currentPaletteSession = (): Promise<number | null> =>
+  invoke('current_palette_session');
+
 // Size the palette window to `height` logical pixels within its monitor's work
 // area (the backend clamps and re-centres).
 export const fitPaletteHeight = (height: number): Promise<void> =>
   invoke('fit_palette_height', { height });
 
+// The palette clipboard commands name the showing they were sent from
+// (`session`, see `currentShowing`): the backend drops one whose showing is no
+// longer the open one, so a request still on its way when the palette was
+// dismissed and shown again cannot act for the new showing.
+
 // Every palette format respects the user's auto-paste setting.
-export const pasteEntryFromPalette = (entryId: string, format?: PasteFormat): Promise<void> =>
-  invoke('paste_entry_from_palette', { entryId, format });
+export const pasteEntryFromPalette = (
+  entryId: string,
+  format?: PasteFormat,
+  session?: number,
+): Promise<void> =>
+  invoke('paste_entry_from_palette', { entryId, format, session: session ?? null });
 
 // Paste exactly one chosen representation of an entry (the "paste as PNG /
 // plain text / files" picker). `mime` must be one returned by
 // `listPasteOptions`; the backend re-validates and refuses anything it can't
 // publish rather than falling back to the primary.
-export const pasteEntryRepresentationFromPalette = (entryId: string, mime: string): Promise<void> =>
-  invoke('paste_entry_representation_from_palette', { entryId, mime });
+export const pasteEntryRepresentationFromPalette = (
+  entryId: string,
+  mime: string,
+  session?: number,
+): Promise<void> =>
+  invoke('paste_entry_representation_from_palette', { entryId, mime, session: session ?? null });
 
 // The distinct representations the entry can be pasted as, in canonical order.
 // Empty when the entry has nothing extra to offer (or is blocked); the caller
@@ -74,18 +94,18 @@ export const listPasteOptions = (entryId: string): Promise<PasteOption[]> =>
   invoke('list_paste_options', { entryId });
 
 // Copy / paste a quick-action result without adding it to the history.
-export const copyTextFromPalette = (text: string): Promise<void> =>
-  invoke('copy_text_from_palette', { text });
-export const pasteTextFromPalette = (text: string): Promise<void> =>
-  invoke('paste_text_from_palette', { text });
+export const copyTextFromPalette = (text: string, session?: number): Promise<void> =>
+  invoke('copy_text_from_palette', { text, session: session ?? null });
+export const pasteTextFromPalette = (text: string, session?: number): Promise<void> =>
+  invoke('paste_text_from_palette', { text, session: session ?? null });
 
-export const copyEntryFromPalette = (entryId: string): Promise<void> =>
-  invoke('copy_entry_from_palette', { entryId });
+export const copyEntryFromPalette = (entryId: string, session?: number): Promise<void> =>
+  invoke('copy_entry_from_palette', { entryId, session: session ?? null });
 
 // Copy an entry and leave the palette open on it: no hide, no paste. Dropped
 // (as cancelled) once the palette has been dismissed.
-export const copyEntryInPalette = (entryId: string): Promise<void> =>
-  invoke('copy_entry_in_palette', { entryId });
+export const copyEntryInPalette = (entryId: string, session?: number): Promise<void> =>
+  invoke('copy_entry_in_palette', { entryId, session: session ?? null });
 
 export const getEntryPreview = (entryId: string, query?: string): Promise<EntryPreviewDto> =>
   invoke('get_entry_preview', { entryId, query: query?.trim() ? query : undefined });
@@ -108,8 +128,26 @@ export const purgeDeletedEntries = (): Promise<number> => invoke('purge_deleted_
 // its query as soon as it returns and will see an empty list.
 export const clearHistory = (): Promise<number> => invoke('clear_history');
 
-export const copyEntriesCombined = (ids: string[]): Promise<void> =>
-  invoke('copy_entries_combined', { ids });
+export const copyEntriesCombined = (
+  ids: string[],
+  separator: CombineSeparator,
+  session?: number,
+): Promise<void> => invoke('copy_entries_combined', { ids, separator, session: session ?? null });
+
+// What a combined copy of `ids` would produce, read-only (no clipboard write,
+// no history row).
+export const previewEntriesCombined = (
+  ids: string[],
+  separator: CombineSeparator,
+): Promise<CombinedPreview> => invoke('preview_entries_combined', { ids, separator });
+
+// Join the entries like `copyEntriesCombined` and paste the result into the
+// app the palette was opened from (hides the palette, like a single paste).
+export const pasteEntriesCombined = (
+  ids: string[],
+  separator: CombineSeparator,
+  session?: number,
+): Promise<void> => invoke('paste_entries_combined', { ids, separator, session: session ?? null });
 
 export const pinEntry = (id: string, pinned: boolean): Promise<void> =>
   invoke('pin_entry', { id, pinned });

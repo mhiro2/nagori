@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nagori_core::{
-    ClipboardEntry, EntryId, EntryRepository, PasteFormat, Result, SettingsRepository,
+    ClipboardEntry, CombineSeparator, EntryId, EntryRepository, PasteFormat, Result,
+    SettingsRepository,
 };
 use nagori_ipc::{GetEntryRequest, IpcRequest, IpcResponse, ListPinnedRequest};
 
@@ -547,11 +548,272 @@ async fn copy_entries_combined_joins_in_order_and_collapses_duplicates() {
     // selection set or a hand-built IPC request must not double the text (nor
     // eat the byte budget twice).
     runtime
-        .copy_entries_combined(&[first, second, first])
+        .copy_entries_combined(&[first, second, first], CombineSeparator::Newline)
         .await
         .expect("combined copy should succeed");
 
     assert_eq!(clipboard.current_text().as_deref(), Some("alpha\nbeta"));
+}
+
+#[tokio::test]
+async fn copy_entries_combined_joins_in_the_given_order_with_the_chosen_separator() {
+    let (runtime, clipboard) = runtime_with_memory_clipboard();
+    let first = runtime
+        .add_text("alpha".to_owned())
+        .await
+        .expect("add first");
+    let second = runtime
+        .add_text("beta".to_owned())
+        .await
+        .expect("add second");
+
+    runtime
+        .copy_entries_combined(&[second, first], CombineSeparator::BlankLine)
+        .await
+        .expect("combined copy should succeed");
+    assert_eq!(clipboard.current_text().as_deref(), Some("beta\n\nalpha"));
+
+    runtime
+        .copy_entries_combined(&[first, second], CombineSeparator::Space)
+        .await
+        .expect("combined copy should succeed");
+    assert_eq!(clipboard.current_text().as_deref(), Some("alpha beta"));
+}
+
+#[tokio::test]
+async fn preview_entries_combined_shows_the_join_without_writing_anything() {
+    let (runtime, clipboard) = runtime_with_memory_clipboard();
+    let code = runtime
+        .add_text("fn main() {\n    run();\n}".to_owned())
+        .await
+        .expect("add code");
+    let note = runtime.add_text("note".to_owned()).await.expect("add note");
+    let before = runtime.list_recent(100).await.expect("list recent").len();
+
+    let preview = runtime
+        .preview_entries_combined(&[note, code], CombineSeparator::BlankLine)
+        .await
+        .expect("preview");
+
+    // Line breaks and indentation come through as stored, in the given order.
+    assert_eq!(preview.text, "note\n\nfn main() {\n    run();\n}");
+    assert_eq!(preview.included, 2);
+    assert!(!preview.truncated);
+    assert!(!preview.over_limit);
+    assert_eq!(
+        clipboard.current_text(),
+        None,
+        "the clipboard must be untouched"
+    );
+    assert_eq!(
+        runtime.list_recent(100).await.expect("list recent").len(),
+        before,
+        "no combined row may be stored",
+    );
+}
+
+#[tokio::test]
+async fn preview_entries_combined_cuts_a_long_join() {
+    let (runtime, _clipboard) = runtime_with_memory_clipboard();
+    let first = runtime
+        .add_text("a".repeat(3_000))
+        .await
+        .expect("add first");
+    let second = runtime
+        .add_text("b".repeat(3_000))
+        .await
+        .expect("add second");
+
+    let preview = runtime
+        .preview_entries_combined(&[first, second], CombineSeparator::Newline)
+        .await
+        .expect("preview");
+
+    assert!(preview.truncated);
+    assert!(!preview.over_limit);
+    assert_eq!(
+        preview.text.chars().count(),
+        crate::COMBINED_PREVIEW_MAX_CHARS
+    );
+    assert_eq!(preview.included, 2);
+}
+
+#[tokio::test]
+async fn preview_entries_combined_flags_a_join_over_the_entry_limit() {
+    let (runtime, _clipboard) = runtime_with_memory_clipboard();
+    runtime
+        .store()
+        .save_settings(AppSettings {
+            max_entry_size_bytes: 6_000,
+            ..AppSettings::default()
+        })
+        .await
+        .expect("save settings");
+    let first = runtime
+        .add_text("a".repeat(3_000))
+        .await
+        .expect("add first");
+    let second = runtime
+        .add_text("b".repeat(3_000))
+        .await
+        .expect("add second");
+
+    let preview = runtime
+        .preview_entries_combined(&[first, second], CombineSeparator::Newline)
+        .await
+        .expect("preview");
+
+    assert!(
+        preview.over_limit,
+        "3,000 + 1 + 3,000 bytes exceed the 6,000-byte budget"
+    );
+    assert!(
+        preview.text.is_empty(),
+        "a join that cannot be copied is not shown"
+    );
+    assert_eq!(preview.included, 2);
+}
+
+/// Two bodies that are harmless alone but join into a (dummy) card number.
+async fn add_card_halves(runtime: &NagoriRuntime) -> [EntryId; 2] {
+    let first = runtime
+        .add_text("card 4111 1111".to_owned())
+        .await
+        .expect("add first");
+    let second = runtime
+        .add_text("1111 1111 thanks".to_owned())
+        .await
+        .expect("add second");
+    [first, second]
+}
+
+async fn set_secret_handling(runtime: &NagoriRuntime, handling: nagori_core::SecretHandling) {
+    runtime
+        .store()
+        .save_settings(AppSettings {
+            secret_handling: handling,
+            ..AppSettings::default()
+        })
+        .await
+        .expect("save settings");
+}
+
+/// Entries and policy audit rows, to show a preview leaves both untouched.
+async fn history_footprint(runtime: &NagoriRuntime) -> (usize, Vec<i64>) {
+    let entries = runtime.list_recent(100).await.expect("list recent").len();
+    let mut audits = Vec::new();
+    for kind in [
+        "entry_blocked",
+        "sensitive_blocked",
+        "secret_blocked",
+        "secret_redacted_dropped",
+    ] {
+        audits.push(
+            runtime
+                .store()
+                .audit_event_count(kind)
+                .await
+                .expect("audit count"),
+        );
+    }
+    (entries, audits)
+}
+
+const RAW_CARD: &str = "4111 1111 1111 1111";
+
+#[tokio::test]
+async fn preview_entries_combined_redacts_the_join_under_store_redacted() {
+    let (runtime, _clipboard) = runtime_with_memory_clipboard();
+    let ids = add_card_halves(&runtime).await;
+    set_secret_handling(&runtime, nagori_core::SecretHandling::StoreRedacted).await;
+    let before = history_footprint(&runtime).await;
+
+    let preview = runtime
+        .preview_entries_combined(&ids, CombineSeparator::Space)
+        .await
+        .expect("preview");
+
+    assert!(!preview.text.contains(RAW_CARD), "{:?}", preview.text);
+    assert!(preview.text.contains("[REDACTED"), "{:?}", preview.text);
+    assert!(preview.text.ends_with("thanks"), "{:?}", preview.text);
+    assert_eq!(history_footprint(&runtime).await, before);
+}
+
+#[tokio::test]
+async fn preview_entries_combined_redacts_the_join_under_store_full_though_the_copy_keeps_it() {
+    // `StoreFull` copies the raw body back, but the UI never shows it.
+    let (runtime, clipboard) = runtime_with_memory_clipboard();
+    let ids = add_card_halves(&runtime).await;
+    set_secret_handling(&runtime, nagori_core::SecretHandling::StoreFull).await;
+    let before = history_footprint(&runtime).await;
+
+    let preview = runtime
+        .preview_entries_combined(&ids, CombineSeparator::Space)
+        .await
+        .expect("preview");
+
+    assert!(!preview.text.contains(RAW_CARD), "{:?}", preview.text);
+    assert!(preview.text.contains("[REDACTED"), "{:?}", preview.text);
+    assert!(preview.text.ends_with("thanks"), "{:?}", preview.text);
+    assert_eq!(history_footprint(&runtime).await, before);
+
+    runtime
+        .copy_entries_combined(&ids, CombineSeparator::Space)
+        .await
+        .expect("copy");
+    assert!(
+        clipboard
+            .current_text()
+            .unwrap_or_default()
+            .contains(RAW_CARD),
+        "StoreFull copies the raw join",
+    );
+}
+
+#[tokio::test]
+async fn preview_entries_combined_refuses_the_join_under_block_without_side_effects() {
+    let (runtime, _clipboard) = runtime_with_memory_clipboard();
+    let ids = add_card_halves(&runtime).await;
+    set_secret_handling(&runtime, nagori_core::SecretHandling::Block).await;
+    let before = history_footprint(&runtime).await;
+
+    let err = runtime
+        .preview_entries_combined(&ids, CombineSeparator::Space)
+        .await
+        .expect_err("the join is refused by policy");
+
+    assert!(matches!(err, nagori_core::AppError::Policy(_)), "{err:?}");
+    assert_eq!(history_footprint(&runtime).await, before);
+}
+
+#[tokio::test]
+async fn preview_entries_combined_shows_a_long_sensitive_join_past_the_list_excerpt() {
+    // The redacted body is shown up to the combined-preview cap, not cut to
+    // the short excerpt the result list uses.
+    let (runtime, _clipboard) = runtime_with_memory_clipboard();
+    let first = runtime
+        .add_text(format!("{}card 4111 1111", "x ".repeat(900)))
+        .await
+        .expect("add first");
+    let second = runtime
+        .add_text(format!("1111 1111{}", " y".repeat(900)))
+        .await
+        .expect("add second");
+    set_secret_handling(&runtime, nagori_core::SecretHandling::StoreFull).await;
+
+    let preview = runtime
+        .preview_entries_combined(&[first, second], CombineSeparator::Space)
+        .await
+        .expect("preview");
+
+    assert!(!preview.text.contains(RAW_CARD));
+    assert!(
+        preview.text.chars().count() > 3_000,
+        "{}",
+        preview.text.chars().count()
+    );
+    assert!(preview.text.ends_with(" y"));
+    assert!(!preview.truncated);
 }
 
 #[tokio::test]
@@ -574,7 +836,7 @@ async fn copy_entries_combined_refuses_over_budget_without_touching_db_or_clipbo
     let before = runtime.list_recent(100).await.expect("list recent").len();
 
     let err = runtime
-        .copy_entries_combined(&[first, second])
+        .copy_entries_combined(&[first, second], CombineSeparator::Newline)
         .await
         .expect_err("an over-budget join must be refused");
 
@@ -613,7 +875,7 @@ async fn copy_entries_combined_refuses_a_join_that_would_not_fit_the_transport()
     let before = runtime.list_recent(100).await.expect("list recent").len();
 
     let err = runtime
-        .copy_entries_combined(&[first, second])
+        .copy_entries_combined(&[first, second], CombineSeparator::Newline)
         .await
         .expect_err("a join over the transport ceiling must be refused");
 
@@ -655,7 +917,7 @@ async fn copy_entries_combined_caps_the_selection_before_reading_bodies() {
     }
 
     let err = runtime
-        .copy_entries_combined(&ids)
+        .copy_entries_combined(&ids, CombineSeparator::Newline)
         .await
         .expect_err("an oversized selection must be refused");
 
@@ -689,7 +951,10 @@ async fn copy_entries_combined_skips_sensitive_and_non_text_rows() {
         .expect("add second public");
 
     runtime
-        .copy_entries_combined(&[public, image, secret, files, second_public])
+        .copy_entries_combined(
+            &[public, image, secret, files, second_public],
+            CombineSeparator::Newline,
+        )
         .await
         .expect("combined copy should succeed");
 
@@ -713,7 +978,7 @@ async fn copy_entries_combined_refuses_a_selection_with_no_copyable_text() {
 
     for selection in [vec![image, files], vec![EntryId::new()]] {
         let err = runtime
-            .copy_entries_combined(&selection)
+            .copy_entries_combined(&selection, CombineSeparator::Newline)
             .await
             .expect_err("a selection with no copyable text must be refused");
         assert!(

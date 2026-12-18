@@ -38,7 +38,9 @@ use crate::thumbnails::ThumbnailGate;
 use self::clipboard::ClipboardCoordinator;
 use self::doctor::UpdateProbeState;
 
-pub use self::clipboard::{ClipboardLease, ClipboardPublish};
+pub use self::clipboard::{
+    COMBINED_PREVIEW_MAX_CHARS, ClipboardLease, ClipboardPublish, CombinedPreview,
+};
 
 mod actions;
 mod clipboard;

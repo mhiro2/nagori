@@ -2,6 +2,7 @@
   import { onMount, untrack } from 'svelte';
 
   import { messages } from '../lib/i18n/index.svelte';
+  import { combineCounts } from '../stores/combine.svelte';
   import { closeEntryContextMenu, entryContextMenuState } from '../stores/entryContextMenu.svelte';
   import {
     copyEntriesByIds,
@@ -9,6 +10,8 @@
     deleteEntriesByIds,
     deleteEntryById,
     openPasteFormatPickerFor,
+    combineBlockedMessage,
+    pasteEntriesByIds,
     pasteEntryById,
     togglePinEntry,
   } from '../stores/searchActions';
@@ -34,7 +37,14 @@
 
   type MenuRow =
     | { kind: 'separator'; key: string }
-    | { kind: 'item'; key: string; label: string; run: () => void };
+    | {
+        kind: 'item';
+        key: string;
+        label: string;
+        run: () => void;
+        // Shown but not runnable; the reason is the row's tooltip.
+        disabledReason?: string | undefined;
+      };
 
   // The menu acts on the id(s) captured when it opened (see the store), never
   // on the live selection. Multiple ids only ever occur when the right-clicked
@@ -47,12 +57,27 @@
     const ids = [...entryContextMenuState.targetIds];
     if (ids.length === 0) return [];
     if (ids.length > 1) {
+      // The combined rows count (and run) only what the join takes; delete
+      // counts the whole selection.
+      const listed = new Set(ids);
+      const counts = combineCounts(searchState.results.filter((r) => listed.has(r.id)));
+      const blocked = combineBlockedMessage(ids);
       return [
         {
           kind: 'item',
+          key: 'paste',
+          label: autoPaste
+            ? t.palette.hints.pasteCombined(counts.combinable)
+            : t.palette.hints.copyCombinedAndReturn(counts.combinable),
+          run: () => void pasteEntriesByIds(ids),
+          disabledReason: blocked,
+        },
+        {
+          kind: 'item',
           key: 'copy',
-          label: t.contextMenu.copy,
+          label: t.palette.hints.copyCombined(counts.combinable),
           run: () => void copyEntriesByIds(ids),
+          disabledReason: blocked,
         },
         {
           kind: 'item',
@@ -64,7 +89,7 @@
         {
           kind: 'item',
           key: 'delete',
-          label: t.contextMenu.delete,
+          label: t.contextMenu.deleteCount(ids.length),
           run: () => void deleteEntriesByIds(ids),
         },
       ];
@@ -165,7 +190,7 @@
   });
 
   const itemButtons = (): HTMLButtonElement[] =>
-    panelEl ? Array.from(panelEl.querySelectorAll<HTMLButtonElement>('.item')) : [];
+    panelEl ? Array.from(panelEl.querySelectorAll<HTMLButtonElement>('.item:not(:disabled)')) : [];
 
   const focusItem = (index: number): void => {
     const els = itemButtons();
@@ -278,6 +303,8 @@
         class="item"
         role="menuitem"
         data-testid={`context-menu-${row.key}`}
+        disabled={row.disabledReason !== undefined}
+        title={row.disabledReason}
         onclick={() => runRow(row.run)}>{row.label}</button
       >
     {/if}
@@ -318,7 +345,11 @@
       background 0.1s,
       color 0.1s;
   }
-  .item:hover {
+  .item:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .item:hover:not(:disabled) {
     background: color-mix(in srgb, var(--fg, #f5f5f5) 8%, transparent);
   }
   .item:focus-visible {

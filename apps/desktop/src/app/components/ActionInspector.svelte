@@ -39,7 +39,7 @@
   } from '../lib/types';
   import { rememberActionResult, rememberedActionResult } from '../stores/actionResult.svelte';
   import { aiActionsSupported, imageTextRecognitionSupported } from '../stores/capabilities.svelte';
-  import { runSessionEndingAction } from '../stores/paletteSession.svelte';
+  import { runSessionEndingAction, showingNumber } from '../stores/paletteSession.svelte';
   import { reloadPreview } from '../stores/searchPreview.svelte';
   import { refreshCurrent } from '../stores/searchQuery.svelte';
   import { settingsState } from '../stores/settings.svelte';
@@ -1111,7 +1111,10 @@
       // Through the app's own clipboard path rather than the webview's, so the
       // capture loop recognises the write and the result stays out of the
       // history until the user saves it.
-      () => (isTauri() ? copyTextFromPalette(text) : navigator.clipboard.writeText(text)),
+      () =>
+        isTauri()
+          ? copyTextFromPalette(text, showingNumber())
+          : navigator.clipboard.writeText(text),
     );
   };
 
@@ -1127,7 +1130,7 @@
       return;
     }
     try {
-      await runSessionEndingAction(() => pasteTextFromPalette(text));
+      await runSessionEndingAction((session) => pasteTextFromPalette(text, session));
     } catch (err) {
       if (token === runToken && open) pasteError = describeError(err);
     }

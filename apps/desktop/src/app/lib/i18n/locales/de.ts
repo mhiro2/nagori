@@ -27,9 +27,33 @@ export const de: Messages = {
     screenshotBadge: 'Screenshot',
     selectionLeftList:
       'Der ausgewählte Eintrag ist nicht mehr in der Liste, daher wurde nichts ausgeführt. Wähle erneut einen Eintrag.',
+    selectionChanged:
+      'Die Auswahl hat sich geändert, bevor dies ausgeführt wurde, daher wurde nichts ausgeführt. Wähle erneut aus.',
     multiSelect: {
       add: 'Auswählen',
       remove: 'Auswahl aufheben',
+    },
+    combine: {
+      title: (n) => `${n.toLocaleString('de')} zusammenfügen`,
+      orderList: 'Listenreihenfolge',
+      orderReversed: 'Umgekehrt',
+      separator: 'Trennzeichen',
+      separators: {
+        newline: 'Neue Zeile',
+        blank_line: 'Leerzeile',
+        space: 'Leerzeichen',
+      },
+      leftOut: (n) =>
+        `${n.toLocaleString('de')} ausgelassen (Bilder, Dateien oder maskierte Einträge)`,
+      blocked: {
+        nothing:
+          'Nichts Ausgewähltes lässt sich zusammenfügen: Bilder, Dateien und maskierte Einträge werden ausgelassen.',
+        tooLarge:
+          'Zusammengefügt überschreiten diese Einträge die Größengrenze für einen Eintrag. Wähle weniger aus.',
+      },
+      truncated: (n) =>
+        `Die ersten ${n.toLocaleString('de')} Zeichen werden angezeigt; Kopieren und Einfügen fügen den ganzen Text zusammen.`,
+      loading: 'Zusammengefügter Text wird geladen…',
     },
     pinnedSection: {
       title: 'Angeheftet',
@@ -49,7 +73,9 @@ export const de: Messages = {
     },
     hints: {
       paste: 'Einfügen',
-      copyCombined: (n) => `In Listenreihenfolge kopieren (${n.toLocaleString('de')})`,
+      pasteCombined: (n) => `Zusammen einfügen (${n.toLocaleString('de')})`,
+      copyCombinedAndReturn: (n) => `Zusammen kopieren und zurück (${n.toLocaleString('de')})`,
+      copyCombined: (n) => `Zusammen kopieren (${n.toLocaleString('de')})`,
       actions: 'Aktionen',
       settings: 'Einstellungen',
       preview: 'Vorschau',
@@ -222,6 +248,7 @@ export const de: Messages = {
     combinedCopyHint: 'Die kopierten Zeilen werden verbunden und als neuer Eintrag gespeichert',
     clearSelection: 'Auswahl aufheben',
     selectionLimit: (n) => `Höchstens ${n.toLocaleString('de')} Einträge gleichzeitig auswählbar`,
+    selectionLeftOut: (n) => `${n.toLocaleString('de')} ausgelassen`,
     selectionCleared: 'Auswahl aufgehoben',
     autoPasteOff: 'Auto-Einfügen aus — Accessibility nicht erteilt',
     autoPasteOffShort: '⚠ Auto-Einfügen aus',
@@ -377,6 +404,7 @@ export const de: Messages = {
     addToSelection: 'Auswählen',
     removeFromSelection: 'Auswahl aufheben',
     clearSelection: 'Auswahl aufheben',
+    deleteCount: (n) => `Löschen (${n.toLocaleString('de')})`,
     actions: 'Aktionen…',
     delete: 'Löschen',
   },
