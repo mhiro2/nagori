@@ -577,7 +577,7 @@
   // still fits. Fitted when the palette mounts and when the setting changes,
   // not on every layout shift, so a notice appearing in the status bar does
   // not resize it.
-  const ROW_HEIGHT_PX = 37;
+  const ROW_HEIGHT_PX = 40;
   let fittedRowCount: number | undefined;
   // `force` re-requests the same row count: every show does, because the
   // backend clamps the request to the current monitor's work area, so a window
@@ -1148,6 +1148,7 @@
         loading={previewMatchesSelection ? previewState.loadingVisible : false}
         errorMessage={previewMatchesSelection ? previewState.errorMessage : undefined}
         expanded={previewExpanded}
+        tight={paletteRowCount <= 4}
         expandedLoading={previewState.expandedLoading}
         expandedErrorMessage={previewState.expandedErrorMessage}
         onExpandBody={openFullBody}

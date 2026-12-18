@@ -356,7 +356,7 @@
     /* Cap visible rows by --palette-row-count when set on a parent (Palette),
        at the fixed row height the rows themselves use, so the user can shrink
        the palette without every list hard-coding a height. */
-    max-height: calc(var(--palette-row-count, 12) * var(--palette-row-height, 37px));
+    max-height: calc(var(--palette-row-count, 12) * var(--palette-row-height, 40px));
   }
   .section-header {
     display: flex;

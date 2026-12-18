@@ -49,6 +49,9 @@
     loading: boolean;
     errorMessage: string | undefined;
     expanded?: boolean;
+    // A palette showing only a few rows: the footer details step aside and the
+    // padding tightens so the body gets the little height there is.
+    tight?: boolean;
     expandedLoading?: boolean;
     expandedErrorMessage?: string | undefined;
     // Loads the whole body of a truncated preview. The palette also opens the
@@ -84,6 +87,7 @@
     loading,
     errorMessage,
     expanded = false,
+    tight = false,
     expandedLoading = false,
     expandedErrorMessage = undefined,
     onExpandBody,
@@ -387,7 +391,7 @@
   });
 </script>
 
-<aside class="preview-pane" class:expanded>
+<aside class="preview-pane" class:expanded class:tight>
   {#if item}
     <header class="head">
       <span class="head-label">
@@ -658,7 +662,7 @@
        never under 260px at the 680px two-column threshold. */
     flex: 0 0 48%;
     min-width: 260px;
-    padding: 1rem;
+    padding: 1rem 1.1rem;
     border-left: 1px solid var(--border, rgba(255, 255, 255, 0.08));
     background: var(--palette-pane-bg, var(--bg-elevated, rgba(255, 255, 255, 0.02)));
     min-height: 0;
@@ -666,6 +670,13 @@
   }
   .preview-pane.expanded {
     border-left: none;
+  }
+  .preview-pane.tight:not(.expanded) {
+    gap: 0.35rem;
+    padding: 0.5rem 0.9rem;
+  }
+  .preview-pane.tight:not(.expanded) .foot {
+    display: none;
   }
   .head {
     display: flex;
