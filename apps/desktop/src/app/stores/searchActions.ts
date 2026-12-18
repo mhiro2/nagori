@@ -11,8 +11,9 @@ import {
   previewEntry as previewEntryCmd,
 } from '../lib/commands';
 import { describeError, isCancelledError } from '../lib/errors';
+import { messages } from '../lib/i18n/index.svelte';
 import { isTauri } from '../lib/tauri';
-import type { PasteFormat, PasteOption } from '../lib/types';
+import type { PasteFormat, PasteOption, SearchResultDto } from '../lib/types';
 import {
   isPaletteSessionCurrent,
   paletteSessionToken,
@@ -26,7 +27,13 @@ import {
   pasteFormatPickerState,
 } from './pasteFormatPicker.svelte';
 import { clearMultiSelect, multiSelectState } from './searchMultiSelect.svelte';
-import { cancelPendingQuery, flushPendingQuery, runQuery, searchState } from './searchQuery.svelte';
+import {
+  anchoredSelectionId,
+  cancelPendingQuery,
+  flushPendingQuery,
+  runQuery,
+  searchState,
+} from './searchQuery.svelte';
 import { currentSelection } from './searchSelection';
 import { settingsState } from './settings.svelte';
 
@@ -40,6 +47,25 @@ const settleForAction = async (): Promise<boolean> => {
   const session = paletteSessionToken();
   if (!(await flushPendingQuery())) return false;
   return isPaletteSessionCurrent(session);
+};
+
+// Settle, then resolve the row a selection-based action acts on. When the list
+// on screen already answered the typed query, the row highlighted at the key
+// press is the target: a refresh landing meanwhile (a pin toggle, a capture, an
+// entry deleted elsewhere) moves the cursor to a neighbour when that entry
+// leaves the list, and acting on the neighbour would paste, copy, pin or delete
+// something the user never picked. The action is dropped instead, with a note
+// in the status bar. Without such an anchor (a typed query or a reopen whose
+// results are still landing) the target is the new list's selection.
+const settledTarget = async (): Promise<SearchResultDto | undefined> => {
+  const anchored = anchoredSelectionId();
+  if (!(await settleForAction())) return undefined;
+  const target = currentSelection();
+  if (anchored !== undefined && target?.id !== anchored) {
+    searchState.errorMessage = messages().palette.selectionLeftList;
+    return undefined;
+  }
+  return target;
 };
 
 // Surface a failed session-ending action in the palette. A `cancelled` result
@@ -82,8 +108,7 @@ export const confirmSelection = async (format?: PasteFormat): Promise<void> => {
   // query that the throttled search hasn't replaced yet. Bail if the results
   // could not be settled (search errored / superseded) so we never paste a
   // stale row.
-  if (!(await settleForAction())) return;
-  const target = currentSelection();
+  const target = await settledTarget();
   if (!target) return;
   // Plain Enter honours the user's auto-paste setting (no forced synthesis).
   await pasteEntryId(target.id, format);
@@ -120,12 +145,25 @@ const offerAlternateFormat = async (id: string): Promise<void> => {
   }
 };
 
+/// A pointer click on a row pastes exactly that row: what the user pointed at
+/// is on screen, so unlike Enter it does not wait for a search still landing
+/// to pick a row from the new list. A row that is no longer listed when the
+/// click is handled (a refresh replaced the list under the pointer) pastes
+/// nothing — with the status note — rather than whichever entry took its row.
+export const confirmClickedEntry = async (id: string): Promise<void> => {
+  if (!isTauri()) return;
+  if (!searchState.results.some((r) => r.id === id)) {
+    searchState.errorMessage = messages().palette.selectionLeftList;
+    return;
+  }
+  await pasteEntryId(id);
+};
+
 export const confirmSelectionWithAlternateFormat = async (): Promise<void> => {
   if (!isTauri()) return;
   // As in `confirmSelection`: act on the freshest query results, not a row the
   // throttled search is about to replace; bail if they could not be settled.
-  if (!(await settleForAction())) return;
-  const target = currentSelection();
+  const target = await settledTarget();
   if (!target) return;
   await offerAlternateFormat(target.id);
 };
@@ -161,8 +199,7 @@ export const copySelection = async (): Promise<void> => {
   if (!isTauri()) return;
   // Settle the pending/in-flight search so we copy the typed query's entry,
   // not a row the throttled search is about to replace; bail if it could not settle.
-  if (!(await settleForAction())) return;
-  const target = currentSelection();
+  const target = await settledTarget();
   if (!target) return;
   // Same hide-on-return contract as `confirmSelection` — cancel before
   // the IPC so the throttled search can't fire post-hide.
@@ -199,8 +236,7 @@ export const togglePinSelection = async (): Promise<void> => {
   // needs the same freshness gate as paste/copy/delete: a ⌘P fired during the
   // throttle interval must not pin a stale row the user can no longer see. Bail
   // if the typed query's results could not be settled.
-  if (!(await settleForAction())) return;
-  const target = currentSelection();
+  const target = await settledTarget();
   if (!target) return;
   await applyPinToggle(target);
 };
@@ -216,8 +252,7 @@ export const deleteSelection = async (): Promise<void> => {
   // Delete is destructive, so it especially must target the typed query's
   // entry — settle the pending/in-flight search before reading the selection,
   // and bail entirely if the results could not be settled.
-  if (!(await settleForAction())) return;
-  const target = currentSelection();
+  const target = await settledTarget();
   if (!target) return;
   try {
     await deleteEntryCmd(target.id);

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { messages } from '../lib/i18n/index.svelte';
   import type { SearchResultDto } from '../lib/types';
+  import Icon from './Icon.svelte';
   import ResultItem from './ResultItem.svelte';
 
   type Props = {
@@ -41,6 +42,19 @@
     listboxId?: string;
     // Forwarded to every row: see `ResultItem`'s `compact`.
     compact?: boolean;
+    // Size of the pin section of a sectioned recent listing (0: no section).
+    // A header above the list folds and unfolds it; while `pinnedExpanded`,
+    // the first `pinnedCount` items are the pins and a heading separates them
+    // from the history.
+    pinnedCount?: number;
+    pinnedExpanded?: boolean;
+    // The section holds as many pins as the backend lists; an open section
+    // says so and points to search for the rest.
+    pinnedCapped?: boolean;
+    // The open section cannot fold because the multi-selection holds one of
+    // its pins; the header says why instead of folding.
+    pinnedHeld?: boolean;
+    onTogglePinned?: () => void;
   };
 
   const {
@@ -62,7 +76,28 @@
     onSearchFullHistory,
     listboxId,
     compact = false,
+    pinnedCount = 0,
+    pinnedExpanded = false,
+    pinnedCapped = false,
+    pinnedHeld = false,
+    onTogglePinned,
   }: Props = $props();
+
+  const pinnedCapNoteId = $props.id();
+  const pinnedHeldNoteId = `${pinnedCapNoteId}-held`;
+  const headerHeld = $derived(pinnedExpanded && pinnedHeld);
+  const headerDescribedBy = $derived(
+    [
+      pinnedExpanded && pinnedCapped ? pinnedCapNoteId : undefined,
+      headerHeld ? pinnedHeldNoteId : undefined,
+    ]
+      .filter((id) => id !== undefined)
+      .join(' ') || undefined,
+  );
+
+  const visiblePins = $derived(pinnedExpanded ? pinnedCount : 0);
+  // The page-limit footer counts the history page, not the pins above it.
+  const pageCount = $derived(items.length - visiblePins);
 
   const t = $derived(messages());
 
@@ -114,6 +149,12 @@
     if (!listEl) return;
     const shouldScroll = queryChanged || indexMoved;
     if (!shouldScroll) return;
+    // The first row scrolls all the way up so the pin section header above it
+    // stays in view.
+    if (index === 0) {
+      listEl.scrollTop = 0;
+      return;
+    }
     const nodes = listEl.querySelectorAll<HTMLElement>('.result-item');
     nodes[index]?.scrollIntoView({ block: 'nearest' });
   });
@@ -131,6 +172,18 @@
     idsBeforeLoad = new Set(items.map((item) => item.id));
     onLoadMore?.();
   };
+  // Same for the pin section header, which unmounts when the last pin goes
+  // (unpinned from elsewhere): hand focus to the highlighted row rather than
+  // let an Enter meant for the header reach the palette from the body.
+  let sectionToggleFocused = false;
+  $effect(() => {
+    if (pinnedCount > 0 || !sectionToggleFocused || !listEl) return;
+    sectionToggleFocused = false;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    listEl.querySelectorAll<HTMLElement>('.result-item')[selectedIndex]?.focus();
+  });
+
   $effect(() => {
     if (canLoadMore || !loadMoreFocused || !listEl) return;
     loadMoreFocused = false;
@@ -145,6 +198,43 @@
 <!-- The scroll container wraps the listbox so the page-limit footer can sit
      below the last row without becoming a non-option child of the listbox. -->
 <div class="result-list" bind:this={listEl}>
+  {#if pinnedCount > 0}
+    <!-- Outside the listbox, which may only hold options. Arrow-up from the
+         first history row opens the section too, so the keyboard never needs
+         to reach this button. -->
+    <button
+      type="button"
+      class="section-toggle"
+      data-testid="pinned-section-toggle"
+      aria-expanded={pinnedExpanded}
+      aria-controls={listboxId}
+      aria-describedby={headerDescribedBy}
+      aria-disabled={headerHeld ? 'true' : undefined}
+      class:held={headerHeld}
+      title={headerHeld ? t.palette.pinnedSection.held : undefined}
+      disabled={locked}
+      onclick={onTogglePinned}
+      onfocus={() => (sectionToggleFocused = true)}
+      onblur={(event) => {
+        if (event.relatedTarget !== null) sectionToggleFocused = false;
+      }}
+    >
+      <Icon name="pin" size={13} />
+      <span class="section-title">{t.palette.pinnedSection.title}</span>
+      <span class="section-count">{pinnedCount.toLocaleString()}</span>
+      <span class="section-chevron" class:open={pinnedExpanded}>
+        <Icon name="chevron" size={14} />
+      </span>
+    </button>
+    {#if headerHeld}
+      <span class="sr-only" id={pinnedHeldNoteId}>{t.palette.pinnedSection.held}</span>
+    {/if}
+    {#if pinnedExpanded && pinnedCapped}
+      <p class="section-note" id={pinnedCapNoteId} data-testid="pinned-section-capped">
+        {t.palette.pinnedSection.capped(pinnedCount)}
+      </p>
+    {/if}
+  {/if}
   <!-- The highlighted row (the navigation cursor) is exposed through focus /
        the combobox's `aria-activedescendant`; `aria-selected` is reserved for
        the multi-selection, so the two never share one attribute. -->
@@ -159,6 +249,13 @@
       <p class="empty">{effectiveEmpty}</p>
     {:else}
       {#each items as item, index (item.id)}
+        {#if visiblePins > 0 && index === visiblePins}
+          <!-- Visual divider only: rows stay direct options of the listbox, and
+               every pin row already reads as pinned. -->
+          <div class="section-heading" aria-hidden="true" data-testid="history-section-heading">
+            {t.palette.pinnedSection.history}
+          </div>
+        {/if}
         <ResultItem
           {item}
           {index}
@@ -183,10 +280,10 @@
            to the cap notice, is announced. -->
       <span role="status">
         {canLoadMore
-          ? t.palette.resultLimit.showing(items.length)
+          ? t.palette.resultLimit.showing(pageCount)
           : limitReached
-            ? t.palette.resultLimit.reached(items.length)
-            : t.palette.resultLimit.allShown(items.length)}
+            ? t.palette.resultLimit.reached(pageCount)
+            : t.palette.resultLimit.allShown(pageCount)}
       </span>
       {#if canLoadMore}
         <button
@@ -231,6 +328,82 @@
        at the fixed row height the rows themselves use, so the user can shrink
        the palette without every list hard-coding a height. */
     max-height: calc(var(--palette-row-count, 12) * var(--palette-row-height, 37px));
+  }
+  .section-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    width: calc(100% - 12px);
+    margin: 2px 6px 0;
+    /* The larger heading text takes its extra line height out of the
+       padding, so the header stays the height it was. */
+    padding: 0.2rem 0.6rem;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    /* A step stronger than the muted grey, in either theme, since the
+       header is a control as well as a label. */
+    color: color-mix(in srgb, var(--muted) 65%, var(--fg));
+    font: inherit;
+    font-size: 0.9rem;
+    text-align: left;
+    cursor: pointer;
+  }
+  .section-toggle:hover:not(:disabled) {
+    background: var(--palette-hover, rgba(255, 255, 255, 0.04));
+    color: var(--fg);
+  }
+  .section-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .section-toggle:disabled,
+  .section-toggle.held {
+    cursor: default;
+  }
+  .section-toggle.held .section-chevron {
+    opacity: 0.35;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .section-toggle :global(svg:first-child) {
+    color: var(--palette-pin, #d9b778);
+  }
+  .section-title {
+    font-weight: 600;
+  }
+  .section-count {
+    font-size: 0.86rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .section-chevron {
+    display: inline-flex;
+    margin-left: auto;
+    transform: rotate(180deg);
+    transition: transform 120ms ease;
+  }
+  .section-chevron.open {
+    transform: none;
+  }
+  .section-note {
+    margin: 0;
+    padding: 0.1rem 1.1rem 0.3rem;
+    color: var(--muted);
+    font-size: 0.7rem;
+  }
+  .section-heading {
+    padding: 0.35rem 1.1rem 0.1rem;
+    color: color-mix(in srgb, var(--muted) 65%, var(--fg));
+    font-size: 0.9rem;
+    font-weight: 600;
   }
   .limit-notice {
     display: flex;

@@ -22,12 +22,14 @@ import {
   previewEntry,
   searchClipboard,
 } from '../lib/commands';
+import { messages } from '../lib/i18n/index.svelte';
 import { isTauri } from '../lib/tauri';
 import type { PasteOption, SearchResponse, SearchResultDto } from '../lib/types';
 import { sampleSearchResult } from '../test-helpers/fixtures';
 import { endPaletteSession, resetPaletteSessionForTest } from './paletteSession.svelte';
 import { closePasteFormatPicker, pasteFormatPickerState } from './pasteFormatPicker.svelte';
 import {
+  confirmClickedEntry,
   confirmPasteFormat,
   confirmSelection,
   confirmSelectionWithAlternateFormat,
@@ -47,9 +49,9 @@ import {
   togglePinEntry,
   togglePinSelection,
 } from './searchActions';
-import { clearFilters, togglePinnedOnly } from './searchFilters.svelte';
+import { clearFilters, setDatePreset, togglePinnedOnly } from './searchFilters.svelte';
 import { clearMultiSelect, multiSelectState, toggleMultiSelect } from './searchMultiSelect.svelte';
-import { resetSearchRuntimeForTest, searchState } from './searchQuery.svelte';
+import { resetSearchRuntimeForTest, runQuery, searchState } from './searchQuery.svelte';
 
 const result = (overrides: Partial<SearchResultDto> = {}): SearchResultDto =>
   sampleSearchResult({ id: 'r1', preview: 'hello', score: 1, ...overrides });
@@ -128,6 +130,97 @@ describe('confirmSelection', () => {
     });
     await confirmSelection();
     expect(searchState.errorMessage).toBeUndefined();
+  });
+});
+
+describe('confirmClickedEntry', () => {
+  afterEach(() => {
+    resetSearchRuntimeForTest();
+  });
+
+  it('pastes the clicked row even while a newer query is still landing', async () => {
+    vi.mocked(pasteEntryFromPalette).mockResolvedValue();
+    searchState.results = [result({ id: 'a' }), result({ id: 'b' })];
+    searchState.query = 'typed-but-not-searched';
+    await confirmClickedEntry('b');
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('b', undefined);
+    expect(searchClipboard).not.toHaveBeenCalled();
+  });
+
+  it('pastes nothing when the clicked row is no longer listed', async () => {
+    searchState.results = [result({ id: 'a' })];
+    await confirmClickedEntry('gone');
+    expect(pasteEntryFromPalette).not.toHaveBeenCalled();
+    expect(searchState.errorMessage).toBe(messages().palette.selectionLeftList);
+  });
+});
+
+describe('selection-based actions during a refresh', () => {
+  beforeEach(async () => {
+    vi.mocked(pasteEntryFromPalette).mockResolvedValue();
+    // The list on screen came from a search for the current query and filters.
+    refreshReturning('a', 'b');
+    await runQuery('');
+    searchState.selectedIndex = 1;
+  });
+
+  afterEach(() => {
+    resetSearchRuntimeForTest();
+  });
+
+  it('drops the action when the highlighted entry left the list', async () => {
+    refreshReturning('a', 'c');
+    const refresh = runQuery('');
+    await confirmSelection();
+    await refresh;
+    expect(pasteEntryFromPalette).not.toHaveBeenCalled();
+    expect(searchState.errorMessage).toBe(messages().palette.selectionLeftList);
+  });
+
+  it('acts on the highlighted entry when the refresh keeps it', async () => {
+    refreshReturning('c', 'a', 'b');
+    const refresh = runQuery('');
+    await confirmSelection();
+    await refresh;
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('b', undefined);
+  });
+
+  it('targets the new list when a filter changed and its results had not landed', async () => {
+    // The filter change re-runs the same query; Enter lands before it does.
+    togglePinnedOnly();
+    refreshReturning('p1');
+    const refresh = runQuery('');
+    await confirmSelection();
+    await refresh;
+    expect(vi.mocked(pasteEntryFromPalette).mock.calls.map(([id]) => id)).toEqual(['p1']);
+    expect(searchState.errorMessage).toBeUndefined();
+  });
+
+  it('keeps the highlighted entry when a Today filter rolls over at midnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2026, 11, 18, 23, 59));
+      setDatePreset('today');
+      refreshReturning('a', 'b');
+      await runQuery('');
+      searchState.selectedIndex = 1;
+      vi.setSystemTime(new Date(2026, 11, 19, 0, 1));
+      // A capture re-runs the same filters; the user acts before it lands.
+      refreshReturning('c', 'a', 'b');
+      const refresh = runQuery('');
+      await confirmSelection();
+      await refresh;
+      expect(vi.mocked(pasteEntryFromPalette).mock.calls.map(([id]) => id)).toEqual(['b']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('targets the new list when the typed query had not landed yet', async () => {
+    searchState.query = 'x';
+    refreshReturning('x1');
+    await confirmSelection();
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('x1', undefined);
   });
 });
 

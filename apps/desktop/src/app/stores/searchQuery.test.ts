@@ -11,10 +11,16 @@ import { isTauri } from '../lib/tauri';
 import type { SearchResponse, SearchResultDto } from '../lib/types';
 import { sampleSearchResult } from '../test-helpers/fixtures';
 import { clearFilters, togglePinnedOnly } from './searchFilters.svelte';
+import { clearMultiSelect, multiSelectState, toggleMultiSelect } from './searchMultiSelect.svelte';
 import {
   canLoadMoreResults,
   canSearchFullHistory,
   cancelPendingQuery,
+  collapsePinnedSection,
+  expandPinnedSection,
+  historyResultCount,
+  pinnedSectionHeld,
+  resumePendingQuery,
   loadMoreResults,
   MAX_RESULT_LIMIT,
   RESULT_PAGE_SIZE,
@@ -27,6 +33,7 @@ import {
   searchFullHistory,
   searchState,
 } from './searchQuery.svelte';
+import { selectNext, selectPrev } from './searchSelection';
 
 const result = (id: string): SearchResultDto => sampleSearchResult({ id, preview: `value-${id}` });
 
@@ -77,6 +84,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  clearMultiSelect();
   vi.useRealTimers();
   resetSearchRuntimeForTest();
   clearFilters();
@@ -100,6 +108,7 @@ describe('refreshRecent', () => {
       query: '',
       mode: 'Recent',
       limit: 50,
+      pinnedSection: true,
       requestId: expect.any(Number),
     });
     expect(searchState.results).toHaveLength(2);
@@ -124,6 +133,7 @@ describe('runQuery', () => {
       query: '',
       mode: 'Recent',
       limit: 50,
+      pinnedSection: true,
       requestId: expect.any(Number),
     });
     expect(searchState.results[0]?.id).toBe('only');
@@ -467,6 +477,7 @@ describe('result paging', () => {
       query: '',
       mode: 'Recent',
       limit: 100,
+      pinnedSection: true,
       requestId: expect.any(Number),
     });
   });
@@ -641,5 +652,187 @@ describe('full-history search', () => {
     togglePinnedOnly();
     await runQuery('foo');
     expect(lastMode()).toBe('Auto');
+  });
+});
+
+const pin = (id: string): SearchResultDto =>
+  sampleSearchResult({ id, preview: `pin-${id}`, pinned: true });
+// A sectioned recent listing as the backend returns it: pins, then history.
+const sectioned = (pins: string[], history: string[]): SearchResponse =>
+  response({ results: [...pins.map(pin), ...history.map(result)] });
+const ids = (): string[] => searchState.results.map((r) => r.id);
+
+describe('pinned section', () => {
+  it('folds the pins away so the newest history row is the first row', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1', 'p2'], ['h1', 'h2']));
+    await refreshRecent();
+    expect(vi.mocked(searchClipboard).mock.calls[0]?.[0]).toMatchObject({ pinnedSection: true });
+    expect(ids()).toEqual(['h1', 'h2']);
+    expect(searchState.pinned.map((r) => r.id)).toEqual(['p1', 'p2']);
+    expect(searchState.pinnedExpanded).toBe(false);
+    expect(searchState.selectedIndex).toBe(0);
+  });
+
+  it('asks for a flat list under a filter or a typed query', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(response({ results: [pin('p1'), result('h1')] }));
+    togglePinnedOnly();
+    await refreshRecent();
+    expect(vi.mocked(searchClipboard).mock.calls[0]?.[0].pinnedSection).toBeUndefined();
+    expect(ids()).toEqual(['p1', 'h1']);
+    expect(searchState.pinned).toEqual([]);
+    clearFilters();
+
+    await runQuery('h');
+    expect(vi.mocked(searchClipboard).mock.calls[1]?.[0].pinnedSection).toBeUndefined();
+    expect(ids()).toEqual(['p1', 'h1']);
+  });
+
+  it('opens the section with arrow-up from the first row and lands on the last pin', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1', 'p2'], ['h1', 'h2']));
+    await refreshRecent();
+    selectPrev();
+    expect(ids()).toEqual(['p1', 'p2', 'h1', 'h2']);
+    expect(searchState.pinnedExpanded).toBe(true);
+    expect(searchState.results[searchState.selectedIndex]?.id).toBe('p2');
+    // Once open, the first row wraps around to the last like any list.
+    selectPrev();
+    selectPrev();
+    expect(searchState.results[searchState.selectedIndex]?.id).toBe('h2');
+  });
+
+  it('keeps the cursor on its row when the section opens or folds', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1', 'p2'], ['h1', 'h2']));
+    await refreshRecent();
+    selectNext();
+    expandPinnedSection();
+    expect(searchState.results[searchState.selectedIndex]?.id).toBe('h2');
+    collapsePinnedSection();
+    expect(searchState.results[searchState.selectedIndex]?.id).toBe('h2');
+  });
+
+  it('moves a cursor on a pin to the newest history row when the section folds', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1', 'p2'], ['h1', 'h2']));
+    await refreshRecent();
+    selectPrev();
+    toggleMultiSelect('h1');
+    collapsePinnedSection();
+    expect(searchState.results[searchState.selectedIndex]?.id).toBe('h1');
+    expect([...multiSelectState.selected]).toEqual(['h1']);
+  });
+
+  it('stays open while the multi-selection holds a pin', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1', 'p2'], ['h1', 'h2']));
+    await refreshRecent();
+    expandPinnedSection();
+    toggleMultiSelect('p2');
+    toggleMultiSelect('h1');
+    expect(pinnedSectionHeld()).toBe(true);
+    collapsePinnedSection();
+    expect(searchState.pinnedExpanded).toBe(true);
+    expect([...multiSelectState.selected].toSorted()).toEqual(['h1', 'p2']);
+    // Once the pin leaves the selection the section folds again.
+    toggleMultiSelect('p2');
+    expect(pinnedSectionHeld()).toBe(false);
+    collapsePinnedSection();
+    expect(searchState.pinnedExpanded).toBe(false);
+  });
+
+  it('still drops selected pins that a new search leaves out', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1'], ['h1']));
+    await refreshRecent();
+    expandPinnedSection();
+    toggleMultiSelect('p1');
+    vi.mocked(searchClipboard).mockResolvedValue(response({ results: [result('h1')] }));
+    await runQuery('h');
+    expect(multiSelectState.selected.size).toBe(0);
+  });
+
+  it('keeps the section open across a refresh and folds it when the palette reopens', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1'], ['h1']));
+    await refreshRecent();
+    expandPinnedSection();
+    await refreshRecent();
+    expect(searchState.pinnedExpanded).toBe(true);
+    expect(ids()).toEqual(['p1', 'h1']);
+
+    await runQuery('', { cursorToTop: true });
+    expect(searchState.pinnedExpanded).toBe(false);
+    expect(ids()).toEqual(['h1']);
+    expect(searchState.selectedIndex).toBe(0);
+  });
+
+  it('folds the section again after a typed query is cleared', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1'], ['h1']));
+    await refreshRecent();
+    expandPinnedSection();
+    await runQuery('x');
+    await runQuery('');
+    expect(searchState.pinnedExpanded).toBe(false);
+  });
+
+  it('opens the section to follow a selected entry that was just pinned', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned([], ['h1', 'h2']));
+    await refreshRecent();
+    selectNext();
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['h2'], ['h1']));
+    await refreshRecent();
+    expect(searchState.pinnedExpanded).toBe(true);
+    expect(searchState.results[searchState.selectedIndex]?.id).toBe('h2');
+  });
+
+  it('leaves the section folded when another entry is pinned', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned([], ['h1', 'h2']));
+    await refreshRecent();
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['h2'], ['h1']));
+    await refreshRecent();
+    expect(searchState.pinnedExpanded).toBe(false);
+    expect(searchState.results[searchState.selectedIndex]?.id).toBe('h1');
+  });
+
+  it('keeps multi-selected pins listed when the listing comes back', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(response({ results: [pin('p1'), result('h1')] }));
+    await runQuery('x');
+    toggleMultiSelect('p1');
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1'], ['h1']));
+    await runQuery('');
+    expect(searchState.pinnedExpanded).toBe(true);
+    expect([...multiSelectState.selected]).toEqual(['p1']);
+  });
+
+  it('folds the pins on a kept reopen unless the multi-selection holds one', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1'], ['h1']));
+    await refreshRecent();
+    expandPinnedSection();
+    await resumePendingQuery();
+    expect(searchState.pinnedExpanded).toBe(false);
+
+    expandPinnedSection();
+    toggleMultiSelect('p1');
+    await resumePendingQuery();
+    expect(searchState.pinnedExpanded).toBe(true);
+    expect([...multiSelectState.selected]).toEqual(['p1']);
+  });
+
+  it('shows the pins when there is no history to list', async () => {
+    vi.mocked(searchClipboard).mockResolvedValue(sectioned(['p1', 'p2'], []));
+    await refreshRecent();
+    expect(ids()).toEqual(['p1', 'p2']);
+    expect(searchState.pinnedExpanded).toBe(true);
+    collapsePinnedSection();
+    expect(searchState.pinnedExpanded).toBe(true);
+  });
+
+  it('counts only the history against the page limit', async () => {
+    vi.mocked(searchClipboard).mockImplementation(async (request) =>
+      sectioned(
+        ['p1', 'p2'],
+        page(request.limit ?? RESULT_PAGE_SIZE).map((r) => r.id),
+      ),
+    );
+    await refreshRecent();
+    expandPinnedSection();
+    expect(historyResultCount()).toBe(RESULT_PAGE_SIZE);
+    expect(canLoadMoreResults()).toBe(true);
+    expect(resultLimitReached()).toBe(false);
   });
 });

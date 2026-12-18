@@ -336,6 +336,7 @@ impl From<SearchFiltersDto> for SearchFilters {
         Self {
             kinds: value.kinds.into_iter().map(Into::into).collect(),
             pinned_only: value.pinned_only,
+            exclude_pinned: false,
             source_app: value.source_app,
             created_after: value.created_after,
             created_before: value.created_before,
@@ -353,6 +354,10 @@ pub struct SearchRequestDto {
     pub limit: Option<usize>,
     #[serde(default)]
     pub filters: Option<SearchFiltersDto>,
+    /// Return the recent listing as a pinned section followed by the history
+    /// (see `SearchQuery::pinned_section`).
+    #[serde(default)]
+    pub pinned_section: bool,
     /// Frontend-assigned id that `cancel_search` can target while this
     /// search is in flight. `None` leaves the search uncancellable.
     #[serde(default)]

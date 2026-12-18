@@ -67,6 +67,7 @@ async fn run_search(
     if let Some(filters) = request.filters {
         query.filters = filters.into();
     }
+    query.pinned_section = request.pinned_section;
 
     let started = Instant::now();
     let results = state.runtime.search(query).await?;

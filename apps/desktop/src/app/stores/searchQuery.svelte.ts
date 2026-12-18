@@ -9,8 +9,8 @@ import { describeError } from '../lib/errors';
 import { messages } from '../lib/i18n/index.svelte';
 import { isTauri } from '../lib/tauri';
 import type { SearchFilters, SearchMode, SearchRequest, SearchResultDto } from '../lib/types';
-import { currentFilters } from './searchFilters.svelte';
-import { reconcileMultiSelect } from './searchMultiSelect.svelte';
+import { currentFilters, filterChoice } from './searchFilters.svelte';
+import { multiSelectState, reconcileMultiSelect } from './searchMultiSelect.svelte';
 
 const fallbackFixture = (): SearchResultDto[] => [
   {
@@ -45,7 +45,14 @@ type SearchState = {
   // a same-query refresh such as a pin toggle, delete, or clipboard capture
   // (leave the scroll position alone) without racing the throttle.
   appliedQuery: string;
+  // The rows on screen, in order. For the recent listing with no filters the
+  // pinned entries are a section of their own (`pinned`): folded away by
+  // default so the newest copy is the first row, and placed ahead of the
+  // history only while `pinnedExpanded`.
   results: SearchResultDto[];
+  // Pinned entries of a sectioned recent listing; empty for any other list.
+  pinned: SearchResultDto[];
+  pinnedExpanded: boolean;
   // The `limit` the on-screen `results` were requested with. A result set that
   // fills it may have more matches behind it, which is what the "show more"
   // footer keys off.
@@ -67,6 +74,8 @@ export const searchState = $state<SearchState>({
   query: '',
   appliedQuery: '',
   results: [],
+  pinned: [],
+  pinnedExpanded: false,
   resultLimit: RESULT_PAGE_SIZE,
   selectedIndex: 0,
   loading: false,
@@ -162,13 +171,78 @@ const nextSelectedIndex = (nextResults: SearchResultDto[], nextQuery: string): n
 // Publish a result set produced for `query`. The cursor is computed against the
 // outgoing list before it is replaced, so no intermediate `selectedIndex = 0`
 // is ever observable by effects.
-const applyResults = (results: SearchResultDto[], query: string): void => {
+//
+// A `sectioned` response lists the pinned entries ahead of the history. The
+// pin section starts folded for a new listing or a reopened palette, and a
+// same-query refresh keeps it as the user left it — or opens it when the
+// selected entry moved into it (the user just pinned it), so the cursor stays
+// on that entry instead of the next Enter acting on whatever took its row.
+// It also opens while the multi-selection holds a pin, which folding would
+// silently drop from the selection. With no history to show it stays open, or
+// the pins would be out of reach behind an empty list.
+const applyResults = (incoming: SearchResultDto[], query: string, sectioned = false): void => {
+  const pinned = sectioned ? incoming.filter((r) => r.pinned) : [];
+  const history = sectioned ? incoming.filter((r) => !r.pinned) : incoming;
+  const fresh = cursorToTopPending || query !== searchState.appliedQuery;
+  const selectedId = searchState.results[searchState.selectedIndex]?.id;
+  const followsIntoPins = !fresh && pinned.some((r) => r.id === selectedId);
+  const keepsSelectedPins = pinned.some((r) => multiSelectState.selected.has(r.id));
+  const expanded =
+    pinned.length > 0 &&
+    (history.length === 0 ||
+      keepsSelectedPins ||
+      (!fresh && (searchState.pinnedExpanded || followsIntoPins)));
+  const results = expanded ? [...pinned, ...history] : history;
   const selectedIndex = nextSelectedIndex(results, query);
   searchState.results = results;
+  searchState.pinned = pinned;
+  searchState.pinnedExpanded = expanded;
   searchState.appliedQuery = query;
   searchState.selectedIndex = selectedIndex;
   cursorToTopPending = false;
   reconcileMultiSelect(results.map((r) => r.id));
+};
+
+/// Rows of the result set that are not part of an expanded pin section: the
+/// page the backend `limit` was applied to.
+export const historyResultCount = (): number =>
+  searchState.results.length - (searchState.pinnedExpanded ? searchState.pinned.length : 0);
+
+/// Unfold the pin section above the history, keeping the cursor on the row it
+/// was on. Returns whether there was a folded section to open.
+export const expandPinnedSection = (): boolean => {
+  if (searchState.pinnedExpanded || searchState.pinned.length === 0) return false;
+  const count = searchState.pinned.length;
+  searchState.results = [...searchState.pinned, ...searchState.results];
+  searchState.selectedIndex += count;
+  searchState.pinnedExpanded = true;
+  return true;
+};
+
+/// Whether the open pin section must stay open because the multi-selection
+/// holds one of its pins: folding would drop the pin from the selection.
+export const pinnedSectionHeld = (): boolean =>
+  searchState.pinnedExpanded && searchState.pinned.some((r) => multiSelectState.selected.has(r.id));
+
+/// Fold the pin section away. A cursor on a pin moves to the newest history
+/// row; one in the history stays on its row. The section stays open while the
+/// multi-selection holds a pin (see `pinnedSectionHeld`) and when there is no
+/// history to fall back to.
+export const collapsePinnedSection = (): void => {
+  if (!searchState.pinnedExpanded || pinnedSectionHeld()) return;
+  const count = searchState.pinned.length;
+  const history = searchState.results.slice(count);
+  if (history.length === 0) return;
+  const index = searchState.selectedIndex;
+  searchState.results = history;
+  searchState.selectedIndex = Math.max(0, index - count);
+  searchState.pinnedExpanded = false;
+  reconcileMultiSelect(history.map((r) => r.id));
+};
+
+export const togglePinnedSection = (): void => {
+  if (searchState.pinnedExpanded) collapsePinnedSection();
+  else expandPinnedSection();
 };
 
 // The expanded limit applies only to the query + filter combination it was
@@ -181,6 +255,9 @@ let expandedLimit: { scope: string; limit: number } | undefined;
 // always extends the list the footer was shown for rather than whatever the
 // filters say by the time the button is pressed.
 let appliedScope = '';
+// The filter choice (see `filterChoice`) the result set on screen was
+// searched under.
+let appliedFilterChoice: string | undefined;
 
 const limitScope = (query: string, filters: SearchFilters | undefined): string =>
   `${query}\0${JSON.stringify(filters ?? null)}`;
@@ -209,12 +286,11 @@ const limitFor = (query: string): number => {
 /// Whether the on-screen result set filled its limit and the backend could
 /// still return more rows for it.
 export const canLoadMoreResults = (): boolean =>
-  searchState.results.length >= searchState.resultLimit &&
-  searchState.resultLimit < MAX_RESULT_LIMIT;
+  historyResultCount() >= searchState.resultLimit && searchState.resultLimit < MAX_RESULT_LIMIT;
 
 /// Whether the on-screen result set is truncated at the backend's hard cap, so
 /// the only way to reach older matches is to narrow the search.
-export const resultLimitReached = (): boolean => searchState.results.length >= MAX_RESULT_LIMIT;
+export const resultLimitReached = (): boolean => historyResultCount() >= MAX_RESULT_LIMIT;
 
 /// Whether the on-screen result set was requested with more than one page.
 export const resultsPaged = (): boolean => searchState.resultLimit > RESULT_PAGE_SIZE;
@@ -293,9 +369,15 @@ const executeSearch = async (request: SearchRequest): Promise<void> => {
   searchState.errorMessage = undefined;
   try {
     const filters = currentFilters();
+    const choice = filterChoice();
+    // Only the unfiltered recent listing splits the pins off. Under a filter
+    // the list answers that filter alone, and a typed query ranks pins with
+    // everything else.
+    const pinnedSection = request.mode === 'Recent' && filters === undefined;
     const response = await searchClipboard({
       ...request,
       ...(filters !== undefined ? { filters } : {}),
+      ...(pinnedSection ? { pinnedSection } : {}),
       requestId: ticket,
     });
     // Apply only when this is still the freshest request: the ticket must
@@ -304,7 +386,7 @@ const executeSearch = async (request: SearchRequest): Promise<void> => {
     // writing these now-stale results — even briefly — would let the user act
     // on the wrong list before the queued search overwrites it.
     if (isFreshest(ticket)) {
-      applyResults(response.results, request.query);
+      applyResults(response.results, request.query, pinnedSection);
       searchState.resultLimit = request.limit ?? RESULT_PAGE_SIZE;
       // Widening to the full history replaces the result set for the same
       // query + filters, so it counts as a new result set too.
@@ -315,6 +397,7 @@ const executeSearch = async (request: SearchRequest): Promise<void> => {
       }
       searchState.fullHistory = fullHistory;
       appliedScope = scope;
+      appliedFilterChoice = choice;
       appliedTicket = ticket;
       searchState.lastElapsedMs = response.totalElapsedMs;
     }
@@ -411,6 +494,22 @@ export const flushPendingQuery = async (): Promise<boolean> => {
   return resultsSettled();
 };
 
+/// The entry an action fired now means, when that is unambiguous: the
+/// highlighted row of a list that already answers the query in the box, with
+/// the cursor where the user left it. `undefined` while the box holds a query
+/// whose results have not landed, or while a reopen is still pulling the
+/// cursor to the top — there the action targets the incoming list's selection.
+export const anchoredSelectionId = (): string | undefined => {
+  if (cursorToTopPending || !typedQueryApplied() || !appliedFiltersCurrent()) return undefined;
+  return searchState.results[searchState.selectedIndex]?.id;
+};
+
+/// Whether the result set on screen was produced for the filters now set: a
+/// filter change keeps the query text, so the query alone cannot tell. The
+/// choice is compared, not the resolved range, so a relative date preset that
+/// rolls over at midnight still counts as the same filters.
+const appliedFiltersCurrent = (): boolean => appliedFilterChoice === filterChoice();
+
 /// Whether the result set on screen was produced for the query in the box.
 /// A blank query is searched as the recent listing, which applies as `''`.
 const typedQueryApplied = (): boolean =>
@@ -436,6 +535,9 @@ const resultsSettled = (): boolean =>
 /// starts on the first row.
 export const resumePendingQuery = async (): Promise<void> => {
   if (resultsSettled()) {
+    // Fold the pins as a fresh listing would (kept open while the kept
+    // multi-selection holds one).
+    collapsePinnedSection();
     searchState.selectedIndex = 0;
     return;
   }
@@ -499,4 +601,7 @@ export const resetSearchRuntimeForTest = (): void => {
   expandedLimit = undefined;
   fullHistoryScope = undefined;
   appliedScope = '';
+  appliedFilterChoice = undefined;
+  searchState.pinned = [];
+  searchState.pinnedExpanded = false;
 };

@@ -864,6 +864,32 @@ branch its own pooled SQLite connection so they run truly in parallel
 under WAL — readers do not block each other and an in-flight capture
 write does not stall search.
 
+**Pinned section.** The palette's unfiltered recent listing sets
+`SearchQuery::pinned_section`. `SearchService` then fetches the pinned rows
+(up to `MAX_RESULT_LIMIT`) and `limit` unpinned rows (`exclude_pinned`) as two
+recent listings — read in one transaction (`recent_entries_sectioned`), so an
+entry pinned or unpinned meanwhile lands in exactly one half — and returns them
+in that order, so `limit` pages only the
+history and a long pin list never pushes the newest copies off the page. The
+palette keeps the pins in a folded section above the history: opening the
+palette lands on the newest copy, and arrow-up from it (or the section header)
+unfolds the pins (the header starts at the first pin, so dozens of pins are
+not scrolled past; arrow-up lands on the last one). The section cannot fold
+while the multi-selection holds one of its pins, and its header says why.
+An open section that reached the cap says so and points to
+search for the rest. Typed queries and filtered listings rank pins with every
+other row instead.
+
+**Actions follow the pressed row.** A paste, copy, pin or delete settles any
+pending search before it reads the selection. When the list on screen already
+answered the typed query, the row highlighted at the key press is the target:
+if a refresh landing meanwhile (a pin toggle, a capture, a delete elsewhere)
+removed it, the cursor falls to a neighbour, so the action is dropped with a
+status note instead of acting on an entry the user never picked. A pointer
+click pastes the row it landed on by id, without waiting for a newer query's
+results (a key activating a focused row keeps Enter's rule), and pastes
+nothing if that row is no longer listed when the click is handled.
+
 **Bounded candidate projection.** Search candidates never carry the stored
 `normalized_text`. SQLite computes a typed `TextMatch` (`Exact`, `Prefix`,
 `Substring`, or `None`) plus the document character count used by the long-text

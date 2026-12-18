@@ -21,6 +21,7 @@
     | 'collapse'
     | 'info'
     | 'back'
+    | 'chevron'
     | 'edit'
     | 'tag'
     | 'form'
@@ -107,6 +108,8 @@
     <path d="M12 11v5M12 8h.01" />
   {:else if name === 'back'}
     <path d="M19 12H5M11 6l-6 6 6 6" />
+  {:else if name === 'chevron'}
+    <path d="m6 9 6 6 6-6" />
   {:else if name === 'edit'}
     <path d="M4 20h4L19 9l-4-4L4 16z" />
     <path d="m13.5 6.5 4 4" />

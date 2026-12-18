@@ -25,6 +25,7 @@ async fn capture_once_invalidates_attached_search_cache() {
             recent_order: nagori_core::RecentOrder::ByRecency,
             limit: 10,
             filters: SearchFilters::default(),
+            pinned_section: false,
         },
         vec![SearchResult {
             entry_id: EntryId::new(),

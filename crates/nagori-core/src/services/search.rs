@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
 use time::OffsetDateTime;
@@ -149,6 +149,30 @@ pub trait SearchCandidateProvider: Send + Sync {
         budget: SearchCandidateBudget,
         cancel: &CancellationToken,
     ) -> Result<Vec<SearchCandidate>>;
+
+    /// The pinned and unpinned halves of a sectioned recent listing (see
+    /// [`crate::SearchQuery::pinned_section`]), each like
+    /// [`Self::recent_entries`]. A provider that can should read both from one
+    /// consistent snapshot, so an entry pinned or unpinned between the two
+    /// reads is listed exactly once; the default reads them one after the
+    /// other.
+    async fn recent_entries_sectioned(
+        &self,
+        pinned_filters: &SearchFilters,
+        history_filters: &SearchFilters,
+        order: RecentOrder,
+        pinned_budget: SearchCandidateBudget,
+        history_budget: SearchCandidateBudget,
+        cancel: &CancellationToken,
+    ) -> Result<(Vec<SearchCandidate>, Vec<SearchCandidate>)> {
+        let pinned = self
+            .recent_entries(pinned_filters, order, pinned_budget, cancel)
+            .await?;
+        let history = self
+            .recent_entries(history_filters, order, history_budget, cancel)
+            .await?;
+        Ok((pinned, history))
+    }
 
     /// Substring (LIKE) matches against `normalized_text`.
     ///
@@ -344,6 +368,12 @@ where
         // harmless no-op.
         let cancel = CancellationToken::new();
         let _cancel_guard = cancel.clone().drop_guard();
+
+        if matches!(plan, SearchPlan::Recent) && query.pinned_section && !filters.pinned_only {
+            return self
+                .recent_with_pinned_section(filters, query.recent_order, limit, &cancel)
+                .await;
+        }
 
         let mut candidates: Vec<SearchCandidate> = Vec::new();
         let mut candidate_indexes: HashMap<EntryId, usize> = HashMap::new();
@@ -593,6 +623,63 @@ where
         )?)
     }
 
+    /// The recent listing for [`SearchQuery::pinned_section`]: the pinned
+    /// entries the filters admit, then `limit` unpinned ones. The two halves
+    /// are fetched and ranked apart, so neither can push rows out of the other,
+    /// and each keeps the configured recent order within itself.
+    async fn recent_with_pinned_section(
+        &self,
+        filters: &SearchFilters,
+        recent_order: RecentOrder,
+        limit: usize,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<SearchResult>> {
+        let pinned_filters = SearchFilters {
+            pinned_only: true,
+            exclude_pinned: false,
+            ..filters.clone()
+        };
+        let history_filters = SearchFilters {
+            exclude_pinned: true,
+            ..filters.clone()
+        };
+        let (pinned, history) = self
+            .provider
+            .recent_entries_sectioned(
+                &pinned_filters,
+                &history_filters,
+                recent_order,
+                SearchCandidateBudget::new(MAX_RESULT_LIMIT, MAX_SEARCH_CANDIDATE_BYTES),
+                SearchCandidateBudget::new(limit, MAX_SEARCH_CANDIDATE_BYTES),
+                cancel,
+            )
+            .await?;
+        let no_scores = HashMap::new();
+        let rank_section = |candidates: Vec<SearchCandidate>, cap: usize| {
+            let mut ranked = self.rank_all("", candidates, &no_scores, &no_scores, recent_order);
+            ranked.sort_by(|left, right| {
+                right
+                    .score
+                    .partial_cmp(&left.score)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            ranked.truncate(cap);
+            ranked
+        };
+        // A provider without a shared snapshot reads the halves one after the
+        // other, so a pin toggle landing between them can list one entry in
+        // both. Keep it once, in the pinned half, so the ids stay unique for
+        // the palette's keyed rows and selection.
+        let mut results = rank_section(pinned, MAX_RESULT_LIMIT);
+        let pinned_ids: HashSet<EntryId> = results.iter().map(|r| r.entry_id).collect();
+        results.extend(
+            rank_section(history, limit)
+                .into_iter()
+                .filter(|r| !pinned_ids.contains(&r.entry_id)),
+        );
+        Ok(results)
+    }
+
     fn rank_all(
         &self,
         normalized: &str,
@@ -792,6 +879,96 @@ mod tests {
 
         assert_eq!(results.len(), 2);
         assert_eq!(*provider.seen.lock().unwrap(), vec!["recent"]);
+    }
+
+    #[tokio::test]
+    async fn pinned_section_lists_an_entry_read_by_both_halves_once() {
+        // The stub answers both recent reads with the same rows, as a pin
+        // toggle between the two reads could.
+        let provider = StubProvider {
+            recent: vec![entry("alpha"), entry("beta")],
+            ..Default::default()
+        };
+        let svc = SearchService::new(&provider, &SumRanker);
+
+        let mut q = SearchQuery::new("", String::new(), 10);
+        q.mode = SearchMode::Recent;
+        q.pinned_section = true;
+        let results = svc.search(q).await.unwrap();
+
+        assert_eq!(results.len(), 2);
+        assert_eq!(*provider.seen.lock().unwrap(), vec!["recent", "recent"]);
+    }
+
+    #[tokio::test]
+    async fn pinned_section_reads_both_halves_through_the_sectioned_read() {
+        // A provider with a shared snapshot answers both halves in one call;
+        // the service must use it rather than two separate recent reads.
+        struct Sectioned(Mutex<usize>);
+        #[async_trait]
+        impl SearchCandidateProvider for Sectioned {
+            async fn recent_entries(
+                &self,
+                _filters: &SearchFilters,
+                _order: RecentOrder,
+                _budget: SearchCandidateBudget,
+                _cancel: &CancellationToken,
+            ) -> Result<Vec<SearchCandidate>> {
+                panic!("the sectioned listing must not read the halves apart");
+            }
+            async fn recent_entries_sectioned(
+                &self,
+                pinned: &SearchFilters,
+                history: &SearchFilters,
+                _order: RecentOrder,
+                _pinned_budget: SearchCandidateBudget,
+                _history_budget: SearchCandidateBudget,
+                _cancel: &CancellationToken,
+            ) -> Result<(Vec<SearchCandidate>, Vec<SearchCandidate>)> {
+                assert!(pinned.pinned_only && !pinned.exclude_pinned);
+                assert!(history.exclude_pinned && !history.pinned_only);
+                *self.0.lock().unwrap() += 1;
+                Ok((vec![entry("pin")], vec![entry("row")]))
+            }
+            async fn substring_candidates(
+                &self,
+                _normalized: &str,
+                _filters: &SearchFilters,
+                _budget: SearchCandidateBudget,
+                _bounded: bool,
+                _cancel: &CancellationToken,
+            ) -> Result<Vec<SearchCandidate>> {
+                Ok(Vec::new())
+            }
+            async fn fulltext_candidates(
+                &self,
+                _normalized: &str,
+                _filters: &SearchFilters,
+                _budget: SearchCandidateBudget,
+                _mode: FtsQueryMode,
+                _cancel: &CancellationToken,
+            ) -> Result<Vec<FtsCandidate>> {
+                Ok(Vec::new())
+            }
+            async fn ngram_candidates(
+                &self,
+                _normalized: &str,
+                _filters: &SearchFilters,
+                _budget: SearchCandidateBudget,
+                _mode: NgramQueryMode,
+                _cancel: &CancellationToken,
+            ) -> Result<Vec<NgramCandidate>> {
+                Ok(Vec::new())
+            }
+        }
+        let provider = Sectioned(Mutex::new(0));
+        let svc = SearchService::new(&provider, &SumRanker);
+        let mut q = SearchQuery::new("", String::new(), 10);
+        q.mode = SearchMode::Recent;
+        q.pinned_section = true;
+        let results = svc.search(q).await.unwrap();
+        assert_eq!(results.len(), 2);
+        assert_eq!(*provider.0.lock().unwrap(), 1);
     }
 
     #[tokio::test]

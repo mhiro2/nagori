@@ -374,6 +374,7 @@ mod tests {
                 recent_order: nagori_core::RecentOrder::ByRecency,
                 limit: 10,
                 filters: SearchFilters::default(),
+                pinned_section: false,
             },
             vec![SearchResult {
                 entry_id: EntryId::new(),

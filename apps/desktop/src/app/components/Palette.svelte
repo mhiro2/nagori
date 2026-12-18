@@ -35,6 +35,7 @@
   } from '../stores/paletteSession.svelte';
   import { pasteFormatPickerState } from '../stores/pasteFormatPicker.svelte';
   import {
+    confirmClickedEntry,
     confirmSelection,
     confirmSelectionWithAlternateFormat,
     copyMultiSelection,
@@ -71,6 +72,7 @@
     canSearchFullHistory,
     cancelPendingQuery,
     loadMoreResults,
+    MAX_RESULT_LIMIT,
     refreshCurrent,
     refreshRecent,
     resultLimitReached,
@@ -80,6 +82,8 @@
     scheduleQuery,
     searchFullHistory,
     searchState,
+    pinnedSectionHeld,
+    togglePinnedSection,
   } from '../stores/searchQuery.svelte';
   import {
     currentSelection,
@@ -294,6 +298,19 @@
   let searchBox: { focus: () => void; focusAndSelect: () => void } | undefined = $state();
   let resultList: { scrollToTop: () => void } | undefined = $state();
 
+  // The header click folds or unfolds the pin section; typing carries on in
+  // the search box rather than on the header button.
+  // Opening from the header starts at the first pin, so the list scrolls up
+  // to the pins just revealed rather than following the history row the
+  // cursor was on (with dozens of pins that row lands far below them).
+  const handleTogglePinned = (): void => {
+    endKeyboardRange();
+    const opening = !searchState.pinnedExpanded;
+    togglePinnedSection();
+    if (opening && searchState.pinnedExpanded) selectFirst();
+    searchBox?.focus();
+  };
+
   const clearSearch = (): void => {
     clearFilters();
     void runQuery('');
@@ -334,6 +351,14 @@
       // A plain click leaves bulk mode and selects its own row. Executing the
       // old selection here would copy entries unrelated to the clicked target.
       clearMultiSelect();
+      return;
+    }
+    // A pointer click (`detail` counts clicks; a key activating the focused
+    // row reports 0) pastes the row it landed on, even while a search for a
+    // newer query is still on its way. Keyboard activation keeps Enter's rule:
+    // act on the typed query's selection once its results land.
+    if (event !== undefined && event.detail > 0 && id !== undefined) {
+      void confirmClickedEntry(id);
       return;
     }
     void confirmSelection();
@@ -861,6 +886,11 @@
           onSearchFullHistory={startFullHistorySearch}
           listboxId={RESULT_LISTBOX_ID}
           compact={showPreviewPane}
+          pinnedCount={searchState.pinned.length}
+          pinnedExpanded={searchState.pinnedExpanded}
+          pinnedCapped={searchState.pinned.length >= MAX_RESULT_LIMIT}
+          pinnedHeld={pinnedSectionHeld()}
+          onTogglePinned={handleTogglePinned}
         />
       {/if}
     {/if}

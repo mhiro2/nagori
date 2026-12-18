@@ -21,6 +21,7 @@ vi.mock('../lib/commands', async () => {
 
 vi.mock('../stores/searchActions', () => ({
   confirmSelection: vi.fn(async () => undefined),
+  confirmClickedEntry: vi.fn(async () => undefined),
   confirmSelectionWithAlternateFormat: vi.fn(async () => undefined),
   copySelection: vi.fn(async () => undefined),
   copyEntryById: vi.fn(async () => undefined),
@@ -71,10 +72,15 @@ vi.mock('../stores/searchQuery.svelte', () => ({
   loadMoreResults: vi.fn(async () => undefined),
   canSearchFullHistory: vi.fn(() => false),
   searchFullHistory: vi.fn(async () => undefined),
+  togglePinnedSection: vi.fn(),
+  pinnedSectionHeld: vi.fn(() => false),
+  MAX_RESULT_LIMIT: 200,
   searchState: {
     query: '',
     appliedQuery: '',
     results: [],
+    pinned: [],
+    pinnedExpanded: false,
     resultLimit: 50,
     selectedIndex: 0,
     loading: false,
@@ -126,6 +132,7 @@ import {
   runSessionEndingAction,
 } from '../stores/paletteSession.svelte';
 import {
+  confirmClickedEntry,
   confirmSelection,
   confirmSelectionWithAlternateFormat,
   copyEntryKeepingPalette,
@@ -151,6 +158,7 @@ import {
   scheduleQuery,
   searchFullHistory,
   searchState,
+  togglePinnedSection,
 } from '../stores/searchQuery.svelte';
 import {
   currentSelection,
@@ -877,6 +885,29 @@ describe('Palette', () => {
   // but a key can still reach the window listener when focus is not inside
   // one (e.g. the focused button disabled itself mid-request). Dispatching on
   // `window` directly models that: none of these may act on the entry behind.
+  it('opens the pin section from its header at the first pin', async () => {
+    searchState.results = [resultRow('h1', 'history')];
+    searchState.pinned = [resultRow('p1', 'pin')];
+    searchState.pinnedExpanded = false;
+    vi.mocked(togglePinnedSection).mockImplementation(() => {
+      searchState.pinnedExpanded = true;
+    });
+    const { getByTestId } = render(Palette);
+    await fireEvent.click(getByTestId('pinned-section-toggle'));
+    expect(togglePinnedSection).toHaveBeenCalledOnce();
+    expect(selectFirst).toHaveBeenCalled();
+    searchState.pinned = [];
+    searchState.pinnedExpanded = false;
+  });
+
+  it('pastes the row a pointer click lands on, by its id', async () => {
+    searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
+    const { getAllByRole } = render(Palette);
+    await fireEvent.click(getAllByRole('option')[1]!, { detail: 1 });
+    expect(confirmClickedEntry).toHaveBeenCalledWith('b');
+    expect(confirmSelection).not.toHaveBeenCalled();
+  });
+
   it('stands its shortcuts down while the clear-history dialog is open', async () => {
     const item = resultRow('r1', 'secret');
     vi.mocked(currentSelection).mockReturnValue(item);
