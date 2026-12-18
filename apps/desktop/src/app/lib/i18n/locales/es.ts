@@ -373,7 +373,11 @@ export const es: Messages = {
     },
   },
   pastePicker: {
-    title: 'Pegar como',
+    pasteTitle: 'Pegar como',
+    copyTitle: 'Copiar como',
+    copyNote: 'El formato elegido se copia al portapapeles. Pégalo tú mismo en la app de destino.',
+    noAlternative: 'No hay otro formato',
+    optionsFailed: 'No se cargaron los formatos',
     keepOriginal: 'Mantener formato original',
     categories: {
       files: 'Archivos',
@@ -687,6 +691,7 @@ export const es: Messages = {
         clear: 'Borrar búsqueda',
         'open-preview': 'Alternar vista previa ampliada',
       },
+      copyAsAction: 'Copiar como…',
       secondaryActions: {
         'repaste-last': 'Volver a pegar el elemento más reciente',
       },

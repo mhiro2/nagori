@@ -518,8 +518,8 @@ async fn copy_text_while_palette_open(
 
 /// List the distinct representations the selected entry can be pasted as,
 /// driving the desktop "paste as <format>" picker. Returns an empty list for
-/// entries with nothing extra to offer (or `Blocked` rows), so the caller can
-/// fall back to the plain alternate-format paste.
+/// entries with nothing extra to offer (or `Blocked` rows); the caller then
+/// tells the user there is no other format rather than pasting.
 #[tauri::command]
 pub async fn list_paste_options(
     state: State<'_, AppState>,

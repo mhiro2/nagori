@@ -132,8 +132,9 @@ compatibility matrix and troubleshooting.
    pointer, or at the pointer itself with **Settings → Appearance → Where the
    palette opens**), type to search, arrow keys to
    navigate, **Enter** to paste the highlighted entry back into the previous
-   window. **Cmd/Ctrl+Shift+Enter** pastes in an alternate format — and opens a
-   picker when the entry can be pasted as more than one (files / image / text).
+   window. **Cmd/Ctrl+Shift+Enter** opens a picker to paste (or, with
+   auto-paste off, copy) the entry as one of its formats (files / image / text)
+   when it has more than one.
    **Right-click** a row for a context menu with the same actions (paste, copy,
    paste as…, pin, *Actions…*, delete) so they are reachable by mouse.
    Pinned entries wait in a folded section above the history: press **↑** on
@@ -244,7 +245,7 @@ OS-downloaded language packs / embedding assets. See
   [`docs/privacy.md`](./docs/privacy.md).
 - Auto-paste back into the previously focused window, with a *paste as…* picker
   (**Cmd/Ctrl+Shift+Enter**) to paste a file as *Files*, *Image*, or
-  *Plain text*.
+  *Plain text* (*copy as…* while auto-paste is off).
 - Quick actions on a selected entry, computed locally with no network calls:
   summarize, format JSON, extract tasks, redact secrets.
 - macOS on-device AI actions (opt-in, off by default): summarize, rewrite,

@@ -373,7 +373,12 @@ export const fr: Messages = {
     },
   },
   pastePicker: {
-    title: 'Coller en tant que',
+    pasteTitle: 'Coller en tant que',
+    copyTitle: 'Copier en tant que',
+    copyNote:
+      'Le format choisi est copié dans le presse-papiers. Collez-le vous-même dans l’app cible.',
+    noAlternative: 'Aucun autre format',
+    optionsFailed: 'Formats indisponibles',
     keepOriginal: 'Conserver le format d’origine',
     categories: {
       files: 'Fichiers',
@@ -687,6 +692,7 @@ export const fr: Messages = {
         clear: 'Effacer la recherche',
         'open-preview': 'Basculer l’aperçu étendu',
       },
+      copyAsAction: 'Copier au format…',
       secondaryActions: {
         'repaste-last': 'Recoller l’élément le plus récent',
       },

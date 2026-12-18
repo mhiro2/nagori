@@ -10,9 +10,10 @@
   import { settingsState } from '../stores/settings.svelte';
 
   const t = $derived(messages());
-  const title = $derived(
-    settingsState.settings?.autoPasteEnabled === false ? t.contextMenu.copyAs : t.pastePicker.title,
-  );
+  // With auto-paste off the choice is only copied, so the picker says so in
+  // its title and spells out the manual paste that follows.
+  const copyOnly = $derived(settingsState.settings?.autoPasteEnabled === false);
+  const title = $derived(copyOnly ? t.pastePicker.copyTitle : t.pastePicker.pasteTitle);
 
   // One row per choice: a leading "keep original" (the default Preserve paste)
   // followed by each pasteable representation in canonical order. `option`
@@ -154,6 +155,9 @@
     onkeydown={onKeydown}
   >
     <p class="title" id="paste-picker-title">{title}</p>
+    {#if copyOnly}
+      <p class="note" data-testid="paste-picker-copy-note">{t.pastePicker.copyNote}</p>
+    {/if}
     {#if targetPreview !== undefined}
       <p class="target" id="paste-picker-target" title={targetPreview}>{targetPreview}</p>
     {/if}
@@ -213,6 +217,13 @@
     font-size: 0.8125rem;
     font-weight: 600;
     color: var(--fg, #f5f5f5);
+  }
+  .note {
+    margin: 0;
+    padding: 0 0.3rem;
+    color: var(--muted, rgba(255, 255, 255, 0.6));
+    font-size: 0.72rem;
+    line-height: 1.35;
   }
   .target {
     margin: 0 0 0.25rem;

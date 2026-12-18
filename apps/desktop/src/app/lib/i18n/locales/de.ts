@@ -375,7 +375,12 @@ export const de: Messages = {
     },
   },
   pastePicker: {
-    title: 'Einfügen als',
+    pasteTitle: 'Einfügen als',
+    copyTitle: 'Kopieren als',
+    copyNote:
+      'Das gewählte Format wird in die Zwischenablage kopiert. Füge es in der Ziel-App selbst ein.',
+    noAlternative: 'Kein anderes Format',
+    optionsFailed: 'Formate nicht ladbar',
     keepOriginal: 'Originalformat behalten',
     categories: {
       files: 'Dateien',
@@ -688,6 +693,7 @@ export const de: Messages = {
         clear: 'Suche löschen',
         'open-preview': 'Erweiterte Vorschau umschalten',
       },
+      copyAsAction: 'Kopieren als …',
       secondaryActions: {
         'repaste-last': 'Letzten Eintrag erneut einfügen',
       },

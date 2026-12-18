@@ -389,8 +389,10 @@
           </button>
         {/if}
       </span>
-    {:else}
-      <span class="actions">
+    {:else if !(compact && errorMessage)}
+      <!-- The compact footer has room for one line only: while a status note
+           shows, the key guide steps aside so the note can be read whole. -->
+      <span class="actions" data-testid="status-actions">
         {#if confirmHint}
           <span class="hint primary-hint" data-testid="status-confirm-hint">
             <kbd>{confirmHint}</kbd>{confirmLabel}

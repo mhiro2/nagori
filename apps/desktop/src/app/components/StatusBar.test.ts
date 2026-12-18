@@ -268,6 +268,19 @@ describe('StatusBar action hints', () => {
     expect(getByTestId('status-open-actions').getAttribute('title')).toBe('Actions');
   });
 
+  it('lets a note take the compact footer whole, then brings the key guide back', async () => {
+    const { getByText, queryByTestId, rerender } = render(StatusBar, {
+      props: { ...props, compact: true, errorMessage: 'No other format' },
+    });
+    expect(getByText('No other format')).toBeTruthy();
+    expect(queryByTestId('status-actions')).toBeNull();
+    await rerender({ ...props, compact: true, errorMessage: undefined });
+    expect(queryByTestId('status-actions')).toBeTruthy();
+    // The wide footer keeps its guide beside a note.
+    await rerender({ ...props, compact: false, errorMessage: 'No other format' });
+    expect(queryByTestId('status-actions')).toBeTruthy();
+  });
+
   it('says why the selection stopped growing at the limit', async () => {
     const { getByTestId, queryByTestId, rerender } = render(StatusBar, {
       props: { ...props, selectedCount: 100 },

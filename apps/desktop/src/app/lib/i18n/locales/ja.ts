@@ -358,7 +358,11 @@ export const ja: Messages = {
     },
   },
   pastePicker: {
-    title: 'ペースト形式',
+    pasteTitle: '形式を選んでペースト',
+    copyTitle: '形式を選んでコピー',
+    copyNote: '選んだ形式をクリップボードにコピーします。貼り付け先で手動でペーストしてください。',
+    noAlternative: '別の形式はありません',
+    optionsFailed: '形式を取得できませんでした',
     keepOriginal: '元の形式のまま',
     categories: {
       files: 'ファイル',
@@ -668,6 +672,7 @@ export const ja: Messages = {
         clear: '検索をクリア',
         'open-preview': 'プレビューを拡大表示',
       },
+      copyAsAction: '形式を選んでコピー',
       secondaryActions: {
         'repaste-last': '直近の項目を再ペースト',
       },

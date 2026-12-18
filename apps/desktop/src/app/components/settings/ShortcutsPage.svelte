@@ -64,7 +64,10 @@
 
 <SettingsSection title={t.settings.hotkeys.paletteHeading}>
   {#each paletteHotkeyActions as action (action)}
-    {@const label = t.settings.hotkeys.paletteActions[action]}
+    {@const label =
+      action === 'paste-as-plain' && !settings.autoPasteEnabled
+        ? t.settings.hotkeys.copyAsAction
+        : t.settings.hotkeys.paletteActions[action]}
     {@const def = defaultPaletteAccelerator(action, capabilities?.platform)}
     <SettingsRow {label}>
       <HotkeyInput

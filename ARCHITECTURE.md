@@ -1568,13 +1568,16 @@ the stored set and returns the distinct pasteable MIMEs (deduped, in
 canonical role/ordinal order) via the shared `model::paste_option` helper,
 and the desktop surfaces them from the alternate-format chord
 (`Cmd/Ctrl+Shift+Enter`) as a small picker, shown only when there is a real
-choice (≥2 distinct formats), otherwise the chord keeps its plain
-alternate-format paste. The result-row right-click menu
-(`EntryContextMenu.svelte`) exposes the same picker through its *Paste as…* row,
-gated the same way (the row appears only for ≥2 formats, via
-`offersPasteFormatChoice`) but **always** opening the picker rather than the
-chord's opposite-format fallback — so it can never try to paste a single-format
-entry (an image, say) as plain text. The picker names the entry it acts on
+choice (≥2 distinct formats). With a single format the chord leaves a status
+note ("no other format to choose") and a failed listing leaves a different one;
+neither pastes in another format, so the palette and the clipboard stay as they
+were and a single-format entry (an image, say) is never pasted as plain text.
+The result-row right-click menu (`EntryContextMenu.svelte`) exposes the same
+picker through its *Paste as…* row, gated the same way (the row appears only
+for ≥2 formats, via `offersPasteFormatChoice`, and the backend listing stays
+the authority). With auto-paste off the menu row, the picker title and the
+shortcut setting read *Copy as…* and the picker notes that the chosen format is
+only copied for a manual paste. The picker names the entry it acts on
 under its title and gives each row a one-line description of what lands in
 the target app (every original format, the files themselves, the picture,
 text only, or formatted text as HTML / RTF), exposed through
@@ -2640,9 +2643,8 @@ not duplicate runtime logic.
   row, re-anchored by id), and *Delete*. The *Paste as…* row appears only when the entry
   has ≥2 distinct pasteable formats (`offersPasteFormatChoice`, derived
   synchronously from the row's `representationSummary` so the menu opens without
-  an IPC) and, unlike the ⇧⌘⏎ chord, **always** opens the representation picker
-  — it never falls back to the chord's opposite-format paste, which would try to
-  paste e.g. an image as plain text and surface a stray status-bar error. The target id(s) are captured when the menu opens (in an
+  an IPC) and opens the same representation picker as the ⇧⌘⏎ chord; neither
+  falls back to pasting another format. The target id(s) are captured when the menu opens (in an
   `entryContextMenu` store) and every item acts on them directly, never on the
   live selection, so a background `refreshCurrent` / `runQuery` landing between
   opening the menu and clicking an item can't redirect the action. Right-clicking

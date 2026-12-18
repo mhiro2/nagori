@@ -4,10 +4,12 @@
 // the selected entry); these helpers keep that mutation in one place.
 
 import type { SearchResultDto } from '../lib/types';
+import { clearFormatNotice } from './formatNotice';
 import { expandPinnedSection, releaseCursorToTop, searchState } from './searchQuery.svelte';
 
 const moveCursor = (index: number): void => {
   releaseCursorToTop();
+  clearFormatNotice();
   searchState.selectedIndex = index;
 };
 

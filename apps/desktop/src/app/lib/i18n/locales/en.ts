@@ -465,7 +465,15 @@ export type Messages = {
   // The "paste as <format>" picker, surfaced from the alternate-format chord
   // when the selected entry offers more than one pasteable representation.
   pastePicker: {
-    title: string;
+    // Title while auto-paste is on / off (the choice is then only copied).
+    pasteTitle: string;
+    copyTitle: string;
+    // Shown under the title while auto-paste is off.
+    copyNote: string;
+    // Status notes from the alternate-format chord: the entry offers a single
+    // format, or listing its formats failed. Neither pastes anything.
+    noAlternative: string;
+    optionsFailed: string;
     // The leading row: re-paste the entry as captured (every publishable
     // format at once), identical to a plain Enter.
     keepOriginal: string;
@@ -770,6 +778,9 @@ export type Messages = {
         clear: string;
         'open-preview': string;
       };
+      // The 'paste-as-plain' chord's label while auto-paste is off: the
+      // chosen format is then only copied.
+      copyAsAction: string;
       secondaryActions: {
         'repaste-last': string;
       };
@@ -1254,7 +1265,11 @@ export const en: Messages = {
     },
   },
   pastePicker: {
-    title: 'Paste as',
+    pasteTitle: 'Paste as',
+    copyTitle: 'Copy as',
+    copyNote: 'The chosen format is copied to the clipboard. Paste it yourself in the target app.',
+    noAlternative: 'No other format',
+    optionsFailed: "Couldn't load formats",
     keepOriginal: 'Keep original format',
     categories: {
       files: 'Files',
@@ -1564,6 +1579,7 @@ export const en: Messages = {
         clear: 'Clear search',
         'open-preview': 'Toggle expanded preview',
       },
+      copyAsAction: 'Copy as…',
       secondaryActions: {
         'repaste-last': 'Repaste latest item',
       },
