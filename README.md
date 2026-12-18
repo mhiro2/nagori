@@ -19,9 +19,8 @@
     <td width="50%">
       <img src="./assets/feature-search.png" alt="Instant partial-match search" /><br/>
       <b>Instant partial-match search</b><br/>
-      Type part of a word and the clip surfaces at once — fast even on huge
-      histories. Japanese / CJK matches kana-insensitively too — search
-      ひらがな and find カタカナ — with single-kanji recall.
+      Type part of a word to highlight matches in the list and preview.
+      Search for なごり to find ナゴリ, or use a single kanji.
     </td>
     <td width="50%">
       <img src="./assets/feature-privacy.gif" alt="Secrets scrubbed before they touch disk" /><br/>
@@ -35,10 +34,10 @@
   </tr>
   <tr>
     <td width="50%">
-      <img src="./assets/feature-recall.png" alt="Built to be scanned" /><br/>
-      <b>Built to be scanned</b><br/>
-      Language badges on code, brand badges on known URLs, and dimensions + a
-      Screenshot hint on images — the clip you want jumps out of the list.
+      <img src="./assets/feature-recall.png" alt="Compact history with pinned clips, code languages, screenshot dimensions and source apps" /><br/>
+      <b>Compact history</b><br/>
+      Scan code languages, domains and screenshot sizes alongside the apps
+      you copied from. Press ↑ on the first row to reveal your pins.
     </td>
     <td width="50%">
       <img src="./assets/feature-ai.gif" alt="On-device AI actions (macOS)" /><br/>
@@ -48,6 +47,18 @@
     </td>
   </tr>
 </table>
+
+### Paste several clips at once
+
+<p align="center">
+  <img src="./assets/feature-combine.gif" alt="Select three tasks, preview them on separate lines, then paste them into a checklist" width="720" />
+</p>
+
+With the search box empty, press <kbd>Shift</kbd> + <kbd>↓</kbd> to extend
+the selection, or use the row checkboxes. Preview the combined text, choose
+a separator and press <kbd>Enter</kbd> to paste it all at once.
+
+<sub>Demos use sample clips, simulated clipboard events and an example AI response.</sub>
 
 > [!TIP]
 > **Power users:** drive all of this from the `nagori` CLI with JSON output —
