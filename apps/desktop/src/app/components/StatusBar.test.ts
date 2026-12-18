@@ -122,6 +122,7 @@ const baseSettings = (overrides: Partial<AppSettings> = {}): AppSettings => ({
   secondaryHotkeys: {},
   paletteRowCount: 8,
   showPreviewPane: true,
+  paletteLayout: 'split',
   showInMenuBar: true,
   clearOnQuit: false,
   confirmClearHistory: true,
@@ -253,6 +254,17 @@ describe('StatusBar action hints', () => {
     await rerender({ ...props, enterOpensUrl: true });
     expect(getByTestId('status-confirm-hint').textContent).toContain('Open');
     expect(getByTestId('status-confirm-hint').textContent).not.toContain('Copy');
+  });
+
+  it('keeps the compact footer to the capture dot, a short count and keys', () => {
+    const { getByRole, getByTestId, container } = render(StatusBar, {
+      props: { ...props, entryCount: 50, compact: true, onOpenActions: vi.fn() },
+    });
+    const capture = getByRole('button', { name: 'Capture on' });
+    expect(capture.textContent?.trim()).toBe('');
+    expect(capture.getAttribute('title')).toBe('Capture on');
+    expect(container.querySelector('.summary')?.textContent?.trim()).toBe('50');
+    expect(getByTestId('status-open-actions').getAttribute('title')).toBe('Actions');
   });
 
   it('says why the selection stopped growing at the limit', async () => {

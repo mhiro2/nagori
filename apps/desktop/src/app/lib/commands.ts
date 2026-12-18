@@ -63,6 +63,12 @@ export const currentPaletteSession = (): Promise<number | null> =>
 export const fitPaletteHeight = (height: number): Promise<void> =>
   invoke('fit_palette_height', { height });
 
+// Size the palette window to `width` logical pixels. `recenter` centres it in
+// its monitor's work area; otherwise it keeps its left edge (moving left only
+// to stay on screen), so a pane opening on the right leaves the list in place.
+export const fitPaletteWidth = (width: number, recenter: boolean): Promise<void> =>
+  invoke('fit_palette_width', { width, recenter });
+
 // The palette clipboard commands name the showing they were sent from
 // (`session`, see `currentShowing`): the backend drops one whose showing is no
 // longer the open one, so a request still on its way when the palette was

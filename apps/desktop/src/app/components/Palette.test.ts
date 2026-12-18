@@ -122,7 +122,13 @@ vi.mock('../stores/view.svelte', () => ({
   viewState: { current: 'palette' as const },
 }));
 
-import { clearHistory, closePalette, fitPaletteHeight, openSettingsWindow } from '../lib/commands';
+import {
+  clearHistory,
+  closePalette,
+  fitPaletteHeight,
+  fitPaletteWidth,
+  openSettingsWindow,
+} from '../lib/commands';
 import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
 import type { EntryPreviewDto, PlatformCapabilities, SearchResultDto } from '../lib/types';
 import { capabilitiesState, quickLookAvailable } from '../stores/capabilities.svelte';
@@ -273,6 +279,16 @@ beforeEach(() => {
 });
 
 afterEach(cleanup);
+
+// Settings for the compact layout, with `open-preview` on a plain key.
+const compactSettings = (): void => {
+  settingsState.settings = {
+    showPreviewPane: true,
+    paletteRowCount: 8,
+    paletteLayout: 'compact',
+    paletteHotkeys: { 'open-preview': 'e' },
+  } as unknown as NonNullable<typeof settingsState.settings>;
+};
 
 describe('Palette', () => {
   it('clears both search and filters from an empty search without pasting', async () => {
@@ -930,6 +946,83 @@ describe('Palette', () => {
     expect(selectFirst).toHaveBeenCalled();
     searchState.pinned = [];
     searchState.pinnedExpanded = false;
+  });
+
+  describe('compact layout', () => {
+    afterEach(() => {
+      vi.mocked(isTauri).mockReturnValue(false);
+    });
+
+    it('shows the list alone and widens to the right for the preview', async () => {
+      vi.mocked(isTauri).mockReturnValue(true);
+      const item = resultRow('r1', 'alpha');
+      vi.mocked(currentSelection).mockReturnValue(item);
+      searchState.results = [item];
+      compactSettings();
+      const { container, getByRole } = render(Palette);
+      await tick();
+      expect(container.querySelector('.preview-pane')).toBeNull();
+      expect(fitPaletteWidth).toHaveBeenLastCalledWith(480, false);
+
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'e' });
+      await tick();
+      expect(container.querySelector('.preview-pane')).toBeTruthy();
+      expect(fitPaletteWidth).toHaveBeenLastCalledWith(800, false);
+
+      // Escape folds the pane before it would close the palette.
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'Escape' });
+      await tick();
+      expect(container.querySelector('.preview-pane')).toBeNull();
+      expect(fitPaletteWidth).toHaveBeenLastCalledWith(480, false);
+      expect(closePalette).not.toHaveBeenCalled();
+    });
+
+    it('opens the combined preview beside the list while rows are selected', async () => {
+      vi.mocked(isTauri).mockReturnValue(true);
+      searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
+      compactSettings();
+      const { container } = render(Palette);
+      toggleMultiSelect('a');
+      await tick();
+      expect(container.querySelector('[data-testid="combined-preview"]')).toBeTruthy();
+      expect(fitPaletteWidth).toHaveBeenLastCalledWith(800, false);
+    });
+
+    it('keeps the pane header button for the full-width preview and focus on close', async () => {
+      vi.mocked(isTauri).mockReturnValue(true);
+      const item = resultRow('r1', 'alpha');
+      vi.mocked(currentSelection).mockReturnValue(item);
+      searchState.results = [item];
+      compactSettings();
+      const { container, getByRole, getByTestId } = render(Palette);
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'e' });
+      await tick();
+      // The pane's own button opens the full-width view, not a pane toggle.
+      await fireEvent.click(getByTestId('preview-expand'));
+      await tick();
+      expect(container.querySelector('.body.preview-only')).toBeTruthy();
+      // Closing the side pane from the footer while it holds focus hands focus on.
+      await fireEvent.click(getByTestId('preview-expand'));
+      await tick();
+      const footer = getByTestId('status-open-preview');
+      footer.focus();
+      await fireEvent.click(footer);
+      await tick();
+      expect(container.querySelector('.preview-pane')).toBeNull();
+      expect(document.activeElement).not.toBe(document.body);
+    });
+
+    it('starts every showing with the list alone, centred', async () => {
+      vi.mocked(isTauri).mockReturnValue(true);
+      searchState.results = [resultRow('a', 'alpha')];
+      compactSettings();
+      const { getByRole } = render(Palette);
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'e' });
+      await tick();
+      window.dispatchEvent(new Event('focus'));
+      await tick();
+      expect(fitPaletteWidth).toHaveBeenLastCalledWith(480, true);
+    });
   });
 
   it('pastes the row a pointer click lands on, by its id', async () => {

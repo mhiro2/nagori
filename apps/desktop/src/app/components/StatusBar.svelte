@@ -49,6 +49,11 @@
     // footer is the mouse path to the entry's whole content.
     onOpenPreview?: (() => void) | undefined;
     previewExpanded?: boolean;
+    // The compact layout's narrow window: the footer stays one line by
+    // showing the live capture state as its dot (paused keeps its words), a
+    // short count, and keys without labels for the secondary actions (their
+    // names stay as tooltips and accessible names).
+    compact?: boolean;
   };
 
   const {
@@ -69,6 +74,7 @@
     onClearSelection,
     onOpenPreview,
     previewExpanded = false,
+    compact = false,
   }: Props = $props();
   const t = $derived(messages());
 
@@ -240,7 +246,7 @@
      action menu will do on the right. Every other shortcut keeps working
      without a hint here; the mouse reaches them through the row, the preview
      header, and the action menu. -->
-<footer class="status">
+<footer class="status" class:compact>
   {#if notice && noticeExpanded}
     <div class="notice-details" id={noticeDetailsId}>
       <p>{notice.hint}</p>
@@ -257,11 +263,13 @@
         class:on={capture}
         class:off={!capture}
         aria-pressed={capture}
+        aria-label={capture ? t.status.captureOn : t.status.capturePaused}
+        title={compact && capture ? t.status.captureOn : undefined}
         disabled={pending}
         onclick={() => void toggleCapture()}
       >
         <span class="dot-icon" aria-hidden="true"></span>
-        {capture ? t.status.captureOn : t.status.capturePaused}
+        {#if !(compact && capture)}{capture ? t.status.captureOn : t.status.capturePaused}{/if}
       </button>
       <span class="divider" aria-hidden="true"></span>
       <span class="summary">
@@ -286,7 +294,11 @@
         {:else if loading}
           <span>{t.palette.searching}</span>
         {:else}
-          <span>{t.status.entryCount(entryCount)}</span>
+          <span title={compact ? t.status.entryCount(entryCount) : undefined}
+            >{compact
+              ? t.status.entryCountShort(entryCount)
+              : t.status.entryCount(entryCount)}</span
+          >
           {#if fullHistory}
             <span class="dot">·</span>
             <span data-testid="status-full-history">{t.status.fullHistorySearch}</span>
@@ -338,9 +350,13 @@
             type="button"
             class="hint-button"
             data-testid="status-clear-selection"
+            aria-label={t.status.clearSelection}
+            title={compact ? t.status.clearSelection : undefined}
             onclick={onClearSelection}
           >
-            {#if shortcut('close')}<kbd>{shortcut('close')}</kbd>{/if}{t.status.clearSelection}
+            {#if shortcut('close')}<kbd>{shortcut('close')}</kbd>{/if}<span class="label"
+              >{t.status.clearSelection}</span
+            >
           </button>
         {/if}
         {#if onCopySelection}
@@ -354,7 +370,9 @@
             disabled={combineBlocked !== undefined}
             onclick={onCopySelection}
           >
-            {#if shortcut('copy')}<kbd>{shortcut('copy')}</kbd>{/if}{t.contextMenu.copy}
+            {#if shortcut('copy')}<kbd>{shortcut('copy')}</kbd>{/if}<span class="label"
+              >{t.contextMenu.copy}</span
+            >
           </button>
         {/if}
         {#if onPasteSelection}
@@ -384,11 +402,13 @@
             class="hint-button"
             data-testid="status-open-preview"
             aria-label={t.settings.hotkeys.paletteActions['open-preview']}
+            title={compact ? t.palette.hints.preview : undefined}
             aria-expanded={previewExpanded}
             onclick={onOpenPreview}
           >
-            {#if shortcut('open-preview')}<kbd>{shortcut('open-preview')}</kbd>{/if}{t.palette.hints
-              .preview}
+            {#if shortcut('open-preview')}<kbd>{shortcut('open-preview')}</kbd>{/if}<span
+              class="label">{t.palette.hints.preview}</span
+            >
           </button>
         {/if}
         {#if onOpenActions}
@@ -397,13 +417,19 @@
             class="hint-button"
             data-testid="status-open-actions"
             aria-label={t.actionMenu.title}
+            title={compact ? t.palette.hints.actions : undefined}
             onclick={onOpenActions}
           >
-            {#if shortcut('open-actions')}<kbd>{shortcut('open-actions')}</kbd>{/if}{t.palette.hints
-              .actions}
+            {#if shortcut('open-actions')}<kbd>{shortcut('open-actions')}</kbd>{/if}<span
+              class="label">{t.palette.hints.actions}</span
+            >
           </button>
         {:else if shortcut('open-actions')}
-          <span class="hint"><kbd>{shortcut('open-actions')}</kbd>{t.palette.hints.actions}</span>
+          <span class="hint" title={compact ? t.palette.hints.actions : undefined}
+            ><kbd>{shortcut('open-actions')}</kbd><span class="label"
+              >{t.palette.hints.actions}</span
+            ></span
+          >
         {/if}
       </span>
     {/if}
@@ -421,6 +447,18 @@
     border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
     color: var(--muted, rgba(255, 255, 255, 0.5));
     font-size: 13px;
+  }
+  /* Compact layout: one line at 480px. The left side gives way first (its
+     summary truncates); secondary action labels give way to their keys. */
+  .status.compact .left {
+    flex-wrap: nowrap;
+  }
+  .status.compact .actions {
+    gap: 0.4rem;
+  }
+  .status.compact .hint-button:not(.primary-hint) .label,
+  .status.compact .hint:not(.primary-hint) .label {
+    display: none;
   }
   .status-row {
     display: flex;

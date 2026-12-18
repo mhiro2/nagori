@@ -1,7 +1,7 @@
 // English is the base locale. The `Messages` interface defines the canonical
 // translation key set; every other dictionary must satisfy it structurally.
 
-import type { CombineBlock, CombineSeparator } from '../../types';
+import type { CombineBlock, CombineSeparator, PaletteLayout } from '../../types';
 
 export type CountFormatter = (count: number) => string;
 
@@ -286,6 +286,8 @@ export type Messages = {
     // Rows currently listed. Worded as "shown" because the palette only knows
     // the page it fetched, not the size of the whole history.
     entryCount: CountFormatter;
+    // The same count in the compact layout's narrow footer.
+    entryCountShort: CountFormatter;
     selectedCount: CountFormatter;
     // Marks results that came from the full-history search.
     fullHistorySearch: string;
@@ -731,6 +733,11 @@ export type Messages = {
       rowCountHelp: string;
       previewPane: string;
       previewPaneHelp: string;
+      // Replaces the help while the compact layout makes the switch moot.
+      previewPaneCompactNote: string;
+      paletteLayout: string;
+      paletteLayoutHelp: string;
+      paletteLayoutOptions: Record<PaletteLayout, string>;
     };
     hotkeys: {
       paletteHeading: string;
@@ -1111,6 +1118,7 @@ export const en: Messages = {
     captureOn: 'Capture on',
     capturePaused: 'Capture paused',
     entryCount: (n) => (n === 1 ? '1 item shown' : `${n.toLocaleString('en')} items shown`),
+    entryCountShort: (n) => n.toLocaleString('en'),
     selectedCount: (n) => (n === 1 ? '1 selected' : `${n.toLocaleString('en')} selected`),
     fullHistorySearch: 'Full-history search',
     combinedCopyHint: 'The copied rows are joined and saved as a new item',
@@ -1504,6 +1512,15 @@ export const en: Messages = {
       rowCountHelp: 'Maximum number of result rows shown before scrolling (3–20).',
       previewPane: 'Show preview pane',
       previewPaneHelp: 'When off, the history list uses the full width.',
+      previewPaneCompactNote:
+        'The compact layout opens the preview on request, so this applies only side by side.',
+      paletteLayout: 'Palette layout',
+      paletteLayoutHelp:
+        'Compact keeps a narrow list and opens the preview to its right only when you ask for it or select several entries.',
+      paletteLayoutOptions: {
+        split: 'Side by side',
+        compact: 'Compact',
+      },
     },
     hotkeys: {
       paletteHeading: 'Palette shortcuts',

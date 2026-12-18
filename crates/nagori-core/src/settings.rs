@@ -465,6 +465,9 @@ pub struct AppSettings {
     /// palette becomes single-column for higher information density.
     #[serde(default = "default_show_preview_pane")]
     pub show_preview_pane: bool,
+    /// How the palette lays out the list and the preview.
+    #[serde(default)]
+    pub palette_layout: PaletteLayout,
     /// Whether the system tray icon is visible — the macOS menu bar
     /// entry, the Windows notification-area icon, or the Linux
     /// `StatusNotifierItem` / app-indicator. When `false` the user
@@ -625,6 +628,18 @@ pub enum RecentOrder {
     #[default]
     ByRecency,
     ByUseCount,
+}
+
+/// How the palette lays out the result list and the preview.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PaletteLayout {
+    /// The list and the preview side by side, always.
+    #[default]
+    Split,
+    /// A narrow list that widens to the right only while the preview is
+    /// asked for or rows are multi-selected, keeping the list where it is.
+    Compact,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1303,6 +1318,7 @@ impl Default for AppSettings {
             secondary_hotkeys: BTreeMap::new(),
             palette_row_count: default_palette_row_count(),
             show_preview_pane: default_show_preview_pane(),
+            palette_layout: PaletteLayout::default(),
             show_in_menu_bar: default_show_in_menu_bar(),
             clear_on_quit: false,
             confirm_clear_history: default_confirm_clear_history(),

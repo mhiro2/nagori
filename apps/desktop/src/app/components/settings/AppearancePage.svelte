@@ -1,7 +1,13 @@
 <script lang="ts">
   import { LOCALE_PREFERENCES } from '../../lib/i18n/index.svelte';
   import type { Messages } from '../../lib/i18n/locales/en';
-  import type { Appearance, AppSettings, LocaleSetting, RecentOrder } from '../../lib/types';
+  import type {
+    Appearance,
+    AppSettings,
+    LocaleSetting,
+    PaletteLayout,
+    RecentOrder,
+  } from '../../lib/types';
   import Icon from '../Icon.svelte';
   import SettingsRow from './SettingsRow.svelte';
   import SettingsSection from './SettingsSection.svelte';
@@ -32,6 +38,7 @@
     locale: `${uid}-locale`,
     rowCount: `${uid}-row-count`,
     previewPane: `${uid}-preview-pane`,
+    paletteLayout: `${uid}-palette-layout`,
     recentOrder: `${uid}-recent-order`,
   };
 
@@ -106,18 +113,43 @@
       />
     {/snippet}
   </SettingsRow>
+  <!-- The compact layout opens its pane on request, so this switch does not
+       apply there; it keeps its value for the side-by-side layout. -->
   <SettingsRow
     label={t.settings.display.previewPane}
-    description={t.settings.display.previewPaneHelp}
+    description={settings.paletteLayout === 'compact'
+      ? t.settings.display.previewPaneCompactNote
+      : t.settings.display.previewPaneHelp}
     controlId={ids.previewPane}
   >
     {#snippet children({ descriptionId })}
       <SettingsToggle
         id={ids.previewPane}
         bind:checked={settings.showPreviewPane}
+        disabled={settings.paletteLayout === 'compact'}
         describedby={descriptionId}
         onchange={() => scheduleSave(0)}
       />
+    {/snippet}
+  </SettingsRow>
+  <SettingsRow
+    label={t.settings.display.paletteLayout}
+    description={t.settings.display.paletteLayoutHelp}
+    controlId={ids.paletteLayout}
+  >
+    {#snippet children({ descriptionId })}
+      <select
+        id={ids.paletteLayout}
+        aria-describedby={descriptionId}
+        bind:value={settings.paletteLayout}
+        onchange={(e) => {
+          settings.paletteLayout = (e.target as HTMLSelectElement).value as PaletteLayout;
+          scheduleSave(0);
+        }}
+      >
+        <option value="split">{t.settings.display.paletteLayoutOptions.split}</option>
+        <option value="compact">{t.settings.display.paletteLayoutOptions.compact}</option>
+      </select>
     {/snippet}
   </SettingsRow>
   <SettingsRow label={t.settings.appearance.recentOrder} controlId={ids.recentOrder}>

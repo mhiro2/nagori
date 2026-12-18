@@ -54,6 +54,7 @@ const baseSettings = (): AppSettings => ({
   secondaryHotkeys: {},
   paletteRowCount: 8,
   showPreviewPane: true,
+  paletteLayout: 'split',
   showInMenuBar: true,
   clearOnQuit: false,
   confirmClearHistory: true,

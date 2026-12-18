@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-fit-palette-width"
+description = "Enables the fit_palette_width command without any pre-configured scope."
+commands.allow = ["fit_palette_width"]
+
+[[permission]]
+identifier = "deny-fit-palette-width"
+description = "Denies the fit_palette_width command without any pre-configured scope."
+commands.deny = ["fit_palette_width"]

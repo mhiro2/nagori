@@ -216,6 +216,7 @@ export const zhHans: Messages = {
     capturePaused: '捕获已暂停',
     entryCount: (n: number): string => `显示 ${n.toLocaleString('zh-Hans')} 项`,
     selectedCount: (n: number): string => `已选 ${n.toLocaleString('zh-Hans')} 项`,
+    entryCountShort: (n) => `${n.toLocaleString('zh-Hans')} 项`,
     fullHistorySearch: '全部历史搜索',
     combinedCopyHint: '复制的内容会合并后保存为新项目',
     clearSelection: '取消选择',
@@ -590,6 +591,13 @@ export const zhHans: Messages = {
       rowCountHelp: '滚动前面板中显示的最大行数（3–20）。',
       previewPane: '显示预览栏',
       previewPaneHelp: '关闭后，历史列表将占满整个宽度。',
+      previewPaneCompactNote: '紧凑模式仅在需要时打开预览，此设置仅适用于并排显示。',
+      paletteLayout: '面板布局',
+      paletteLayoutHelp: '紧凑模式只显示窄列表，仅在打开预览或多选时向右展开。',
+      paletteLayoutOptions: {
+        split: '并排显示',
+        compact: '紧凑',
+      },
     },
     hotkeys: {
       paletteHeading: '面板内快捷键',

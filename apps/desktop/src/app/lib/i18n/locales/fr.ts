@@ -242,6 +242,7 @@ export const fr: Messages = {
     capturePaused: 'Capture en pause',
     entryCount: (n: number): string =>
       n <= 1 ? `${n} élément affiché` : `${n.toLocaleString('fr')} éléments affichés`,
+    entryCountShort: (n) => n.toLocaleString('fr'),
     selectedCount: (n: number): string =>
       n <= 1 ? `${n} sélectionné` : `${n.toLocaleString('fr')} sélectionnés`,
     fullHistorySearch: 'Recherche dans tout l’historique',
@@ -642,6 +643,15 @@ export const fr: Messages = {
       rowCountHelp: 'Nombre maximum de lignes de résultats avant le défilement (3–20).',
       previewPane: 'Afficher le volet d’aperçu',
       previewPaneHelp: 'Désactivé, la liste de l’historique occupe toute la largeur.',
+      previewPaneCompactNote:
+        'La disposition compacte ouvre l’aperçu sur demande ; ce réglage ne s’applique que côte à côte.',
+      paletteLayout: 'Disposition de la palette',
+      paletteLayoutHelp:
+        'Compact garde une liste étroite et n’ouvre l’aperçu à droite que sur demande ou en sélection multiple.',
+      paletteLayoutOptions: {
+        split: 'Côte à côte',
+        compact: 'Compact',
+      },
     },
     hotkeys: {
       paletteHeading: 'Raccourcis de la palette',

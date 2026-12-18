@@ -438,6 +438,10 @@ export type PasteFailureReason =
   | 'clipboardChanged'
   | 'unknown';
 export type RecentOrder = 'by_recency' | 'by_use_count';
+
+// `split`: list and preview side by side. `compact`: a narrow list that
+// widens to the right while the preview is open or rows are multi-selected.
+export type PaletteLayout = 'split' | 'compact';
 export type Appearance = 'light' | 'dark' | 'system';
 export type UpdateChannel = 'stable';
 
@@ -487,6 +491,7 @@ export type AppSettings = {
   secondaryHotkeys: Partial<Record<SecondaryHotkeyAction, string>>;
   paletteRowCount: number;
   showPreviewPane: boolean;
+  paletteLayout: PaletteLayout;
   showInMenuBar: boolean;
   clearOnQuit: boolean;
   confirmClearHistory: boolean;

@@ -258,6 +258,7 @@ pub fn run() {
             commands::window_commands::close_palette,
             commands::window_commands::fit_palette_height,
             commands::window_commands::current_palette_session,
+            commands::window_commands::fit_palette_width,
             commands::paste_commands::paste_entry_from_palette,
             commands::paste_commands::paste_entry_representation_from_palette,
             commands::paste_commands::list_paste_options,
