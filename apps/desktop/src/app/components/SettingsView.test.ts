@@ -692,21 +692,105 @@ describe('SettingsView', () => {
 
   it('requires confirmation before switching to store_full and skips save on cancel', async () => {
     vi.mocked(updateSettings).mockResolvedValue();
-    const { findByRole, getByDisplayValue } = render(SettingsView);
+    const { findByRole, getByDisplayValue, getByTestId } = render(SettingsView);
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
 
     const select = getByDisplayValue('Store redacted (default)') as HTMLSelectElement;
 
+    // The macOS webview answers `window.confirm` with false without showing
+    // anything, so the switch must never depend on it.
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    select.focus();
     await fireEvent.change(select, { target: { value: 'store_full' } });
-    expect(confirmSpy).toHaveBeenCalled();
-    // Cancelled confirm reverts the dropdown to the previous value and
-    // must not reach the backend — declining the confirm is the explicit
-    // "do not store secrets in plaintext" signal.
+    expect(confirmSpy).not.toHaveBeenCalled();
+
+    const dialog = await findByRole('alertdialog', { name: 'Store secrets in plaintext?' });
+    // The dropdown keeps the current value while the dialog is open, and
+    // focus starts on Cancel so a reflexive Enter does not opt in.
+    expect(select.value).toBe('store_redacted');
+    expect(document.activeElement).toBe(getByTestId('store-full-confirm-cancel'));
+
+    await fireEvent.click(getByTestId('store-full-confirm-cancel'));
+    await waitFor(() => {
+      expect(dialog.isConnected).toBe(false);
+    });
+    // Declining is the explicit "do not store secrets in plaintext" signal:
+    // nothing reaches the backend.
     expect(select.value).toBe('store_redacted');
     expect(updateSettings).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(select);
     confirmSpy.mockRestore();
+  });
+
+  it('closes the store_full confirmation on Escape without saving', async () => {
+    vi.mocked(updateSettings).mockResolvedValue();
+    const { findByRole, getByDisplayValue, queryByRole } = render(SettingsView);
+    const privacyTab = await findByRole('tab', { name: 'Privacy' });
+    await fireEvent.click(privacyTab);
+
+    const select = getByDisplayValue('Store redacted (default)') as HTMLSelectElement;
+    await fireEvent.change(select, { target: { value: 'store_full' } });
+    const dialog = await findByRole('alertdialog');
+    await fireEvent.keyDown(dialog, { key: 'Escape' });
+
+    await waitFor(() => {
+      expect(queryByRole('alertdialog')).toBeNull();
+    });
+    expect(select.value).toBe('store_redacted');
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it('keeps Tab cycling between the store_full confirmation buttons', async () => {
+    vi.mocked(updateSettings).mockResolvedValue();
+    const { findByRole, getByDisplayValue, getByTestId } = render(SettingsView);
+    const privacyTab = await findByRole('tab', { name: 'Privacy' });
+    await fireEvent.click(privacyTab);
+
+    const select = getByDisplayValue('Store redacted (default)') as HTMLSelectElement;
+    await fireEvent.change(select, { target: { value: 'store_full' } });
+    await findByRole('alertdialog');
+    const cancel = getByTestId('store-full-confirm-cancel');
+    const accept = getByTestId('store-full-confirm-accept');
+    expect(document.activeElement).toBe(cancel);
+
+    // The dialog moves focus itself on every Tab (the macOS webview skips
+    // buttons on its own Tab), so each press must be cancelled and land on
+    // the next button.
+    const forward = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    cancel.dispatchEvent(forward);
+    expect(forward.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(accept);
+    await fireEvent.keyDown(accept, { key: 'Tab' });
+    expect(document.activeElement).toBe(cancel);
+    await fireEvent.keyDown(cancel, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(accept);
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it('cancels the store_full confirmation when the window is hidden', async () => {
+    vi.mocked(updateSettings).mockResolvedValue();
+    const { findByRole, getByDisplayValue, queryByRole } = render(SettingsView);
+    const privacyTab = await findByRole('tab', { name: 'Privacy' });
+    await fireEvent.click(privacyTab);
+
+    const select = getByDisplayValue('Store redacted (default)') as HTMLSelectElement;
+    await fireEvent.change(select, { target: { value: 'store_full' } });
+    await findByRole('alertdialog');
+
+    // Closing Settings only hides the window; the dialog must not survive
+    // into the next showing.
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      document.dispatchEvent(new Event('visibilitychange'));
+      await waitFor(() => {
+        expect(queryByRole('alertdialog')).toBeNull();
+      });
+    } finally {
+      visibility.mockRestore();
+    }
+    expect(select.value).toBe('store_redacted');
+    expect(updateSettings).not.toHaveBeenCalled();
   });
 
   it('reports the original textarea row when blank lines precede the bad regex', async () => {
@@ -732,24 +816,29 @@ describe('SettingsView', () => {
 
   it('commits the store_full switch when the user accepts the warning', async () => {
     vi.mocked(updateSettings).mockResolvedValue();
-    const { findByRole, getByDisplayValue, queryByRole } = render(SettingsView);
+    const { findByRole, getByDisplayValue, getByTestId, queryByRole } = render(SettingsView);
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
     await fireEvent.click(privacyTab);
 
     const select = getByDisplayValue('Store redacted (default)') as HTMLSelectElement;
 
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     await fireEvent.change(select, { target: { value: 'store_full' } });
-    expect(confirmSpy).toHaveBeenCalled();
+    await findByRole('alertdialog');
+    expect(updateSettings).not.toHaveBeenCalled();
+    await fireEvent.click(getByTestId('store-full-confirm-accept'));
+
+    await waitFor(() => {
+      expect(queryByRole('alertdialog')).toBeNull();
+    });
     await waitFor(() => {
       expect(queryByRole('alert')).toBeTruthy();
     });
+    expect(select.value).toBe('store_full');
     await waitFor(() => {
       expect(updateSettings).toHaveBeenCalled();
     });
     const sent = vi.mocked(updateSettings).mock.calls[0]?.[0];
     expect(sent?.secretHandling).toBe('store_full');
-    confirmSpy.mockRestore();
   });
 
   it('saves the OTP detection toggle from the Privacy tab', async () => {

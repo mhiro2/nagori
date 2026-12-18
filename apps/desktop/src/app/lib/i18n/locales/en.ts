@@ -660,7 +660,12 @@ export type Messages = {
         unknown: string;
       };
       storeFullWarning: string;
-      storeFullConfirm: string;
+      storeFullConfirm: {
+        title: string;
+        body: string;
+        cancel: string;
+        confirm: string;
+      };
       permanentDeleteOnDelete: string;
       permanentDeleteOnDeleteHelp: string;
       purgeDeletedRunning: string;
@@ -1431,8 +1436,12 @@ export const en: Messages = {
       },
       storeFullWarning:
         "Warning: 'Store full' keeps raw API keys, JWTs, and private keys in the local SQLite DB. The DB is not encrypted at rest, so anyone with read access to your home directory (backups, sync clients, malware) can recover the secrets. Prefer 'Store redacted' unless you understand the risk.",
-      storeFullConfirm:
-        'Store secrets in plaintext? The DB is not encrypted; raw secrets will be recoverable from disk and from any backup that includes the data directory.',
+      storeFullConfirm: {
+        title: 'Store secrets in plaintext?',
+        body: 'The DB is not encrypted; raw secrets will be recoverable from disk and from any backup that includes the data directory.',
+        cancel: 'Cancel',
+        confirm: 'Store in plaintext',
+      },
       permanentDeleteOnDelete: 'Delete entries permanently',
       permanentDeleteOnDeleteHelp:
         'When on, deleting an entry erases it from disk immediately. When off, a deleted entry disappears from the list right away but is erased from disk a little later during routine cleanup. Secret entries are always erased immediately.',
