@@ -77,6 +77,8 @@ vi.mock('../stores/searchQuery.svelte', () => ({
   searchFullHistory: vi.fn(async () => undefined),
   togglePinnedSection: vi.fn(),
   pinnedSectionHeld: vi.fn(() => false),
+  showAllPins: vi.fn(() => false),
+  visiblePinnedCount: vi.fn(() => 0),
   MAX_RESULT_LIMIT: 200,
   searchState: {
     query: '',
@@ -84,6 +86,7 @@ vi.mock('../stores/searchQuery.svelte', () => ({
     results: [],
     pinned: [],
     pinnedExpanded: false,
+    pinnedShowAll: false,
     resultLimit: 50,
     selectedIndex: 0,
     loading: false,

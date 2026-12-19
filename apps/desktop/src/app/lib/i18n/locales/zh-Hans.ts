@@ -52,6 +52,7 @@ export const zhHans: Messages = {
       held: '有已选择的固定条目，因此无法折叠。取消选择后即可折叠。',
       capped: (count) =>
         `仅显示前 ${count.toLocaleString('zh-Hans')} 个固定条目。请搜索查找其余条目。`,
+      showAll: (count) => `全部显示（还有 ${count.toLocaleString('zh-Hans')} 个）`,
     },
     resultLimit: {
       showing: (count: number): string => `正在显示前 ${count.toLocaleString('zh-Hans')} 条。`,

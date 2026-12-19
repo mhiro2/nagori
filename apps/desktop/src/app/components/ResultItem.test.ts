@@ -293,8 +293,8 @@ describe('ResultItem', () => {
     expect(container.querySelector('[data-testid="row-swatch"]')).toBeNull();
   });
 
-  it('marks a pinned row beside its text', () => {
-    const { getByTestId } = render(ResultItem, {
+  it('marks a pinned row once, with its pin toggle after the time', () => {
+    const { getByTestId, container } = render(ResultItem, {
       props: {
         item: sample({ pinned: true, label: 'Release steps' }),
         index: 0,
@@ -303,7 +303,13 @@ describe('ResultItem', () => {
         onConfirm: () => {},
       },
     });
-    expect(getByTestId('row-pinned')).toBeTruthy();
+    const mark = getByTestId('row-pinned');
+    expect(mark.classList.contains('pin-toggle')).toBe(true);
+    expect(mark.getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelectorAll('[data-testid="row-pinned"]')).toHaveLength(1);
+    // The pin follows the time column at the end of the row.
+    const time = container.querySelector('.time') as Node;
+    expect(time.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('shows dimensions, size, and a screenshot badge for image rows', () => {

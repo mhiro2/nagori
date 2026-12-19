@@ -45,10 +45,12 @@
     compact?: boolean;
     // Size of the pin section of a sectioned recent listing (0: no section).
     // A header above the list folds and unfolds it; while `pinnedExpanded`,
-    // the first `pinnedCount` items are the pins and a heading separates them
-    // from the history.
+    // the first `pinnedShown` items are pins and a heading separates them from
+    // the history. Pins past `pinnedShown` are listed on request.
     pinnedCount?: number;
     pinnedExpanded?: boolean;
+    pinnedShown?: number;
+    onShowAllPins?: () => void;
     // The section holds as many pins as the backend lists; an open section
     // says so and points to search for the rest.
     pinnedCapped?: boolean;
@@ -80,6 +82,8 @@
     compact = false,
     pinnedCount = 0,
     pinnedExpanded = false,
+    pinnedShown = 0,
+    onShowAllPins,
     pinnedCapped = false,
     pinnedHeld = false,
     onTogglePinned,
@@ -97,7 +101,8 @@
       .join(' ') || undefined,
   );
 
-  const visiblePins = $derived(pinnedExpanded ? pinnedCount : 0);
+  const visiblePins = $derived(pinnedExpanded ? pinnedShown : 0);
+  const hiddenPins = $derived(pinnedExpanded ? pinnedCount - pinnedShown : 0);
   // The page-limit footer counts the history page, not the pins above it.
   const pageCount = $derived(items.length - visiblePins);
 
@@ -123,8 +128,15 @@
   // The palette being shown again starts at the newest entries. Moving the
   // cursor to row 0 only scrolls when the index changes, so a list scrolled
   // away with the cursor already on row 0 is reset here.
+  // The row a reopen selects can sit below the pins, so it is brought back into
+  // view after the jump: with few visible rows the top of the list alone would
+  // leave the row Enter acts on out of sight.
   export const scrollToTop = (): void => {
-    if (listEl) listEl.scrollTop = 0;
+    if (!listEl) return;
+    listEl.scrollTop = 0;
+    listEl.querySelectorAll<HTMLElement>('.result-item')[selectedIndex]?.scrollIntoView({
+      block: 'nearest',
+    });
   };
 
   // Remember what the previous effect run saw so this run can tell *why* it
@@ -204,30 +216,44 @@
     <!-- Outside the listbox, which may only hold options. Arrow-up from the
          first history row opens the section too, so the keyboard never needs
          to reach this button. -->
-    <button
-      type="button"
-      class="section-toggle"
-      data-testid="pinned-section-toggle"
-      aria-expanded={pinnedExpanded}
-      aria-controls={listboxId}
-      aria-describedby={headerDescribedBy}
-      aria-disabled={headerHeld ? 'true' : undefined}
-      class:held={headerHeld}
-      title={headerHeld ? t.palette.pinnedSection.held : undefined}
-      disabled={locked}
-      onclick={onTogglePinned}
-      onfocus={() => (sectionToggleFocused = true)}
-      onblur={(event) => {
-        if (event.relatedTarget !== null) sectionToggleFocused = false;
-      }}
-    >
-      <Icon name="pin" size={13} />
-      <span class="section-title">{t.palette.pinnedSection.title}</span>
-      <span class="section-count">{pinnedCount.toLocaleString()}</span>
-      <span class="section-chevron" class:open={pinnedExpanded}>
-        <Icon name="chevron" size={14} />
-      </span>
-    </button>
+    <div class="section-header">
+      <button
+        type="button"
+        class="section-toggle"
+        data-testid="pinned-section-toggle"
+        aria-expanded={pinnedExpanded}
+        aria-controls={listboxId}
+        aria-describedby={headerDescribedBy}
+        aria-disabled={headerHeld ? 'true' : undefined}
+        class:held={headerHeld}
+        title={headerHeld ? t.palette.pinnedSection.held : undefined}
+        disabled={locked}
+        onclick={onTogglePinned}
+        onfocus={() => (sectionToggleFocused = true)}
+        onblur={(event) => {
+          if (event.relatedTarget !== null) sectionToggleFocused = false;
+        }}
+      >
+        <span class="section-pin"><Icon name="pin" size={17} /></span>
+        <span class="section-title">{t.palette.pinnedSection.title}</span>
+        <span class="section-count">{pinnedCount.toLocaleString()}</span>
+        <span class="section-chevron" class:open={pinnedExpanded}>
+          <Icon name="chevron" size={14} />
+        </span>
+      </button>
+      {#if hiddenPins > 0}
+        <!-- Beside the pin header, so it reads as "the rest of the pins" and
+             not as more history. Arrow-up from the newest history row lists
+             them too. -->
+        <button
+          type="button"
+          class="show-all-pins"
+          data-testid="pinned-show-all"
+          disabled={locked}
+          onclick={onShowAllPins}>{t.palette.pinnedSection.showAll(hiddenPins)}</button
+        >
+      {/if}
+    </div>
     {#if headerHeld}
       <span class="sr-only" id={pinnedHeldNoteId}>{t.palette.pinnedSection.held}</span>
     {/if}
@@ -332,12 +358,18 @@
        the palette without every list hard-coding a height. */
     max-height: calc(var(--palette-row-count, 12) * var(--palette-row-height, 37px));
   }
-  .section-toggle {
+  .section-header {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    width: calc(100% - 12px);
+    gap: 0.25rem;
     margin: 2px 6px 0;
+  }
+  .section-toggle {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
     /* The larger heading text takes its extra line height out of the
        padding, so the header stays the height it was. */
     padding: 0.2rem 0.6rem;
@@ -377,19 +409,28 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .section-toggle :global(svg:first-child) {
+  /* The coloured, filled pin and the count pill stay visible while the
+     section is folded, so the pins read as there even when out of the way. */
+  .section-pin {
+    display: inline-flex;
     color: var(--palette-pin, #d9b778);
+  }
+  .section-pin :global(svg path:first-child) {
+    fill: currentColor;
   }
   .section-title {
     font-weight: 600;
   }
   .section-count {
-    font-size: 0.86rem;
+    padding: 0 0.4rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--palette-pin, #d9b778) 18%, transparent);
+    color: var(--fg);
+    font-size: 0.8rem;
     font-variant-numeric: tabular-nums;
   }
   .section-chevron {
     display: inline-flex;
-    margin-left: auto;
     transform: rotate(180deg);
     transition: transform 120ms ease;
   }
@@ -407,6 +448,25 @@
     color: color-mix(in srgb, var(--muted) 65%, var(--fg));
     font-size: 0.9rem;
     font-weight: 600;
+  }
+  .show-all-pins {
+    flex: none;
+    padding: 0.2rem 0.5rem;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--accent-soft, var(--accent));
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .show-all-pins:hover:not(:disabled) {
+    background: var(--palette-hover, rgba(255, 255, 255, 0.04));
+  }
+  .show-all-pins:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
   .limit-notice {
     display: flex;

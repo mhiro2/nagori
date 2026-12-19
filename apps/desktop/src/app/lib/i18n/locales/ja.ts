@@ -56,6 +56,7 @@ export const ja: Messages = {
       held: '選択中のピンがあるため折りたためません。選択を解除すると折りたためます。',
       capped: (count: number): string =>
         `ピンは最初の ${count.toLocaleString('ja')} 件まで表示しています。ほかのピンは検索してください。`,
+      showAll: (count: number): string => `すべて表示（残り${count.toLocaleString('ja')}件）`,
     },
     resultLimit: {
       showing: (count: number): string => `上位 ${count.toLocaleString('ja')} 件を表示しています。`,

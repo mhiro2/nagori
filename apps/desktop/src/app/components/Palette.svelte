@@ -100,7 +100,9 @@
     searchFullHistory,
     searchState,
     pinnedSectionHeld,
+    showAllPins,
     togglePinnedSection,
+    visiblePinnedCount,
   } from '../stores/searchQuery.svelte';
   import {
     currentSelection,
@@ -363,6 +365,12 @@
     const opening = !searchState.pinnedExpanded;
     togglePinnedSection();
     if (opening && searchState.pinnedExpanded) selectFirst();
+    searchBox?.focus();
+  };
+
+  // The "show all pins" link under the first pins: the cursor stays on its row.
+  const handleShowAllPins = (): void => {
+    showAllPins();
     searchBox?.focus();
   };
 
@@ -1139,6 +1147,8 @@
           compact={showPreviewPane}
           pinnedCount={searchState.pinned.length}
           pinnedExpanded={searchState.pinnedExpanded}
+          pinnedShown={visiblePinnedCount()}
+          onShowAllPins={handleShowAllPins}
           pinnedCapped={searchState.pinned.length >= MAX_RESULT_LIMIT}
           pinnedHeld={pinnedSectionHeld()}
           onTogglePinned={handleTogglePinned}

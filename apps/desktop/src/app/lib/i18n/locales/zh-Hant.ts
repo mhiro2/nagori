@@ -52,6 +52,7 @@ export const zhHant: Messages = {
       held: '有已選取的釘選項目，因此無法收合。取消選取後即可收合。',
       capped: (count) =>
         `僅顯示前 ${count.toLocaleString('zh-Hant')} 個釘選項目。請搜尋以尋找其餘項目。`,
+      showAll: (count) => `全部顯示（還有 ${count.toLocaleString('zh-Hant')} 個）`,
     },
     resultLimit: {
       showing: (count: number): string => `正在顯示前 ${count.toLocaleString('zh-Hant')} 筆。`,
