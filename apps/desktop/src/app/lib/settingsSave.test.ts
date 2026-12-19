@@ -68,18 +68,114 @@ describe('SettingsSaveController', () => {
     expect(h.updateSettings).not.toHaveBeenCalled();
   });
 
-  it('commits a changed snapshot and round-trips through saved back to idle', async () => {
+  it('commits a changed snapshot without flashing a status for a quick save', async () => {
     vi.useFakeTimers();
     const h = makeController();
     h.setLive('edit');
     await h.controller.commitSave();
     expect(h.updateSettings).toHaveBeenCalledTimes(1);
     expect(h.updateSettings.mock.calls[0]?.[0]).toEqual(snap('edit'));
-    expect(h.controller.saveStatus).toBe('saved');
-    expect(h.controller.persistedJson).toBe(json('edit'));
-    // The "Saved" pill collapses after the hold.
-    await vi.advanceTimersByTimeAsync(1500);
     expect(h.controller.saveStatus).toBe('idle');
+    expect(h.controller.persistedJson).toBe(json('edit'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.controller.saveStatus).toBe('idle');
+  });
+
+  it('says "saving" only once a save runs long, and clears it when it lands', async () => {
+    vi.useFakeTimers();
+    let resolveSave: (() => void) | undefined;
+    const h = makeController();
+    h.updateSettings.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    h.setLive('edit');
+    void h.controller.commitSave();
+    await vi.advanceTimersByTimeAsync(599);
+    expect(h.controller.saveStatus).toBe('idle');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.controller.saveStatus).toBe('saving');
+    resolveSave?.();
+    await settle();
+    expect(h.controller.saveStatus).toBe('idle');
+  });
+
+  it('keeps a failure on screen through a slow retry until a save succeeds', async () => {
+    vi.useFakeTimers();
+    let resolveRetry: (() => void) | undefined;
+    const h = makeController();
+    h.updateSettings.mockRejectedValueOnce(new Error('disk full'));
+    h.setLive('edit');
+    await h.controller.commitSave();
+    expect(h.controller.saveStatus).toBe('error');
+    expect(h.controller.saveError).toContain('disk full');
+
+    h.updateSettings.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveRetry = resolve;
+        }),
+    );
+    h.setLive('edit-2');
+    void h.controller.commitSave();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.controller.saveStatus).toBe('error');
+    resolveRetry?.();
+    await settle();
+    expect(h.controller.saveStatus).toBe('idle');
+    expect(h.controller.saveError).toBeUndefined();
+  });
+
+  it('clears a slow-save notice when the queued follow-up has nothing new to send', async () => {
+    vi.useFakeTimers();
+    let resolveFirst: (() => void) | undefined;
+    const h = makeController();
+    h.updateSettings.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveFirst = resolve;
+        }),
+    );
+    h.setLive('edit');
+    void h.controller.commitSave();
+    await vi.advanceTimersByTimeAsync(700);
+    expect(h.controller.saveStatus).toBe('saving');
+    // An edit made and undone while the save runs queues a follow-up that
+    // ends up identical to what was sent.
+    h.setLive('other');
+    void h.controller.commitSave();
+    h.setLive('edit');
+    resolveFirst?.();
+    await settle();
+    expect(h.updateSettings).toHaveBeenCalledTimes(1);
+    expect(h.controller.saveStatus).toBe('idle');
+  });
+
+  it('clears a failure as soon as a save lands, even with a follow-up queued', async () => {
+    vi.useFakeTimers();
+    let resolveRetry: (() => void) | undefined;
+    const h = makeController();
+    h.updateSettings.mockRejectedValueOnce(new Error('disk full'));
+    h.setLive('edit');
+    await h.controller.commitSave();
+    expect(h.controller.saveStatus).toBe('error');
+
+    h.updateSettings.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveRetry = resolve;
+        }),
+    );
+    void h.controller.commitSave();
+    h.setLive('other');
+    void h.controller.commitSave();
+    h.setLive('edit');
+    resolveRetry?.();
+    await settle();
+    expect(h.controller.saveStatus).toBe('idle');
+    expect(h.controller.saveError).toBeUndefined();
   });
 
   it('coalesces a burst of debounced schedules into one IPC', async () => {

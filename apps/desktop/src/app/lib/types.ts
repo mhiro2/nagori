@@ -474,8 +474,6 @@ export type AppSettings = {
   globalHotkey: string;
   historyRetentionCount: number;
   historyRetentionDays: number | null;
-  maxEntrySizeBytes: number;
-  maxImageEntrySizeBytes: number;
   captureKinds: ContentKind[];
   maxTotalBytes: number | null;
   captureEnabled: boolean;

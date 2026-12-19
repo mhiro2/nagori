@@ -380,8 +380,7 @@ export const zhHant: Messages = {
     backToPalette: '返回面板',
     loading: '載入中…',
     statusSaving: '儲存中…',
-    statusSaved: '已儲存',
-    statusError: '儲存失敗：{error}',
+    statusError: '變更未儲存（{error}）',
     tauriRequired: '儲存設定需要 Tauri 執行階段。',
     moreInfo: '了解詳情',
     unitMib: 'MiB',
@@ -411,7 +410,7 @@ export const zhHant: Messages = {
       openPaletteSection: '開啟面板',
     },
     advanced: {
-      limitsSection: '單項大小與貼上',
+      pasteSection: '貼上',
     },
     ai: {
       enabled: '啟用 AI 動作',
@@ -471,10 +470,6 @@ export const zhHant: Messages = {
       maxTotalBytes: '總儲存上限',
       maxTotalBytesPlaceholder: '0 = 不限',
       maxTotalBytesHelp: '釘選的項目不計入此上限，也不會因此被刪除。',
-      maxBytes: '單項最大大小',
-      maxImageBytes: '單張圖片最大大小',
-      maxImageBytesHelp:
-        '圖片與文字上限分開保存，因此較大的截圖也會被記錄。數值越大，擷取時佔用的記憶體越多。',
       pasteDelayMs: '貼上延遲（ms）',
     },
     privacy: {

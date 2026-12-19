@@ -417,8 +417,7 @@ export const fr: Messages = {
     backToPalette: 'Retour à la palette',
     loading: 'Chargement…',
     statusSaving: 'Enregistrement…',
-    statusSaved: 'Enregistré',
-    statusError: 'Échec de l’enregistrement : {error}',
+    statusError: 'Modifications non enregistrées ({error})',
     tauriRequired: 'L’enregistrement des paramètres nécessite le runtime Tauri.',
     moreInfo: 'En savoir plus',
     unitMib: 'MiB',
@@ -449,7 +448,7 @@ export const fr: Messages = {
       openPaletteSection: 'Ouvrir la palette',
     },
     advanced: {
-      limitsSection: 'Taille des éléments et collage',
+      pasteSection: 'Collage',
     },
     ai: {
       enabled: 'Activer les actions IA',
@@ -511,10 +510,6 @@ export const fr: Messages = {
       maxTotalBytesPlaceholder: '0 = illimité',
       maxTotalBytesHelp:
         'Les entrées épinglées ne comptent pas dans cette limite et ne sont jamais supprimées par elle.',
-      maxBytes: 'Taille maximale par élément',
-      maxImageBytes: 'Taille maximale par image',
-      maxImageBytesHelp:
-        "Les images sont conservées séparément de la limite de texte, donc les grandes captures d'écran sont enregistrées. Des valeurs plus élevées utilisent plus de mémoire lors de la capture.",
       pasteDelayMs: 'Délai de collage (ms)',
     },
     privacy: {

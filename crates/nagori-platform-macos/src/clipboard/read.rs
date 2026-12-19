@@ -298,7 +298,7 @@ fn capture_attempt(
     // the obvious oversize cases; reps that pass it can still grow
     // past `max_bytes` once decoded to UTF-8, and the aggregate
     // of multiple reps is not bounded here at all. The capture
-    // loop's post-load `payload_bytes > max_entry_size_bytes`
+    // loop's post-load per-kind entry-size check
     // check is the authoritative limit — the first pass just spares
     // us the worst allocations.
     //

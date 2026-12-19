@@ -239,8 +239,8 @@ ClipboardReader.current_sequence_with_max()
                                             every validated rep)
   → kind guard  (settings.capture_kinds)
   → primary-size guard (per content kind:
-                        settings.max_image_entry_size_bytes for images,
-                        settings.max_entry_size_bytes otherwise)
+                        MAX_IMAGE_ENTRY_SIZE_BYTES for images,
+                        MAX_ENTRY_SIZE_BYTES otherwise)
   → SensitivityClassifier.classify()       (built-in detectors +
                                             app_denylist + user regexes)
         ├─ Blocked → audit + drop
@@ -259,9 +259,9 @@ ClipboardReader.current_sequence_with_max()
                                              to mirror content_hash)
   → trim_alternatives_to_budget             (enforce per-kind budgets over
                                              the full rep set — image reps
-                                             against max_image_entry_size_bytes,
+                                             against MAX_IMAGE_ENTRY_SIZE_BYTES,
                                              text/rich/file reps against
-                                             max_entry_size_bytes; recompute
+                                             MAX_ENTRY_SIZE_BYTES; recompute
                                              representation_set_hash)
   → search-cache invalidate (pre)
   → EntryRepository.insert()               (single SQLite tx writes
@@ -403,13 +403,11 @@ Notes (`crates/nagori-daemon/src/capture_loop.rs`,
   baseline read goes through `current_snapshot_with_max` instead of the
   unbounded `current_snapshot`, so a huge pre-launch text/image is bounded
   (and the internal decoded-pixel cap applies) rather than fully
-  materialised just to seed the dedup state. It is bounded by the internal
-  hard limits per content kind (`MAX_ENTRY_SIZE_BYTES` for text,
-  `MAX_IMAGE_ENTRY_SIZE_BYTES` for images), not the live settings: since each
-  setting can never exceed its hard limit, any clip that could ever become
-  capturable — even after the user later raises a setting — is within this
-  read and gets its dedup hash anchored, so a post-raise wake-resync still
-  recognises it. A clip over the hard limit can never be
+  materialised just to seed the dedup state. It is bounded by the same fixed
+  per-kind ceilings every capture reads against (`MAX_ENTRY_SIZE_BYTES` for
+  text, `MAX_IMAGE_ENTRY_SIZE_BYTES` for images), so any clip that could be
+  captured is within this read and gets its dedup hash anchored, and a
+  wake-resync still recognises it. A clip over the ceiling can never be
   captured under any setting, so it anchors only the sequence and is
   skipped. A pre-launch clip carrying an owner exclusion marker is handled
   the same way: the baseline read surfaces `Excluded`, anchors only the
@@ -541,8 +539,8 @@ canonical `mime_type`, an `ordinal`, and a typed `data` (`InlineText`,
 `DatabaseBlob`, or `FilePaths`). The capture pipeline runs
 `ClipboardEntry::trim_alternatives_to_budget` so each content kind's
 representations fit its own budget — image reps against
-`max_image_entry_size_bytes`, text/rich/file reps against
-`max_entry_size_bytes` — over the full set; the primary is preserved even
+`MAX_IMAGE_ENTRY_SIZE_BYTES`, text/rich/file reps against
+`MAX_ENTRY_SIZE_BYTES` — over the full set; the primary is preserved even
 if oversized — that case is rejected upstream by the `payload_bytes` guard
 before classification.
 
@@ -1737,8 +1735,8 @@ bodies, in the order the palette sends them and with its `CombineSeparator`,
 into one clip through `NagoriRuntime::copy_entries_combined`, which admits the
 selection *before* it reads anything: duplicate ids are collapsed, the
 de-duplicated count is capped at `MAX_COMBINED_COPY_ENTRIES` (100), and each
-body is appended to a single buffer with a `checked_add` against the configured
-`max_entry_size_bytes`. The joined text is classified before the write and
+body is appended to a single buffer with a `checked_add` against
+`MAX_ENTRY_SIZE_BYTES`. The joined text is classified before the write and
 stored only after it lands, so a copy or paste dropped by the publish check
 (the palette dismissed meanwhile) leaves no history row. An over-limit
 selection leaves both the database and the clipboard untouched, and peak memory is one buffer plus one entry rather than
@@ -2617,9 +2615,7 @@ not duplicate runtime logic.
   so a plain paste always uses the stored text and braces in ordinary code
   are never interpreted. An empty field blocks filling (a lone space or line
   break counts as a value, since values are inserted literally), and a result over
-  `max_entry_size_bytes` is refused (read from the settings store, or fetched
-  when the window has not loaded it; a failed read fails the action instead
-  of guessing a limit). The filled text opens in the editor as
+  the text-entry ceiling (`MAX_ENTRY_SIZE_BYTES`) is refused. The filled text opens in the editor as
   a one-off output: *Paste* / *Copy* go through the palette's own clipboard
   path (so the write is not captured back into the history, except on
   Wayland, whose adapter does not recognise its own writes yet), while
@@ -3019,8 +3015,8 @@ A re-assessment of `Secret` / `Blocked` refuses the entry: a tombstone in
 `semantic_exclusions` (keyed by `content_hash`, like the vectors) drops any
 leftover vector and keeps the row out of the pending backlog until its content
 or the policy changes. Policy edits themselves are tracked by a fingerprint
-(`AppSettings::semantic_policy_hash` over the denylists, OTP detection, and the
-entry-size ceiling) stored in `semantic_index_meta.policy_hash`: a mismatch is
+(`AppSettings::semantic_policy_hash` over the denylists and OTP detection)
+stored in `semantic_index_meta.policy_hash`: a mismatch is
 a privacy migration, so the worker purges the stored vectors *before* the
 enabled / availability / battery guards — even with the index toggled off or no
 embedder on the host — and rebuilds under the new policy once indexing is
@@ -3639,7 +3635,7 @@ under 80 ms for 100k text entries on a developer machine.
   against a payload like an HTML body mislabelled as `image/png`.
   Rejections are logged with declared MIME, detected MIME, and byte
   count; raw bytes are never written to the log.
-- **Decoded-image pixel cap** — `max_entry_size_bytes` only inspects
+- **Decoded-image pixel cap** — the entry-size ceilings only inspect
   encoded bytes, but `image::decode().to_rgba8()` materialises the
   full `width × height × 4` buffer. A few-KB PNG advertising
   65535×65535 would allocate ~16 GB before any byte budget fires.
@@ -3661,14 +3657,15 @@ under 80 ms for 100k text entries on a developer machine.
   an attacker-controlled canvas. The cap is intentionally not
   user-tunable.
 - **Separate image entry-size budget** — clipboard entries are sized by
-  two independent budgets, threaded through the platform reader and the
-  capture loop as a `ReadBudget { text_bytes, image_bytes }`. Text-shaped
-  payloads (plain / HTML / RTF / file lists) answer to
-  `max_entry_size_bytes`, whose ceiling (`MAX_ENTRY_SIZE_BYTES`, ~768 KiB)
-  is tied to the `MAX_IPC_BYTES` line cap because text crosses the IPC
-  boundary inline as `EntryDto.text`. Image payloads answer to the larger
-  `max_image_entry_size_bytes` (default 16 MiB, hard ceiling
-  `MAX_IMAGE_ENTRY_SIZE_BYTES` = 64 MiB) because image bytes never ride the
+  two independent, fixed budgets (`CAPTURE_READ_BUDGET`), threaded through
+  the platform reader and the capture loop as a
+  `ReadBudget { text_bytes, image_bytes }`. They are not user settings:
+  users bound the history as a whole (count, age, total bytes) instead.
+  Text-shaped payloads (plain / HTML / RTF / file lists) answer to
+  `MAX_ENTRY_SIZE_BYTES` (~768 KiB), which is tied to the `MAX_IPC_BYTES`
+  line cap because text crosses the IPC boundary inline as `EntryDto.text`.
+  Image payloads answer to the larger `MAX_IMAGE_ENTRY_SIZE_BYTES`
+  (16 MiB) because image bytes never ride the
   IPC line: the desktop streams them through the `nagori-image://` custom
   scheme, copy-back reads the SQLite BLOB in-process, and the image
   `EntryDto` carries only a `representation_summary` (mime + byte_count).
@@ -3679,10 +3676,10 @@ under 80 ms for 100k text entries on a developer machine.
   independently, so a high image budget cannot turn into an OOM. The macOS
   and Windows adapters apply the matching budget per representation at the
   raw-read probe; the Linux/Wayland adapter gates each streamed
-  representation against its kind's budget while reading. Raising the image
-  budget toward its 64 MiB ceiling is a high-memory expert choice (raw
-  TIFF/DIB, decoded RGBA, and re-encoded PNG can briefly coexist).
-- **Transport-size ceiling on text** — `max_entry_size_bytes` bounds an
+  representation against its kind's budget while reading. The image budget
+  stays at 16 MiB because raw TIFF/DIB, decoded RGBA, and re-encoded PNG can
+  briefly coexist for one clip.
+- **Transport-size ceiling on text** — `MAX_ENTRY_SIZE_BYTES` bounds an
   entry's *raw* bytes, but the IPC line carries the JSON-escaped form and
   escaping is not length-preserving: one control byte becomes the six-byte
   `\u0000` sequence, so ~200 KB of control characters passes a 768 KiB raw
@@ -3713,7 +3710,7 @@ under 80 ms for 100k text entries on a developer machine.
   only way a persisted blob (or a client's full-blob `UpdateSettings`)
   becomes an `AppSettings`. It requires every key in `REQUIRED_PRIVACY_KEYS`
   (the two denylists, `capture_kinds`, `capture_enabled`,
-  `capture_initial_clipboard_on_launch`, `cli_ipc_enabled`, both size budgets,
+  `capture_initial_clipboard_on_launch`, `cli_ipc_enabled`,
   `secret_handling`, `block_sensitive_captures`, and the
   retention controls `history_retention_count` / `history_retention_days` /
   `max_total_bytes` / `clear_on_quit` / `permanent_delete_on_delete`, plus

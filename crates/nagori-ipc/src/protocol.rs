@@ -327,7 +327,7 @@ const fn default_auto_update_check_report() -> bool {
 /// lost a clip even though it tried to land one, while policy /
 /// oversized drops mean the loop saw the clip but refused it. The UI
 /// uses the category to render a tailored hint (re-grant Accessibility,
-/// raise `max_entry_size_bytes`, loosen `regex_denylist`, check disk
+/// loosen `regex_denylist`, check disk
 /// space, …) instead of a generic "degraded".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -354,10 +354,10 @@ pub enum CaptureEventCategory {
     /// the loop did its job. Surfaced so the UI can explain "we saw
     /// the clip but it matched your denylist".
     Policy,
-    /// Payload exceeded `max_entry_size_bytes` (either at pre-read or
+    /// Payload exceeded the fixed entry-size ceiling (either at pre-read or
     /// after the body landed). Not an error; the loop deliberately
-    /// dropped the clip. Surfaced so the UI can suggest raising the
-    /// limit when the user expected the clip to land.
+    /// dropped the clip. Surfaced so the UI can say why a clip the user
+    /// expected did not land.
     OversizedDrop,
 }
 

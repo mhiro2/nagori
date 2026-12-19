@@ -956,8 +956,6 @@
     switch (save.saveStatus) {
       case 'saving':
         return t.settings.statusSaving;
-      case 'saved':
-        return t.settings.statusSaved;
       case 'error':
         return t.settings.statusError.replace('{error}', save.saveError ?? '');
       case 'idle':
@@ -1436,9 +1434,6 @@
     font-size: 0.8571rem;
     color: var(--muted);
     text-align: right;
-  }
-  .save-status[data-status='saved'] {
-    color: var(--success);
   }
   .save-status[data-status='error'] {
     color: var(--danger);

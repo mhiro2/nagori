@@ -419,8 +419,7 @@ export const de: Messages = {
     backToPalette: 'Zurück zur Palette',
     loading: 'Wird geladen …',
     statusSaving: 'Wird gespeichert …',
-    statusSaved: 'Gespeichert',
-    statusError: 'Speichern fehlgeschlagen: {error}',
+    statusError: 'Änderungen nicht gespeichert ({error})',
     tauriRequired: 'Zum Speichern der Einstellungen wird die Tauri-Laufzeit benötigt.',
     moreInfo: 'Mehr erfahren',
     unitMib: 'MiB',
@@ -451,7 +450,7 @@ export const de: Messages = {
       openPaletteSection: 'Palette öffnen',
     },
     advanced: {
-      limitsSection: 'Elementgröße und Einfügen',
+      pasteSection: 'Einfügen',
     },
     ai: {
       enabled: 'KI-Aktionen aktivieren',
@@ -513,10 +512,6 @@ export const de: Messages = {
       maxTotalBytesPlaceholder: '0 = unbegrenzt',
       maxTotalBytesHelp:
         'Angeheftete Einträge zählen nicht zu diesem Limit und werden dadurch nie entfernt.',
-      maxBytes: 'Maximale Größe pro Element',
-      maxImageBytes: 'Maximale Größe pro Bild',
-      maxImageBytesHelp:
-        'Bilder werden getrennt vom Textlimit gespeichert, sodass auch große Screenshots erfasst werden. Höhere Werte benötigen beim Erfassen mehr Speicher.',
       pasteDelayMs: 'Einfügeverzögerung (ms)',
     },
     privacy: {

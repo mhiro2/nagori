@@ -210,7 +210,7 @@ impl StartupHealth {
 /// failure mode this struct exists to surface: a capture loop that has
 /// entered polling but is silently dropping every clip — either because the
 /// adapter keeps erroring (revoked permissions, wedged `AppKit`) or
-/// because the user's `max_entry_size_bytes` / `regex_denylist` /
+/// because the user's `regex_denylist` /
 /// `secret_handling=block` settings reject every observed sequence.
 /// Without a category, `nagori doctor` and the desktop tray can't
 /// distinguish "we lost visibility" from "we're filtering on purpose",

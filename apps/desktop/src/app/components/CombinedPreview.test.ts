@@ -95,7 +95,7 @@ describe('CombinedPreview', () => {
   it('asks again once the settings change', async () => {
     vi.mocked(previewEntriesCombined).mockResolvedValue(answer({ overLimit: true }));
     await refreshCombinedPreview(['a', 'b']);
-    settingsState.settings = { revision: 2, maxEntrySizeBytes: 10_000_000 } as AppSettings;
+    settingsState.settings = { revision: 2 } as AppSettings;
     vi.mocked(previewEntriesCombined).mockResolvedValue(answer({ overLimit: false }));
     await refreshCombinedPreview(['a', 'b']);
     expect(previewEntriesCombined).toHaveBeenCalledTimes(2);

@@ -501,7 +501,7 @@ impl From<SecretHandlingDto> for SecretHandling {
 
 /// Wire shape of [`AppSettings`] for the desktop commands.
 ///
-/// The fields backing a privacy decision (both size budgets, `capture_kinds`,
+/// The fields backing a privacy decision (`capture_kinds`,
 /// `capture_enabled`, `capture_initial_clipboard_on_launch`, `cli_ipc_enabled`,
 /// the two denylists, `secret_handling`, `block_sensitive_captures`,
 /// `otp_detection`, the retention budgets, `clear_on_quit`,
@@ -521,8 +521,6 @@ pub struct AppSettingsDto {
     pub global_hotkey: String,
     pub history_retention_count: usize,
     pub history_retention_days: Option<u32>,
-    pub max_entry_size_bytes: usize,
-    pub max_image_entry_size_bytes: usize,
     pub capture_kinds: Vec<ContentKindDto>,
     pub max_total_bytes: Option<u64>,
     pub capture_enabled: bool,
@@ -637,8 +635,6 @@ impl From<AppSettings> for AppSettingsDto {
             global_hotkey: value.global_hotkey,
             history_retention_count: value.history_retention_count,
             history_retention_days: value.history_retention_days,
-            max_entry_size_bytes: value.max_entry_size_bytes,
-            max_image_entry_size_bytes: value.max_image_entry_size_bytes,
             capture_kinds: value.capture_kinds.into_iter().map(Into::into).collect(),
             max_total_bytes: value.max_total_bytes,
             capture_enabled: value.capture_enabled,
@@ -686,8 +682,6 @@ impl From<AppSettingsDto> for AppSettings {
             global_hotkey: value.global_hotkey,
             history_retention_count: value.history_retention_count,
             history_retention_days: value.history_retention_days,
-            max_entry_size_bytes: value.max_entry_size_bytes,
-            max_image_entry_size_bytes: value.max_image_entry_size_bytes,
             capture_kinds: value.capture_kinds.into_iter().map(Into::into).collect(),
             max_total_bytes: value.max_total_bytes,
             capture_enabled: value.capture_enabled,
@@ -750,8 +744,6 @@ mod tests {
             global_hotkey: "Cmd+Shift+V".to_owned(),
             history_retention_count: 1234,
             history_retention_days: Some(7),
-            max_entry_size_bytes: 256 * 1024,
-            max_image_entry_size_bytes: 32 * 1024 * 1024,
             capture_kinds: [ContentKind::Text, ContentKind::Image]
                 .into_iter()
                 .collect(),
@@ -869,8 +861,6 @@ mod tests {
         let wire = serde_json::to_value(AppSettingsDto::from(non_default_settings()))
             .expect("serialize settings dto");
         for key in [
-            "maxEntrySizeBytes",
-            "maxImageEntrySizeBytes",
             "captureKinds",
             "captureEnabled",
             "captureInitialClipboardOnLaunch",

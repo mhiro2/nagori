@@ -6,7 +6,6 @@
     copyTextFromPalette,
     getAiAvailability,
     getEditableEntryText,
-    getSettings,
     getEntryLabel,
     pasteTextFromPalette,
     recognizeImageText,
@@ -18,6 +17,7 @@
   } from '../lib/commands';
   import { describeError, isCancelledError } from '../lib/errors';
   import { messages } from '../lib/i18n/index.svelte';
+  import { MAX_TEXT_ENTRY_SIZE_BYTES } from '../lib/limits';
   import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
   import {
     MAX_TEMPLATE_FIELDS,
@@ -625,7 +625,8 @@
     resetResultFeedback();
     leaveEditAndNaming();
     try {
-      const [text, limit] = await Promise.all([getEditableEntryText(entryId), entrySizeLimit()]);
+      const text = await getEditableEntryText(entryId);
+      const limit = MAX_TEXT_ENTRY_SIZE_BYTES;
       if (token !== runToken) return;
       const fields = templateFieldNames(text);
       if (fields.length === 0) {
@@ -643,11 +644,6 @@
     }
   };
 
-  // The user's entry size limit. Read from the settings store, or fetched when
-  // this window has not loaded it yet — never a guessed default, which could
-  // be larger than what the user chose. A failed fetch fails the action.
-  const entrySizeLimit = async (): Promise<number> =>
-    settingsState.settings?.maxEntrySizeBytes ?? (await getSettings()).maxEntrySizeBytes;
   // The filled text stays within the entry size limit through later edits
   // too, so the editor cannot grow it past what the form would refuse.
   const filledOutputTooLarge = (text: string): boolean =>

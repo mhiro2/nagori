@@ -416,8 +416,7 @@ export const es: Messages = {
     backToPalette: 'Volver a la paleta',
     loading: 'Cargando…',
     statusSaving: 'Guardando…',
-    statusSaved: 'Guardado',
-    statusError: 'Error al guardar: {error}',
+    statusError: 'Cambios sin guardar ({error})',
     tauriRequired: 'Guardar los ajustes requiere el runtime de Tauri.',
     moreInfo: 'Más información',
     unitMib: 'MiB',
@@ -448,7 +447,7 @@ export const es: Messages = {
       openPaletteSection: 'Abrir la paleta',
     },
     advanced: {
-      limitsSection: 'Tamaño de los elementos y pegado',
+      pasteSection: 'Pegado',
     },
     ai: {
       enabled: 'Habilitar acciones de IA',
@@ -510,10 +509,6 @@ export const es: Messages = {
       maxTotalBytesPlaceholder: '0 = ilimitado',
       maxTotalBytesHelp:
         'Las entradas fijadas no cuentan para este límite y nunca se eliminan por él.',
-      maxBytes: 'Tamaño máximo por elemento',
-      maxImageBytes: 'Tamaño máximo por imagen',
-      maxImageBytesHelp:
-        'Las imágenes se guardan aparte del límite de texto, por lo que también se registran las capturas grandes. Los valores más altos usan más memoria al capturar.',
       pasteDelayMs: 'Retardo de pegado (ms)',
     },
     privacy: {

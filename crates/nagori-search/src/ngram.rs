@@ -5,8 +5,8 @@
 /// Hard cap on how many leading non-whitespace characters a single document
 /// contributes to the ngram index.
 ///
-/// Each entry's stored text can be up to `max_entry_size_bytes` (default
-/// 512KB), and a 2/3-gram index over the full body would emit ~2N rows per
+/// Each entry's stored text can be up to `MAX_ENTRY_SIZE_BYTES`
+/// (768KB), and a 2/3-gram index over the full body would emit ~2N rows per
 /// entry. For a 524KB UTF-8 paste that is ~1M ngram rows for a single row
 /// in `entries`, which inflates the `SQLite` file and slows fan-out queries.
 /// Capping at 4096 chars covers virtually every clipboard search scenario

@@ -45,8 +45,6 @@ const baseSettings = (): AppSettings => ({
   globalHotkey: 'Cmd+Shift+V',
   historyRetentionCount: 1000,
   historyRetentionDays: null,
-  maxEntrySizeBytes: 1024 * 1024,
-  maxImageEntrySizeBytes: 16 * 1024 * 1024,
   captureKinds: ['text', 'url', 'code', 'image', 'fileList', 'richText', 'unknown'],
   maxTotalBytes: null,
   captureEnabled: true,
@@ -247,6 +245,10 @@ afterEach(() => {
 // subscribes to `settings_changed`; hotkey-failure subscription lives at
 // the App level (see `App.test.ts`), driven through the shared
 // `hotkeyFailureState` store this view derives `hotkeyError` from.
+// The Advanced tab's paste-delay field, a debounced number input.
+const pasteDelayField = (container: HTMLElement): HTMLInputElement =>
+  container.querySelector('input[type="number"]') as HTMLInputElement;
+
 const captureSettingsChangedHandler = (): {
   fire: (snapshot: AppSettings) => void;
 } => {
@@ -415,14 +417,13 @@ describe('SettingsView', () => {
     const advanced = await findByRole('tab', { name: 'Advanced' });
     await fireEvent.click(advanced);
 
-    const numberInputs = container.querySelectorAll('input[type="number"]');
-    const maxBytes = numberInputs[0] as HTMLInputElement;
-    expect(maxBytes).toBeTruthy();
+    const pasteDelay = pasteDelayField(container);
+    expect(pasteDelay).toBeTruthy();
 
     // Three rapid edits — only the final value should reach the backend.
-    await fireEvent.input(maxBytes, { target: { value: '2' } });
-    await fireEvent.input(maxBytes, { target: { value: '3' } });
-    await fireEvent.input(maxBytes, { target: { value: '4' } });
+    await fireEvent.input(pasteDelay, { target: { value: '20' } });
+    await fireEvent.input(pasteDelay, { target: { value: '30' } });
+    await fireEvent.input(pasteDelay, { target: { value: '40' } });
 
     // Before the debounce window elapses, no save has fired.
     expect(updateSettings).not.toHaveBeenCalled();
@@ -433,7 +434,7 @@ describe('SettingsView', () => {
       expect(updateSettings).toHaveBeenCalledTimes(1);
     });
     const sent = vi.mocked(updateSettings).mock.calls[0]?.[0];
-    expect(sent?.maxEntrySizeBytes).toBe(4 * 1024 * 1024);
+    expect(sent?.pasteDelayMs).toBe(40);
   });
 
   it('does not save while a regex denylist entry is invalid', async () => {
@@ -518,8 +519,8 @@ describe('SettingsView', () => {
     const advanced = await findByRole('tab', { name: 'Advanced' });
     await fireEvent.click(advanced);
 
-    const maxBytes = container.querySelectorAll('input[type="number"]')[0] as HTMLInputElement;
-    await fireEvent.input(maxBytes, { target: { value: '8' } });
+    const pasteDelay = pasteDelayField(container);
+    await fireEvent.input(pasteDelay, { target: { value: '80' } });
     // Mid-debounce: nothing has reached the backend yet.
     expect(updateSettings).not.toHaveBeenCalled();
 
@@ -528,7 +529,7 @@ describe('SettingsView', () => {
       expect(updateSettings).toHaveBeenCalledTimes(1);
     });
     const sent = vi.mocked(updateSettings).mock.calls[0]?.[0];
-    expect(sent?.maxEntrySizeBytes).toBe(8 * 1024 * 1024);
+    expect(sent?.pasteDelayMs).toBe(80);
   });
 
   it('flushes a textarea edit on unmount even without a blur event', async () => {
@@ -627,7 +628,7 @@ describe('SettingsView', () => {
     // delta, so the status settles to a non-error terminal state.
     await waitFor(() => {
       const status = container.querySelector('.save-status')?.getAttribute('data-status') ?? 'idle';
-      expect(['saved', 'idle']).toContain(status);
+      expect(status).toBe('idle');
     });
     // No re-send: the deduped follow-up must not fan out a second IPC.
     expect(updateSettings).toHaveBeenCalledTimes(1);
@@ -887,28 +888,6 @@ describe('SettingsView', () => {
     expect(sent?.cliIpcEnabled).toBe(false);
   });
 
-  it('debounces max-bytes / paste-delay edits from the Advanced tab', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.mocked(updateSettings).mockResolvedValue();
-    const { findByRole, container } = render(SettingsView);
-    const advanced = await findByRole('tab', { name: 'Advanced' });
-    await fireEvent.click(advanced);
-
-    const numberInputs = container.querySelectorAll('input[type="number"]');
-    // Inputs order: max bytes / max image bytes / paste delay.
-    const [maxBytes, , pasteDelay] = Array.from(numberInputs);
-    if (maxBytes) await fireEvent.input(maxBytes, { target: { value: '4' } });
-    if (pasteDelay) await fireEvent.input(pasteDelay, { target: { value: '120' } });
-
-    await vi.advanceTimersByTimeAsync(600);
-    await waitFor(() => {
-      expect(updateSettings).toHaveBeenCalled();
-    });
-    const last = vi.mocked(updateSettings).mock.calls.at(-1)?.[0];
-    expect(last?.maxEntrySizeBytes).toBe(4 * 1024 * 1024);
-    expect(last?.pasteDelayMs).toBe(120);
-  });
-
   it('updates the active locale when the language picker changes', async () => {
     vi.mocked(updateSettings).mockResolvedValue();
     const { findByRole, container } = render(SettingsView);
@@ -1135,9 +1114,9 @@ describe('SettingsView', () => {
 
     // Edit the first number input (debounce ~350 ms). Stay short of the
     // debounce window so the save has not fired yet.
-    const maxBytes = container.querySelector('input[type="number"]') as HTMLInputElement;
-    expect(maxBytes).toBeTruthy();
-    await fireEvent.input(maxBytes, { target: { value: '4' } });
+    const pasteDelay = pasteDelayField(container);
+    expect(pasteDelay).toBeTruthy();
+    await fireEvent.input(pasteDelay, { target: { value: '40' } });
     expect(updateSettings).not.toHaveBeenCalled();
 
     // External event mid-debounce. The merge preserves the dirty number
@@ -1151,7 +1130,7 @@ describe('SettingsView', () => {
       expect(updateSettings).toHaveBeenCalledTimes(1);
     });
     const sent = vi.mocked(updateSettings).mock.calls[0]?.[0];
-    expect(sent?.maxEntrySizeBytes).toBe(4 * 1024 * 1024);
+    expect(sent?.pasteDelayMs).toBe(40);
     expect(sent?.captureEnabled).toBe(false);
   });
 
