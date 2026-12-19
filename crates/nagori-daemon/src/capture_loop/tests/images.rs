@@ -60,6 +60,7 @@ async fn capture_once_persists_image_clipboard_entries() {
     };
     let store = SqliteStore::open_memory().expect("memory store");
     let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
+    loop_.dedup.pristine = false;
 
     let id = loop_
         .capture_once()
@@ -157,6 +158,7 @@ async fn capture_once_records_image_dimensions_from_header() {
     };
     let store = SqliteStore::open_memory().expect("memory store");
     let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
+    loop_.dedup.pristine = false;
 
     let id = loop_
         .capture_once()
@@ -286,6 +288,7 @@ async fn capture_once_admits_image_over_text_budget_but_within_image_budget() {
     let store = SqliteStore::open_memory().expect("memory store");
     let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
     loop_.read_budget = ReadBudget::new(1024, 1024 * 1024);
+    loop_.dedup.pristine = false;
 
     let id = loop_
         .capture_once()

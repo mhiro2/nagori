@@ -250,10 +250,10 @@ struct DedupState {
     /// lapped sequence happens to collide with it.
     secure_skipped_sequence: Option<ClipboardSequence>,
     /// `true` until the loop has observed and acted on its first sequence.
-    /// When `capture_initial_clipboard_on_launch` is `false`, the first
-    /// observed sequence is recorded as `last_sequence` and the body read is
-    /// skipped, so whatever was already on the pasteboard at startup never
-    /// reaches storage.
+    /// The first observed sequence only seeds the dedup baseline
+    /// (`last_sequence` plus a content hash): whatever was already on the
+    /// pasteboard at startup, copied while Nagori was not running, never
+    /// reaches storage. The OS clipboard itself is left untouched.
     pristine: bool,
     /// Set whenever capture is paused (`capture_enabled == false`) and
     /// consumed by the first enabled tick. That tick re-anchors the dedup
@@ -916,9 +916,8 @@ where
 
     /// Detect a host-paused gap (sleep / suspend / lid close) since the
     /// previous tick. We do not clear `last_sequence` here — clearing the
-    /// baseline outright would re-capture an unchanged pre-launch clipboard
-    /// once `capture_initial_clipboard_on_launch=false` had already
-    /// discarded it. Instead, arm a one-shot `force_content_check` flag that
+    /// baseline outright would re-capture the unchanged pre-launch clipboard
+    /// the launch baseline had already discarded. Instead, arm a one-shot `force_content_check` flag that
     /// makes the next tick's dedup decision content-aware.
     async fn detect_wake_gap(&mut self, now: SystemTime) {
         if let Some(prev) = self.last_tick_at {
@@ -990,6 +989,14 @@ where
                 self.dedup.anchor_decided(snapshot.sequence.clone());
                 self.dedup.last_content_hash = EntryFactory::from_snapshot(snapshot)
                     .map(|entry| effective_dedupe_hash(&entry));
+                // An empty read may be the middle of a copy (clear, then
+                // write, under one sequence on macOS). Re-read the body next
+                // tick, as the capture path does, so content landing at this
+                // sequence is not dedup-skipped; while the clipboard really
+                // is empty the re-read finds nothing.
+                if self.dedup.last_content_hash.is_none() {
+                    self.dedup.force_content_check = true;
+                }
             }
             CapturedSnapshot::Oversized { sequence, .. } => {
                 // Larger than the hard limit, so it can never be captured
@@ -1552,16 +1559,16 @@ where
         if self.skip_by_sequence(&sequence, force_content_check) {
             return Ok(None);
         }
-        // Honour the "skip whatever was on the clipboard before launch" flag
-        // by anchoring `last_sequence` (and `last_content_hash`, so a future
-        // wake-resync can recognise the unchanged pre-launch content) on the
-        // first observation. Without the hash anchor here, a sleep gap
+        // Never record whatever was on the clipboard before launch: the first
+        // successful observation only anchors `last_sequence` (and
+        // `last_content_hash`, so a future wake-resync can recognise the
+        // unchanged pre-launch content). Without the hash anchor here, a sleep gap
         // entered before any user copy would force a body read on the next
         // tick and re-introduce the pre-launch clipboard. Flip `pristine`
         // last — only after the snapshot read succeeds — so a transient
         // platform error keeps us in the pristine state and we retry on
         // the next tick instead of stranding the loop with no baseline.
-        if self.dedup.pristine && !settings.capture_initial_clipboard_on_launch {
+        if self.dedup.pristine {
             self.seed_baseline().await?;
             return Ok(None);
         }

@@ -434,6 +434,7 @@ impl Default for PalettePositionDto {
 #[serde(rename_all = "snake_case")]
 pub enum PaletteLayoutDto {
     Split,
+    ListOnly,
     Compact,
 }
 
@@ -441,6 +442,7 @@ impl From<PaletteLayout> for PaletteLayoutDto {
     fn from(value: PaletteLayout) -> Self {
         match value {
             PaletteLayout::Split => Self::Split,
+            PaletteLayout::ListOnly => Self::ListOnly,
             PaletteLayout::Compact => Self::Compact,
         }
     }
@@ -450,6 +452,7 @@ impl From<PaletteLayoutDto> for PaletteLayout {
     fn from(value: PaletteLayoutDto) -> Self {
         match value {
             PaletteLayoutDto::Split => Self::Split,
+            PaletteLayoutDto::ListOnly => Self::ListOnly,
             PaletteLayoutDto::Compact => Self::Compact,
         }
     }
@@ -502,7 +505,7 @@ impl From<SecretHandlingDto> for SecretHandling {
 /// Wire shape of [`AppSettings`] for the desktop commands.
 ///
 /// The fields backing a privacy decision (`capture_kinds`,
-/// `capture_enabled`, `capture_initial_clipboard_on_launch`, `cli_ipc_enabled`,
+/// `capture_enabled`, `cli_ipc_enabled`,
 /// the two denylists, `secret_handling`, `block_sensitive_captures`,
 /// `otp_detection`, the retention budgets, `clear_on_quit`,
 /// `permanent_delete_on_delete`, `auto_update_check`) deliberately carry
@@ -546,8 +549,6 @@ pub struct AppSettingsDto {
     pub secondary_hotkeys: BTreeMap<SecondaryHotkeyAction, String>,
     #[serde(default = "nagori_core::settings::default_palette_row_count")]
     pub palette_row_count: u32,
-    #[serde(default = "nagori_core::settings::default_show_preview_pane")]
-    pub show_preview_pane: bool,
     #[serde(default)]
     pub palette_position: PalettePositionDto,
     #[serde(default)]
@@ -555,12 +556,9 @@ pub struct AppSettingsDto {
     #[serde(default = "nagori_core::settings::default_show_in_menu_bar")]
     pub show_in_menu_bar: bool,
     pub clear_on_quit: bool,
-    #[serde(default = "nagori_core::settings::default_confirm_clear_history")]
-    pub confirm_clear_history: bool,
     pub permanent_delete_on_delete: bool,
     pub block_sensitive_captures: bool,
     pub otp_detection: bool,
-    pub capture_initial_clipboard_on_launch: bool,
     pub auto_update_check: bool,
     #[serde(default)]
     pub update_channel: UpdateChannelDto,
@@ -653,16 +651,13 @@ impl From<AppSettings> for AppSettingsDto {
             palette_hotkeys: value.palette_hotkeys,
             secondary_hotkeys: value.secondary_hotkeys,
             palette_row_count: value.palette_row_count,
-            show_preview_pane: value.show_preview_pane,
             palette_position: value.palette_position.into(),
             palette_layout: value.palette_layout.into(),
             show_in_menu_bar: value.show_in_menu_bar,
             clear_on_quit: value.clear_on_quit,
-            confirm_clear_history: value.confirm_clear_history,
             permanent_delete_on_delete: value.permanent_delete_on_delete,
             block_sensitive_captures: value.block_sensitive_captures,
             otp_detection: value.otp_detection,
-            capture_initial_clipboard_on_launch: value.capture_initial_clipboard_on_launch,
             auto_update_check: value.auto_update_check,
             update_channel: value.update_channel.into(),
             max_thumbnail_total_bytes: value.max_thumbnail_total_bytes,
@@ -700,16 +695,13 @@ impl From<AppSettingsDto> for AppSettings {
             palette_hotkeys: value.palette_hotkeys,
             secondary_hotkeys: value.secondary_hotkeys,
             palette_row_count: value.palette_row_count,
-            show_preview_pane: value.show_preview_pane,
             palette_position: value.palette_position.into(),
             palette_layout: value.palette_layout.into(),
             show_in_menu_bar: value.show_in_menu_bar,
             clear_on_quit: value.clear_on_quit,
-            confirm_clear_history: value.confirm_clear_history,
             permanent_delete_on_delete: value.permanent_delete_on_delete,
             block_sensitive_captures: value.block_sensitive_captures,
             otp_detection: value.otp_detection,
-            capture_initial_clipboard_on_launch: value.capture_initial_clipboard_on_launch,
             auto_update_check: value.auto_update_check,
             update_channel: value.update_channel.into(),
             max_thumbnail_total_bytes: value.max_thumbnail_total_bytes,
@@ -785,18 +777,13 @@ mod tests {
             palette_hotkeys,
             secondary_hotkeys,
             palette_row_count: 16,
-            show_preview_pane: false,
             palette_position: PalettePosition::Pointer,
             palette_layout: PaletteLayout::Compact,
             show_in_menu_bar: false,
             clear_on_quit: true,
-            // Non-default so the round trip proves the field is carried both
-            // ways rather than being re-defaulted on the way back.
-            confirm_clear_history: false,
             permanent_delete_on_delete: true,
             block_sensitive_captures: true,
             otp_detection: false,
-            capture_initial_clipboard_on_launch: false,
             auto_update_check: false,
             update_channel: UpdateChannel::Stable,
             max_thumbnail_total_bytes: Some(32 * 1024 * 1024),
@@ -863,7 +850,6 @@ mod tests {
         for key in [
             "captureKinds",
             "captureEnabled",
-            "captureInitialClipboardOnLaunch",
             "cliIpcEnabled",
             "appDenylist",
             "regexDenylist",

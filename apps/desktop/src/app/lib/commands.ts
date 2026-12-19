@@ -275,12 +275,6 @@ export const getDataDirSyncWarning = (): Promise<DataDirSyncWarning | null> =>
 export const setCaptureEnabled = (enabled: boolean): Promise<AppSettings> =>
   invoke('set_capture_enabled', { enabled });
 
-// Record the "don't ask again" choice from the clear-history confirmation. A
-// single-field command because the palette is deliberately not granted
-// `update_settings`.
-export const setConfirmClearHistory = (confirm: boolean): Promise<AppSettings> =>
-  invoke('set_confirm_clear_history', { confirm });
-
 export const saveAiResult = (text: string): Promise<EntryDto> => invoke('save_ai_result', { text });
 
 // ---- Permissions window ----------------------------------------------------

@@ -82,7 +82,6 @@
     maxTotalBytes: `${uid}-max-total-bytes`,
     permanentDelete: `${uid}-permanent-delete`,
     clearOnQuit: `${uid}-clear-on-quit`,
-    confirmClear: `${uid}-confirm-clear`,
   };
 
   const denylistDisabled = $derived(frontmostAppCapability?.status === 'unsupported');
@@ -433,21 +432,6 @@
       <SettingsToggle
         id={ids.clearOnQuit}
         bind:checked={settings.clearOnQuit}
-        describedby={descriptionId}
-        onchange={() => scheduleSave(0)}
-      />
-    {/snippet}
-  </SettingsRow>
-
-  <SettingsRow
-    label={t.settings.integration.confirmClearHistory}
-    description={t.settings.integration.confirmClearHistoryHelp}
-    controlId={ids.confirmClear}
-  >
-    {#snippet children({ descriptionId })}
-      <SettingsToggle
-        id={ids.confirmClear}
-        bind:checked={settings.confirmClearHistory}
         describedby={descriptionId}
         onchange={() => scheduleSave(0)}
       />

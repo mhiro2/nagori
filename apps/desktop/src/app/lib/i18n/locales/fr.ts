@@ -109,7 +109,6 @@ export const fr: Messages = {
       description:
         'Tous les éléments non épinglés seront supprimés. Les éléments épinglés sont conservés.',
       undoWarning: 'Cette action est irréversible.',
-      dontAskAgain: 'Ne plus demander',
       cancel: 'Annuler',
       confirm: 'Effacer',
       failed: 'Impossible d’effacer l’historique.',
@@ -499,7 +498,6 @@ export const fr: Messages = {
         plain_text: 'Texte brut',
       },
       hotkey: 'Raccourci global',
-      captureInitialClipboard: 'Enregistrer le presse-papiers au lancement',
     },
     retention: {
       legend: 'Conservation',
@@ -639,17 +637,10 @@ export const fr: Messages = {
       clearOnQuit: 'Effacer l’historique non épinglé à la fermeture',
       clearOnQuitHelp:
         'À la fermeture de l’application, toutes les entrées non épinglées sont supprimées. Les épinglées sont conservées.',
-      confirmClearHistory: 'Confirmer avant d’effacer l’historique',
-      confirmClearHistoryHelp:
-        'Effacer supprime tous les éléments non épinglés et est irréversible. Désactivez cette option pour ignorer la confirmation.',
     },
     display: {
       rowCount: 'Lignes visibles',
       rowCountHelp: 'Nombre maximum de lignes de résultats avant le défilement (3–20).',
-      previewPane: 'Afficher le volet d’aperçu',
-      previewPaneHelp: 'Désactivé, la liste de l’historique occupe toute la largeur.',
-      previewPaneCompactNote:
-        'La disposition compacte ouvre l’aperçu sur demande ; ce réglage ne s’applique que côte à côte.',
       palettePosition: 'Où s’ouvre la palette',
       palettePositionHelp:
         'Près du pointeur place l’élément le plus récent sous la souris ; le centre est toujours au même endroit.',
@@ -658,10 +649,10 @@ export const fr: Messages = {
         pointer: 'Près du pointeur',
       },
       paletteLayout: 'Disposition de la palette',
-      paletteLayoutHelp:
-        'Compact garde une liste étroite et n’ouvre l’aperçu à droite que sur demande ou en sélection multiple.',
+      paletteLayoutCompactNote: 'S’élargit vers la droite au besoin',
       paletteLayoutOptions: {
-        split: 'Côte à côte',
+        split: 'Liste et aperçu',
+        list_only: 'Liste seule (large)',
         compact: 'Compact',
       },
     },

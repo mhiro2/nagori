@@ -142,7 +142,8 @@ compatibility matrix and troubleshooting.
    Press **↑** on the newest entry (or click the section header) to reach
    them.
 3. Use **Settings** for privacy and hotkey configuration. **Settings →
-   Appearance → Palette layout → Compact** trades the side-by-side preview for a
+   Appearance → Palette layout** shows the three layouts as pictures: list and
+   preview side by side, the list alone at full width, or **Compact**, a
    narrow list that opens the preview to its right only on request. Run `nagori doctor`
    if something feels off; the desktop app mirrors the same capability matrix
    under **Settings → Advanced → Platform capabilities**.

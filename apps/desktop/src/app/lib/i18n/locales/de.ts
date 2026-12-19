@@ -111,7 +111,6 @@ export const de: Messages = {
       description:
         'Alle nicht angehefteten Einträge werden gelöscht. Angeheftete bleiben erhalten.',
       undoWarning: 'Das lässt sich nicht rückgängig machen.',
-      dontAskAgain: 'Nicht mehr fragen',
       cancel: 'Abbrechen',
       confirm: 'Löschen',
       failed: 'Der Verlauf konnte nicht gelöscht werden.',
@@ -501,7 +500,6 @@ export const de: Messages = {
         plain_text: 'Nur Text',
       },
       hotkey: 'Globaler Hotkey',
-      captureInitialClipboard: 'Zwischenablage beim Start aufzeichnen',
     },
     retention: {
       legend: 'Aufbewahrung',
@@ -640,17 +638,10 @@ export const de: Messages = {
       clearOnQuit: 'Nicht angeheftete Einträge beim Beenden löschen',
       clearOnQuitHelp:
         'Beim Beenden werden alle nicht angehefteten Einträge entfernt. Angeheftete Einträge bleiben erhalten.',
-      confirmClearHistory: 'Vor dem Löschen des Verlaufs nachfragen',
-      confirmClearHistoryHelp:
-        'Beim Löschen werden alle nicht angehefteten Einträge entfernt; das lässt sich nicht rückgängig machen. Ausschalten überspringt die Rückfrage.',
     },
     display: {
       rowCount: 'Sichtbare Zeilen',
       rowCountHelp: 'Maximale Anzahl an Ergebniszeilen vor dem Scrollen (3–20).',
-      previewPane: 'Vorschaubereich anzeigen',
-      previewPaneHelp: 'Wenn aus, nutzt die Verlaufsliste die volle Breite.',
-      previewPaneCompactNote:
-        'Das kompakte Layout öffnet die Vorschau auf Wunsch; diese Einstellung gilt nur nebeneinander.',
       palettePosition: 'Wo die Palette öffnet',
       palettePositionHelp:
         'Am Zeiger liegt der neueste Eintrag unter der Maus; die Bildschirmmitte ist jedes Mal derselbe Ort.',
@@ -659,10 +650,10 @@ export const de: Messages = {
         pointer: 'Am Mauszeiger',
       },
       paletteLayout: 'Palettenlayout',
-      paletteLayoutHelp:
-        'Kompakt zeigt eine schmale Liste und öffnet die Vorschau rechts davon nur auf Wunsch oder bei Mehrfachauswahl.',
+      paletteLayoutCompactNote: 'Wird bei Bedarf nach rechts breiter',
       paletteLayoutOptions: {
-        split: 'Nebeneinander',
+        split: 'Liste und Vorschau',
+        list_only: 'Nur Liste (breit)',
         compact: 'Kompakt',
       },
     },

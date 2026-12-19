@@ -6,18 +6,16 @@ vi.mock('../lib/commands', async () => {
   const { commandsMock } = await import('../test-helpers/moduleMocks');
   return commandsMock({
     clearHistory: vi.fn(async () => 3),
-    setConfirmClearHistory: vi.fn(async () => undefined),
   });
 });
 
-import { clearHistory, setConfirmClearHistory } from '../lib/commands';
+import { clearHistory } from '../lib/commands';
 import ClearHistoryConfirmDialog from './ClearHistoryConfirmDialog.svelte';
 
 const labels = {
   title: 'Clear history?',
   description: 'Every unpinned item is deleted.',
   undoWarning: "You can't undo this.",
-  dontAskAgain: "Don't ask again",
   cancel: 'Cancel',
   confirm: 'Clear',
   failed: 'Could not clear the history.',
@@ -33,9 +31,6 @@ const mount = () => {
 describe('ClearHistoryConfirmDialog', () => {
   beforeEach(() => {
     vi.mocked(clearHistory).mockResolvedValue(3);
-    vi.mocked(setConfirmClearHistory).mockResolvedValue(
-      undefined as unknown as Awaited<ReturnType<typeof setConfirmClearHistory>>,
-    );
   });
 
   afterEach(() => {
@@ -58,16 +53,9 @@ describe('ClearHistoryConfirmDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('records the suppression only when the box is ticked', async () => {
-    const { getByTestId } = mount();
-    await userEvent.click(getByTestId('clear-history-confirm-clear'));
-    expect(setConfirmClearHistory).not.toHaveBeenCalled();
-
-    cleanup();
-    const second = mount();
-    await userEvent.click(second.getByTestId('clear-history-confirm-suppress'));
-    await userEvent.click(second.getByTestId('clear-history-confirm-clear'));
-    expect(setConfirmClearHistory).toHaveBeenCalledWith(false);
+  it('offers no way to skip the confirmation next time', () => {
+    const { queryByRole } = mount();
+    expect(queryByRole('checkbox')).toBeNull();
   });
 
   // A failed clear must keep the dialog open with the reason on screen: closing
@@ -79,18 +67,6 @@ describe('ClearHistoryConfirmDialog', () => {
     expect(onCleared).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     expect(getByRole('alert').textContent).toBeTruthy();
-  });
-
-  // The suppression is the user's answer to "stop asking me", independent of
-  // whether this particular clear worked — so a failure to persist it must not
-  // block the clear.
-  it('still clears when recording the suppression fails', async () => {
-    vi.mocked(setConfirmClearHistory).mockRejectedValue(new Error('nope'));
-    const { getByTestId, onCleared } = mount();
-    await userEvent.click(getByTestId('clear-history-confirm-suppress'));
-    await userEvent.click(getByTestId('clear-history-confirm-clear'));
-    expect(clearHistory).toHaveBeenCalledTimes(1);
-    expect(onCleared).toHaveBeenCalledTimes(1);
   });
 
   // The palette resolves its shortcuts on a window keydown listener, so any key
@@ -130,13 +106,13 @@ describe('ClearHistoryConfirmDialog', () => {
 
     it('wraps Tab and Shift+Tab around the dialog controls', async () => {
       const { getByTestId } = mount();
-      const suppress = getByTestId('clear-history-confirm-suppress');
+      const cancel = getByTestId('clear-history-confirm-cancel');
       const clear = getByTestId('clear-history-confirm-clear');
       await userEvent.tab();
-      expect(document.activeElement).toBe(suppress);
+      expect(document.activeElement).toBe(cancel);
       clear.focus();
       await userEvent.tab();
-      expect(document.activeElement).toBe(suppress);
+      expect(document.activeElement).toBe(cancel);
       await userEvent.tab({ shift: true });
       expect(document.activeElement).toBe(clear);
     });

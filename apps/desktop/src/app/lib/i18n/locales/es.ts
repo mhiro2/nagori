@@ -108,7 +108,6 @@ export const es: Messages = {
       title: '¿Borrar el historial?',
       description: 'Se eliminarán todos los elementos sin fijar. Los fijados se conservan.',
       undoWarning: 'Esta acción no se puede deshacer.',
-      dontAskAgain: 'No preguntar de nuevo',
       cancel: 'Cancelar',
       confirm: 'Borrar',
       failed: 'No se pudo borrar el historial.',
@@ -498,7 +497,6 @@ export const es: Messages = {
         plain_text: 'Texto sin formato',
       },
       hotkey: 'Atajo global',
-      captureInitialClipboard: 'Registrar el portapapeles al iniciar',
     },
     retention: {
       legend: 'Retención',
@@ -638,17 +636,10 @@ export const es: Messages = {
       clearOnQuit: 'Borrar historial no fijado al salir',
       clearOnQuitHelp:
         'Al salir de la aplicación se eliminan todas las entradas no fijadas. Las entradas fijadas se conservan.',
-      confirmClearHistory: 'Confirmar antes de borrar el historial',
-      confirmClearHistoryHelp:
-        'Borrar elimina todos los elementos sin fijar y no se puede deshacer. Desactívalo para omitir la confirmación.',
     },
     display: {
       rowCount: 'Filas visibles',
       rowCountHelp: 'Número máximo de filas de resultados antes de desplazarse (3–20).',
-      previewPane: 'Mostrar panel de vista previa',
-      previewPaneHelp: 'Si está desactivado, la lista del historial ocupa todo el ancho.',
-      previewPaneCompactNote:
-        'El diseño compacto abre la vista previa cuando la pides; esto solo se aplica lado a lado.',
       palettePosition: 'Dónde se abre la paleta',
       palettePositionHelp:
         'Junto al puntero deja la entrada más reciente bajo el ratón; el centro es siempre el mismo lugar.',
@@ -657,10 +648,10 @@ export const es: Messages = {
         pointer: 'Junto al puntero',
       },
       paletteLayout: 'Diseño de la paleta',
-      paletteLayoutHelp:
-        'Compacto muestra una lista estrecha y abre la vista previa a su derecha solo cuando la pides o seleccionas varias entradas.',
+      paletteLayoutCompactNote: 'Se amplía a la derecha cuando hace falta',
       paletteLayoutOptions: {
-        split: 'Lado a lado',
+        split: 'Lista y vista previa',
+        list_only: 'Solo lista (ancha)',
         compact: 'Compacto',
       },
     },

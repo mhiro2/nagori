@@ -20,6 +20,7 @@ async fn resume_does_not_capture_clip_copied_while_paused() {
     let clipboard = Arc::new(MemoryClipboard::new());
     let store = SqliteStore::open_memory().expect("memory store");
     let mut loop_ = loop_for(clipboard.clone(), store.clone(), AppSettings::default());
+    loop_.dedup.pristine = false;
 
     clipboard
         .write_text("before pause")
@@ -88,28 +89,19 @@ async fn pause_shorter_than_a_tick_still_skips_clip_copied_during_it() {
 }
 
 #[tokio::test]
-async fn launch_while_paused_skips_clip_on_resume_even_with_initial_capture() {
-    // `capture_initial_clipboard_on_launch=true` opts into recording the
-    // pre-launch clipboard, but not when the app starts paused: by the time
-    // capture resumes, the clipboard holds whatever was copied during the
-    // pause, which must not be recorded.
+async fn launch_while_paused_skips_clip_on_resume() {
+    // When the app starts paused, the clipboard at resume holds whatever was
+    // copied during the pause, which must not be recorded either.
     let clipboard = Arc::new(MemoryClipboard::new());
     clipboard
         .write_text("on the clipboard at launch")
         .await
         .expect("seed clipboard");
     let store = SqliteStore::open_memory().expect("memory store");
-    let settings = AppSettings {
-        capture_initial_clipboard_on_launch: true,
-        ..paused()
-    };
-    let mut loop_ = loop_for(clipboard.clone(), store.clone(), settings);
+    let mut loop_ = loop_for(clipboard.clone(), store.clone(), paused());
 
     assert!(loop_.capture_once().await.unwrap().is_none());
-    loop_.update_settings(AppSettings {
-        capture_initial_clipboard_on_launch: true,
-        ..AppSettings::default()
-    });
+    loop_.update_settings(AppSettings::default());
     assert!(loop_.capture_once().await.unwrap().is_none());
     assert!(store.list_recent(10).await.unwrap().is_empty());
 }
@@ -122,6 +114,7 @@ async fn wake_gap_after_resume_does_not_capture_paused_clip() {
     let clipboard = Arc::new(MemoryClipboard::new());
     let store = SqliteStore::open_memory().expect("memory store");
     let mut loop_ = loop_for(clipboard.clone(), store.clone(), AppSettings::default());
+    loop_.dedup.pristine = false;
 
     let t0 = SystemTime::now();
     clipboard
@@ -299,6 +292,7 @@ async fn coalesced_pause_still_reanchors_through_the_pause_epoch() {
     let epoch = CapturePauseEpoch::new();
     let mut loop_ = loop_for(clipboard.clone(), store.clone(), AppSettings::default())
         .with_pause_epoch(epoch.clone());
+    loop_.dedup.pristine = false;
 
     clipboard
         .write_text("before pause")
@@ -442,6 +436,7 @@ async fn unhashable_resume_baseline_does_not_mask_a_recopy_of_earlier_content() 
     let store = SqliteStore::open_memory().expect("memory store");
     let reader = stub::StubReader::new("seq-a", Some("content A"));
     let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
+    loop_.dedup.pristine = false;
 
     let t0 = SystemTime::now();
     loop_

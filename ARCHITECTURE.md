@@ -396,8 +396,10 @@ Notes (`crates/nagori-daemon/src/capture_loop.rs`,
   sequence happens to collide with the pre-sleep value would be skipped
   as a duplicate. The detector uses `SystemTime` rather than `Instant`
   because Darwin's `Instant` is `CLOCK_UPTIME_RAW` and stops while the
-  system sleeps. The pristine launch path under
-  `capture_initial_clipboard_on_launch=false` also anchors the dedupe
+  system sleeps. Nothing on the clipboard before launch is ever recorded:
+  the first successful observation (the pristine launch path) only seeds
+  the dedupe baseline and leaves the OS clipboard untouched; a failed read
+  stays pristine and retries next tick. That baseline also anchors the dedupe
   hash so a post-wake resync without any user copy correctly recognises
   the unchanged pre-launch clipboard and does **not** promote it. That
   baseline read goes through `current_snapshot_with_max` instead of the
@@ -420,8 +422,7 @@ Notes (`crates/nagori-daemon/src/capture_loop.rs`,
   recorded on resume. The baseline replaces the dedupe hash too — set to the
   clip's hash, or cleared when there is no hashable body (oversized, excluded,
   empty) — so a later wake-resync neither promotes the paused-era clip nor
-  mistakes a fresh copy of older content for it. The re-anchor applies
-  regardless of `capture_initial_clipboard_on_launch`, clears any one-shot
+  mistakes a fresh copy of older content for it. The re-anchor clears any one-shot
   content check armed during the pause, and stays armed across a failed read.
   It is armed from four places, because the loop sees settings through a
   `watch` channel that keeps only the latest value: a loop constructed paused,
@@ -2298,6 +2299,10 @@ not duplicate runtime logic.
   translations (German / French date labels). The *Kept from last time* note
   is the first thing to shrink when the row is full. An unmeasured width (0)
   keeps the wide layout.
+- Layouts (`paletteLayout`, picked from pictures in Settings ▸ Appearance).
+  `split` (the default) shows the list and the preview side by side,
+  `list_only` gives the list the full width (the preview stays one toggle
+  away as the expanded view), and `compact` is described next.
 - Compact layout (`paletteLayout: compact`, `Palette.svelte`,
   `fit_palette_width`). An opt-in alternative to the side-by-side default:
   the palette shows a 480px list alone (the window's minimum width) and widens
@@ -2312,8 +2317,7 @@ not duplicate runtime logic.
   The footer stays one 44px line at 480px: live capture shows as its dot (a
   pause keeps its words), the count is short (the full wording is its
   tooltip), and secondary actions show their keys with the names as tooltips
-  and accessible names. *Show preview pane* is disabled in this layout, with
-  a note why, and keeps its value for the side-by-side layout.
+  and accessible names.
 - Reopen behaviour (`stores/paletteSession`, `Palette.svelte`). The palette
   window hides on blur, so a window `focus` means it was shown again, and how
   the previous showing ended decides what the new one does. One that ended
@@ -2673,16 +2677,9 @@ not duplicate runtime logic.
   chord (the single-row ⌘⌫ delete plus a modifier) and by the tray item, which
   shows the palette and emits `nagori://clear_history_requested` rather than
   clearing on the click — one dialog for both surfaces, so they cannot drift on
-  what the user is asked. A *Don't ask again* box writes
-  `confirm_clear_history = false` through the narrow
-  `set_confirm_clear_history` command (the palette webview is deliberately not
-  granted `update_settings`), after which both surfaces clear straight away;
-  the Settings ▸ General toggle is how it comes back. The suppression is
-  persisted before the clear runs, so the answer to "stop asking me" survives a
-  clear that then fails. The tray's event opens the dialog unconditionally —
-  the backend already decided confirmation was required, and re-deciding
-  against the palette's own settings copy would skip it whenever a
-  `settings_changed` has not been applied yet. The dialog guards against a
+  what the user is asked. It is always shown: there is no setting or
+  "don't ask again" box to skip it (clearing on quit is a separate,
+  explicit setting). The dialog guards against a
   mistyped chord, not against a compromised webview: the palette already holds
   `delete_entries`, which reaches the same rows. Like `PreviewUrlConfirmDialog.svelte` it focuses
   itself on mount and swallows Escape / Enter so neither leaks into the palette
@@ -3257,10 +3254,7 @@ change.
   without opening the menu), *Settings…*,
   *Clear History* (shows the palette and emits
   `nagori://clear_history_requested` so the palette's confirmation dialog —
-  the only one either surface has — asks first; with
-  `confirm_clear_history` off it clears straight away, emits
-  `CLIPBOARD_CHANGED_EVENT` so an open palette refreshes, and confirms via a
-  notification), *Quit Nagori*. The settings entry emits the Tauri event
+  the only one either surface has — always asks first), *Quit Nagori*. The settings entry emits the Tauri event
   `nagori://navigate` with payload `"settings"`; the frontend listens
   via `@tauri-apps/api/event` and switches its route. Visibility is
   gated by `AppSettings.show_in_menu_bar`; toggling the setting hides
@@ -3720,7 +3714,7 @@ under 80 ms for 100k text entries on a developer machine.
   only way a persisted blob (or a client's full-blob `UpdateSettings`)
   becomes an `AppSettings`. It requires every key in `REQUIRED_PRIVACY_KEYS`
   (the two denylists, `capture_kinds`, `capture_enabled`,
-  `capture_initial_clipboard_on_launch`, `cli_ipc_enabled`,
+  `cli_ipc_enabled`,
   `secret_handling`, `block_sensitive_captures`, and the
   retention controls `history_retention_count` / `history_retention_days` /
   `max_total_bytes` / `clear_on_quit` / `permanent_delete_on_delete`, plus

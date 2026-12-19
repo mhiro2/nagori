@@ -294,7 +294,6 @@ const pointerPalette = (): HTMLElement => {
   vi.mocked(currentPaletteSession).mockResolvedValue(7);
   searchState.results = [resultRow('a', 'alpha')];
   settingsState.settings = {
-    showPreviewPane: true,
     paletteRowCount: 8,
     palettePosition: 'pointer',
     paletteHotkeys: {},
@@ -316,7 +315,6 @@ const firstRow = (container: HTMLElement): HTMLElement =>
 // Settings for the compact layout, with `open-preview` on a plain key.
 const compactSettings = (): void => {
   settingsState.settings = {
-    showPreviewPane: true,
     paletteRowCount: 8,
     paletteLayout: 'compact',
     paletteHotkeys: { 'open-preview': 'e' },
@@ -581,7 +579,7 @@ describe('Palette', () => {
     it('shows the combined preview full width when the side pane is off', async () => {
       searchState.results = rangeRows();
       settingsState.settings = {
-        showPreviewPane: false,
+        paletteLayout: 'list_only',
         paletteRowCount: 8,
         paletteHotkeys: { 'open-preview': 'e' },
       } as unknown as NonNullable<typeof settingsState.settings>;
@@ -946,7 +944,6 @@ describe('Palette', () => {
     // Remap `open-preview` to a plain key (its default is Cmd/Ctrl+E) so the
     // test can toggle the expanded pane with a single unmodified keystroke.
     settingsState.settings = {
-      showPreviewPane: true,
       paletteRowCount: 8,
       paletteHotkeys: { 'open-preview': 'e' },
     } as unknown as NonNullable<typeof settingsState.settings>;
@@ -1024,7 +1021,6 @@ describe('Palette', () => {
       vi.mocked(currentPaletteSession).mockResolvedValue(7);
       searchState.results = [resultRow('a', 'alpha')];
       settingsState.settings = {
-        showPreviewPane: true,
         paletteRowCount: 8,
         palettePosition: 'pointer',
         paletteHotkeys: {},
@@ -1062,7 +1058,6 @@ describe('Palette', () => {
       vi.mocked(isTauri).mockReturnValue(true);
       searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
       settingsState.settings = {
-        showPreviewPane: true,
         paletteRowCount: 8,
         palettePosition: 'pointer',
         paletteHotkeys: {},
@@ -1093,7 +1088,6 @@ describe('Palette', () => {
       // Settings still say centred: the change to pointer has not reached
       // this window yet, but the backend already opened it at the pointer.
       settingsState.settings = {
-        showPreviewPane: true,
         paletteRowCount: 8,
         palettePosition: 'center',
         paletteHotkeys: {},
@@ -1247,7 +1241,6 @@ describe('Palette', () => {
       vi.mocked(isTauri).mockReturnValue(true);
       searchState.results = [resultRow('a', 'alpha')];
       settingsState.settings = {
-        showPreviewPane: true,
         paletteRowCount: 8,
         palettePosition: 'center',
         paletteHotkeys: {},
@@ -1351,9 +1344,7 @@ describe('Palette', () => {
     vi.mocked(currentSelection).mockReturnValue(item);
     searchState.results = [item];
     settingsState.settings = {
-      showPreviewPane: true,
       paletteRowCount: 8,
-      confirmClearHistory: true,
     } as unknown as NonNullable<typeof settingsState.settings>;
     capabilitiesState.capabilities = {
       platform: 'macos',
@@ -1383,7 +1374,6 @@ describe('Palette', () => {
     previewState.entryId = 'u1';
     previewState.preview = urlPreview('u1', 'https://example.com/');
     settingsState.settings = {
-      showPreviewPane: true,
       paletteRowCount: 8,
       paletteHotkeys: { 'open-preview': 'e' },
     } as unknown as NonNullable<typeof settingsState.settings>;
@@ -1490,7 +1480,6 @@ describe('Palette', () => {
     vi.mocked(currentSelection).mockReturnValue(item);
     searchState.results = [item];
     settingsState.settings = {
-      showPreviewPane: true,
       paletteRowCount: 8,
       paletteHotkeys: {},
     } as unknown as NonNullable<typeof settingsState.settings>;
@@ -1562,7 +1551,6 @@ describe('Palette', () => {
     vi.mocked(currentSelection).mockReturnValue(a);
     searchState.results = [a, b];
     settingsState.settings = {
-      showPreviewPane: true,
       paletteRowCount: 8,
       paletteHotkeys: {},
     } as unknown as NonNullable<typeof settingsState.settings>;
@@ -1616,7 +1604,6 @@ describe('Palette', () => {
     vi.mocked(currentSelection).mockReturnValue(a);
     searchState.results = [a, resultRow('b', 'bravo')];
     settingsState.settings = {
-      showPreviewPane: true,
       paletteRowCount: 8,
       paletteHotkeys: {},
     } as unknown as NonNullable<typeof settingsState.settings>;
@@ -1643,7 +1630,6 @@ describe('Palette', () => {
       autoPaste: { status: 'requiresPermission', permission: 'accessibility', message: '' },
     } as PlatformCapabilities;
     settingsState.settings = {
-      showPreviewPane: true,
       paletteRowCount: 8,
       paletteHotkeys: {},
     } as unknown as NonNullable<typeof settingsState.settings>;
@@ -1669,7 +1655,6 @@ describe('Palette', () => {
     searchState.results = [a, b];
     searchState.selectedIndex = 0;
     settingsState.settings = {
-      showPreviewPane: true,
       paletteRowCount: 8,
       paletteHotkeys: {},
     } as unknown as NonNullable<typeof settingsState.settings>;
@@ -1702,7 +1687,6 @@ describe('Palette', () => {
     vi.mocked(currentSelection).mockReturnValue(item);
     searchState.results = [item, resultRow('r2', 'other')];
     settingsState.settings = {
-      showPreviewPane: true,
       paletteRowCount: 8,
       paletteHotkeys: {},
     } as unknown as NonNullable<typeof settingsState.settings>;
@@ -1838,9 +1822,7 @@ describe('Palette', () => {
   // must land on a confirmation rather than on the backend.
   it('asks for confirmation before clearing the history', async () => {
     settingsState.settings = {
-      showPreviewPane: true,
       paletteRowCount: 8,
-      confirmClearHistory: true,
     } as unknown as NonNullable<typeof settingsState.settings>;
 
     const { container, findByTestId } = render(Palette);
@@ -1850,19 +1832,17 @@ describe('Palette', () => {
     expect(clearHistory).not.toHaveBeenCalled();
   });
 
-  it('clears without confirming once the user turned the dialog off', async () => {
+  it('always asks before clearing the history', async () => {
     settingsState.settings = {
-      showPreviewPane: true,
       paletteRowCount: 8,
-      confirmClearHistory: false,
     } as unknown as NonNullable<typeof settingsState.settings>;
 
     const { container, queryByTestId } = render(Palette);
     const input = container.querySelector('input[type="text"]');
     if (input) await fireEvent.keyDown(input, { key: 'Backspace', metaKey: true, altKey: true });
     await tick();
-    expect(queryByTestId('clear-history-confirm')).toBeNull();
-    expect(clearHistory).toHaveBeenCalledTimes(1);
+    expect(queryByTestId('clear-history-confirm')).toBeTruthy();
+    expect(clearHistory).not.toHaveBeenCalled();
   });
 
   // A plain Cmd+Backspace still deletes the single selected row: the
@@ -1871,9 +1851,7 @@ describe('Palette', () => {
   // history wipe.
   it('keeps the unmodified delete chord on the single-row path', async () => {
     settingsState.settings = {
-      showPreviewPane: true,
       paletteRowCount: 8,
-      confirmClearHistory: true,
     } as unknown as NonNullable<typeof settingsState.settings>;
 
     const { container, queryByTestId } = render(Palette);
@@ -1934,9 +1912,7 @@ describe('Palette', () => {
   // turned it back on.
   it('always confirms a tray-requested clear, even with a stale suppressed setting', async () => {
     settingsState.settings = {
-      showPreviewPane: true,
       paletteRowCount: 8,
-      confirmClearHistory: false,
     } as unknown as NonNullable<typeof settingsState.settings>;
     let fireClearRequested: (() => void) | undefined;
     // Match the wire name the tray emits, spelled out here rather than read

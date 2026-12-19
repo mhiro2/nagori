@@ -175,6 +175,7 @@ async fn capture_once_proceeds_when_secure_check_errors() {
         AppSettings::default(),
     )
     .with_window(Arc::new(ErroringSecure));
+    loop_.dedup.pristine = false;
 
     clipboard
         .write_text("benign value")
@@ -271,6 +272,7 @@ async fn assert_owner_marker_skipped(kind: ClipboardExclusionKind, expected_reas
         audit.clone(),
         AppSettings::default(),
     );
+    loop_.dedup.pristine = false;
 
     // First tick: the marker is honoured before any body read, so nothing
     // lands in history and the skip reason is recorded.
@@ -345,6 +347,7 @@ async fn sustained_secure_ax_errors_flip_to_fail_closed() {
         AppSettings::default(),
     )
     .with_window(Arc::new(ErroringSecure));
+    loop_.dedup.pristine = false;
 
     // Drive one capture per distinct clip so we don't dedup on
     // sequence. The first `THRESHOLD - 1` ticks fail open and
@@ -414,6 +417,7 @@ async fn fail_closed_bypass_keeps_capturing_through_sustained_ax_errors() {
     )
     .with_window(Arc::new(ErroringSecure))
     .without_secure_focus_fail_closed();
+    loop_.dedup.pristine = false;
 
     // Push N > THRESHOLD distinct clips and assert every one of them
     // lands. Without the bypass the third clip would be the first to
@@ -534,6 +538,7 @@ async fn secure_ax_failure_counter_resets_on_success() {
     .with_window(Arc::new(FlakySecure {
         calls: AtomicU32::new(0),
     }));
+    loop_.dedup.pristine = false;
 
     clipboard.write_text("a").await.expect("clipboard write");
     assert!(loop_.capture_once().await.unwrap().is_some());
@@ -646,6 +651,7 @@ async fn fail_closed_recovers_clip_copied_during_ax_outage() {
     .with_window(Arc::new(ToggleSecure {
         blind: blind.clone(),
     }));
+    loop_.dedup.pristine = false;
 
     // Drive the AX-error counter up to the fail-closed threshold. The ticks
     // below the threshold fail open and capture — they only prime the counter;
@@ -899,6 +905,7 @@ async fn genuine_secure_skip_clears_armed_force_content_check() {
     .with_window(Arc::new(PhasedSecure {
         phase: phase.clone(),
     }));
+    loop_.dedup.pristine = false;
 
     // Prime the AX-error counter to the fail-closed threshold (distinct clips
     // avoid the cheap sequence dedup).
@@ -1000,6 +1007,7 @@ async fn fail_closed_recovery_preserves_source_for_denylist() {
         bundle: bundle.clone(),
         blind: blind.clone(),
     }));
+    loop_.dedup.pristine = false;
 
     // Prime the AX-error counter while a benign app is frontmost.
     for n in 0..SECURE_FOCUS_FAIL_CLOSED_THRESHOLD - 1 {
@@ -1101,6 +1109,7 @@ async fn fail_closed_skip_audit_is_coalesced_per_clip() {
         AppSettings::default(),
     )
     .with_window(Arc::new(AlwaysBlind));
+    loop_.dedup.pristine = false;
 
     // Prime to the fail-closed threshold with distinct clips.
     for n in 0..SECURE_FOCUS_FAIL_CLOSED_THRESHOLD - 1 {
@@ -1228,6 +1237,7 @@ async fn fail_closed_recovery_survives_empty_snapshot_midwrite() {
         bundle: bundle.clone(),
         blind: blind.clone(),
     }));
+    loop_.dedup.pristine = false;
 
     // Prime the AX-error counter to the threshold with distinct sequences while
     // a benign app is frontmost (these fail open and capture).
@@ -1357,6 +1367,7 @@ async fn stale_recovery_cleared_when_wake_gap_follows_a_decided_clip() {
         bundle: bundle.clone(),
         blind: blind.clone(),
     }));
+    loop_.dedup.pristine = false;
 
     let base = UNIX_EPOCH + Duration::from_secs(1_000_000);
 
@@ -1510,6 +1521,7 @@ async fn stale_recovery_cleared_even_when_wake_gap_tick_returns_early() {
         bundle: bundle.clone(),
         blind: blind.clone(),
     }));
+    loop_.dedup.pristine = false;
 
     let base = UNIX_EPOCH + Duration::from_secs(1_000_000);
 
