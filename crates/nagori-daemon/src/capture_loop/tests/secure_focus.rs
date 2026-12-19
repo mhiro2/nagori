@@ -195,7 +195,11 @@ async fn capture_once_proceeds_when_secure_check_errors() {
 /// so the next poll dedup-skips without re-reading the body. Shared by the
 /// concealed / transient cases so the two only differ by the expected
 /// reason string.
-async fn assert_owner_marker_skipped(kind: ClipboardExclusionKind, expected_reason: &str) {
+async fn assert_owner_marker_skipped(
+    kind: ClipboardExclusionKind,
+    expected_reason: &str,
+    expected_notice: Option<CaptureSkipKind>,
+) {
     use std::sync::Mutex;
 
     use async_trait::async_trait;
@@ -266,12 +270,17 @@ async fn assert_owner_marker_skipped(kind: ClipboardExclusionKind, expected_reas
     });
     let store = SqliteStore::open_memory().expect("memory store");
     let audit = RecordingAudit::default();
+    let notices = Arc::new(Mutex::new(Vec::<CaptureSkipNotice>::new()));
+    let sink = Arc::clone(&notices);
     let mut loop_ = CaptureLoop::new(
         reader.clone(),
         store.clone(),
         audit.clone(),
         AppSettings::default(),
-    );
+    )
+    .with_capture_skip_notifier(Arc::new(move |notice| {
+        sink.lock().unwrap().push(notice);
+    }));
     loop_.dedup.pristine = false;
 
     // First tick: the marker is honoured before any body read, so nothing
@@ -284,22 +293,85 @@ async fn assert_owner_marker_skipped(kind: ClipboardExclusionKind, expected_reas
         assert_eq!(records[0].0, "capture_skipped");
         assert_eq!(records[0].1.as_deref(), Some(expected_reason));
     }
+    {
+        let notices = notices.lock().unwrap();
+        let kinds: Vec<_> = notices.iter().map(|notice| notice.kind).collect();
+        assert_eq!(kinds, expected_notice.into_iter().collect::<Vec<_>>());
+        assert!(notices.iter().all(|notice| notice.reasons.is_empty()));
+    }
 
     // Second tick: the sequence was anchored, so the cheap dedup
     // short-circuit fires — no extra body read, no extra audit record.
     assert!(loop_.capture_once().await.unwrap().is_none());
     assert_eq!(*reader.snapshot_reads.lock().unwrap(), 1);
     assert_eq!(audit.records.lock().unwrap().len(), 1);
+    assert_eq!(
+        notices.lock().unwrap().len(),
+        usize::from(expected_notice.is_some())
+    );
 }
 
 #[tokio::test]
 async fn capture_once_skips_concealed_owner_marker() {
-    assert_owner_marker_skipped(ClipboardExclusionKind::Concealed, "concealed_marker").await;
+    assert_owner_marker_skipped(ClipboardExclusionKind::Concealed, "concealed_marker", None).await;
 }
 
 #[tokio::test]
 async fn capture_once_skips_transient_owner_marker() {
-    assert_owner_marker_skipped(ClipboardExclusionKind::Transient, "transient_marker").await;
+    assert_owner_marker_skipped(ClipboardExclusionKind::Transient, "transient_marker", None).await;
+}
+
+#[tokio::test]
+async fn capture_once_skips_password_manager_extension_copy_and_notifies() {
+    // Unlike an owner marker, nothing asked for this copy to be hidden, so
+    // the user is told why it is missing from the history.
+    assert_owner_marker_skipped(
+        ClipboardExclusionKind::PasswordManagerExtension,
+        "password_manager_extension",
+        Some(CaptureSkipKind::PasswordManagerExtension),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn capture_loop_hands_the_reader_the_extensions_its_denylist_excludes() {
+    use std::sync::Mutex;
+
+    // Records each list the loop hands over; everything else is the
+    // in-memory clipboard.
+    #[derive(Default)]
+    struct RecordingReader {
+        inner: MemoryClipboard,
+        handed: Mutex<Vec<Vec<&'static str>>>,
+    }
+
+    #[async_trait::async_trait]
+    impl ClipboardReader for RecordingReader {
+        async fn current_snapshot(&self) -> Result<nagori_core::ClipboardSnapshot> {
+            self.inner.current_snapshot().await
+        }
+        async fn current_sequence(&self) -> Result<ClipboardSequence> {
+            self.inner.current_sequence().await
+        }
+        fn set_excluded_browser_extensions(&self, ids: &[&'static str]) {
+            self.handed.lock().unwrap().push(ids.to_vec());
+        }
+    }
+
+    let reader = Arc::new(RecordingReader::default());
+    let store = SqliteStore::open_memory().expect("memory store");
+    let defaults = AppSettings::default();
+    let mut loop_ = CaptureLoop::new(reader.clone(), store.clone(), store, defaults.clone());
+    // Switching the password-manager preset off stops excluding extensions.
+    loop_.update_settings(AppSettings {
+        app_denylist: Vec::new(),
+        ..defaults.clone()
+    });
+    assert_eq!(
+        *reader.handed.lock().unwrap(),
+        vec![defaults.excluded_browser_extensions(), Vec::new()]
+    );
+    assert!(!defaults.excluded_browser_extensions().is_empty());
 }
 
 #[tokio::test]

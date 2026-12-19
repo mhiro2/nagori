@@ -282,6 +282,8 @@ export const fr: Messages = {
       label: '⚠ Copie non enregistrée',
       otp: "La dernière copie ressemblait à un code à usage unique et n'a pas été enregistrée.",
       secret: "La dernière copie a été classée comme confidentielle et n'a pas été enregistrée.",
+      passwordManagerExtension:
+        "La dernière copie provenait d’une extension de navigateur de gestionnaire de mots de passe et n'a pas été enregistrée.",
     },
   },
   actionMenu: {
@@ -544,7 +546,7 @@ export const fr: Messages = {
         'Les clés d’API et similaires étant réglées sur « Enregistrer tel quel », les secrets seront enregistrés en clair. La base n’est pas chiffrée : ils restent récupérables depuis le disque et les sauvegardes.',
       appDenylistPasswordManagers: 'Bloquer les gestionnaires de mots de passe',
       appDenylistPasswordManagersHelp:
-        'Rejette les captures provenant des gestionnaires de mots de passe fournis (1Password, Bitwarden, KeePassXC, Apple Passwords) via des identifiants exacts. Le préréglage est figé et non modifiable. Recommandé ; gardez l’option activée sauf si vous devez réellement coller depuis un gestionnaire de mots de passe via le presse-papiers.',
+        'Rejette les captures provenant des gestionnaires de mots de passe fournis (1Password, Bitwarden, KeePassXC, Apple Passwords) via des identifiants exacts. Le préréglage est figé et non modifiable. Recommandé ; gardez l’option activée sauf si vous devez réellement coller depuis un gestionnaire de mots de passe via le presse-papiers. Sur macOS, les copies issues des extensions Chrome de 1Password, Bitwarden et LastPass sont aussi rejetées lorsque le navigateur les identifie comme source.',
       appDenylistPresetLoading: 'Chargement de la liste des gestionnaires de mots de passe…',
       appDenylistPresetFailed:
         'Impossible de charger la liste des gestionnaires de mots de passe : cette protection ne peut pas encore être activée.',

@@ -248,6 +248,7 @@ export const zhHans: Messages = {
       label: '⚠ 复制内容未保存',
       otp: '最近一次复制被判定为一次性验证码，因此未保存。',
       secret: '最近一次复制被判定为机密信息，因此未保存。',
+      passwordManagerExtension: '最近一次复制来自密码管理器浏览器扩展，因此未保存。',
     },
   },
   actionMenu: {
@@ -498,7 +499,7 @@ export const zhHans: Messages = {
         '由于“API 密钥、私钥等”设为“原样保存”，关闭后 API 密钥等将以明文保存。数据库未加密，可从磁盘和备份中恢复原文。',
       appDenylistPasswordManagers: '屏蔽密码管理器',
       appDenylistPasswordManagersHelp:
-        '使用精确的应用标识符屏蔽内置预设(1Password、Bitwarden、KeePassXC、Apple Passwords)的复制。预设内容固定,无法编辑。除非你确实需要从密码管理器通过剪贴板粘贴,否则建议保持开启。',
+        '使用精确的应用标识符屏蔽内置预设(1Password、Bitwarden、KeePassXC、Apple Passwords)的复制。预设内容固定,无法编辑。除非你确实需要从密码管理器通过剪贴板粘贴,否则建议保持开启。在 macOS 上，如果浏览器能识别复制来源，也会屏蔽来自 1Password、Bitwarden 和 LastPass Chrome 扩展的复制。',
       appDenylistPresetLoading: '正在加载密码管理器列表…',
       appDenylistPresetFailed: '无法加载密码管理器列表，因此暂时无法开启此保护。',
       appDenylistPresetRetry: '重试',

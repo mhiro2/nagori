@@ -600,6 +600,14 @@ describe('StatusBar capture-skip notice', () => {
     expect(chip.getAttribute('title')).toMatch(/classified as a secret/);
   });
 
+  it('names the password-manager extension when its copy was skipped', () => {
+    recordCaptureSkip({ kind: 'password_manager_extension', reasons: [] });
+    const { getByTestId } = render(StatusBar, { props });
+    const chip = getByTestId('capture-skip-chip');
+    expect(chip.getAttribute('data-kind')).toBe('password_manager_extension');
+    expect(chip.getAttribute('title')).toMatch(/password manager browser extension/);
+  });
+
   it('expands the notice without dismissing it and offers privacy settings', async () => {
     recordCaptureSkip({ kind: 'secret_blocked', reasons: [] });
     const { getByTestId, getByText, getByRole } = render(StatusBar, { props });

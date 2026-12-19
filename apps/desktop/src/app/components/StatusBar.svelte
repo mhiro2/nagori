@@ -169,6 +169,9 @@
   // `secret_blocked` kind) uses the generic message.
   const captureSkipHint = $derived.by((): string => {
     if (!captureSkip) return '';
+    if (captureSkip.kind === 'password_manager_extension') {
+      return t.status.captureSkipped.passwordManagerExtension;
+    }
     return captureSkip.reasons.includes('one_time_password_pattern')
       ? t.status.captureSkipped.otp
       : t.status.captureSkipped.secret;

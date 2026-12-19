@@ -8,12 +8,14 @@
 export type CaptureSkipNotice = {
   // Classified drop cause (`nagori_daemon::CaptureSkipKind::token()`):
   // `secret_redacted_dropped` (fully-redacted / OTP-shaped body under the
-  // default `store_redacted`) or `secret_blocked` (`secret_handling = block`).
-  // Kept as an open string so a skip kind added by a newer daemon still
-  // records here — the chip's message falls back to the generic secret line
-  // (selection keys off `reasons`, not `kind`), which stays accurate for any
-  // "your copy was not stored" event, and dropping it instead would leave a
-  // stale previous notice on screen.
+  // default `store_redacted`), `secret_blocked` (`secret_handling = block`),
+  // or `password_manager_extension` (copied by a password-manager browser
+  // extension; `reasons` is empty). Kept as an open string so a skip kind
+  // added by a newer daemon still records here — the chip's message falls
+  // back to the generic secret line (selection keys off `reasons` apart from
+  // the extension kind), which stays accurate for any "your copy was not
+  // stored" event, and dropping it instead would leave a stale previous
+  // notice on screen.
   kind: string;
   // `SensitivityReason::token()` values, e.g. `one_time_password_pattern`.
   // Used to pick the OTP-specific vs generic secret message. Unknown tokens

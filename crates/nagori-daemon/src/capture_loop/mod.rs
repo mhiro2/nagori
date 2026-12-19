@@ -584,12 +584,14 @@ struct SecureRecovery {
     source: Option<nagori_core::SourceApp>,
 }
 
-/// Why a capture was silently dropped by the built-in secret policy.
+/// Why a capture was silently dropped by a built-in privacy rule.
 ///
 /// Deliberately covers ONLY drops the user did not explicitly configure
-/// per-rule (built-in Secret classification): `entry_blocked` /
-/// `sensitive_blocked` stem from the user's own denylist/regex/opt-in
-/// settings and are not notified.
+/// per-rule — built-in Secret classification, and a copy from a
+/// password-manager browser extension (which the user sees come from their
+/// browser, so its absence would otherwise look like a lost copy):
+/// `entry_blocked` / `sensitive_blocked` stem from the user's own
+/// denylist/regex/opt-in settings and are not notified.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CaptureSkipKind {
     /// `StoreRedacted` reduced the body to `[REDACTED]` markers only; the
@@ -597,6 +599,9 @@ pub enum CaptureSkipKind {
     SecretRedactedDropped,
     /// `SecretHandling::Block` refused the Secret entry.
     SecretBlocked,
+    /// The clip was copied by a password-manager browser extension and
+    /// skipped before its body was read.
+    PasswordManagerExtension,
 }
 
 impl CaptureSkipKind {
@@ -608,6 +613,7 @@ impl CaptureSkipKind {
         match self {
             Self::SecretRedactedDropped => "secret_redacted_dropped",
             Self::SecretBlocked => "secret_blocked",
+            Self::PasswordManagerExtension => "password_manager_extension",
         }
     }
 }
@@ -718,6 +724,7 @@ where
 {
     pub fn new(reader: R, entries: E, audit: A, settings: AppSettings) -> Self {
         let classifier = build_classifier(&settings);
+        reader.set_excluded_browser_extensions(&settings.excluded_browser_extensions());
         let mut dedup = DedupState::new();
         // A loop that starts paused has never seen the clipboard, so the first
         // enabled tick must re-anchor even if no paused tick ran in between.
@@ -901,6 +908,10 @@ where
         // `app_denylist` — and never recompiles those patterns on the capture
         // hot path.
         self.classifier = build_classifier(&settings);
+        // The extension exclusion is decided in the reader, before the body
+        // read, so it has to follow the denylist there as well.
+        self.reader
+            .set_excluded_browser_extensions(&settings.excluded_browser_extensions());
         // Arm the resume re-anchor here as well as at the paused tick gate: a
         // pause shorter than one poll interval never reaches a paused tick,
         // yet a clip copied inside it must not be captured on resume either.
@@ -1245,6 +1256,7 @@ where
         let reason = match kind {
             ClipboardExclusionKind::Concealed => "concealed_marker",
             ClipboardExclusionKind::Transient => "transient_marker",
+            ClipboardExclusionKind::PasswordManagerExtension => "password_manager_extension",
         };
         info!(?kind, "capture_skipped reason=clipboard_exclusion");
         let _ = self
@@ -1252,6 +1264,15 @@ where
             .record("capture_skipped", None, Some(reason))
             .await;
         self.note_capture_drop(CaptureEventCategory::Policy);
+        // The owner of a marked clip asked for it not to be kept, so there is
+        // nothing to tell the user. An extension copy carries no such request:
+        // say why the copy is missing from the history.
+        if kind == ClipboardExclusionKind::PasswordManagerExtension {
+            self.note_capture_skip(CaptureSkipNotice {
+                kind: CaptureSkipKind::PasswordManagerExtension,
+                reasons: Vec::new(),
+            });
+        }
         self.dedup.force_content_check = false;
         self.dedup.pristine = false;
         self.dedup.anchor_decided(sequence);

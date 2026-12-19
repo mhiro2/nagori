@@ -16,7 +16,12 @@ use time::OffsetDateTime;
 #[cfg(target_os = "macos")]
 use super::MAX_TEXT_REP_BYTES;
 #[cfg(target_os = "macos")]
-use super::file_url::{oversized_payload, pasteboard_exclusion, plain_text_byte_len};
+use super::SOURCE_TAG_SETTLE;
+#[cfg(target_os = "macos")]
+use super::file_url::{
+    LateSourceTag, oversized_payload, pasteboard_exclusion, plain_text_byte_len,
+    post_read_exclusion,
+};
 #[cfg(target_os = "macos")]
 use super::transcode::collect_macos_extras;
 use super::transcode::{finalize_captured, transcode_snapshot};
@@ -49,10 +54,11 @@ impl ClipboardReader for MacosClipboard {
         // single-flight gate: a pasteboard call that never returns leaks one
         // blocking thread, not one per capture tick.
         let clipboard = self.clipboard.clone();
+        let extensions = self.excluded_extensions();
         let captured = self
             .read_gate
             .run("current_snapshot", CLIPBOARD_OP_TIMEOUT, move || {
-                capture_snapshot_attempts(&clipboard)
+                capture_snapshot_attempts(&clipboard, &extensions)
             })
             .await
             .map_err(|err| AppError::Platform(err.to_string()))??;
@@ -91,12 +97,13 @@ impl ClipboardReader for MacosClipboard {
 
     async fn current_snapshot_with_max(&self, budget: ReadBudget) -> Result<CapturedSnapshot> {
         let clipboard = self.clipboard.clone();
+        let extensions = self.excluded_extensions();
         let captured = self
             .read_gate
             .run(
                 "current_snapshot_with_max",
                 CLIPBOARD_OP_TIMEOUT,
-                move || capture_snapshot_with_max(&clipboard, budget),
+                move || capture_snapshot_with_max(&clipboard, budget, &extensions),
             )
             .await
             .map_err(|err| AppError::Platform(err.to_string()))??;
@@ -108,6 +115,13 @@ impl ClipboardReader for MacosClipboard {
 
     fn matches_self_write(&self, sequence: &ClipboardSequence) -> bool {
         self.self_write.matches(sequence)
+    }
+
+    fn set_excluded_browser_extensions(&self, ids: &[&'static str]) {
+        *self
+            .excluded_extensions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = ids.to_vec();
     }
 
     fn self_write_tracking(&self) -> SelfWriteTracking {
@@ -156,9 +170,10 @@ pub(super) enum CaptureAttempt {
 fn capture_snapshot_with_max(
     clipboard: &Mutex<Clipboard>,
     budget: ReadBudget,
+    extensions: &[&str],
 ) -> Result<CapturedSnapshot> {
     resolve_capture_attempts(SNAPSHOT_CAPTURE_MAX_RETRIES, TORN_RETRY_BACKOFF, || {
-        capture_attempt(clipboard, Some(budget))
+        capture_attempt(clipboard, Some(budget), extensions)
     })
 }
 
@@ -166,9 +181,12 @@ fn capture_snapshot_with_max(
 /// [`capture_snapshot_with_max`], but without a size budget (`max_bytes =
 /// None`). Backs `current_snapshot`; the per-rep defence-in-depth ceilings
 /// ([`MAX_TEXT_REP_BYTES`] / `MAX_IMAGE_REP_BYTES`) still bound memory.
-fn capture_snapshot_attempts(clipboard: &Mutex<Clipboard>) -> Result<CapturedSnapshot> {
+fn capture_snapshot_attempts(
+    clipboard: &Mutex<Clipboard>,
+    extensions: &[&str],
+) -> Result<CapturedSnapshot> {
     resolve_capture_attempts(SNAPSHOT_CAPTURE_MAX_RETRIES, TORN_RETRY_BACKOFF, || {
-        capture_attempt(clipboard, None)
+        capture_attempt(clipboard, None, extensions)
     })
 }
 
@@ -238,6 +256,7 @@ fn read_plain_text(guard: &mut Clipboard, budget: Option<ReadBudget>) -> Result<
 fn capture_attempt(
     clipboard: &Mutex<Clipboard>,
     budget: Option<ReadBudget>,
+    extensions: &[&str],
 ) -> Result<CaptureAttempt> {
     // Recover from a poisoned guard rather than failing the read: the arboard
     // clipboard has no Rust invariant a prior panic could leave broken, and
@@ -249,11 +268,13 @@ fn capture_attempt(
     // takes precedence over everything else: a password manager's secret is
     // skipped *before* `get_text` reads it, so in the common case the secret
     // never enters our address space (a marker that only becomes visible after
-    // this point is caught by the post-read re-check below). Treated as a
-    // settled-or-torn outcome like `Oversized` so a foreign write mid-attempt
-    // retries rather than acting on a stale type list.
+    // this point is caught by the post-read re-check below). A copy from an
+    // excluded password-manager browser extension, recognised by its Chromium
+    // source origin, takes the same path. Treated as a settled-or-torn outcome
+    // like `Oversized` so a foreign write mid-attempt retries rather than
+    // acting on a stale type list.
     #[cfg(target_os = "macos")]
-    if let Some(kind) = pasteboard_exclusion() {
+    if let Some(kind) = pasteboard_exclusion(extensions) {
         let after = pasteboard_sequence();
         drop(guard);
         return Ok(settle(
@@ -357,8 +378,12 @@ fn capture_attempt(
     // below. That requires three foreign publishes inside this sub-millisecond
     // attempt and is the same torn-snapshot tradeoff every capture makes; we
     // accept it rather than dropping every torn body.
+    //
+    // Chromium writes its source tag after the text under the same
+    // `changeCount`, so an untagged clip may still be mid-publish: wait once
+    // for the tag before accepting it (see `late_extension_exclusion_for`).
     #[cfg(target_os = "macos")]
-    if let Some(kind) = pasteboard_exclusion() {
+    if let LateSourceTag::Excluded(kind) = post_read_exclusion(extensions, SOURCE_TAG_SETTLE) {
         let after = pasteboard_sequence();
         drop(guard);
         return Ok(settle(
@@ -372,6 +397,15 @@ fn capture_attempt(
     }
 
     let after = pasteboard_sequence();
+    // While an extension is excluded, a torn attempt keeps no body. The body
+    // may be an extension's copy read before its tag landed, and the tag the
+    // probe saw (or waited for) may already belong to a later clip, so that
+    // body cannot be cleared for capture. The attempt is retried, and if the
+    // final retry ends here too, the empty snapshot makes the capture loop
+    // read the sequence again on its next tick.
+    if !extensions.is_empty() && after != before {
+        representations.clear();
+    }
     drop(guard);
     Ok(settle(
         &before,

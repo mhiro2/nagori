@@ -53,6 +53,28 @@ const UTI_GIF: &str = "com.compuserve.gif";
 #[cfg(target_os = "macos")]
 const UTI_WEBP: &str = "org.webmproject.webp";
 
+/// Pasteboard type Chromium writes with the main-frame URL of the page a
+/// renderer-initiated copy came from. For an extension popup or offscreen
+/// document this is a `chrome-extension://<id>/…` URL, which is how a
+/// password-manager extension's copy is told apart from an ordinary copy in
+/// the same browser. An extension frame embedded in a web page carries that
+/// page's URL instead.
+#[cfg(target_os = "macos")]
+const CHROMIUM_SOURCE_URL_TYPE: &str = "org.chromium.source-url";
+
+/// How much of an `org.chromium.source-url` payload we parse. The scheme and
+/// host come first, so the rest of a long URL is ignored rather than parsed.
+#[cfg(target_os = "macos")]
+const MAX_SOURCE_URL_BYTES: usize = 4096;
+
+/// How long a read waits for a Chromium source tag that has not landed yet
+/// (see `late_extension_exclusion_for`). Chromium writes the whole copy in one
+/// synchronous run of pasteboard calls, so the tag normally follows the text
+/// within a millisecond or two; the wait only applies while an extension is
+/// excluded and the clip has no tag.
+#[cfg(target_os = "macos")]
+const SOURCE_TAG_SETTLE: std::time::Duration = std::time::Duration::from_millis(15);
+
 /// nspasteboard.org marker an owner sets to declare "do not record this in
 /// history". A password manager flags a copied secret with
 /// [`MARKER_CONCEALED`]; an app that puts a throwaway value on the clipboard
@@ -117,6 +139,11 @@ pub struct MacosClipboard {
     /// call that never returns leaks one blocking thread rather than one per
     /// capture tick (see `nagori_platform::SingleFlightGate`).
     read_gate: SingleFlightGate,
+    /// Password-manager extension IDs whose copies are skipped before the
+    /// body read, set by the capture loop from the source-app denylist (see
+    /// `ClipboardReader::set_excluded_browser_extensions`). Each read clones
+    /// the list once and uses that copy for both of its exclusion probes.
+    excluded_extensions: Mutex<Vec<&'static str>>,
 }
 
 impl MacosClipboard {
@@ -127,7 +154,15 @@ impl MacosClipboard {
             )),
             self_write: SelfWriteTracker::default(),
             read_gate: SingleFlightGate::new(),
+            excluded_extensions: Mutex::new(Vec::new()),
         })
+    }
+
+    fn excluded_extensions(&self) -> Vec<&'static str> {
+        self.excluded_extensions
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 }
 
