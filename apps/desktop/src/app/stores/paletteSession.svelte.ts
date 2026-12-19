@@ -15,6 +15,7 @@
 
 import { currentPaletteSession } from '../lib/commands';
 import { isTauri } from '../lib/tauri';
+import { keepOpenState } from './paletteKeepOpenState.svelte';
 
 export type ReopenMode = 'fresh' | 'resume';
 
@@ -29,7 +30,9 @@ let endedWithAction = false;
 let session: number | undefined;
 let sessionLearned: Promise<number | undefined> = Promise.resolve(undefined);
 // Session-ending IPCs started in the current showing and still awaiting their
-// result.
+// result — only those that hide the palette: one started while the palette is
+// kept open leaves it up, so neither its result nor a failure notice it raises
+// says anything about how the showing ended.
 let inFlightHere = 0;
 // Bumped when the user explicitly dismisses the palette (Escape, the close
 // action): the actions still running were abandoned with that showing — the
@@ -78,7 +81,10 @@ export const runSessionEndingAction = async <T>(
   const startedIn = sessionLearned;
   const startedBefore = abandoned;
   const here = (): boolean => startedIn === sessionLearned && startedBefore === abandoned;
-  inFlightHere += 1;
+  // Taken when the action starts, as the backend decides then whether it
+  // hides the palette: letting go of the keep meanwhile does not make it hide.
+  const hides = !keepOpenState.kept;
+  if (hides) inFlightHere += 1;
   try {
     const number = await startedIn;
     // Shown again (or dismissed with Escape) while the number was still being
@@ -86,13 +92,16 @@ export const runSessionEndingAction = async <T>(
     // sent — the new showing could otherwise be the one it acts for.
     if (!here()) throw SUPERSEDED;
     const result = await action(number);
-    if (here()) endedWithAction = true;
+    // A palette kept open stays up after the action, so the showing did not
+    // end with it: an Escape afterwards resumes the search like any other
+    // dismissal.
+    if (here() && hides) endedWithAction = true;
     return result;
   } catch (err) {
     if (!here()) throw SUPERSEDED;
     throw err;
   } finally {
-    if (here()) inFlightHere -= 1;
+    if (here() && hides) inFlightHere -= 1;
   }
 };
 

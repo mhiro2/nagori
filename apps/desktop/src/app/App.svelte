@@ -20,6 +20,7 @@
     hotkeyFailureState,
     startHotkeyFailureWatcher,
   } from './stores/hotkeyFailure.svelte';
+  import { keepOpenState, releaseKeepOpen } from './stores/paletteKeepOpen.svelte';
   import {
     dismissPaletteSession,
     endPaletteSession,
@@ -79,6 +80,8 @@
     // Escape) belongs to this showing; end it so the action gives up instead
     // of pasting or deleting once the palette is gone.
     dismissPaletteSession();
+    // Escape closes a palette kept open too, and lets go of the keep.
+    releaseKeepOpen();
     // Drop any debounced keystroke before hiding — the timer would
     // otherwise fire ~80 ms later against a closed palette and clobber
     // `searchState.results` while the next invocation is being primed.
@@ -95,6 +98,10 @@
     // the next hotkey press feels like a fresh invocation. Settings stays
     // visible because the user explicitly navigated there.
     if (viewState.current !== 'palette') return;
+    // A palette kept open stays up while the user works in another app; it
+    // closes only on Escape (or its shortcut / the tray). A paste moving focus
+    // to the target app blurs it the same way.
+    if (keepOpenState.kept) return;
     // Clicking away dismisses the palette just like Escape does, so an action
     // still waiting on its search must not run after the hide.
     endPaletteSession();

@@ -140,6 +140,7 @@ import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
 import type { EntryPreviewDto, PlatformCapabilities, SearchResultDto } from '../lib/types';
 import { capabilitiesState, quickLookAvailable } from '../stores/capabilities.svelte';
 import { captureSkippedState, recordCaptureSkip } from '../stores/captureSkipped.svelte';
+import { keepOpenState, releaseKeepOpen, setKeepOpen } from '../stores/paletteKeepOpen.svelte';
 import {
   isPaletteSessionCurrent,
   paletteSessionToken,
@@ -1447,6 +1448,82 @@ describe('Palette', () => {
     // Closing ends the session, so an Enter still waiting on its search
     // does not paste into whatever the user went back to.
     expect(isPaletteSessionCurrent(session)).toBe(false);
+  });
+
+  describe('kept open', () => {
+    afterEach(() => {
+      releaseKeepOpen();
+      vi.mocked(isTauri).mockReturnValue(false);
+    });
+
+    it('toggles from the search row and with ⌘⇧P, showing its state', async () => {
+      // The macOS chord, whatever host runs the tests (a Linux runner's UA
+      // would otherwise turn ⌘⇧P into Ctrl+Shift+P).
+      capabilitiesState.capabilities = {
+        platform: 'macos',
+        autoPaste: { status: 'requiresPermission', permission: 'accessibility', message: '' },
+      } as PlatformCapabilities;
+      const { getByTestId, getByRole } = render(Palette);
+      const toggle = getByTestId('palette-keep-open');
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+      expect(toggle.getAttribute('aria-label')).toBe('Keep palette open');
+      await fireEvent.click(toggle);
+      expect(keepOpenState.kept).toBe(true);
+      expect(toggle.getAttribute('aria-pressed')).toBe('true');
+      // The same chord lets go again.
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'P', metaKey: true, shiftKey: true });
+      expect(keepOpenState.kept).toBe(false);
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+      // Plain ⌘P still pins the entry.
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'p', metaKey: true });
+      expect(togglePinSelection).toHaveBeenCalled();
+      expect(keepOpenState.kept).toBe(false);
+    });
+
+    it('keeps its search and action menu while the user works in another app', async () => {
+      const item = resultRow('a', 'alpha');
+      searchState.query = 'invoice';
+      searchState.results = [item];
+      vi.mocked(currentSelection).mockReturnValue(item);
+      const { getByTestId } = render(Palette);
+      await setKeepOpen(true);
+      await fireEvent.click(getByTestId('status-open-actions'));
+      window.dispatchEvent(new Event('blur'));
+      await tick();
+      expect(getByTestId('action-inspector')).toBeTruthy();
+      // Coming back is the same showing: nothing is re-run or reset.
+      window.dispatchEvent(new Event('focus'));
+      await tick();
+      await tick();
+      expect(runQuery).not.toHaveBeenCalled();
+      expect(resumePendingQuery).not.toHaveBeenCalled();
+      expect(getByTestId('action-inspector')).toBeTruthy();
+    });
+
+    it('starts a new showing when the kept one was closed meanwhile', async () => {
+      vi.mocked(isTauri).mockReturnValue(true);
+      vi.mocked(currentPaletteSession).mockResolvedValue(7);
+      render(Palette);
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(resumePendingQuery).toHaveBeenCalled());
+      await setKeepOpen(true);
+      vi.mocked(resumePendingQuery).mockClear();
+      // The shortcut closed it while the user was elsewhere and opened a new
+      // showing.
+      vi.mocked(currentPaletteSession).mockResolvedValue(8);
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(resumePendingQuery).toHaveBeenCalled());
+      expect(keepOpenState.kept).toBe(false);
+    });
+
+    it('lets go when Escape closes it', async () => {
+      vi.mocked(isTauri).mockReturnValue(true);
+      const { getByRole } = render(Palette);
+      await setKeepOpen(true);
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'Escape' });
+      expect(closePalette).toHaveBeenCalled();
+      expect(keepOpenState.kept).toBe(false);
+    });
   });
 
   it('does not call closePalette outside Tauri', async () => {

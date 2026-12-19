@@ -72,6 +72,12 @@ export const fitPaletteHeight = (height: number): Promise<void> =>
 export const alignPaletteToPointer = (session: number, x: number, y: number): Promise<boolean> =>
   invoke('align_palette_to_pointer', { session, x, y });
 
+// Keep the `session` showing open after its pastes and copies (or release it).
+// Resolves whether it is kept open now: false once the showing ended. Without
+// a number the backend means the open showing.
+export const setPaletteKeptOpen = (session: number | undefined, kept: boolean): Promise<boolean> =>
+  invoke('set_palette_kept_open', { session: session ?? null, kept });
+
 // Whether the `session` showing was placed with the pointer over its rows.
 export const palettePlacedAtPointer = (session: number): Promise<boolean> =>
   invoke('palette_placed_at_pointer', { session });

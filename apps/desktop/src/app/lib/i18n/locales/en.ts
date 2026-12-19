@@ -97,6 +97,11 @@ export type Messages = {
       // Shown only while the side preview is not on screen (narrow window or
       // turned off), as the mouse path to the full-width preview.
       preview: string;
+      // The search row's toggle that keeps the palette up after pastes and
+      // while the user works in other apps; `keepOpenOn` is its tooltip
+      // while held.
+      keepOpen: string;
+      keepOpenOn: string;
     };
     filters: {
       // The filter menu at the search field's trailing edge: its name, and
@@ -1002,6 +1007,8 @@ export const en: Messages = {
       actions: 'Actions',
       settings: 'Settings',
       preview: 'Preview',
+      keepOpen: 'Keep palette open',
+      keepOpenOn: 'Kept open — Esc closes it',
     },
     filters: {
       menuLabel: 'Filters',

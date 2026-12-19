@@ -73,6 +73,8 @@ export const ko: Messages = {
       actions: '동작',
       settings: '설정',
       preview: '미리보기',
+      keepOpen: '팔레트 고정',
+      keepOpenOn: '고정됨 (Esc로 닫기)',
     },
     filters: {
       menuLabel: '필터',

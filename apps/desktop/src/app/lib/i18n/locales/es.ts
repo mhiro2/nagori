@@ -78,6 +78,8 @@ export const es: Messages = {
       actions: 'Acciones',
       settings: 'Ajustes',
       preview: 'Vista previa',
+      keepOpen: 'Mantener la paleta abierta',
+      keepOpenOn: 'Se mantiene abierta: Esc la cierra',
     },
     filters: {
       menuLabel: 'Filtros',

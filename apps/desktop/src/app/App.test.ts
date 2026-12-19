@@ -8,6 +8,7 @@ vi.mock('./lib/tauri', async () => {
 
 vi.mock('./lib/commands', () => ({
   hidePalette: vi.fn(async () => undefined),
+  setPaletteKeptOpen: vi.fn(async (_session: number | undefined, kept: boolean) => kept),
   openSettingsWindow: vi.fn(async () => undefined),
   lastHotkeyFailure: vi.fn(async () => null),
   getSettings: vi.fn(async () => undefined),
@@ -51,6 +52,7 @@ import {
   openEntryContextMenu,
 } from './stores/entryContextMenu.svelte';
 import { dismissHotkeyFailure, hotkeyFailureState } from './stores/hotkeyFailure.svelte';
+import { keepOpenState, releaseKeepOpen, setKeepOpen } from './stores/paletteKeepOpen.svelte';
 import { isPaletteSessionCurrent, paletteSessionToken } from './stores/paletteSession.svelte';
 import { clearPasteDiagnostics, pasteDiagnosticsState } from './stores/pasteDiagnostics.svelte';
 import { refreshCurrent } from './stores/searchQuery.svelte';
@@ -302,6 +304,20 @@ describe('App shell', () => {
     render(App);
     await fireEvent.blur(window);
     expect(hidePalette).toHaveBeenCalled();
+  });
+
+  it('stays up on window blur while kept open, and lets go on Escape', async () => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    render(App);
+    await setKeepOpen(true);
+    const session = paletteSessionToken();
+    await fireEvent.blur(window);
+    expect(hidePalette).not.toHaveBeenCalled();
+    expect(isPaletteSessionCurrent(session)).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(hidePalette).toHaveBeenCalled();
+    expect(keepOpenState.kept).toBe(false);
+    releaseKeepOpen();
   });
 
   it('ends the palette session on window blur', async () => {
