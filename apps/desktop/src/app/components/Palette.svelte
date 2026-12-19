@@ -39,6 +39,7 @@
     resetCombinedPreview,
   } from '../stores/combine.svelte';
   import { entryContextMenuState, openEntryContextMenu } from '../stores/entryContextMenu.svelte';
+  import { clearFormatNotice } from '../stores/formatNotice';
   import {
     currentShowing,
     dismissPaletteSession,
@@ -997,6 +998,7 @@
     // The cursor starts back at the top, away from any range left from the
     // previous showing, so the next Shift+↑/↓ anchors afresh.
     endKeyboardRange();
+    clearFormatNotice();
     interactedSinceShown = false;
     let listed: Promise<unknown>;
     const reopen = takeReopenMode();

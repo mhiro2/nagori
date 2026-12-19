@@ -68,6 +68,7 @@ import {
 import { clearFilters, setDatePreset, togglePinnedOnly } from './searchFilters.svelte';
 import { clearMultiSelect, multiSelectState, toggleMultiSelect } from './searchMultiSelect.svelte';
 import { resetSearchRuntimeForTest, runQuery, searchState } from './searchQuery.svelte';
+import { selectNext } from './searchSelection';
 
 const result = (overrides: Partial<SearchResultDto> = {}): SearchResultDto =>
   sampleSearchResult({ id: 'r1', preview: 'hello', score: 1, ...overrides });
@@ -261,20 +262,31 @@ describe('confirmSelectionWithAlternateFormat', () => {
     expect(pasteEntryFromPalette).not.toHaveBeenCalled();
   });
 
-  it('uses the same auto-paste policy for the alternate format when there is no real choice', async () => {
+  it('explains that there is no other format, without pasting, for a single-format entry', async () => {
     vi.mocked(listPasteOptions).mockResolvedValue([pasteOption('text/plain', 'plainText')]);
-    vi.mocked(pasteEntryFromPalette).mockResolvedValue();
     await confirmSelectionWithAlternateFormat();
     expect(pasteFormatPickerState.open).toBe(false);
-    expect(pasteEntryFromPalette).toHaveBeenCalledWith('r1', undefined, undefined);
+    expect(pasteEntryFromPalette).not.toHaveBeenCalled();
+    expect(pasteEntryRepresentationFromPalette).not.toHaveBeenCalled();
+    expect(searchState.errorMessage).toBe(messages().pastePicker.noAlternative);
   });
 
-  it('falls back to the plain alternate paste when listing options fails', async () => {
+  it('drops the no-other-format note once the cursor moves to another row', async () => {
+    vi.mocked(listPasteOptions).mockResolvedValue([pasteOption('text/plain', 'plainText')]);
+    searchState.results = [result({ id: 'r1' }), result({ id: 'r2' })];
+    searchState.selectedIndex = 0;
+    await confirmSelectionWithAlternateFormat();
+    expect(searchState.errorMessage).toBe(messages().pastePicker.noAlternative);
+    selectNext();
+    expect(searchState.errorMessage).toBeUndefined();
+  });
+
+  it('reports a failed listing separately, without pasting', async () => {
     vi.mocked(listPasteOptions).mockRejectedValue(new Error('entry vanished'));
-    vi.mocked(pasteEntryFromPalette).mockResolvedValue();
     await confirmSelectionWithAlternateFormat();
     expect(pasteFormatPickerState.open).toBe(false);
-    expect(pasteEntryFromPalette).toHaveBeenCalledTimes(1);
+    expect(pasteEntryFromPalette).not.toHaveBeenCalled();
+    expect(searchState.errorMessage).toBe(messages().pastePicker.optionsFailed);
   });
 
   it('does not open the picker (nor paste) if the palette hides while options load', async () => {
@@ -781,23 +793,22 @@ describe('explicit-target context-menu wrappers', () => {
     expect(pasteFormatPickerState.options).toHaveLength(2);
   });
 
-  it('openPasteFormatPickerFor never falls back to an opposite-format paste (the image bug)', async () => {
-    // An image carries a single pasteable format; the old chord-reuse pasted it
-    // as the opposite format (plain text) and surfaced a stray error. The menu
-    // path must just open the picker — no paste, no error.
+  it('openPasteFormatPickerFor never pastes another format for a single-format entry', async () => {
+    // An image carries a single pasteable format: pasting it as plain text
+    // would fail. The menu path leaves a note and pastes nothing.
     vi.mocked(listPasteOptions).mockResolvedValue([pasteOption('image/png', 'image')]);
     await openPasteFormatPickerFor('r1');
-    expect(pasteFormatPickerState.open).toBe(true);
+    expect(pasteFormatPickerState.open).toBe(false);
     expect(pasteEntryFromPalette).not.toHaveBeenCalled();
-    expect(searchState.errorMessage).toBeUndefined();
+    expect(searchState.errorMessage).toBe(messages().pastePicker.noAlternative);
   });
 
-  it('openPasteFormatPickerFor still opens the picker when listing the options fails', async () => {
+  it('openPasteFormatPickerFor reports a failed listing instead of opening an empty picker', async () => {
     vi.mocked(listPasteOptions).mockRejectedValue(new Error('entry vanished'));
     await openPasteFormatPickerFor('r1');
-    expect(pasteFormatPickerState.open).toBe(true);
-    expect(pasteFormatPickerState.options).toHaveLength(0);
+    expect(pasteFormatPickerState.open).toBe(false);
     expect(pasteEntryFromPalette).not.toHaveBeenCalled();
+    expect(searchState.errorMessage).toBe(messages().pastePicker.optionsFailed);
   });
 
   it('deleteEntryById deletes the given id', async () => {
@@ -936,12 +947,12 @@ describe('dismissing the palette while an action waits on its search', () => {
     expect(multiSelectState.selected.has('r1')).toBe(true);
   });
 
-  it('does not paste the alternate format if the palette closes while options load', async () => {
+  it('does not open the picker for a closed palette while options load', async () => {
     // The close action ends the session without dismissing the picker, so the
-    // session alone has to stop the single-format fallback paste.
+    // session alone has to stop the stale opener.
     vi.mocked(listPasteOptions).mockImplementation(async () => {
       endPaletteSession();
-      return [pasteOption('text/plain', 'plainText')];
+      return [pasteOption('text/html', 'html'), pasteOption('text/plain', 'plainText')];
     });
     const pending = confirmSelectionWithAlternateFormat();
     settleSearch();
@@ -949,6 +960,31 @@ describe('dismissing the palette while an action waits on its search', () => {
     expect(listPasteOptions).toHaveBeenCalledWith('r1');
     expect(pasteEntryFromPalette).not.toHaveBeenCalled();
     expect(pasteFormatPickerState.open).toBe(false);
+    expect(searchState.errorMessage).toBeUndefined();
+  });
+
+  it('lets only the latest format request open the picker', async () => {
+    // A's listing is slow; the user moves to B and asks again. B answers
+    // first and opens its picker; A's late answer must not retarget it.
+    let resolveA!: (options: PasteOption[]) => void;
+    vi.mocked(listPasteOptions)
+      .mockImplementationOnce(
+        () =>
+          new Promise<PasteOption[]>((resolve) => {
+            resolveA = resolve;
+          }),
+      )
+      .mockResolvedValueOnce([
+        pasteOption('text/html', 'html'),
+        pasteOption('text/plain', 'plainText'),
+      ]);
+    const first = openPasteFormatPickerFor('a');
+    await openPasteFormatPickerFor('b');
+    expect(pasteFormatPickerState.targetId).toBe('b');
+    resolveA([pasteOption('image/png', 'image'), pasteOption('text/plain', 'plainText')]);
+    await first;
+    expect(pasteFormatPickerState.targetId).toBe('b');
+    expect(pasteFormatPickerState.options.map((o) => o.mime)).toEqual(['text/html', 'text/plain']);
   });
 
   it('does not open the context-menu picker if the palette closes while options load', async () => {

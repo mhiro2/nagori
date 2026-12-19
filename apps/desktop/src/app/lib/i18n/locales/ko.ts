@@ -354,7 +354,11 @@ export const ko: Messages = {
     },
   },
   pastePicker: {
-    title: '붙여넣기 형식',
+    pasteTitle: '형식 선택하여 붙여넣기',
+    copyTitle: '형식 선택하여 복사',
+    copyNote: '선택한 형식을 클립보드에 복사합니다. 붙여넣을 앱에서 직접 붙여넣으세요.',
+    noAlternative: '다른 형식 없음',
+    optionsFailed: '형식을 불러오지 못함',
     keepOriginal: '원래 형식 유지',
     categories: {
       files: '파일',
@@ -662,6 +666,7 @@ export const ko: Messages = {
         clear: '검색 지우기',
         'open-preview': '확대 미리보기 전환',
       },
+      copyAsAction: '형식 선택 복사',
       secondaryActions: {
         'repaste-last': '최근 항목 다시 붙여넣기',
       },

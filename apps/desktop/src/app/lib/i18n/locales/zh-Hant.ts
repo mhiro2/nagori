@@ -337,7 +337,11 @@ export const zhHant: Messages = {
     },
   },
   pastePicker: {
-    title: '貼上格式',
+    pasteTitle: '選擇格式貼上',
+    copyTitle: '選擇格式複製',
+    copyNote: '所選格式會複製到剪貼簿，請在目標應用程式中手動貼上。',
+    noAlternative: '沒有其他格式',
+    optionsFailed: '無法載入格式',
     keepOriginal: '保留原始格式',
     categories: {
       files: '檔案',
@@ -633,6 +637,7 @@ export const zhHant: Messages = {
         clear: '清除搜尋',
         'open-preview': '切換放大預覽',
       },
+      copyAsAction: '選擇格式複製',
       secondaryActions: {
         'repaste-last': '重新貼上最近項目',
       },

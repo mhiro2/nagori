@@ -108,7 +108,7 @@ export const pasteEntryRepresentationFromPalette = (
 
 // The distinct representations the entry can be pasted as, in canonical order.
 // Empty when the entry has nothing extra to offer (or is blocked); the caller
-// then falls back to the plain alternate-format paste.
+// then explains that there is no other format instead of pasting.
 export const listPasteOptions = (entryId: string): Promise<PasteOption[]> =>
   invoke('list_paste_options', { entryId });
 

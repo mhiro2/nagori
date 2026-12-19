@@ -22,6 +22,7 @@ import {
   combineState,
   orderForCombine,
 } from './combine.svelte';
+import { showFormatNotice } from './formatNotice';
 import {
   currentShowing,
   isPaletteSessionCurrent,
@@ -45,7 +46,6 @@ import {
   searchState,
 } from './searchQuery.svelte';
 import { currentSelection } from './searchSelection';
-import { settingsState } from './settings.svelte';
 
 // Settle the pending/in-flight search before an action reads the selection,
 // and report whether it may still act: the results must reflect the typed query
@@ -86,12 +86,6 @@ const reportSessionEndingFailure = (err: unknown): void => {
   searchState.errorMessage = describeError(err);
 };
 
-const oppositeFormat = (): PasteFormat | undefined => {
-  const current = settingsState.settings?.pasteFormatDefault;
-  if (current === undefined) return undefined;
-  return current === 'preserve' ? 'plain_text' : 'preserve';
-};
-
 // Paste a specific entry id, sharing the hide-on-return + diagnostics contract.
 // Callers capture the id up front so an async step (or the picker) can never let
 // the live selection drift onto a different entry before the paste lands.
@@ -124,35 +118,54 @@ export const confirmSelection = async (format?: PasteFormat): Promise<void> => {
   await pasteEntryId(target.id, format);
 };
 
-// Offer the representation picker for an explicit entry id, or fall back to a
-// plain alternate-format paste when the entry has no real choice. The picker
-// opens only when the entry genuinely offers ≥2 distinct pasteable formats
-// (e.g. a copied file that also carries an image and a text label); otherwise
-// the lightweight alternate-format paste keeps the common "paste as plain text"
-// a single step. `listPasteOptions` is the authority on what is pasteable; a
-// failure (the entry vanished mid-keystroke) falls back to the plain alternate
-// paste. Shared by the keyboard chord and the right-click menu so both honour
-// the same ≥2-options gate against the same captured id.
-const offerAlternateFormat = async (id: string): Promise<void> => {
-  // Capture the dismiss generation and the palette session before the query so
-  // a palette hide (blur / Escape) landing while it is in flight bails this
-  // opener instead of popping the picker open on a hidden window, or pasting
-  // in its place, against a now-stale entry.
+// Load the entry's pasteable representations for the picker, bailing (with
+// `undefined`) when a palette hide or reopen lands while the query is in
+// flight so the picker never opens over a hidden window or against a row from
+// an earlier session. `listPasteOptions` is the authority on what is
+// pasteable. A failed listing is reported as such, distinct from an entry with
+// a single format; neither falls back to pasting another format, so the
+// palette and the clipboard stay as they were. Only the latest request
+// answers: pressing the chord again on another row while an earlier listing
+// is still in flight must not let that earlier answer open (or retarget) the
+// picker.
+let pasteOptionsRequest = 0;
+const loadPasteOptions = async (id: string): Promise<PasteOption[] | undefined> => {
+  pasteOptionsRequest += 1;
+  const request = pasteOptionsRequest;
   const generation = pasteFormatPickerGeneration();
   const session = paletteSessionToken();
-  let options: PasteOption[] = [];
+  let options: PasteOption[] | undefined;
   try {
     options = await listPasteOptions(id);
   } catch {
-    options = [];
+    options = undefined;
   }
-  if (pasteFormatPickerGeneration() !== generation || !isPaletteSessionCurrent(session)) return;
-  if (options.length >= 2) {
-    openPasteFormatPicker(id, options);
-  } else {
-    // No real choice — paste the *captured* entry in the alternate format.
-    await pasteEntryId(id, oppositeFormat());
+  if (
+    request !== pasteOptionsRequest ||
+    pasteFormatPickerGeneration() !== generation ||
+    !isPaletteSessionCurrent(session)
+  ) {
+    return undefined;
   }
+  const t = messages().pastePicker;
+  if (options === undefined) {
+    showFormatNotice(t.optionsFailed);
+    return undefined;
+  }
+  if (options.length < 2) {
+    showFormatNotice(t.noAlternative);
+    return undefined;
+  }
+  return options;
+};
+
+// Open the representation picker for an explicit entry id when it offers a
+// real choice (two or more distinct pasteable formats). Shared by the keyboard
+// chord and the right-click menu so both apply the same gate to the same
+// captured id.
+const offerPasteFormats = async (id: string): Promise<void> => {
+  const options = await loadPasteOptions(id);
+  if (options !== undefined) openPasteFormatPicker(id, options);
 };
 
 /// A pointer click on a row pastes exactly that row: what the user pointed at
@@ -175,7 +188,7 @@ export const confirmSelectionWithAlternateFormat = async (): Promise<void> => {
   // throttled search is about to replace; bail if they could not be settled.
   const target = await settledTarget();
   if (!target) return;
-  await offerAlternateFormat(target.id);
+  await offerPasteFormats(target.id);
 };
 
 // Apply a choice from the representation picker. `undefined` is the "keep
@@ -484,28 +497,13 @@ export const pasteEntryById = async (id: string): Promise<void> => {
   await pasteEntryId(id);
 };
 
-// The right-click menu's "paste as…" entry. Unlike the keyboard chord, this
-// *always* opens the representation picker and never falls back to an
-// opposite-format paste — that fallback would try to paste, say, an image as
-// plain text and fail with a stray status-bar error. The menu only shows this
-// entry when there is a real choice (see `offersPasteFormatChoice`), so the
-// picker reliably presents ≥2 formats; a listing failure still opens the picker
-// on its "keep original" row rather than erroring, keeping the action
-// predictable. `listPasteOptions` stays the authority on what is pasteable.
+// The right-click menu's "paste as…" entry. The menu only shows it when the
+// row's summary offers a real choice (see `offersPasteFormatChoice`), but the
+// backend listing stays the authority: a single format or a failed listing
+// leaves a status note instead of opening a picker with nothing to pick.
 export const openPasteFormatPickerFor = async (id: string): Promise<void> => {
   if (!isTauri()) return;
-  // Bail if a palette hide bumps the dismiss generation or ends the session
-  // while the options query is in flight, matching `offerAlternateFormat`.
-  const generation = pasteFormatPickerGeneration();
-  const session = paletteSessionToken();
-  let options: PasteOption[] = [];
-  try {
-    options = await listPasteOptions(id);
-  } catch {
-    options = [];
-  }
-  if (pasteFormatPickerGeneration() !== generation || !isPaletteSessionCurrent(session)) return;
-  openPasteFormatPicker(id, options);
+  await offerPasteFormats(id);
 };
 
 export const deleteEntryById = async (id: string): Promise<void> => {

@@ -337,7 +337,11 @@ export const zhHans: Messages = {
     },
   },
   pastePicker: {
-    title: '粘贴格式',
+    pasteTitle: '选择格式粘贴',
+    copyTitle: '选择格式复制',
+    copyNote: '所选格式会复制到剪贴板，请在目标应用中手动粘贴。',
+    noAlternative: '没有其他格式',
+    optionsFailed: '无法加载格式',
     keepOriginal: '保持原始格式',
     categories: {
       files: '文件',
@@ -632,6 +636,7 @@ export const zhHans: Messages = {
         clear: '清除搜索',
         'open-preview': '切换扩展预览',
       },
+      copyAsAction: '选择格式复制',
       secondaryActions: {
         'repaste-last': '重新粘贴最近项目',
       },

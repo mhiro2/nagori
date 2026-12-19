@@ -33,14 +33,19 @@ beforeEach(() => {
 describe('PasteFormatPicker', () => {
   it('updates its title and accessible name for copy-only mode', async () => {
     const user = userEvent.setup();
-    const { getByRole } = render(PasteFormatPicker);
+    const { getByRole, queryByTestId } = render(PasteFormatPicker);
     expect(getByRole('dialog', { name: 'Paste as' })).toBeTruthy();
+    expect(queryByTestId('paste-picker-copy-note')).toBeNull();
     settingsState.settings = { autoPasteEnabled: false } as NonNullable<
       typeof settingsState.settings
     >;
     await tick();
-    const dialog = getByRole('dialog', { name: 'Copy as…' });
-    expect(dialog.querySelector('.title')?.textContent).toBe('Copy as…');
+    const dialog = getByRole('dialog', { name: 'Copy as' });
+    expect(dialog.querySelector('.title')?.textContent).toBe('Copy as');
+    // Copy-only mode spells out that the chosen format is only copied.
+    expect(queryByTestId('paste-picker-copy-note')?.textContent).toContain(
+      'copied to the clipboard',
+    );
     await user.click(getByRole('menuitem', { name: 'Image (PNG)' }));
     expect(confirmPasteFormat).toHaveBeenCalledWith({ mime: 'image/png', category: 'image' });
   });
