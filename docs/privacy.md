@@ -54,22 +54,24 @@ contract.
   the source app's bundle id against the password-manager list.
 - **Settings → Privacy → Detect one-time codes** (default: on) controls the
   OTP check: when on, a clip whose entire trimmed body is a 6–8 digit run is
-  flagged as a one-time code and handled like any other secret. An 8-digit
+  flagged as a one-time code and never stored, whatever the secret handling
+  below (`Store as is` included). An 8-digit
   `YYYYMMDD` date such as `20260923` is not treated as a code and is stored
   as-is, so a real code that happens to read as a date is stored as-is too
   (about 0.07% of 8-digit codes). When off, that check is skipped and such
   a clip is classified on its other signals only — typically `Public`,
   stored as-is. Turning it off does not affect the other detectors above.
-- The default **secret handling** is `Store redacted`: matched
+- The default handling for **API keys, private keys and similar** is `Store masked`: matched
   clips land in SQLite with the secret replaced by `[REDACTED]`
   (a credit-card number keeps its last four digits, e.g.
   `[REDACTED ••••1111]`, so you can still tell which card it was),
   and the content hash, normalized text, and search tokens are all
-  recomputed from the scrubbed form. Switching to `Store full`
-  requires an explicit in-app confirmation because the durable
-  copy then keeps the raw bytes.
-- Under `Store redacted`, if redaction would leave nothing but
-  `[REDACTED]` markers — a one-time code, or a `token = …` line fully
+  recomputed from the scrubbed form. `Don't store` keeps nothing, and
+  switching to `Store as is` requires an explicit in-app confirmation
+  because the durable copy then keeps the raw bytes (the list and the
+  preview still mask it).
+- Under `Store masked`, if redaction would leave nothing but
+  `[REDACTED]` markers — a bare token, or a `token = …` line fully
   consumed by the detector — the clip is **not** stored at all rather
   than saved as a zero-information row. (Image and file-list clips are
   exempt and always persist as before. A clip that is only a credit-card
@@ -78,7 +80,7 @@ contract.
   `nagori add` returns an error instead. Either way the drop is recorded in the audit
   log, so the 90-day audit trail still shows that *something* was copied
   and refused, even though nothing is left to inspect.
-- `Store redacted` rewrites *new* captures only. Pre-existing
+- `Store masked` rewrites *new* captures only. Pre-existing
   rows, the SQLite freelist, and any backup still carry the
   original bytes — delete the affected rows, run
   `PRAGMA wal_checkpoint(TRUNCATE)` (or stop the daemon) so the
@@ -87,9 +89,12 @@ contract.
   is what your backup tooling needs before snapshotting the data
   directory, otherwise the copy silently loses the last-N captures
   that haven't been written through yet.
-- **Block all sensitive captures** refuses storage for both
+- **Never store sensitive information** refuses storage for both
   `Private` and `Secret` clips. This is stricter than `Store
-  redacted` because nothing is inserted at all.
+  masked` because nothing is inserted at all. It sits above the
+  per-secret choice in Settings, which is shown only while it is off;
+  turning it off while that choice is `Store as is` asks for the same
+  confirmation, since secrets would then be stored in full.
 
 ## Delete and purge semantics
 
@@ -172,17 +177,18 @@ moving-target maintenance burden, so the preset only covers the
 clients we can confidently pin with stable identifiers. For
 anything outside the list — Dashlane, LastPass desktop, Enpass,
 1Password browser extensions running inside a host browser, an
-internal tool you want to exclude — use **Custom patterns** below.
+internal tool you want to exclude — use **Apps to exclude** below.
 
-### Custom patterns (free-text substring, default empty)
+### Apps to exclude (free-text substring, default empty)
 
-One pattern per line. A capture is dropped when its source-app
+Settings shows this list folded to its entry count (or *None*); **Edit**
+opens it. One pattern per line. A capture is dropped when its source-app
 name, bundle ID, or executable path contains the line as a
 case-insensitive substring. Patterns are independent from the
 preset — disabling the toggle does not remove user-entered
 patterns, and vice versa.
 
-Custom patterns are the right place for:
+These patterns are the right place for:
 
 - Password managers not in the bundled preset (Dashlane, LastPass,
   Enpass, …).
@@ -277,7 +283,7 @@ second between resuming and that poll is treated as part of the pause.
 ## User regex denylist
 
 The privacy panel accepts user-defined patterns under
-**Settings → Privacy → Regex denylist**. Anything that matches is
+**Settings → Privacy → Patterns to exclude**. Anything that matches is
 classified as `Blocked` and refused storage entirely.
 
 To keep a hostile or accidentally pathological rule from wedging the

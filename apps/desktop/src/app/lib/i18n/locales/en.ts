@@ -638,9 +638,18 @@ export type Messages = {
       appDenylistPresetRetry: string;
       appDenylistPatterns: string;
       appDenylistPatternsHelp: string;
+      appDenylistPatternsExample: string;
       appDenylistUnsupported: string;
       regexDenylist: string;
       regexDenylistHelp: string;
+      regexDenylistExample: string;
+      // The folded exclusion lists: their summary (count, nothing set, or
+      // the number of invalid lines) and the button that opens the editor.
+      exclusionNone: string;
+      exclusionCount: CountFormatter;
+      exclusionErrors: CountFormatter;
+      exclusionEdit: string;
+      exclusionDone: string;
       secretHandling: string;
       secretHandlingHelp: string;
       secretHandlingOptions: {
@@ -648,8 +657,17 @@ export type Messages = {
         store_redacted: string;
         store_full: string;
       };
+      // What each option leaves in the history; the picked one shows under the choice.
+      secretHandlingDescriptions: {
+        block: string;
+        store_redacted: string;
+        store_full: string;
+      };
       blockSensitiveCaptures: string;
       blockSensitiveCapturesHelp: string;
+      // Confirmation body when turning the block off would start storing
+      // secrets in full under the current choice.
+      storeFullUnblockBody: string;
       otpDetection: string;
       otpDetectionHelp: string;
       captureKinds: string;
@@ -1392,6 +1410,34 @@ export const en: Messages = {
       pasteDelayMs: 'Paste delay (ms)',
     },
     privacy: {
+      appDenylistPatterns: 'Apps to exclude',
+      appDenylistPatternsExample: 'Example: Slack or com.example.app',
+      regexDenylist: 'Patterns to exclude',
+      regexDenylistExample: 'Example: INTERNAL-\\d+',
+      exclusionNone: 'None',
+      exclusionCount: (count) =>
+        count === 1 ? '1 entry' : `${count.toLocaleString('en')} entries`,
+      exclusionErrors: (count) =>
+        count === 1 ? '1 error' : `${count.toLocaleString('en')} errors`,
+      exclusionEdit: 'Edit',
+      exclusionDone: 'Done',
+      secretHandling: 'API keys, private keys and similar',
+      secretHandlingHelp: 'How content recognised as a secret is stored.',
+      secretHandlingOptions: {
+        block: "Don't store",
+        store_redacted: 'Store masked (default)',
+        store_full: 'Store as is',
+      },
+      secretHandlingDescriptions: {
+        block: 'Leaves nothing in the history.',
+        store_redacted: 'Replaces the secret part with a mask; the original value is not kept.',
+        store_full: 'Keeps the original value and only hides it in the list and preview.',
+      },
+      blockSensitiveCaptures: 'Never store sensitive information',
+      blockSensitiveCapturesHelp:
+        'When on, private content and API keys are never kept in the history.',
+      storeFullUnblockBody:
+        'API keys and similar are set to Store as is, so secrets will then be stored in plain text. The database is not encrypted, so they can be recovered from disk and from backups.',
       appDenylistPasswordManagers: 'Block password managers',
       appDenylistPasswordManagersHelp:
         'Drops captures from bundled password managers (1Password, Bitwarden, KeePassXC, Apple Passwords) by exact app identifier. The preset is fixed; recommended on unless you actively copy from a password manager via the clipboard.',
@@ -1399,28 +1445,15 @@ export const en: Messages = {
       appDenylistPresetFailed:
         "Couldn't load the password manager list, so this protection can't be turned on yet.",
       appDenylistPresetRetry: 'Try again',
-      appDenylistPatterns: 'Custom patterns',
       appDenylistPatternsHelp:
         'One substring per line — captures whose source-app name, bundle ID, or executable path contains any of these are dropped (case-insensitive). Use this to cover apps not in the preset above, such as Dashlane, LastPass, or internal tools.',
       appDenylistUnsupported:
         'Your desktop session does not expose the frontmost app, so per-app blocking would silently match nothing. Use the regex denylist or Capture kinds below to restrict what is captured.',
-      regexDenylist: 'Regex denylist',
       regexDenylistHelp:
         'One pattern per line (e.g. INTERNAL-\\d+). Anything that matches is dropped before it reaches history. Keep each pattern under 256 bytes (UTF-8) and limit unescaped ( ) groups to 3 levels — split complex rules across multiple lines instead of nesting them.',
-      secretHandling: 'Secret handling',
-      secretHandlingHelp:
-        'What to do when an entry is detected as a secret (API keys, JWTs, private keys, …).',
-      secretHandlingOptions: {
-        block: 'Block — refuse to store',
-        store_redacted: 'Store redacted (default)',
-        store_full: 'Store full (preview still redacted)',
-      },
-      blockSensitiveCaptures: 'Block all sensitive captures',
-      blockSensitiveCapturesHelp:
-        'Refuse to save any entry detected as Private or Secret, such as passwords or API keys. This is stronger than the secret handling mode above, which can still keep a masked copy.',
       otpDetection: 'Detect one-time codes',
       otpDetectionHelp:
-        'Treat an item that is only a 6–8 digit number as a one-time code and redact or block it like other secrets.',
+        'Treat an item that is only a 6–8 digit number as a one-time code and never store it, whatever the setting for API keys.',
       captureKinds: 'Capture kinds',
       captureKindsHelp: 'Disabled kinds are ignored before secret classification runs.',
       captureKindOptions: {
@@ -1433,7 +1466,7 @@ export const en: Messages = {
         unknown: 'Unknown',
       },
       storeFullWarning:
-        "Warning: 'Store full' keeps raw API keys, JWTs, and private keys in the local SQLite DB. The DB is not encrypted at rest, so anyone with read access to your home directory (backups, sync clients, malware) can recover the secrets. Prefer 'Store redacted' unless you understand the risk.",
+        "Warning: 'Store as is' keeps raw API keys, JWTs, and private keys in the local SQLite DB. The DB is not encrypted at rest, so anyone with read access to your home directory (backups, sync clients, malware) can recover the secrets. Prefer 'Store masked' unless you understand the risk.",
       storeFullConfirm: {
         title: 'Store secrets in plaintext?',
         body: 'The DB is not encrypted; raw secrets will be recoverable from disk and from any backup that includes the data directory.',

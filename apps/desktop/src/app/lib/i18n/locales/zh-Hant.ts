@@ -472,33 +472,46 @@ export const zhHant: Messages = {
       pasteDelayMs: '貼上延遲（ms）',
     },
     privacy: {
+      appDenylistPatterns: '要排除的應用程式',
+      appDenylistPatternsExample: '範例：Slack、com.example.app',
+      regexDenylist: '要排除的模式',
+      regexDenylistExample: '範例：INTERNAL-\\d+',
+      exclusionNone: '未設定',
+      exclusionCount: (count) => `${count.toLocaleString('zh-Hant')} 筆`,
+      exclusionErrors: (count) => `${count.toLocaleString('zh-Hant')} 個錯誤`,
+      exclusionEdit: '編輯',
+      exclusionDone: '完成',
+      secretHandling: 'API 金鑰、私密金鑰等',
+      secretHandlingHelp: '選擇被判定為機密的內容如何儲存。',
+      secretHandlingOptions: {
+        block: '不儲存',
+        store_redacted: '遮罩後儲存（預設）',
+        store_full: '原樣儲存',
+      },
+      secretHandlingDescriptions: {
+        block: '不在歷史記錄中留下任何內容。',
+        store_redacted: '將機密部分替換為遮罩後儲存，不保留原始值。',
+        store_full: '儲存原始值，僅在清單和預覽中隱藏。',
+      },
+      blockSensitiveCaptures: '絕不儲存敏感資訊',
+      blockSensitiveCapturesHelp: '開啟後，私密內容和 API 金鑰都不會留在歷史記錄中。',
+      storeFullUnblockBody:
+        '由於「API 金鑰、私密金鑰等」設為「原樣儲存」，關閉後 API 金鑰等將以明文儲存。資料庫未加密，可從磁碟和備份中復原原文。',
       appDenylistPasswordManagers: '封鎖密碼管理器',
       appDenylistPasswordManagersHelp:
         '使用精確的應用程式識別碼封鎖內建預設(1Password、Bitwarden、KeePassXC、Apple Passwords)的複製。預設內容為固定,無法編輯。除非你需要透過剪貼簿從密碼管理器貼上,否則建議保持開啟。',
       appDenylistPresetLoading: '正在載入密碼管理器清單…',
       appDenylistPresetFailed: '無法載入密碼管理器清單，因此暫時無法開啟此保護。',
       appDenylistPresetRetry: '重試',
-      appDenylistPatterns: '自訂樣式',
       appDenylistPatternsHelp:
         '每行一個子字串。當來源應用程式名稱、Bundle ID 或執行檔路徑包含其中任一項時不會被擷取(不分大小寫)。可用於封鎖預設之外的應用程式,例如 Dashlane、LastPass、公司內部工具等。',
       appDenylistUnsupported:
         '目前的桌面工作階段不會公開最前景的應用程式,因此依應用程式封鎖無法生效。請改用下方的正規表示式拒絕清單或「擷取類型」來限制擷取範圍。',
-      regexDenylist: '正規表示式拒絕清單',
       regexDenylistHelp:
         '每行一個樣式（例如 INTERNAL-\\d+）。符合的內容不會進入歷史紀錄。每個樣式長度應在 256 位元組（UTF-8）以內，未跳脫的 ( ) 巢狀不超過 3 層；複雜規則請拆成多行，而不是巢狀分組。',
-      secretHandling: '機密處理',
-      secretHandlingHelp: '當某個項目被判定為機密（API 金鑰、JWT、私密金鑰等）時的處理方式。',
-      secretHandlingOptions: {
-        block: '不儲存（拒絕）',
-        store_redacted: '以遮蔽形式儲存（預設）',
-        store_full: '原文儲存（預覽仍遮蔽）',
-      },
-      blockSensitiveCaptures: '不儲存私密或機密項目',
-      blockSensitiveCapturesHelp:
-        '凡是被判定為 Private 或 Secret 的項目（例如密碼、API 金鑰）一律不儲存。比上方的機密處理模式更嚴格——後者仍可能保留遮蔽後的副本，而此項什麼都不保留。',
       otpDetection: '偵測一次性驗證碼',
       otpDetectionHelp:
-        '將僅由 6～8 位數字組成的項目視為一次性驗證碼，像其他機密資訊一樣加以遮蔽或阻擋儲存。',
+        '將僅由 6～8 位數字組成的項目視為一次性驗證碼，無論 API 金鑰的儲存方式如何設定，都不會儲存。',
       captureKinds: '擷取類型',
       captureKindsHelp: '停用的類型會在機密判定之前被忽略。',
       captureKindOptions: {
@@ -511,7 +524,7 @@ export const zhHant: Messages = {
         unknown: '未知',
       },
       storeFullWarning:
-        '警告：選擇「原文儲存」會將 API 金鑰、JWT、私密金鑰等機密以明文保存在本機 SQLite 資料庫。資料庫並未加密，任何能讀取家目錄的程序（備份、同步用戶端、惡意軟體等）都可能還原這些機密。除非您完全理解相關風險，否則建議使用「以遮蔽形式儲存」。',
+        '警告：選擇「原樣儲存」會將 API 金鑰、JWT、私密金鑰等機密以明文保存在本機 SQLite 資料庫。資料庫並未加密，任何能讀取家目錄的程序（備份、同步用戶端、惡意軟體等）都可能還原這些機密。除非您完全理解相關風險，否則建議使用「遮罩後儲存」。',
       storeFullConfirm: {
         title: '確定要以明文儲存機密嗎？',
         body: '資料庫並未加密，磁碟與包含資料目錄的備份都將能還原原文。',

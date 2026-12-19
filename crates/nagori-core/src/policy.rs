@@ -501,12 +501,16 @@ fn sensitivity_from_reasons(reasons: &[SensitivityReason]) -> Sensitivity {
             SensitivityReason::SourceAppDenylist
                 | SensitivityReason::Oversized
                 | SensitivityReason::UserRegex
+                | SensitivityReason::OneTimePasswordPattern
         )
     }) {
         // UserRegex matches drop the entry entirely — the privacy UI
         // promises "Captures matching any pattern are dropped", so a
         // user who configures `regex_denylist` must never see that
-        // text persisted to SQLite (even as a redacted body).
+        // text persisted to SQLite (even as a redacted body). A detected
+        // one-time code is dropped the same way, whatever the secret
+        // handling: the setting promises codes are not kept, and "store as
+        // is" must not turn into keeping the raw code.
         Sensitivity::Blocked
     } else if reasons.iter().any(|reason| {
         matches!(
@@ -514,17 +518,8 @@ fn sensitivity_from_reasons(reasons: &[SensitivityReason]) -> Sensitivity {
             SensitivityReason::PrivateKeyPattern
                 | SensitivityReason::ApiKeyPattern
                 | SensitivityReason::CreditCardPattern
-                | SensitivityReason::OneTimePasswordPattern
         )
     }) {
-        // OTP joins the Secret bucket (rather than Private) so the
-        // durable body goes through `apply_secret_handling`; under the
-        // default `StoreRedacted` a bare code redacts to nothing but the
-        // marker and is dropped as fully redacted. Without
-        // this, an OTP-shaped clip leaked the raw 6–8 digit code into
-        // SQLite even though the preview was scrubbed — a regression
-        // the README's "OTPs are redacted or blocked entirely" claim
-        // would otherwise overstate.
         Sensitivity::Secret
     } else if !reasons.is_empty() {
         Sensitivity::Private

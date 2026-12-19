@@ -471,33 +471,46 @@ export const zhHans: Messages = {
       pasteDelayMs: '粘贴延迟（ms）',
     },
     privacy: {
+      appDenylistPatterns: '要排除的应用',
+      appDenylistPatternsExample: '示例：Slack、com.example.app',
+      regexDenylist: '要排除的模式',
+      regexDenylistExample: '示例：INTERNAL-\\d+',
+      exclusionNone: '未设置',
+      exclusionCount: (count) => `${count.toLocaleString('zh-Hans')} 条`,
+      exclusionErrors: (count) => `${count.toLocaleString('zh-Hans')} 个错误`,
+      exclusionEdit: '编辑',
+      exclusionDone: '完成',
+      secretHandling: 'API 密钥、私钥等',
+      secretHandlingHelp: '选择被识别为机密的内容如何保存。',
+      secretHandlingOptions: {
+        block: '不保存',
+        store_redacted: '掩码保存（默认）',
+        store_full: '原样保存',
+      },
+      secretHandlingDescriptions: {
+        block: '不在历史记录中留下任何内容。',
+        store_redacted: '将机密部分替换为掩码后保存，不保留原始值。',
+        store_full: '保存原始值，仅在列表和预览中隐藏。',
+      },
+      blockSensitiveCaptures: '绝不保存敏感信息',
+      blockSensitiveCapturesHelp: '开启后，私密内容和 API 密钥都不会留在历史记录中。',
+      storeFullUnblockBody:
+        '由于“API 密钥、私钥等”设为“原样保存”，关闭后 API 密钥等将以明文保存。数据库未加密，可从磁盘和备份中恢复原文。',
       appDenylistPasswordManagers: '屏蔽密码管理器',
       appDenylistPasswordManagersHelp:
         '使用精确的应用标识符屏蔽内置预设(1Password、Bitwarden、KeePassXC、Apple Passwords)的复制。预设内容固定,无法编辑。除非你确实需要从密码管理器通过剪贴板粘贴,否则建议保持开启。',
       appDenylistPresetLoading: '正在加载密码管理器列表…',
       appDenylistPresetFailed: '无法加载密码管理器列表，因此暂时无法开启此保护。',
       appDenylistPresetRetry: '重试',
-      appDenylistPatterns: '自定义模式',
       appDenylistPatternsHelp:
         '每行填写一个子串。来源应用名、Bundle ID 或可执行文件路径中包含任意一项时不会被捕获(不区分大小写)。可用于屏蔽预设以外的应用,例如 Dashlane、LastPass、公司内部工具等。',
       appDenylistUnsupported:
         '当前桌面会话不暴露前台应用,按应用屏蔽将无法生效。请使用下方的正则拒绝列表或“捕获类型”来限定捕获范围。',
-      regexDenylist: '正则表达式拒绝列表',
       regexDenylistHelp:
         '每行填写一个正则（例如 INTERNAL-\\d+）。匹配到的内容不会进入历史记录。单个正则应不超过 256 字节（UTF-8），未转义的 ( ) 嵌套不超过 3 层；复杂规则请拆成多行，而不是嵌套分组。',
-      secretHandling: '密钥处理',
-      secretHandlingHelp: '当某个条目被识别为密钥（API key、JWT、私钥等）时的处理方式。',
-      secretHandlingOptions: {
-        block: '不保存（拒绝）',
-        store_redacted: '以脱敏形式保存（默认）',
-        store_full: '原文保存（预览仍脱敏）',
-      },
-      blockSensitiveCaptures: '不保存私密或机密条目',
-      blockSensitiveCapturesHelp:
-        '凡是被判定为 Private 或 Secret 的条目（如密码、API 密钥）一律不保存。比上方的密钥处理模式更严格——后者仍可能保留脱敏副本，而此项什么都不保留。',
       otpDetection: '检测一次性验证码',
       otpDetectionHelp:
-        '将仅由 6～8 位数字组成的条目视为一次性验证码，像其他机密信息一样进行脱敏或阻止保存。',
+        '将仅由 6～8 位数字组成的条目视为一次性验证码，无论 API 密钥的保存方式如何设置，都不会保存。',
       captureKinds: '捕获类型',
       captureKindsHelp: '关闭的类型会在密钥识别前被忽略。',
       captureKindOptions: {
@@ -510,7 +523,7 @@ export const zhHans: Messages = {
         unknown: '未知',
       },
       storeFullWarning:
-        '警告：选择「原文保存」会把 API 密钥、JWT、私钥等机密以明文保存在本地 SQLite 数据库。数据库未加密，任何能读取主目录的进程（备份、同步客户端、恶意软件等）都可能恢复这些机密。如未充分理解相关风险，请使用「以脱敏形式保存」。',
+        '警告：选择「原样保存」会把 API 密钥、JWT、私钥等机密以明文保存在本地 SQLite 数据库。数据库未加密，任何能读取主目录的进程（备份、同步客户端、恶意软件等）都可能恢复这些机密。如未充分理解相关风险，请使用「掩码保存」。',
       storeFullConfirm: {
         title: '确定要以明文保存机密吗？',
         body: '数据库未加密，磁盘和包含数据目录的备份都将能还原原文。',

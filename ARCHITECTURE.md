@@ -1184,7 +1184,9 @@ regex. The OTP detector is gated by `AppSettings::otp_detection`
 key keeps the prior always-on behaviour): when `false`, `classify` skips the
 6–8 digit heuristic and such bodies are scored on their other signals only.
 The toggle only affects `classify`; it does not reach the standalone
-`redact_text` (below).
+`redact_text` (below). A detected code classifies `Blocked`, like a
+denylist match, so it is dropped whatever `secret_handling` says — `Store
+as is` never keeps a raw code.
 
 **Classification output:**
 
@@ -1253,7 +1255,7 @@ the bare `redact_text` or the AI crate's `Redactor`.
   affected rows and `VACUUM`; no in-place migration is provided.
   `apply_secret_handling` bails out *before* that rewrite —
   `SecretAction::Drop(SecretDropReason::FullyRedacted)` — when the redacted
-  body would be nothing but `[REDACTED]` markers (an OTP-shaped body, a
+  body would be nothing but `[REDACTED]` markers (a bare token, a
   `token = …` line the detector fully consumes):
   persisting it would store a zero-information row, and since the content
   hash is re-keyed off the redacted bytes, every such row would otherwise
@@ -3604,7 +3606,7 @@ under 80 ms for 100k text entries on a developer machine.
   **not** encryption and does not protect live rows (freed disk blocks
   also stay recoverable at the filesystem layer until reused). The
   supported mitigations while encryption is absent are FDE, `Store
-  redacted` (the default), **Block all sensitive captures**, **Delete
+  masked` (the default), **Never store sensitive information**, **Delete
   entries permanently** / **Purge deleted entries now**, clear-on-quit /
   retention limits, and keeping the data directory off cleartext sync
   targets. The last one is detected: `nagori-core::storage_location::detect_cloud_sync`

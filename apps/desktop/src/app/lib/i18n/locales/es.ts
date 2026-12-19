@@ -511,6 +511,35 @@ export const es: Messages = {
       pasteDelayMs: 'Retardo de pegado (ms)',
     },
     privacy: {
+      appDenylistPatterns: 'Apps que se excluyen',
+      appDenylistPatternsExample: 'Ejemplo: Slack o com.example.app',
+      regexDenylist: 'Patrones que se excluyen',
+      regexDenylistExample: 'Ejemplo: INTERNAL-\\d+',
+      exclusionNone: 'Ninguno',
+      exclusionCount: (count) =>
+        count === 1 ? '1 entrada' : `${count.toLocaleString('es')} entradas`,
+      exclusionErrors: (count) =>
+        count === 1 ? '1 error' : `${count.toLocaleString('es')} errores`,
+      exclusionEdit: 'Editar',
+      exclusionDone: 'Listo',
+      secretHandling: 'Claves de API, claves privadas y similares',
+      secretHandlingHelp: 'Cómo se guarda el contenido reconocido como secreto.',
+      secretHandlingOptions: {
+        block: 'No guardar',
+        store_redacted: 'Guardar enmascarado (predeterminado)',
+        store_full: 'Guardar tal cual',
+      },
+      secretHandlingDescriptions: {
+        block: 'No deja nada en el historial.',
+        store_redacted:
+          'Sustituye la parte secreta por una máscara; el valor original no se conserva.',
+        store_full: 'Conserva el valor original y solo lo oculta en la lista y la vista previa.',
+      },
+      blockSensitiveCaptures: 'No guardar nunca información sensible',
+      blockSensitiveCapturesHelp:
+        'Si está activado, el contenido privado y las claves de API nunca quedan en el historial.',
+      storeFullUnblockBody:
+        'Como las claves de API y similares están en «Guardar tal cual», los secretos se guardarán en texto plano. La base de datos no está cifrada y se pueden recuperar del disco y de las copias de seguridad.',
       appDenylistPasswordManagers: 'Bloquear gestores de contraseñas',
       appDenylistPasswordManagersHelp:
         'Descarta las capturas de los gestores de contraseñas incluidos (1Password, Bitwarden, KeePassXC, Apple Passwords) usando identificadores exactos de app. El preset es fijo y no editable. Recomendado; déjalo activado salvo que necesites pegar activamente desde un gestor de contraseñas vía el portapapeles.',
@@ -518,28 +547,15 @@ export const es: Messages = {
       appDenylistPresetFailed:
         'No se pudo cargar la lista de gestores de contraseñas, así que esta protección aún no se puede activar.',
       appDenylistPresetRetry: 'Reintentar',
-      appDenylistPatterns: 'Patrones personalizados',
       appDenylistPatternsHelp:
         'Una subcadena por línea: se descartan las capturas cuyo nombre de app de origen, bundle ID o ruta de ejecutable contengan alguna (sin distinguir mayúsculas/minúsculas). Usa esta lista para apps fuera del preset, por ejemplo Dashlane, LastPass o herramientas internas.',
       appDenylistUnsupported:
         'Tu sesión de escritorio no expone la app en primer plano, por lo que el bloqueo por app no coincidiría con nada. Usa la lista de regex denegados o «Tipos de captura» de abajo para limitar lo que se captura.',
-      regexDenylist: 'Lista de regex denegados',
       regexDenylistHelp:
         'Un patrón por línea (p. ej. INTERNAL-\\d+). Las coincidencias se descartan antes de llegar al historial. Cada patrón debe tener menos de 256 bytes (UTF-8) y un máximo de 3 niveles de paréntesis ( ) sin escapar; divide las reglas complejas en varias líneas en lugar de anidar grupos.',
-      secretHandling: 'Tratamiento de secretos',
-      secretHandlingHelp:
-        'Qué hacer cuando una entrada se detecta como secreto (claves API, JWT, claves privadas…).',
-      secretHandlingOptions: {
-        block: 'Bloquear — no almacenar',
-        store_redacted: 'Almacenar redactado (predeterminado)',
-        store_full: 'Almacenar completo (la vista previa sigue redactada)',
-      },
-      blockSensitiveCaptures: 'No guardar nunca entradas privadas o secretas',
-      blockSensitiveCapturesHelp:
-        'No guarda ninguna entrada detectada como Private o Secret, como contraseñas o claves API. Es más estricto que el modo de secretos anterior, que aún puede conservar una copia enmascarada.',
       otpDetection: 'Detectar códigos de un solo uso',
       otpDetectionHelp:
-        'Trata una entrada compuesta únicamente por un número de 6 a 8 dígitos como un código de un solo uso y la redacta o bloquea como a otros secretos.',
+        'Trata una entrada compuesta únicamente por un número de 6 a 8 dígitos como un código de un solo uso y nunca la guarda, sea cual sea el ajuste de las claves de API.',
       captureKinds: 'Tipos de captura',
       captureKindsHelp:
         'Los tipos desactivados se descartan antes de la clasificación de secretos.',
@@ -553,7 +569,7 @@ export const es: Messages = {
         unknown: 'Desconocido',
       },
       storeFullWarning:
-        'Aviso: «Almacenar completo» mantiene claves API, JWT y claves privadas en texto plano dentro de la base de datos SQLite local. La base de datos no está cifrada en reposo, así que cualquiera con acceso de lectura a tu carpeta personal (copias de seguridad, clientes de sincronización, malware) podría recuperar los secretos. Usa «Almacenar redactado» a menos que entiendas el riesgo.',
+        'Aviso: «Guardar tal cual» mantiene claves API, JWT y claves privadas en texto plano dentro de la base de datos SQLite local. La base de datos no está cifrada en reposo, así que cualquiera con acceso de lectura a tu carpeta personal (copias de seguridad, clientes de sincronización, malware) podría recuperar los secretos. Usa «Guardar enmascarado» a menos que entiendas el riesgo.',
       storeFullConfirm: {
         title: '¿Almacenar los secretos en texto plano?',
         body: 'La base de datos no está cifrada; los secretos en bruto serán recuperables desde el disco y desde cualquier copia de seguridad que incluya el directorio de datos.',

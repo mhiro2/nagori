@@ -512,6 +512,36 @@ export const fr: Messages = {
       pasteDelayMs: 'Délai de collage (ms)',
     },
     privacy: {
+      appDenylistPatterns: 'Apps à exclure',
+      appDenylistPatternsExample: 'Exemple : Slack ou com.example.app',
+      regexDenylist: 'Motifs à exclure',
+      regexDenylistExample: 'Exemple : INTERNAL-\\d+',
+      exclusionNone: 'Aucun',
+      exclusionCount: (count) =>
+        count === 1 ? '1 entrée' : `${count.toLocaleString('fr')} entrées`,
+      exclusionErrors: (count) =>
+        count === 1 ? '1 erreur' : `${count.toLocaleString('fr')} erreurs`,
+      exclusionEdit: 'Modifier',
+      exclusionDone: 'Terminé',
+      secretHandling: 'Clés d’API, clés privées, etc.',
+      secretHandlingHelp: 'Comment le contenu reconnu comme secret est enregistré.',
+      secretHandlingOptions: {
+        block: 'Ne pas enregistrer',
+        store_redacted: 'Enregistrer masqué (par défaut)',
+        store_full: 'Enregistrer tel quel',
+      },
+      secretHandlingDescriptions: {
+        block: 'Ne laisse rien dans l’historique.',
+        store_redacted:
+          'Remplace la partie secrète par un masque ; la valeur d’origine n’est pas conservée.',
+        store_full:
+          'Conserve la valeur d’origine et la masque seulement dans la liste et l’aperçu.',
+      },
+      blockSensitiveCaptures: 'Ne jamais enregistrer d’informations sensibles',
+      blockSensitiveCapturesHelp:
+        'Activé, le contenu privé et les clés d’API ne restent jamais dans l’historique.',
+      storeFullUnblockBody:
+        'Les clés d’API et similaires étant réglées sur « Enregistrer tel quel », les secrets seront enregistrés en clair. La base n’est pas chiffrée : ils restent récupérables depuis le disque et les sauvegardes.',
       appDenylistPasswordManagers: 'Bloquer les gestionnaires de mots de passe',
       appDenylistPasswordManagersHelp:
         'Rejette les captures provenant des gestionnaires de mots de passe fournis (1Password, Bitwarden, KeePassXC, Apple Passwords) via des identifiants exacts. Le préréglage est figé et non modifiable. Recommandé ; gardez l’option activée sauf si vous devez réellement coller depuis un gestionnaire de mots de passe via le presse-papiers.',
@@ -519,28 +549,15 @@ export const fr: Messages = {
       appDenylistPresetFailed:
         'Impossible de charger la liste des gestionnaires de mots de passe : cette protection ne peut pas encore être activée.',
       appDenylistPresetRetry: 'Réessayer',
-      appDenylistPatterns: 'Motifs personnalisés',
       appDenylistPatternsHelp:
         'Une sous-chaîne par ligne — toute capture dont le nom d’app source, l’ID de bundle ou le chemin d’exécutable contient l’une d’elles est ignorée (insensible à la casse). Utilisez cette liste pour les apps hors préréglage, par exemple Dashlane, LastPass ou des outils internes.',
       appDenylistUnsupported:
         'Votre session de bureau n’expose pas l’app au premier plan, donc le blocage par app ne correspondrait silencieusement à rien. Utilisez plutôt la liste de refus regex ou les types de capture ci-dessous pour restreindre ce qui est capturé.',
-      regexDenylist: 'Liste de refus regex',
       regexDenylistHelp:
         'Un motif par ligne (ex. INTERNAL-\\d+). Toute correspondance est ignorée avant d’atteindre l’historique. Chaque motif doit faire moins de 256 octets (UTF-8) et ne pas dépasser 3 niveaux de parenthèses ( ) non échappées ; scindez les règles complexes sur plusieurs lignes plutôt que d’imbriquer des groupes.',
-      secretHandling: 'Gestion des secrets',
-      secretHandlingHelp:
-        'Que faire lorsqu’une entrée est détectée comme secret (clés API, JWT, clés privées, …).',
-      secretHandlingOptions: {
-        block: 'Bloquer — ne pas enregistrer',
-        store_redacted: 'Enregistrer masqué (par défaut)',
-        store_full: 'Enregistrer en entier (l’aperçu reste masqué)',
-      },
-      blockSensitiveCaptures: 'Ne jamais enregistrer les entrées privées ou secrètes',
-      blockSensitiveCapturesHelp:
-        'N’enregistre aucune entrée détectée comme Private ou Secret, par exemple les mots de passe ou les clés API. Plus strict que le mode de gestion des secrets ci-dessus, qui peut encore conserver une copie masquée.',
       otpDetection: 'Détecter les codes à usage unique',
       otpDetectionHelp:
-        'Traite une entrée composée uniquement d’un nombre de 6 à 8 chiffres comme un code à usage unique et la masque ou la bloque comme les autres secrets.',
+        'Traite une entrée composée uniquement d’un nombre de 6 à 8 chiffres comme un code à usage unique et ne l’enregistre jamais, quel que soit le réglage des clés d’API.',
       captureKinds: 'Types de capture',
       captureKindsHelp: 'Les types désactivés sont ignorés avant la classification des secrets.',
       captureKindOptions: {
@@ -553,7 +570,7 @@ export const fr: Messages = {
         unknown: 'Inconnu',
       },
       storeFullWarning:
-        'Avertissement : « Enregistrer en entier » conserve les clés API, JWT et clés privées en clair dans la base SQLite locale. La base n’est pas chiffrée au repos, donc quiconque a accès en lecture à votre dossier personnel (sauvegardes, clients de synchronisation, logiciels malveillants) peut récupérer les secrets. Préférez « Enregistrer masqué » si vous ne mesurez pas le risque.',
+        'Avertissement : « Enregistrer tel quel » conserve les clés API, JWT et clés privées en clair dans la base SQLite locale. La base n’est pas chiffrée au repos, donc quiconque a accès en lecture à votre dossier personnel (sauvegardes, clients de synchronisation, logiciels malveillants) peut récupérer les secrets. Préférez « Enregistrer masqué » si vous ne mesurez pas le risque.',
       storeFullConfirm: {
         title: 'Enregistrer les secrets en clair ?',
         body: 'La base n’est pas chiffrée ; les secrets bruts seront récupérables depuis le disque et depuis toute sauvegarde incluant le répertoire de données.',

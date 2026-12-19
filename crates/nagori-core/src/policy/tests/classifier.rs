@@ -106,16 +106,25 @@ fn oversized_gate_counts_markup_not_just_plain_text() {
 }
 
 #[test]
-fn classifies_otp_as_secret() {
-    // OTPs are now bucketed with private keys / credit cards so the
-    // durable body goes through `apply_secret_handling`. Otherwise an
-    // OTP-shaped clip stayed as Private and `apply_secret_handling`
-    // skipped it — leaving the raw 6-digit code on disk despite the
-    // README's "OTPs are redacted or blocked entirely" promise.
-    let entry = EntryFactory::from_text("123456");
-    let classifier = SensitivityClassifier::try_new(AppSettings::default()).unwrap();
-    let result = classifier.classify(&entry);
-    assert_eq!(result.sensitivity, Sensitivity::Secret);
+fn classifies_otp_as_blocked_whatever_the_secret_handling() {
+    // A detected one-time code is never kept: it is Blocked like a denylist
+    // match rather than handed to `apply_secret_handling`, where "store as
+    // is" would keep the raw code on disk.
+    for secret_handling in [
+        SecretHandling::Block,
+        SecretHandling::StoreRedacted,
+        SecretHandling::StoreFull,
+    ] {
+        let entry = EntryFactory::from_text("123456");
+        let classifier = SensitivityClassifier::try_new(AppSettings {
+            secret_handling,
+            ..AppSettings::default()
+        })
+        .unwrap();
+        let result = classifier.classify(&entry);
+        assert_eq!(result.sensitivity, Sensitivity::Blocked);
+        assert!(result.redacted_preview.is_none());
+    }
 }
 
 #[test]

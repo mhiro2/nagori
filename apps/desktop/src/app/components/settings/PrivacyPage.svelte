@@ -13,6 +13,7 @@
     type SecretHandling,
   } from '../../lib/types';
   import { bytesToMib, mibToBytes } from './bytes';
+  import ExclusionListRow from './ExclusionListRow.svelte';
   import SettingsCallout from './SettingsCallout.svelte';
   import SettingsMore from './SettingsMore.svelte';
   import SettingsRow from './SettingsRow.svelte';
@@ -105,7 +106,17 @@
     }
   });
 
-  let storeFullConfirmOpen = $state(false);
+  // Which change the store-full confirmation is guarding: picking "store as
+  // is", or switching the all-out block off while "store as is" is picked
+  // (which would start storing secrets in full).
+  let storeFullConfirm = $state<'select' | 'unblock' | undefined>(undefined);
+
+  // The exclusion lists fold to a count; a blank line is not an entry.
+  const countLines = (text: string): number =>
+    text.split(/\r?\n/).filter((line) => line.trim() !== '').length;
+  const listSummary = (count: number): string =>
+    count === 0 ? t.settings.privacy.exclusionNone : t.settings.privacy.exclusionCount(count);
+  const SECRET_HANDLINGS: readonly SecretHandling[] = ['block', 'store_redacted', 'store_full'];
 
   const onSecretHandlingChange = (event: Event): void => {
     const select = event.currentTarget as HTMLSelectElement;
@@ -116,16 +127,31 @@
       // explicit confirmation rather than a stray click. The select shows the
       // current value until the dialog is accepted.
       select.value = settings.secretHandling;
-      storeFullConfirmOpen = true;
+      storeFullConfirm = 'select';
       return;
     }
     settings.secretHandling = next;
     scheduleSave(0);
   };
 
+  const onBlockSensitiveChange = (next: boolean): void => {
+    if (!next && settings.secretHandling === 'store_full') {
+      // Turning the block off would start storing secrets in full under the
+      // choice made earlier; keep it on until the user confirms that.
+      settings.blockSensitiveCaptures = true;
+      storeFullConfirm = 'unblock';
+      return;
+    }
+    scheduleSave(0);
+  };
+
   const acceptStoreFull = (): void => {
-    storeFullConfirmOpen = false;
-    settings.secretHandling = 'store_full';
+    if (storeFullConfirm === 'unblock') {
+      settings.blockSensitiveCaptures = false;
+    } else {
+      settings.secretHandling = 'store_full';
+    }
+    storeFullConfirm = undefined;
     scheduleSave(0);
   };
 </script>
@@ -159,47 +185,56 @@
     </div>
   </fieldset>
 
+  <!-- The all-out block comes first: while it is on, nothing sensitive is
+       stored and the per-secret choice below does not apply, so it is hidden. -->
   <SettingsRow
-    label={t.settings.privacy.secretHandling}
-    description={t.settings.privacy.secretHandlingHelp}
-    controlId={ids.secretHandling}
+    label={t.settings.privacy.blockSensitiveCaptures}
+    description={t.settings.privacy.blockSensitiveCapturesHelp}
+    controlId={ids.blockSensitive}
   >
     {#snippet children({ descriptionId })}
-      <select
-        id={ids.secretHandling}
-        value={settings.secretHandling}
-        aria-describedby={descriptionId}
-        onchange={onSecretHandlingChange}
-      >
-        <option value="block">{t.settings.privacy.secretHandlingOptions.block}</option>
-        <option value="store_redacted"
-          >{t.settings.privacy.secretHandlingOptions.store_redacted}</option
-        >
-        <option value="store_full">{t.settings.privacy.secretHandlingOptions.store_full}</option>
-      </select>
-    {/snippet}
-    {#snippet below()}
-      {#if settings.secretHandling === 'store_full'}
-        <SettingsCallout tone="danger" role="alert">
-          <p>{t.settings.privacy.storeFullWarning}</p>
-        </SettingsCallout>
-      {/if}
-    {/snippet}
-  </SettingsRow>
-
-  <SettingsRow label={t.settings.privacy.blockSensitiveCaptures} controlId={ids.blockSensitive}>
-    <SettingsToggle
-      id={ids.blockSensitive}
-      bind:checked={settings.blockSensitiveCaptures}
-      onchange={() => scheduleSave(0)}
-    />
-    {#snippet below()}
-      <SettingsMore
-        label={t.settings.moreInfo}
-        text={t.settings.privacy.blockSensitiveCapturesHelp}
+      <SettingsToggle
+        id={ids.blockSensitive}
+        bind:checked={settings.blockSensitiveCaptures}
+        describedby={descriptionId}
+        onchange={onBlockSensitiveChange}
       />
     {/snippet}
   </SettingsRow>
+
+  {#if !settings.blockSensitiveCaptures}
+    <SettingsRow
+      label={t.settings.privacy.secretHandling}
+      description={t.settings.privacy.secretHandlingHelp}
+      controlId={ids.secretHandling}
+      testId="secret-handling-row"
+    >
+      {#snippet children({ descriptionId })}
+        <select
+          id={ids.secretHandling}
+          value={settings.secretHandling}
+          aria-describedby="{descriptionId} {ids.secretHandling}-notes"
+          onchange={onSecretHandlingChange}
+        >
+          {#each SECRET_HANDLINGS as handling (handling)}
+            <option value={handling}>{t.settings.privacy.secretHandlingOptions[handling]}</option>
+          {/each}
+        </select>
+      {/snippet}
+      {#snippet below()}
+        <!-- What the picked option leaves in the history; the others are a
+             pick away, so their descriptions stay out of the way. -->
+        <p class="handling-note" id="{ids.secretHandling}-notes">
+          {t.settings.privacy.secretHandlingDescriptions[settings.secretHandling]}
+        </p>
+        {#if settings.secretHandling === 'store_full'}
+          <SettingsCallout tone="danger" role="alert">
+            <p>{t.settings.privacy.storeFullWarning}</p>
+          </SettingsCallout>
+        {/if}
+      {/snippet}
+    </SettingsRow>
+  {/if}
 
   <SettingsRow
     label={t.settings.privacy.otpDetection}
@@ -261,42 +296,61 @@
     {/snippet}
   </SettingsRow>
 
-  <SettingsRow
+  <ExclusionListRow
     label={t.settings.privacy.appDenylistPatterns}
-    description={t.settings.privacy.appDenylistPatternsShort}
-    controlId={ids.patterns}
+    summary={listSummary(countLines(appDenylistPatternsText))}
+    editLabel={t.settings.privacy.exclusionEdit}
+    doneLabel={t.settings.privacy.exclusionDone}
     disabled={denylistDisabled}
-    stacked
+    testId="app-denylist-row"
   >
-    {#snippet children({ descriptionId })}
+    {#snippet editor()}
+      <p class="description" id="{ids.patterns}-help">
+        {t.settings.privacy.appDenylistPatternsShort}
+        {t.settings.privacy.appDenylistPatternsExample}
+      </p>
       <textarea
         id={ids.patterns}
         rows="4"
+        aria-label={t.settings.privacy.appDenylistPatterns}
         bind:value={appDenylistPatternsText}
         disabled={denylistDisabled || undefined}
-        aria-describedby={descriptionId}
+        aria-describedby="{ids.patterns}-help"
         oninput={() => scheduleSave(debounceTextareaMs)}></textarea>
-    {/snippet}
-    {#snippet below()}
       <SettingsMore label={t.settings.moreInfo} text={t.settings.privacy.appDenylistPatternsHelp} />
     {/snippet}
-  </SettingsRow>
+  </ExclusionListRow>
 
-  <SettingsRow label={t.settings.privacy.regexDenylist} controlId={ids.regex} stacked>
-    <!-- The help keeps its own id: the errors and the autosave note below
-         extend the description while the pattern list is invalid. -->
-    <p class="description" id="regex-denylist-help">{t.settings.privacy.regexDenylistShort}</p>
-    <textarea
-      id={ids.regex}
-      rows="4"
-      bind:value={regexDenylistText}
-      oninput={() => scheduleSave(debounceTextareaMs)}
-      aria-invalid={regexHasErrors || undefined}
-      aria-describedby={regexHasErrors
-        ? 'regex-denylist-help regex-denylist-errors regex-denylist-autosave'
-        : 'regex-denylist-help regex-denylist-autosave'}></textarea>
-    {#snippet below()}
+  <ExclusionListRow
+    label={t.settings.privacy.regexDenylist}
+    summary={listSummary(countLines(regexDenylistText))}
+    problem={regexHasErrors
+      ? t.settings.privacy.exclusionErrors(regexDenylistErrors.length)
+      : undefined}
+    editLabel={t.settings.privacy.exclusionEdit}
+    doneLabel={t.settings.privacy.exclusionDone}
+    testId="regex-denylist-row"
+  >
+    {#snippet editor()}
+      <!-- The help keeps its own id: the errors and the autosave note below
+           extend the description while the pattern list is invalid. -->
+      <p class="description" id="regex-denylist-help">
+        {t.settings.privacy.regexDenylistShort}
+        {t.settings.privacy.regexDenylistExample}
+      </p>
+      <textarea
+        id={ids.regex}
+        rows="4"
+        aria-label={t.settings.privacy.regexDenylist}
+        bind:value={regexDenylistText}
+        oninput={() => scheduleSave(debounceTextareaMs)}
+        aria-invalid={regexHasErrors || undefined}
+        aria-describedby={regexHasErrors
+          ? 'regex-denylist-help regex-denylist-errors regex-denylist-autosave'
+          : 'regex-denylist-help regex-denylist-autosave'}></textarea>
       <SettingsMore label={t.settings.moreInfo} text={t.settings.privacy.regexDenylistHelp} />
+    {/snippet}
+    {#snippet after()}
       {#if regexHasErrors}
         <ul id="regex-denylist-errors" class="regex-errors" role="alert">
           {#each regexDenylistErrors as err (`${err.index}:${err.kind}`)}
@@ -315,7 +369,7 @@
         <span id="regex-denylist-autosave" hidden></span>
       {/if}
     {/snippet}
-  </SettingsRow>
+  </ExclusionListRow>
 </SettingsSection>
 
 <SettingsSection title={t.settings.retention.legend}>
@@ -441,12 +495,14 @@
 
 <!-- Outside every section: a settings group positions its rows relatively,
      which would pin the fixed overlay inside the group instead of the window. -->
-{#if storeFullConfirmOpen}
+{#if storeFullConfirm !== undefined}
   <StoreFullConfirmDialog
-    labels={t.settings.privacy.storeFullConfirm}
+    labels={storeFullConfirm === 'unblock'
+      ? { ...t.settings.privacy.storeFullConfirm, body: t.settings.privacy.storeFullUnblockBody }
+      : t.settings.privacy.storeFullConfirm}
     onConfirm={acceptStoreFull}
     onCancel={() => {
-      storeFullConfirmOpen = false;
+      storeFullConfirm = undefined;
     }}
   />
 {/if}
@@ -542,6 +598,12 @@
   }
   .error {
     color: var(--danger);
+  }
+  .handling-note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.8571rem;
+    line-height: 1.4;
   }
   .regex-errors {
     margin: 0;

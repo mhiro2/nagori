@@ -264,7 +264,7 @@ async fn capture_once_keeps_secret_full_when_opted_in() {
 
 #[tokio::test]
 async fn capture_once_drops_fully_redacted_secret_and_notifies() {
-    // An OTP-shaped body redacts to nothing but `[REDACTED]`, so under the
+    // A bare token body redacts to nothing but `[REDACTED]`, so under the
     // default `StoreRedacted` it is refused persistence entirely. The drop
     // must audit `secret_redacted_dropped` and fire the capture-skip notifier
     // so a UI shell can tell the user their copy was not stored.
@@ -278,7 +278,7 @@ async fn capture_once_drops_fully_redacted_secret_and_notifies() {
         }));
     loop_.dedup.pristine = false;
     clipboard
-        .write_text("482915")
+        .write_text("ghp_abcdefghijklmnopqrstuvwxyz123456")
         .await
         .expect("clipboard write");
 
@@ -294,7 +294,7 @@ async fn capture_once_drops_fully_redacted_secret_and_notifies() {
     let notices = notices.lock().unwrap();
     assert_eq!(notices.len(), 1);
     assert_eq!(notices[0].kind, CaptureSkipKind::SecretRedactedDropped);
-    assert_eq!(notices[0].reasons, vec!["one_time_password_pattern"]);
+    assert_eq!(notices[0].reasons, vec!["api_key_pattern"]);
 }
 
 #[tokio::test]
