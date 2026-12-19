@@ -7,6 +7,8 @@ import {
   formatAccelerator,
   isImeComposing,
   isPrimaryModifierHeld,
+  menuStepChord,
+  paletteBindingsFor,
   resolveAction,
   targetHoldsText,
   yieldsToControlActivation,
@@ -237,6 +239,54 @@ describe('isImeComposing', () => {
   it('passes through ordinary keystrokes', () => {
     expect(isImeComposing(event({ key: 'Enter' }))).toBe(false);
     expect(isImeComposing(event({ key: 'Escape' }))).toBe(false);
+  });
+});
+
+describe('menuStepChord', () => {
+  const mac = paletteBindingsFor('macos');
+
+  it('steps with the list chords Ctrl+N / Ctrl+P on macOS', () => {
+    expect(menuStepChord(event({ key: 'n', ctrlKey: true }), mac)).toBe('next');
+    expect(menuStepChord(event({ key: 'p', ctrlKey: true }), mac)).toBe('prev');
+  });
+
+  it('leaves the arrows and unrelated chords to the menu', () => {
+    expect(menuStepChord(event({ key: 'ArrowDown' }), mac)).toBeUndefined();
+    expect(menuStepChord(event({ key: 'ArrowUp' }), mac)).toBeUndefined();
+    expect(menuStepChord(event({ key: 'p', metaKey: true }), mac)).toBeUndefined();
+    expect(menuStepChord(event({ key: 'n' }), mac)).toBeUndefined();
+    expect(menuStepChord(event({ key: 'Home' }), mac)).toBeUndefined();
+  });
+
+  it('gains no chord on Windows / Linux, where Ctrl+P is the pin chord', () => {
+    const windows = paletteBindingsFor('windows');
+    expect(menuStepChord(event({ key: 'n', ctrlKey: true }), windows)).toBeUndefined();
+    expect(menuStepChord(event({ key: 'p', ctrlKey: true }), windows)).toBeUndefined();
+  });
+
+  it('stops stepping once the chord is remapped to another action', () => {
+    const remapped = buildBindings({ pin: 'Ctrl+P' }, 'macos');
+    expect(menuStepChord(event({ key: 'p', ctrlKey: true }), remapped)).toBeUndefined();
+    expect(menuStepChord(event({ key: 'n', ctrlKey: true }), remapped)).toBe('next');
+  });
+
+  it('stands down during an IME composition', () => {
+    expect(
+      menuStepChord(event({ key: 'n', ctrlKey: true, isComposing: true }), mac),
+    ).toBeUndefined();
+  });
+
+  it('leaves the chords to a multi-line field, where they move the caret', () => {
+    const area = document.createElement('textarea');
+    document.body.append(area);
+    const keydown = new KeyboardEvent('keydown', { key: 'n', ctrlKey: true, bubbles: true });
+    let step: ReturnType<typeof menuStepChord> = 'prev';
+    area.addEventListener('keydown', (e) => {
+      step = menuStepChord(e, mac);
+    });
+    area.dispatchEvent(keydown);
+    expect(step).toBeUndefined();
+    area.remove();
   });
 });
 

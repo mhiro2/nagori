@@ -3,7 +3,9 @@
 
   import { collapseWhitespace } from '../lib/formatting';
   import { messages } from '../lib/i18n/index.svelte';
+  import { menuStepChord } from '../lib/keybindings';
   import type { PasteOption } from '../lib/types';
+  import { currentPaletteBindings } from '../stores/paletteBindings.svelte';
   import { pasteFormatPickerState } from '../stores/pasteFormatPicker.svelte';
   import { cancelPasteFormat, confirmPasteFormat } from '../stores/searchActions';
   import { searchState } from '../stores/searchQuery.svelte';
@@ -91,7 +93,10 @@
   const onKeydown = (event: KeyboardEvent): void => {
     const els = rowButtons();
     const current = els.findIndex((el) => el === document.activeElement);
-    switch (event.key) {
+    // The list's other step chords (Ctrl+N / Ctrl+P on macOS) step like ↓ / ↑.
+    const step = menuStepChord(event, currentPaletteBindings());
+    const key = step === 'next' ? 'ArrowDown' : step === 'prev' ? 'ArrowUp' : event.key;
+    switch (key) {
       case 'ArrowDown':
         event.preventDefault();
         event.stopPropagation();

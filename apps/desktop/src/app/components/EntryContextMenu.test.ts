@@ -107,6 +107,28 @@ describe('EntryContextMenu (single target)', () => {
     expect(document.activeElement).toBe(getByTestId('context-menu-paste'));
   });
 
+  it('steps through the items with Ctrl+N / Ctrl+P', async () => {
+    const user = userEvent.setup();
+    const windowKeys: string[] = [];
+    const spy = (event: KeyboardEvent): void => {
+      windowKeys.push(event.key);
+    };
+    window.addEventListener('keydown', spy);
+    try {
+      const { getByTestId } = render(EntryContextMenu, { props: { onOpenActions: vi.fn() } });
+      await user.keyboard('{Control>}n{/Control}');
+      const second = document.activeElement;
+      expect(second).not.toBe(getByTestId('context-menu-paste'));
+      await user.keyboard('{ArrowUp}{ArrowDown}');
+      expect(document.activeElement).toBe(second);
+      await user.keyboard('{Control>}p{/Control}');
+      expect(document.activeElement).toBe(getByTestId('context-menu-paste'));
+      expect(windowKeys).toEqual([]);
+    } finally {
+      window.removeEventListener('keydown', spy);
+    }
+  });
+
   it.each([true, false])('copy retains its action with auto-paste=%s', async (autoPasteEnabled) => {
     const user = userEvent.setup();
     settingsState.settings = { autoPasteEnabled } as NonNullable<typeof settingsState.settings>;

@@ -17,6 +17,7 @@
   } from '../lib/commands';
   import { describeError, isCancelledError } from '../lib/errors';
   import { messages } from '../lib/i18n/index.svelte';
+  import { menuStepChord } from '../lib/keybindings';
   import { MAX_TEXT_ENTRY_SIZE_BYTES } from '../lib/limits';
   import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
   import {
@@ -39,6 +40,7 @@
   } from '../lib/types';
   import { rememberActionResult, rememberedActionResult } from '../stores/actionResult.svelte';
   import { aiActionsSupported, imageTextRecognitionSupported } from '../stores/capabilities.svelte';
+  import { currentPaletteBindings } from '../stores/paletteBindings.svelte';
   import { runSessionEndingAction, showingNumber } from '../stores/paletteSession.svelte';
   import { reloadPreview } from '../stores/searchPreview.svelte';
   import { refreshCurrent } from '../stores/searchQuery.svelte';
@@ -1214,8 +1216,11 @@
     if (actions.length === 0) return false;
     const current = actions.indexOf(document.activeElement as HTMLButtonElement);
     const last = actions.length - 1;
+    // The list's other step chords (Ctrl+N / Ctrl+P on macOS) step like ↓ / ↑.
+    const step = menuStepChord(event, currentPaletteBindings());
+    const key = step === 'next' ? 'ArrowDown' : step === 'prev' ? 'ArrowUp' : event.key;
     let next: number;
-    switch (event.key) {
+    switch (key) {
       case 'ArrowDown':
         next = current < 0 ? 0 : Math.min(current + 1, last);
         break;

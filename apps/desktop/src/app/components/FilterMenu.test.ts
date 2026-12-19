@@ -157,6 +157,45 @@ describe('FilterMenu', () => {
     }
   });
 
+  it('steps with Ctrl+N / Ctrl+P like the result list, without moving the list', async () => {
+    const user = userEvent.setup();
+    const windowKeys: string[] = [];
+    const spy = (event: KeyboardEvent): void => {
+      windowKeys.push(event.key);
+    };
+    window.addEventListener('keydown', spy);
+    try {
+      const { getByRole } = render(FilterMenu);
+      getByRole('button', { name: 'Filters' }).focus();
+      // Ctrl+N on the trigger opens the panel, like ↓.
+      await user.keyboard('{Control>}n{/Control}');
+      expect(getByRole('dialog', { name: 'Filters' })).toBeDefined();
+      expect(document.activeElement).toBe(getByRole('button', { name: 'Today' }));
+      // One press, one control.
+      await user.keyboard('{Control>}n{/Control}');
+      expect(document.activeElement).toBe(getByRole('button', { name: 'Yesterday' }));
+      await user.keyboard('{Control>}p{/Control}');
+      expect(document.activeElement).toBe(getByRole('button', { name: 'Today' }));
+      // Only the bare modifier pressed on the closed trigger gets through.
+      expect(windowKeys.filter((key) => key !== 'Control')).toEqual([]);
+    } finally {
+      window.removeEventListener('keydown', spy);
+    }
+  });
+
+  it('moves from the app search into the list with Ctrl+N', async () => {
+    sourceAppOptions.apps = Array.from({ length: 12 }, (_, i) => `App ${i}`);
+    const user = userEvent.setup();
+    const { getByRole, getByTestId } = render(FilterMenu);
+    await user.click(getByRole('button', { name: 'Filters' }));
+    await user.click(getByTestId('filter-source-row'));
+    expect(document.activeElement).toBe(getByRole('searchbox', { name: 'Search apps' }));
+    await user.keyboard('{Control>}n{/Control}');
+    expect(document.activeElement).toBe(getByRole('button', { name: 'All apps' }));
+    await user.keyboard('{Control>}n{/Control}');
+    expect(document.activeElement).toBe(getByRole('button', { name: 'App 0' }));
+  });
+
   it('keeps Escape from the palette when focus is back on the trigger with the panel open', async () => {
     const user = userEvent.setup();
     const windowKeys: string[] = [];
