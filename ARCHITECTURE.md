@@ -1711,6 +1711,21 @@ the pair one serialised operation:
   palette webview keeps a matching generation (`stores/paletteSession`) so an action still
   settling its search when the user dismisses the palette never sends the
   command at all.
+- A showing can be *kept open* (`set_palette_kept_open`): its pastes and
+  copies neither hide the palette nor end the showing, and the target follows
+  the app the user activates instead of staying the one captured at open —
+  `NSWorkspace` activation notifications on macOS, an `EVENT_SYSTEM_FOREGROUND`
+  WinEvent hook on Windows, both observed for the life of the process and fed
+  to `AppState::note_app_activated`. Nagori's own process is told apart by
+  pid and never becomes the target (a palette opened over Settings has none
+  until the user moves to another app). The kept paths fail closed, keeping
+  the copy and reporting `PreviousAppLost`: while the feed is not reporting
+  (never started, or its hook thread ended), after an activation the feed
+  could not identify, and when the target changed (or the showing was closed
+  or released) between the request and the keystroke — checked after the copy
+  and again as the lease's last precheck — and always on Linux, which has no
+  target. The palette stays in front, so
+  re-focusing the target is the only thing that moves the keystroke out of it.
 - Each publish mints a `ClipboardPublish` token naming both the lease and the
   publish within it, and `ClipboardLease::paste_frontmost(publish)` refuses
   anything else. A caller that copies under one lease and pastes under another

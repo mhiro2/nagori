@@ -95,6 +95,29 @@ impl MacosWindowBehavior {
             snapshot_pid: None,
         })
     }
+
+    /// [`Self::capture_restore_target_blocking`] together with the frontmost
+    /// app's process id, read in one look so the two always describe the same
+    /// app. Lets the desktop tell its own process apart from the app the user
+    /// works in while the palette is kept open, which the bundle id cannot do
+    /// in an unbundled build. Same blocking caveats as
+    /// [`Self::frontmost_app_blocking`].
+    #[must_use]
+    pub fn capture_restore_target_with_pid_blocking() -> Option<(RestoreTarget, u32)> {
+        let workspace = NSWorkspace::sharedWorkspace();
+        let app = workspace.frontmostApplication()?;
+        let pid = u32::try_from(app.processIdentifier()).ok()?;
+        let target = RestoreTarget {
+            source: SourceApp {
+                bundle_id: app.bundleIdentifier().map(|s| s.to_string()),
+                name: app.localizedName().map(|s| s.to_string()),
+                executable_path: None,
+            },
+            native_handle: None,
+            snapshot_pid: None,
+        };
+        Some((target, pid))
+    }
 }
 
 #[async_trait]
@@ -191,6 +214,68 @@ impl WindowBehavior for MacosWindowBehavior {
             )
         })
     }
+}
+
+/// Report each app the workspace activates, for the life of the process.
+///
+/// `on_activate` gets its restore target and process id, or `None` when the
+/// notice did not say which app it was. Event driven, so an app the user
+/// switches to and straight away leaves is still seen, in order, which a
+/// periodic look at the frontmost app can miss. Registration itself cannot
+/// fail: once this returns, every activation is reported.
+///
+/// Register from the main thread: `NSWorkspace` posts the notification there,
+/// and the block runs on the posting thread (no queue is given), so
+/// `on_activate` runs on the main thread and must not block on it.
+pub fn observe_app_activations(
+    on_activate: impl Fn(Option<(RestoreTarget, u32)>) + Send + Sync + 'static,
+) {
+    use objc2_app_kit::NSWorkspaceDidActivateApplicationNotification;
+    use objc2_foundation::NSNotification;
+
+    let block = block2::RcBlock::new(move |note: std::ptr::NonNull<NSNotification>| {
+        // SAFETY: the notification centre hands the block a live notification
+        // for the duration of the call.
+        on_activate(activated_app(unsafe { note.as_ref() }));
+    });
+    let workspace = NSWorkspace::sharedWorkspace();
+    let center = workspace.notificationCenter();
+    // SAFETY: only the shared workspace's notifications, and no queue: the
+    // block runs on the posting thread, and `on_activate` is `Send + Sync`
+    // for whichever thread that is. The centre copies the block and holds it
+    // until the observer is removed, which it never is.
+    let registration = unsafe {
+        center.addObserverForName_object_queue_usingBlock(
+            Some(NSWorkspaceDidActivateApplicationNotification),
+            Some(&workspace),
+            None,
+            &block,
+        )
+    };
+    // Never removed: the observation lasts as long as the process.
+    std::mem::forget(registration);
+}
+
+/// The app an activation notice names, with its process id.
+fn activated_app(note: &objc2_foundation::NSNotification) -> Option<(RestoreTarget, u32)> {
+    use objc2::rc::Retained;
+    use objc2_app_kit::NSWorkspaceApplicationKey;
+
+    let info = note.userInfo()?;
+    // SAFETY: an `AppKit`-provided constant, valid for the process.
+    let key = unsafe { NSWorkspaceApplicationKey };
+    let app = Retained::downcast::<NSRunningApplication>(info.objectForKey(key)?).ok()?;
+    let pid = u32::try_from(app.processIdentifier()).ok()?;
+    let target = RestoreTarget {
+        source: SourceApp {
+            bundle_id: app.bundleIdentifier().map(|s| s.to_string()),
+            name: app.localizedName().map(|s| s.to_string()),
+            executable_path: None,
+        },
+        native_handle: None,
+        snapshot_pid: None,
+    };
+    Some((target, pid))
 }
 
 fn frontmost_app_sync() -> Option<FrontmostApp> {

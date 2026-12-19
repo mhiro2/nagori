@@ -16,7 +16,7 @@ pub use clipboard::WindowsClipboard;
 pub use hotkey::WindowsHotkeyManager;
 pub use paste::WindowsPasteController;
 pub use permissions::WindowsPermissionChecker;
-pub use window::WindowsWindowBehavior;
+pub use window::{ForegroundChange, WindowsWindowBehavior, observe_foreground_changes};
 
 // Windows has no OS-provided Quick-Look-equivalent overlay (`IPreviewHandler`
 // is a Shell preview-pane COM surface, not a cross-app overlay; PowerToys

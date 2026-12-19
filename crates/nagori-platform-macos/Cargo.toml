@@ -19,9 +19,10 @@ tracing.workspace = true
 core-foundation = "0.10"
 enigo = "0.6"
 image.workspace = true
+block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem", "NSWorkspace", "NSRunningApplication", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphicsContext", "objc2-core-graphics", "NSResponder", "NSView", "NSWindow", "NSEvent", "NSScreen", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSAccessibilityProtocols", "libc"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSData", "NSURL", "NSDictionary", "NSGeometry", "NSObject"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSData", "NSURL", "NSDictionary", "NSGeometry", "NSObject", "NSNotification", "NSOperation", "block2"] }
 url = { workspace = true }
 dirs.workspace = true
 serde_json.workspace = true

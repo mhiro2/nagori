@@ -185,6 +185,51 @@ pub fn run() {
                 .spawn_background_tasks(app.handle().clone());
             spawn_exit_on_runtime_shutdown(app.handle());
 
+            // A palette kept open pastes into the app the user was in last;
+            // follow activations as they happen so a quick switch and return
+            // is never missed. On macOS registered on the main thread, where
+            // the notifications arrive; Windows runs its hook on a thread of
+            // its own.
+            #[cfg(target_os = "macos")]
+            {
+                let handle = app.handle().clone();
+                nagori_platform_macos::observe_app_activations(move |activated| {
+                    if let Some(state) = handle.try_state::<AppState>() {
+                        state.note_app_activated(match activated {
+                            Some((_, pid)) if pid == std::process::id() => state::Frontmost::Own,
+                            Some((target, _)) => state::Frontmost::Other(target),
+                            None => state::Frontmost::Unidentified,
+                        });
+                    }
+                });
+                app.state::<AppState>().set_activation_feed_live(true);
+            }
+            #[cfg(target_os = "windows")]
+            {
+                let handle = app.handle().clone();
+                nagori_platform_windows::observe_foreground_changes(move |change| {
+                    use nagori_platform_windows::ForegroundChange;
+                    let Some(state) = handle.try_state::<AppState>() else {
+                        return;
+                    };
+                    match change {
+                        ForegroundChange::Observing => state.set_activation_feed_live(true),
+                        ForegroundChange::Stopped => state.set_activation_feed_live(false),
+                        ForegroundChange::Window(target)
+                            if target.snapshot_pid == Some(std::process::id()) =>
+                        {
+                            state.note_app_activated(state::Frontmost::Own);
+                        }
+                        ForegroundChange::Window(target) => {
+                            state.note_app_activated(state::Frontmost::Other(target));
+                        }
+                        ForegroundChange::Unidentified => {
+                            state.note_app_activated(state::Frontmost::Unidentified);
+                        }
+                    }
+                });
+            }
+
             // Tray icon is installed on every platform. macOS exposes it in
             // the menu bar, Windows in the system notification area, and
             // Linux through StatusNotifierItem / `libayatana-appindicator`.
@@ -261,6 +306,7 @@ pub fn run() {
             commands::window_commands::fit_palette_width,
             commands::window_commands::align_palette_to_pointer,
             commands::window_commands::palette_placed_at_pointer,
+            commands::window_commands::set_palette_kept_open,
             commands::paste_commands::paste_entry_from_palette,
             commands::paste_commands::paste_entry_representation_from_palette,
             commands::paste_commands::list_paste_options,
@@ -923,6 +969,11 @@ pub(crate) fn toggle_main_palette(app: &tauri::AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
+    if let Some(state) = app.try_state::<AppState>()
+        && commands::refocus_kept_open_palette(app, &state)
+    {
+        return;
+    }
     if window.is_visible().unwrap_or(false) {
         if let Some(state) = app.try_state::<AppState>() {
             state.end_palette_session();
@@ -941,6 +992,13 @@ pub(crate) fn show_main_palette(app: &tauri::AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
+    // A palette kept open is already up: bring it to the keyboard rather than
+    // starting a new showing over it.
+    if let Some(state) = app.try_state::<AppState>()
+        && commands::refocus_kept_open_palette(app, &state)
+    {
+        return;
+    }
     // Snapshot whichever app is frontmost *before* we steal focus —
     // the paste flow needs it to re-focus the user's source app. See
     // `AppState::begin_palette_session`.

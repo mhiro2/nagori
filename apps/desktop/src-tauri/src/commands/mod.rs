@@ -27,7 +27,9 @@ pub(crate) use self::preview::{
 // hotkeys, and `lib.rs`) keep their original `commands::*` paths via these
 // re-exports.
 pub(crate) use paste_commands::{emit_paste_failed_with_reason, paste_failure_reason};
-pub(crate) use window_commands::{recenter_palette_on_cursor_monitor, show_settings_window};
+pub(crate) use window_commands::{
+    recenter_palette_on_cursor_monitor, refocus_kept_open_palette, show_settings_window,
+};
 
 fn parse_entry_id(value: &str) -> Result<EntryId, CommandError> {
     value

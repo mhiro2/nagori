@@ -203,20 +203,27 @@ const fn frontmost_app_sync() -> Option<FrontmostApp> {
 
 #[cfg(windows)]
 fn capture_restore_target_sync() -> Option<RestoreTarget> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowThreadProcessId,
-    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
-    // SAFETY: GetForegroundWindow has no parameters and returns a HWND;
-    // GetWindowThreadProcessId writes the owning PID through the out
-    // pointer to our stack-owned `u32`.
+    // SAFETY: GetForegroundWindow has no parameters and returns a HWND.
+    let hwnd = unsafe { GetForegroundWindow() };
+    restore_target_for_window(hwnd)
+}
+
+/// The restore target for top-level window `hwnd`: its handle, owning process
+/// and executable. `None` for a null handle or one whose owner cannot be read.
+#[cfg(windows)]
+fn restore_target_for_window(hwnd: windows_sys::Win32::Foundation::HWND) -> Option<RestoreTarget> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+
+    // SAFETY: GetWindowThreadProcessId writes the owning PID through the out
+    // pointer to our stack-owned `u32`; a stale handle makes it return 0.
     //
     // We deliberately do *not* call `query_window_title` here: `RestoreTarget`
     // carries no window-title field, and `GetWindowTextW` is a synchronous
     // round-trip into the target process — pure latency on the palette-open
     // hot path for a value we would only discard.
-    let (hwnd, pid, executable_path) = unsafe {
-        let hwnd = GetForegroundWindow();
+    let (pid, executable_path) = unsafe {
         if hwnd.is_null() {
             return None;
         }
@@ -224,7 +231,7 @@ fn capture_restore_target_sync() -> Option<RestoreTarget> {
         if GetWindowThreadProcessId(hwnd, &raw mut pid) == 0 {
             return None;
         }
-        (hwnd, pid, query_process_image_path(pid))
+        (pid, query_process_image_path(pid))
     };
 
     let name = app_name_from_exe(executable_path.as_deref());
@@ -250,6 +257,124 @@ fn capture_restore_target_sync() -> Option<RestoreTarget> {
 #[cfg(not(windows))]
 const fn capture_restore_target_sync() -> Option<RestoreTarget> {
     None
+}
+
+/// What [`observe_foreground_changes`] reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ForegroundChange {
+    /// The hook is registered: from now on every foreground change is
+    /// reported.
+    Observing,
+    /// A window came to the foreground. Its `snapshot_pid` tells the caller's
+    /// own windows apart.
+    Window(RestoreTarget),
+    /// A window came to the foreground but its owner could not be read.
+    Unidentified,
+    /// The hook stopped (its thread's message loop ended); nothing more is
+    /// reported.
+    Stopped,
+}
+
+/// The callback [`observe_foreground_changes`] registered; one per process.
+#[cfg(windows)]
+type ForegroundCallback = Box<dyn Fn(ForegroundChange) + Send + Sync>;
+#[cfg(windows)]
+static FOREGROUND_CALLBACK: std::sync::OnceLock<ForegroundCallback> = std::sync::OnceLock::new();
+
+/// Report each window the system brings to the foreground, for the life of
+/// the process.
+///
+/// Event driven (`EVENT_SYSTEM_FOREGROUND`), so a window the user switches to
+/// and straight away leaves is still seen, in order, which a periodic look at
+/// the foreground window can miss. `on_foreground` hears
+/// [`ForegroundChange::Observing`] once the hook is in place and
+/// [`ForegroundChange::Stopped`] if it ever ends; until the first and after
+/// the second, nothing is being followed (also when the thread or the hook
+/// could not be set up at all).
+///
+/// The hook lives on a thread of its own running a message loop, as an
+/// out-of-context hook needs; `on_foreground` runs there. Only the first call
+/// in a process registers.
+#[cfg(windows)]
+pub fn observe_foreground_changes(
+    on_foreground: impl Fn(ForegroundChange) + Send + Sync + 'static,
+) {
+    use windows_sys::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        DispatchMessageW, EVENT_SYSTEM_FOREGROUND, GetMessageW, MSG, OBJID_WINDOW,
+        TranslateMessage, WINEVENT_OUTOFCONTEXT,
+    };
+
+    unsafe extern "system" fn on_event(
+        _hook: HWINEVENTHOOK,
+        _event: u32,
+        hwnd: windows_sys::Win32::Foundation::HWND,
+        id_object: i32,
+        _id_child: i32,
+        _thread: u32,
+        _time: u32,
+    ) {
+        if id_object != OBJID_WINDOW {
+            return;
+        }
+        let Some(callback) = FOREGROUND_CALLBACK.get() else {
+            return;
+        };
+        callback(
+            restore_target_for_window(hwnd)
+                .map_or(ForegroundChange::Unidentified, ForegroundChange::Window),
+        );
+    }
+
+    if FOREGROUND_CALLBACK.set(Box::new(on_foreground)).is_err() {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("nagori-foreground-events".to_owned())
+        .spawn(|| {
+            let Some(callback) = FOREGROUND_CALLBACK.get() else {
+                return;
+            };
+            // SAFETY: an out-of-context hook with no module handle, for every
+            // process and thread; `on_event` matches `WINEVENTPROC`. The
+            // message loop below runs on the hooking thread, as such a hook
+            // requires, with a zeroed `MSG` the calls fill in.
+            unsafe {
+                let hook = SetWinEventHook(
+                    EVENT_SYSTEM_FOREGROUND,
+                    EVENT_SYSTEM_FOREGROUND,
+                    std::ptr::null_mut(),
+                    Some(on_event),
+                    0,
+                    0,
+                    WINEVENT_OUTOFCONTEXT,
+                );
+                if hook.is_null() {
+                    tracing::warn!("foreground_event_hook_failed");
+                    return;
+                }
+                callback(ForegroundChange::Observing);
+                let mut msg: MSG = std::mem::zeroed();
+                while GetMessageW(&raw mut msg, std::ptr::null_mut(), 0, 0) > 0 {
+                    TranslateMessage(&raw const msg);
+                    DispatchMessageW(&raw const msg);
+                }
+            }
+            // The hook goes with its thread.
+            tracing::warn!("foreground_event_loop_ended");
+            callback(ForegroundChange::Stopped);
+        });
+    if let Err(err) = spawned {
+        tracing::warn!(error = %err, "foreground_event_thread_spawn_failed");
+    }
+}
+
+/// No foreground feed off Windows; nothing is ever reported.
+#[cfg(not(windows))]
+pub fn observe_foreground_changes(
+    on_foreground: impl Fn(ForegroundChange) + Send + Sync + 'static,
+) {
+    drop(on_foreground);
 }
 
 #[cfg(windows)]

@@ -2801,6 +2801,7 @@ version = "0.4.0"
 dependencies = [
  "arboard",
  "async-trait",
+ "block2",
  "core-foundation 0.10.1",
  "dirs 7.0.0",
  "enigo",
