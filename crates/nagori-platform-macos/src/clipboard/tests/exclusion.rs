@@ -1,6 +1,6 @@
 use super::super::file_url::{
-    LateSourceTag, exclusion_for, extension_exclusion_for, is_excluded_extension_source,
-    late_extension_exclusion_for,
+    LateSourceTag, exclusion_for, extension_exclusion_for, extension_id_of_source,
+    is_excluded_extension_source, late_extension_exclusion_for,
 };
 use super::super::write::{mark_items_concealed, publish_concealed_item, write_pasteboard_items};
 use super::super::*;
@@ -317,7 +317,7 @@ fn late_extension_exclusion_catches_a_tag_written_after_the_text() {
         let pb = pasteboard_with_strings(&[("public.utf8-plain-text", "dummy-value")]);
         let url = format!("chrome-extension://{BITWARDEN}/popup/index.html");
         let mut waited = false;
-        let kind = late_extension_exclusion_for(&pb, &[BITWARDEN], || {
+        let kind = late_extension_exclusion_for(&pb, &[BITWARDEN], false, || {
             waited = true;
             // Chromium adds the tag with its own `setString:forType:` once
             // the text is on the pasteboard.
@@ -340,26 +340,74 @@ fn late_extension_exclusion_does_not_wait_when_it_cannot_change_the_outcome() {
             ("public.utf8-plain-text", "dummy-value"),
             (SOURCE_URL, "https://example.com/"),
         ]);
-        let kind = late_extension_exclusion_for(&web, &[BITWARDEN], || panic!("waited"));
-        assert_eq!(kind, LateSourceTag::Clear);
+        let kind = late_extension_exclusion_for(&web, &[BITWARDEN], false, || panic!("waited"));
+        assert_eq!(kind, LateSourceTag::Clear(None));
         let url = format!("chrome-extension://{BITWARDEN}/popup/index.html");
         let tagged = pasteboard_with_strings(&[
             ("public.utf8-plain-text", "dummy-value"),
             (SOURCE_URL, &url),
         ]);
-        let kind = late_extension_exclusion_for(&tagged, &[BITWARDEN], || panic!("waited"));
+        let kind = late_extension_exclusion_for(&tagged, &[BITWARDEN], false, || panic!("waited"));
         assert_eq!(
             kind,
             LateSourceTag::Excluded(ClipboardExclusionKind::PasswordManagerExtension)
         );
         // No extension excluded: nothing to wait for.
         let untagged = pasteboard_with_strings(&[("public.utf8-plain-text", "dummy-value")]);
-        let kind = late_extension_exclusion_for(&untagged, &[], || panic!("waited"));
-        assert_eq!(kind, LateSourceTag::Clear);
+        for name_origin in [false, true] {
+            let kind =
+                late_extension_exclusion_for(&untagged, &[], name_origin, || panic!("waited"));
+            assert_eq!(kind, LateSourceTag::Clear(None));
+        }
         // An untagged clip that stays untagged is clear after the wait.
         let mut waited = false;
-        let kind = late_extension_exclusion_for(&untagged, &[BITWARDEN], || waited = true);
+        let kind = late_extension_exclusion_for(&untagged, &[BITWARDEN], false, || waited = true);
         assert!(waited);
-        assert_eq!(kind, LateSourceTag::Clear);
+        assert_eq!(kind, LateSourceTag::Clear(None));
+    });
+}
+
+const UBLOCK: &str = "cjpalhdlnbpafiamejdnhcphjbkeiagm";
+
+#[test]
+fn extension_id_of_source_names_the_extension_behind_the_tag() {
+    let id = |url: &str| extension_id_of_source(url.as_bytes());
+    assert_eq!(
+        id(&format!("chrome-extension://{UBLOCK}/popup.html")).as_deref(),
+        Some(UBLOCK)
+    );
+    // Web pages, other schemes, and hosts that are not extension IDs.
+    assert_eq!(id("https://example.com/"), None);
+    assert_eq!(id(&format!("moz-extension://{UBLOCK}/")), None);
+    assert_eq!(id("chrome-extension://not-an-id/"), None);
+    assert_eq!(id(&format!("chrome-extension://{}z/", &UBLOCK[..31])), None);
+    assert_eq!(id(&format!("chrome-extension://{UBLOCK}a/")), None);
+    assert_eq!(id(""), None);
+}
+
+#[test]
+fn late_source_tag_reports_an_extension_it_does_not_exclude() {
+    objc2::rc::autoreleasepool(|_| {
+        let url = format!("chrome-extension://{UBLOCK}/popup.html");
+        let tagged = pasteboard_with_strings(&[
+            ("public.utf8-plain-text", "dummy-value"),
+            (SOURCE_URL, &url),
+        ]);
+        // Read without waiting whether or not any extension is excluded.
+        for excluded in [&[][..], &[BITWARDEN][..]] {
+            let kind = late_extension_exclusion_for(&tagged, excluded, true, || panic!("waited"));
+            assert_eq!(kind, LateSourceTag::Clear(Some(UBLOCK.to_owned())));
+        }
+        // Outside a browser whose extensions can be named, with nothing
+        // excluded, the tag is not read at all.
+        let kind = late_extension_exclusion_for(&tagged, &[], false, || panic!("waited"));
+        assert_eq!(kind, LateSourceTag::Clear(None));
+        // A web page's tag names no extension.
+        let web = pasteboard_with_strings(&[
+            ("public.utf8-plain-text", "dummy-value"),
+            (SOURCE_URL, "https://example.com/"),
+        ]);
+        let kind = late_extension_exclusion_for(&web, &[], true, || panic!("waited"));
+        assert_eq!(kind, LateSourceTag::Clear(None));
     });
 }
