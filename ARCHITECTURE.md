@@ -699,7 +699,7 @@ checked again after a cold render, and responses are `no-store`, so an answer
 never outlives the entry it was given for. Rendering runs inside an
 autorelease pool, since the blocking worker has none of its own. Other platforms
 answer 404, and the frontend does not ask off macOS; until an icon loads, or
-when it cannot, the row keeps its kind glyph in the same 22px slot, so
+when it cannot, the row keeps its kind glyph in the same 24px slot, so
 rendering a result never waits for an icon.
 
 **Thumbnails.** Inline preview rows fetch
@@ -2140,8 +2140,8 @@ not duplicate runtime logic.
   diagnostics take priority over Accessibility warnings, followed by
   capture-skipped notices; an `accessibilityMissing` failure folds into the
   Accessibility indicator. Warnings never hide the actions.
-- `ResultItem.svelte` — kind-aware row renderer. Every row is one 37px line
-  with a 22px leading column, so the text starts at the same x whatever the
+- `ResultItem.svelte` — kind-aware row renderer. Every row is one 40px line
+  with a 24px leading column, so the text starts at the same x whatever the
   kind: the column holds a picture when there is one (an image thumbnail, or
   the swatch of a lone six-digit hex colour on a Public / Unknown row, see
   `lib/colorCode`), otherwise the icon of the app the entry was copied from
@@ -2283,13 +2283,16 @@ not duplicate runtime logic.
   row under a resting pointer is not picked by opening there. The *Visible rows* setting is a
   height: on mount, whenever the setting changes, and on every show the
   palette measures its chrome (search box, filters, status bar) and asks
-  `fit_palette_height` for that plus `rows × 37px` (twelve rows by default;
+  `fit_palette_height` for that plus `rows × 40px` (twelve rows by default;
   an upgrade moves a setting still at the old default of eight, sized for
   48px rows, to twelve); the backend clamps it to the work area and
   re-centres, so the configured rows show without scrolling
   where the screen has room, a tall setting on a small screen still fits, and
   a window shrunk on a small screen grows back on a larger one. A notice
-  appearing in the status bar does not re-fit the window.
+  appearing in the status bar does not re-fit the window. With four rows or
+  fewer the preview pane drops its footer details and tightens its padding,
+  so the body keeps some of the little height there is; the compact footer
+  hides its key guide while a status note shows, so the note reads whole.
 - Narrow layout (`Palette.svelte`, `FilterChips.svelte`). The window can be
   as narrow as 480px while the side preview pane takes 38% of the palette
   width (clamped to 260–360px, so ~270px in the default 720px window), so below a

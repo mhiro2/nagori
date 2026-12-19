@@ -37,6 +37,14 @@ describe('PreviewPane', () => {
     expect(container.querySelector('.empty')).toBeTruthy();
   });
 
+  it('marks a short palette so the pane tightens and drops its footer details', async () => {
+    const empty = { item: undefined, preview: undefined, loading: false, errorMessage: undefined };
+    const { container, rerender } = render(PreviewPane, { props: empty });
+    expect(container.querySelector('.preview-pane.tight')).toBeNull();
+    await rerender({ ...empty, tight: true });
+    expect(container.querySelector('.preview-pane.tight')).toBeTruthy();
+  });
+
   it('renders the loading state when loading and no preview yet', () => {
     const { container } = render(PreviewPane, {
       props: {

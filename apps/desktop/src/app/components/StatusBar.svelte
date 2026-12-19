@@ -590,13 +590,17 @@
   .primary-hint {
     color: var(--fg, #f5f5f5);
   }
+  /* Keys read as small filled caps rather than outlined boxes, so the hints
+     stay quiet next to the labels. */
   kbd {
     min-width: 1.6rem;
     padding: 0.1rem 0.4rem;
-    border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.2));
-    border-radius: 6px;
+    border: 1px solid color-mix(in srgb, var(--fg, #f5f5f5) 14%, transparent);
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--fg, #f5f5f5) 6%, transparent);
     font-family: inherit;
-    font-size: 12px;
+    font-size: 11.5px;
+    line-height: 1.35;
     text-align: center;
   }
   .hint-button,

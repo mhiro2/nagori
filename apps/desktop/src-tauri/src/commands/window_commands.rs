@@ -361,10 +361,10 @@ fn palette_position(window: &WebviewWindow) -> PalettePosition {
 
 /// Where the pointer lands before the palette has measured itself: the middle
 /// of the first row's text with no pin header or filter row above it — the
-/// search box (58) and two hairlines, then half a 37px row; across, the row
-/// inset, padding, the 22px source icon and its gap, plus a little way into
+/// search box (58) and two hairlines, then half a 40px row; across, the row
+/// inset, padding, the 24px source icon and its gap, plus a little way into
 /// the text, clear of the row's checkbox and pin controls.
-const DEFAULT_POINTER_ANCHOR: (f64, f64) = (72.0, 78.0);
+const DEFAULT_POINTER_ANCHOR: (f64, f64) = (74.0, 80.0);
 
 /// A `width` x `height` frame with its top-left corner at (`x`, `y`), shrunk
 /// to fit `area` and moved only as far as needed to stay inside it.

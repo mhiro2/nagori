@@ -264,7 +264,7 @@
   >
     {#snippet kindGlyph()}
       <span class="lead-glyph" data-testid="row-kind-icon" data-icon={leadIcon}
-        ><Icon name={leadIcon} size={14} /></span
+        ><Icon name={leadIcon} size={15} /></span
       >
     {/snippet}
     <span class="lead" aria-hidden={showThumbnail ? undefined : 'true'}>
@@ -282,7 +282,7 @@
         <SourceAppIcon
           entryId={item.id}
           source={item.sourceAppName}
-          size={22}
+          size={24}
           fallback={kindGlyph}
         />
       {:else}
@@ -382,7 +382,7 @@
   .result-row {
     display: flex;
     align-items: stretch;
-    height: var(--palette-row-height, 37px);
+    height: var(--palette-row-height, 40px);
     margin: 0 6px;
     border: 1px solid transparent;
     border-radius: 8px;
@@ -396,7 +396,7 @@
        before an off-screen row is rendered. See ARCHITECTURE.md §12 for why
        we use this instead of windowing. */
     content-visibility: auto;
-    contain-intrinsic-size: auto var(--palette-row-height, 37px);
+    contain-intrinsic-size: auto var(--palette-row-height, 40px);
   }
   .result-row:hover:not(.selected):not(.locked) {
     background: var(--palette-hover, rgba(255, 255, 255, 0.04));
@@ -454,7 +454,7 @@
     background: transparent;
     color: inherit;
     font: inherit;
-    font-size: 14.5px;
+    font-size: 15.5px;
     text-align: left;
     cursor: pointer;
   }
@@ -504,7 +504,7 @@
   .multi-toggle {
     position: absolute;
     top: 50%;
-    left: calc(0.5rem + 3px);
+    left: calc(0.5rem + 4px);
     z-index: 1;
     display: flex;
     align-items: center;
@@ -544,7 +544,7 @@
     border-color: var(--accent, #6c8dff);
     background: var(--accent, #6c8dff);
   }
-  /* The leading column: one 22px slot for the picture, swatch, source-app
+  /* The leading column: one 24px slot for the picture, swatch, source-app
      icon, or kind glyph, so the text always starts at the same x. */
   .lead {
     position: relative;
@@ -552,27 +552,27 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
   }
   .lead :global(.thumb.row) {
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     border-radius: 5px;
   }
   .lead-glyph {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     border-radius: 6px;
     background: color-mix(in srgb, var(--fg, #f5f5f5) 7%, transparent);
     color: var(--muted, rgba(255, 255, 255, 0.55));
   }
   .swatch {
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     border-radius: 6px;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
   }
@@ -644,7 +644,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 13.5px;
+    font-size: 14.5px;
     color: var(--fg, #f5f5f5);
   }
   .lang-badge {
@@ -687,13 +687,45 @@
   }
   .meta {
     display: flex;
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
     align-items: center;
     gap: 0.5rem;
     margin-left: auto;
     color: var(--muted, rgba(255, 255, 255, 0.5));
     font-size: 12px;
     font-variant-numeric: tabular-nums;
+  }
+  /* The source name shrinks first when the row is tight, so the body text
+     keeps its room; the age is right-aligned against the pin column, so both
+     end at the same x on every row however long the text is. */
+  .source {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 9rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .time {
+    flex: none;
+    min-width: 3.6em;
+    text-align: right;
+  }
+  /* In a narrow row the app icon already says where the entry came from, so
+     the name steps aside for the body text. */
+  .result-item {
+    container-type: inline-size;
+  }
+  @container (max-width: 26rem) {
+    .source {
+      display: none;
+    }
+  }
+  /* The selected band is a blue of its own, so a match on it takes a
+     stronger wash to stay visible. */
+  .result-item.selected :global(mark.match) {
+    background: color-mix(in srgb, var(--accent-wash, #6c8dff) 50%, transparent);
   }
   /* The selected row's age is lifted with the band, so it stays legible on
      the indigo background. */
