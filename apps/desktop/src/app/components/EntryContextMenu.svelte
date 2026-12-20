@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
 
+  import { swallowHeldKeyRepeats } from '../lib/dialogFocus';
   import { messages } from '../lib/i18n/index.svelte';
   import { menuStepChord } from '../lib/keybindings';
   import { combineCounts } from '../stores/combine.svelte';
@@ -24,6 +25,7 @@
   } from '../stores/searchMultiSelect.svelte';
   import { searchState } from '../stores/searchQuery.svelte';
   import { settingsState } from '../stores/settings.svelte';
+  import Icon, { type IconName } from './Icon.svelte';
 
   type Props = {
     // Opening the action inspector docks a right-panel that lives in `Palette`
@@ -43,8 +45,12 @@
         kind: 'item';
         key: string;
         label: string;
+        icon: IconName;
+        // Destroys data: painted in the danger colour.
+        danger?: boolean;
         run: () => void;
-        // Shown but not runnable; the reason is the row's tooltip.
+        // Shown but not runnable; the reason is shown under the label and as
+        // the row's tooltip.
         disabledReason?: string | undefined;
       };
 
@@ -71,6 +77,7 @@
           label: autoPaste
             ? t.palette.hints.pasteCombined(counts.combinable)
             : t.palette.hints.copyCombinedAndReturn(counts.combinable),
+          icon: 'clipboard',
           run: () => void pasteEntriesByIds(ids),
           disabledReason: blocked,
         },
@@ -78,6 +85,7 @@
           kind: 'item',
           key: 'copy',
           label: t.palette.hints.copyCombined(counts.combinable),
+          icon: 'copy',
           run: () => void copyEntriesByIds(ids),
           disabledReason: blocked,
         },
@@ -85,6 +93,7 @@
           kind: 'item',
           key: 'clearSelection',
           label: t.contextMenu.clearSelection,
+          icon: 'close',
           run: clearMultiSelect,
         },
         { kind: 'separator', key: 'sep-multi' },
@@ -92,6 +101,8 @@
           kind: 'item',
           key: 'delete',
           label: t.contextMenu.deleteCount(ids.length),
+          icon: 'trash',
+          danger: true,
           run: () => void deleteEntriesByIds(ids),
         },
       ];
@@ -105,9 +116,16 @@
         kind: 'item',
         key: 'paste',
         label: autoPaste ? t.contextMenu.paste : t.contextMenu.copyAndReturn,
+        icon: 'clipboard',
         run: () => void pasteEntryById(id),
       },
-      { kind: 'item', key: 'copy', label: t.contextMenu.copy, run: () => void copyEntryById(id) },
+      {
+        kind: 'item',
+        key: 'copy',
+        label: t.contextMenu.copy,
+        icon: 'copy',
+        run: () => void copyEntryById(id),
+      },
     ];
     // Only offer "paste as…" when the entry can actually be pasted more than one
     // way; otherwise it would either duplicate plain Paste or (worse) try a
@@ -117,6 +135,7 @@
         kind: 'item',
         key: 'pasteAs',
         label: autoPaste ? t.contextMenu.pasteAs : t.contextMenu.copyAs,
+        icon: 'layers',
         run: () => void openPasteFormatPickerFor(id),
       });
     }
@@ -125,6 +144,7 @@
         kind: 'item',
         key: 'pin',
         label: pinned ? t.contextMenu.unpin : t.contextMenu.pin,
+        icon: 'pin',
         run: () => void togglePinEntry({ id, pinned }),
       },
       // Mouse entry to multi-select: the row joins (or starts) the selection,
@@ -136,6 +156,7 @@
             kind: 'item',
             key: 'removeFromSelection',
             label: t.contextMenu.removeFromSelection,
+            icon: 'close',
             run: () => {
               if (multiSelectState.selected.has(id)) toggleMultiSelect(id);
             },
@@ -144,6 +165,7 @@
             kind: 'item',
             key: 'addToSelection',
             label: t.contextMenu.addToSelection,
+            icon: 'check-circle',
             run: () => {
               // The row may have left the list while the menu was open; a
               // selection only ever holds rows the user can see.
@@ -156,12 +178,20 @@
             },
           },
       { kind: 'separator', key: 'sep-actions' },
-      { kind: 'item', key: 'actions', label: t.contextMenu.actions, run: () => onOpenActions(id) },
+      {
+        kind: 'item',
+        key: 'actions',
+        label: t.contextMenu.actions,
+        icon: 'command',
+        run: () => onOpenActions(id),
+      },
       { kind: 'separator', key: 'sep-delete' },
       {
         kind: 'item',
         key: 'delete',
         label: t.contextMenu.delete,
+        icon: 'trash',
+        danger: true,
         run: () => void deleteEntryById(id),
       },
     );
@@ -217,6 +247,15 @@
   // All navigation is handled and swallowed here. The palette routes
   // arrows / Enter / Escape at the window level, so an un-stopped keystroke
   // would leak out and move the result selection, paste, or hide the palette.
+  // Enter on a row runs it and closes the menu, and Escape closes it. If the
+  // key is still held then, its auto-repeat must not carry on into the
+  // palette, where Enter pastes and Escape hides the window. Only repeats
+  // are swallowed, so a key that is not held is unaffected.
+  onDestroy(() => {
+    swallowHeldKeyRepeats('Enter');
+    swallowHeldKeyRepeats('Escape');
+  });
+
   const onKeydown = (event: KeyboardEvent): void => {
     const els = itemButtons();
     const current = els.findIndex((el) => el === document.activeElement);
@@ -306,64 +345,130 @@
       <button
         type="button"
         class="item"
+        class:danger={row.danger}
         role="menuitem"
         data-testid={`context-menu-${row.key}`}
         disabled={row.disabledReason !== undefined}
         title={row.disabledReason}
-        onclick={() => runRow(row.run)}>{row.label}</button
+        aria-labelledby={`context-menu-label-${row.key}`}
+        aria-describedby={row.disabledReason !== undefined
+          ? `context-menu-reason-${row.key}`
+          : undefined}
+        onclick={() => runRow(row.run)}
       >
+        <span class="glyph" aria-hidden="true"><Icon name={row.icon} size={15} /></span>
+        <span class="text">
+          <span class="label" id={`context-menu-label-${row.key}`}>{row.label}</span>
+          {#if row.disabledReason !== undefined}
+            <span class="reason" id={`context-menu-reason-${row.key}`}>{row.disabledReason}</span>
+          {/if}
+        </span>
+      </button>
     {/if}
   {/each}
 </div>
 
 <style>
+  /* Drawn like the action inspector's menu: the palette's raised pane
+     surface, a hairline frame and full-width rows with a leading glyph. */
   .context-menu {
     position: fixed;
     z-index: 40;
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
-    min-width: 11rem;
-    max-width: 18rem;
-    padding: 0.3rem;
-    /* Opaque popover surface so the result list never bleeds through. */
-    background: var(--bg-overlay, #1d1f23);
-    border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.24));
-    border-radius: 0.5rem;
-    box-shadow: 0 0.6rem 1.6rem rgba(0, 0, 0, 0.4);
+    gap: 1px;
+    min-width: 184px;
+    max-width: min(288px, calc(100vw - 12px));
+    /* Never taller than the window: a long menu in a short (compact)
+       palette scrolls instead of running off the bottom. */
+    max-height: calc(100vh - 12px);
+    overflow-y: auto;
+    padding: 5px;
+    border: 1px solid var(--palette-frame-border);
+    border-radius: 10px;
+    background: var(--palette-pane-bg);
+    color: var(--fg);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
   }
   .context-menu:focus {
     outline: none;
   }
   .item {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 9px;
     width: 100%;
-    padding: 0.4rem 0.6rem;
+    min-height: 30px;
+    padding: 4px 10px 4px 8px;
     border: none;
-    border-radius: 0.35rem;
+    border-radius: 6px;
     background: transparent;
-    color: var(--fg, #f5f5f5);
+    color: var(--fg);
     font: inherit;
-    font-size: 0.82rem;
+    font-size: 13px;
+    line-height: 1.35;
     text-align: left;
     cursor: pointer;
-    transition:
-      background 0.1s,
-      color 0.1s;
   }
-  .item:disabled {
-    opacity: 0.45;
-    cursor: default;
+  .glyph {
+    display: inline-flex;
+    flex: none;
+    color: var(--fg-secondary);
+  }
+  .text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .label {
+    overflow-wrap: anywhere;
+  }
+  .reason {
+    color: var(--fg-secondary);
+    font-size: 12px;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
   }
   .item:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--fg, #f5f5f5) 8%, transparent);
+    background: var(--palette-hover);
   }
-  .item:focus-visible {
-    outline: 2px solid var(--accent, #6c8dff);
-    outline-offset: -2px;
+  /* The focused row is the menu's selection, painted like the palette's
+     selected result; hover only tints. */
+  .item:focus {
+    outline: none;
+    background: var(--palette-selected);
+  }
+  .item:focus .glyph {
+    color: var(--fg);
+  }
+  .item.danger,
+  .item.danger .glyph {
+    color: var(--danger);
+  }
+  .item.danger:focus {
+    background: color-mix(in srgb, var(--danger) 16%, var(--palette-pane-bg));
+  }
+  .item:disabled {
+    cursor: default;
+  }
+  .item:disabled .label,
+  .item:disabled .glyph {
+    opacity: 0.45;
+  }
+  /* Forced colours flatten the selection fill, so mark the focused row
+     with a system-coloured outline instead. */
+  @media (forced-colors: active) {
+    .item:focus {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
   }
   .separator {
+    flex: none;
     height: 1px;
-    margin: 0.2rem 0.3rem;
-    background: var(--border, rgba(255, 255, 255, 0.16));
+    margin: 4px 8px;
+    background: var(--palette-divider);
   }
 </style>

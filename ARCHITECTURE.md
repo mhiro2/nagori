@@ -2147,7 +2147,8 @@ not duplicate runtime logic.
   the app list (with a back button, and a search field once there are more
   than eight apps) instead of opening a second menu below it, so every row
   stays inside the panel; the panel is capped to the window below the search
-  field and scrolls in a short window. The source-app options come from the
+  field and scrolls in a short window. A condition in force reads as an
+  accent-tinted chip, and the chosen app carries a check mark. The source-app options come from the
   `list_source_apps` command — every distinct source app in the live
   (non-blocked) history, most recently seen first, grouped over the partial
   `idx_entries_source_app_name_live` index — rather than from the result
@@ -2775,6 +2776,9 @@ not duplicate runtime logic.
   right-click there is suppressed entirely (mirrors the frozen hover / click).
   With auto-paste disabled, the output labels become *Copy and return* and
   *Copy as…*; both keep the same format-selection behavior and respect the setting.
+  Each row leads with a glyph, *Delete* is drawn in the danger colour, a
+  disabled row says why under its label, and the menu is capped to the window
+  height and scrolls, so every row stays reachable in a short palette.
 - `ClearHistoryConfirmDialog.svelte` — the confirmation in front of *Clear
   history*, the palette's one irreversible bulk action. Reached by the ⌘⌥⌫
   chord (the single-row ⌘⌫ delete plus a modifier) and by the tray item, which

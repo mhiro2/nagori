@@ -1,4 +1,4 @@
-import { cleanup, render } from '@testing-library/svelte';
+import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -64,11 +64,16 @@ describe('EntryContextMenu (single target)', () => {
     });
   });
 
-  it('renders the full per-entry surface', () => {
+  it('renders the full per-entry surface, each row with its glyph', () => {
     const { getByTestId } = render(EntryContextMenu, { props: { onOpenActions: vi.fn() } });
     for (const key of ['paste', 'copy', 'pasteAs', 'pin', 'addToSelection', 'actions', 'delete']) {
-      expect(getByTestId(`context-menu-${key}`)).toBeTruthy();
+      const row = getByTestId(`context-menu-${key}`);
+      expect(row.querySelector('svg')).not.toBeNull();
+      expect(row.getAttribute('aria-describedby')).toBeNull();
     }
+    // Only the destructive row is set apart as dangerous.
+    expect(getByTestId('context-menu-delete').classList.contains('danger')).toBe(true);
+    expect(getByTestId('context-menu-copy').classList.contains('danger')).toBe(false);
   });
 
   it('updates copy labels when auto-paste is turned off while the menu is open', async () => {
@@ -218,6 +223,42 @@ describe('EntryContextMenu (single target)', () => {
     expect(togglePinEntry).toHaveBeenCalledWith({ id: 'r1', pinned: false });
   });
 
+  // Enter runs a row and closes the menu on its first keydown; while the key
+  // is still held its auto-repeat must not reach the palette and paste.
+  it('swallows a held Enter after a row closes the menu', async () => {
+    const windowKeys: string[] = [];
+    const spy = (event: KeyboardEvent): void => {
+      windowKeys.push(event.key);
+    };
+    window.addEventListener('keydown', spy);
+    try {
+      const { getByTestId, unmount } = render(EntryContextMenu, {
+        props: { onOpenActions: vi.fn() },
+      });
+      await fireEvent.keyDown(getByTestId('context-menu-pin'), { key: 'Enter' });
+      unmount();
+      const repeat = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        repeat: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      document.body.dispatchEvent(repeat);
+      expect(repeat.defaultPrevented).toBe(true);
+      expect(windowKeys).toEqual([]);
+      document.body.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      expect(windowKeys).toEqual(['Enter']);
+      // A held Escape that closed the menu does not go on to hide the palette.
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', repeat: true, bubbles: true }),
+      );
+      expect(windowKeys).toEqual(['Enter']);
+    } finally {
+      window.removeEventListener('keydown', spy);
+    }
+  });
+
   it('Escape closes the menu without hiding the palette', async () => {
     const user = userEvent.setup();
     render(EntryContextMenu, { props: { onOpenActions: vi.fn() } });
@@ -316,8 +357,17 @@ describe('EntryContextMenu (multi target)', () => {
     const paste = getByTestId('context-menu-paste') as HTMLButtonElement;
     expect(paste.disabled).toBe(true);
     expect(paste.title).toBe('Nothing to join');
+    // The reason is on the row itself, not only in the tooltip, and is its
+    // description rather than part of its name.
+    const reason = document.getElementById(paste.getAttribute('aria-describedby')!);
+    expect(reason?.textContent).toBe('Nothing to join');
+    expect(paste.contains(reason)).toBe(true);
+    const name = document.getElementById(paste.getAttribute('aria-labelledby')!);
+    expect(name?.textContent).not.toContain('Nothing to join');
     expect((getByTestId('context-menu-copy') as HTMLButtonElement).disabled).toBe(true);
     expect((getByTestId('context-menu-delete') as HTMLButtonElement).disabled).toBe(false);
+    // Focus skips the disabled rows and lands on the first runnable one.
+    expect(document.activeElement).toBe(getByTestId('context-menu-clearSelection'));
   });
 
   it('paste routes to the combined paste with the captured ids', async () => {

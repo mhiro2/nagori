@@ -106,6 +106,10 @@ describe('FilterMenu', () => {
     expect(document.activeElement).toBe(getByTestId('filter-source-row'));
     expect(getByTestId('filter-source-row').textContent).toContain('Chrome');
     await user.click(getByTestId('filter-source-row'));
+    // Only the chosen app carries the check mark.
+    const checked = getAllByRole('button').filter((el) => el.querySelector('.indicator svg'));
+    expect(checked.map((el) => el.textContent?.trim())).toEqual(['Chrome']);
+    expect(getByRole('button', { name: 'Chrome' }).getAttribute('aria-pressed')).toBe('true');
     await user.click(getByRole('button', { name: 'All apps' }));
     expect(filterState.sourceApp).toBeUndefined();
     expect(getByRole('dialog', { name: 'Filters' })).toBeDefined();
@@ -248,6 +252,15 @@ describe('FilterMenu', () => {
     const { getByRole } = render(FilterMenu);
     await user.click(getByRole('button', { name: 'Filters (1 applied)' }));
     expect(document.activeElement).toBe(getByRole('button', { name: 'Image' }));
+  });
+
+  it('tightens the panel in the compact layout only', async () => {
+    const user = userEvent.setup();
+    const { getByRole, rerender } = render(FilterMenu);
+    await user.click(getByRole('button', { name: 'Filters' }));
+    expect(getByRole('dialog', { name: 'Filters' }).classList.contains('compact')).toBe(false);
+    await rerender({ compact: true });
+    expect(getByRole('dialog', { name: 'Filters' }).classList.contains('compact')).toBe(true);
   });
 
   it('closes on a click outside', async () => {
