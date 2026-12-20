@@ -25,7 +25,7 @@ pub use paste::MacosPasteController;
 pub use permissions::{AccessibilityPromptWatch, MacosPermissionChecker};
 pub use preview::MacosPreviewController;
 #[cfg(target_os = "macos")]
-pub use window::MacosWindowBehavior;
+pub use window::{MacosWindowBehavior, observe_app_activations};
 
 #[cfg(not(target_os = "macos"))]
 pub use stub_window::MacosWindowBehavior;

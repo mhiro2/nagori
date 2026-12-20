@@ -10,6 +10,9 @@ use crate::state::AppState;
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
 pub fn open_palette(app: AppHandle, state: State<'_, AppState>) -> CommandResult<()> {
+    if refocus_kept_open_palette(&app, &state) {
+        return Ok(());
+    }
     state.begin_palette_session();
     show_main_palette(&app)
 }
@@ -30,7 +33,9 @@ pub fn toggle_palette(state: State<'_, AppState>, window: WebviewWindow) -> Comm
     let Some(target) = app.get_webview_window("main") else {
         return Ok(());
     };
-    if target.is_visible().unwrap_or(false) {
+    if refocus_kept_open_palette(app, &state) {
+        Ok(())
+    } else if target.is_visible().unwrap_or(false) {
         state.end_palette_session();
         hide_main_palette(app)
     } else {
@@ -39,6 +44,46 @@ pub fn toggle_palette(state: State<'_, AppState>, window: WebviewWindow) -> Comm
         state.begin_palette_session();
         show_main_palette(app)
     }
+}
+
+/// Bring a palette kept open back to the keyboard instead of opening or
+/// toggling it: the shortcut (or tray item) pressed while the user works in
+/// another app means "use the palette again", not "close it". The app in
+/// front right now becomes the paste target before the palette takes focus.
+/// Returns `false`, changing nothing, unless the palette is visible, kept open
+/// and not already focused — then the caller's usual open / toggle applies
+/// (a focused palette kept open still toggles closed).
+pub(crate) fn refocus_kept_open_palette(app: &AppHandle, state: &AppState) -> bool {
+    let Some(window) = app.get_webview_window("main") else {
+        return false;
+    };
+    if !state.open_palette_kept_open()
+        || !window.is_visible().unwrap_or(false)
+        || window.is_focused().unwrap_or(false)
+    {
+        return false;
+    }
+    state.retarget_kept_open_palette();
+    let _ = window.set_focus();
+    true
+}
+
+/// Keep the palette `session` showing open after its pastes and copies and
+/// while the user works in other apps (`kept`), or let it close after its
+/// next action again. Returns whether it is kept open now: `false` once the
+/// showing ended. Without a number (not learned yet) the open showing is
+/// meant. Never carried over to the next showing.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+pub fn set_palette_kept_open(state: State<'_, AppState>, session: Option<u64>, kept: bool) -> bool {
+    let ticket = match session {
+        Some(id) => crate::state::PaletteTicket::from_id(id),
+        None => match state.palette_ticket() {
+            Some(ticket) => ticket,
+            None => return false,
+        },
+    };
+    state.set_palette_kept_open(ticket, kept)
 }
 
 /// The number of the palette showing on screen (`PaletteTicket::id`), or

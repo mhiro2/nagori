@@ -21,6 +21,12 @@ pub use search_cancel::InflightSearch;
 use startup::{BackgroundTasks, SettingsLoadGate};
 pub(crate) use startup::{runtime_shutdown_requires_app_exit, settings_loaded_or_shutdown};
 use window_focus::PaletteSession;
+// Linux has no activation feed, so nothing there reports a `Frontmost`.
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "windows", test)),
+    allow(unused_imports)
+)]
+pub use window_focus::Frontmost;
 pub use window_focus::{PaletteTicket, RESTORE_TARGET_EXPECTED};
 
 /// How long a "last pasted" entry id stays valid before it falls back to

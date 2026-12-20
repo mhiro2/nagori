@@ -122,10 +122,11 @@ Shows, hides, or focuses a window. No data effect.
 
 | Command | Window | Notes |
 | --- | --- | --- |
-| `open_palette` | internal | Snapshot the frontmost app, show/focus the palette. |
+| `open_palette` | internal | Snapshot the frontmost app, show/focus the palette. A palette kept open is only focused again, its paste target re-read. |
 | `close_palette` | palette | Hide the palette, clear the frontmost snapshot. |
 | `fit_palette_height` | palette | Size the palette to the height its content asks for at the configured number of visible rows, clamped to the monitor's work area, and re-centre it. |
-| `toggle_palette` | internal | Toggle palette visibility (hotkey / tray). |
+| `toggle_palette` | internal | Toggle palette visibility (hotkey / tray). A palette kept open and not focused is focused instead of hidden. |
+| `set_palette_kept_open` | palette | Keep the current showing open after pastes and copies, following the app the user works in as the paste target; or release it. Never carried to the next showing. |
 | `hide_palette` | palette | Hide the palette, clear the frontmost snapshot. |
 | `open_settings` | palette | Show the settings window on a route. |
 | `close_settings` | internal | Hide the settings window. |

@@ -47,6 +47,7 @@ fn main() {
             "fit_palette_width",
             "align_palette_to_pointer",
             "palette_placed_at_pointer",
+            "set_palette_kept_open",
             "paste_entry_from_palette",
             "paste_entry_representation_from_palette",
             "list_paste_options",

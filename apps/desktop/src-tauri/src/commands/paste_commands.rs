@@ -333,6 +333,22 @@ async fn restore_focus(
     }
 }
 
+/// [`restore_focus`] for a palette kept open. The palette stays in front, so
+/// nothing hands focus back by itself: without a target to re-focus (always
+/// the case on Linux Wayland) the keystroke would land in the palette's own
+/// search box, so the paste stops at the copy instead.
+async fn restore_kept_open_focus(
+    state: &AppState,
+    target: Option<&RestoreTarget>,
+) -> nagori_core::Result<()> {
+    if target.is_none() {
+        return Err(AppError::Platform(
+            "the palette is kept open and the app to paste into is not known".to_owned(),
+        ));
+    }
+    restore_focus(state, target).await
+}
+
 /// Whether `target` carries what this platform needs to re-focus it and to
 /// confirm it is still in front right before the keystroke.
 const fn identifies_paste_target(target: &RestoreTarget) -> bool {
@@ -393,6 +409,31 @@ fn unless_palette_reopened(
             });
         }
         Ok(())
+    }
+}
+
+/// The precheck a paste from a palette kept open hands to the clipboard lease:
+/// refuse unless the showing is still kept open with the target the paste took
+/// (`expected`). The palette was never hidden for the paste, so there is no
+/// reopening to look for; instead a close (Escape, the shortcut), a release,
+/// the user moving to another app, or the activation feed stopping or losing
+/// track of the app in front all stop the keystroke.
+fn unless_kept_target_moved(
+    state: &AppState,
+    session: PaletteTicket,
+    expected: Option<RestoreTarget>,
+) -> impl FnOnce() -> nagori_core::Result<()> + Send + 'static {
+    let current = state.kept_open_target_probe(session);
+    move || {
+        if current().is_ok_and(|now| now == expected) {
+            return Ok(());
+        }
+        Err(AppError::Paste {
+            reason: PasteFailureReason::PreviousAppLost,
+            message: "the palette was closed or the app to paste into changed before the \
+                      paste; nothing was pasted"
+                .to_owned(),
+        })
     }
 }
 
@@ -548,6 +589,11 @@ async fn run_palette_paste(
     let Some(session) = palette_command_ticket(state, requested) else {
         return Err(CommandError::cancelled());
     };
+    // A palette kept open pastes into the app the user was in last when the
+    // request came in. Taken now, before any wait: switching apps while the
+    // copy is prepared moves the target, and must stop this paste rather than
+    // send it to the app the user went to next.
+    let kept_target = state.kept_open_palette_target(session).ok();
     // A failure here leaves the palette up with its session intact, so the
     // user can retry against the same restore target.
     let settings = state.runtime.get_settings().await?;
@@ -587,10 +633,36 @@ async fn run_palette_paste(
     // happens: no hide (a reopened palette is a new showing), no focus change,
     // no keystroke. Otherwise this paste ends the showing and takes its target
     // before the hide, so the hide's own dismissal cannot clear it first.
-    let Ok(restore_target) = state.finish_palette_session(session) else {
-        return Err(CommandError::cancelled());
+    //
+    // A showing the user kept open stays up instead: the paste borrows its
+    // current target (the app the user was in last) and leaves the showing
+    // open for the next paste. The palette is not hidden, so re-focusing the
+    // target is what moves the keystroke out of the palette, and a target the
+    // platform cannot re-focus stops the paste (see `restore_kept_open_focus`).
+    let kept_open = kept_target.is_some();
+    let restore_target = if let Some(target) = kept_target {
+        // Released or closed while the copy ran: nothing more for this paste.
+        let Ok(now) = state.kept_open_palette_target(session) else {
+            return Err(CommandError::cancelled());
+        };
+        if now != target {
+            let message = "auto-paste skipped: another app came to the front while the entry was \
+                           copied — copy succeeded, paste manually"
+                .to_owned();
+            app.paste_failed(&message, &PasteFailureReason::PreviousAppLost, session);
+            return Err(CommandError::from(AppError::Paste {
+                reason: PasteFailureReason::PreviousAppLost,
+                message,
+            }));
+        }
+        target
+    } else {
+        let Ok(target) = state.finish_palette_session(session) else {
+            return Err(CommandError::cancelled());
+        };
+        app.hide_palette()?;
+        target
     };
-    app.hide_palette()?;
 
     // Re-focus the app the user came from *regardless* of the auto-paste
     // setting. The snapshot was taken at `open_palette` time, so it is the
@@ -607,7 +679,11 @@ async fn run_palette_paste(
     // captured in `native_handle` via `SetForegroundWindow`; Linux Wayland
     // recorded `None`, so this is a no-op and the compositor's own
     // post-hide focus handoff already returns focus to the source surface.
-    let restored = restore_focus(state, restore_target.as_ref()).await;
+    let restored = if kept_open {
+        restore_kept_open_focus(state, restore_target.as_ref()).await
+    } else {
+        restore_focus(state, restore_target.as_ref()).await
+    };
 
     // Default, alternate, and explicit representation output share this policy.
     // Focus is already handed back, so a manual ⌘V works when auto-paste is off.
@@ -674,12 +750,19 @@ async fn run_palette_paste(
     // keystroke: the platform check cannot catch it on Linux, where there is
     // no target to compare against and the keys would land in the palette's
     // own search box.
+    // A palette kept open is never hidden or reopened, so what must still
+    // hold is that it is still kept open with the target this paste took.
+    let precheck: Box<dyn FnOnce() -> nagori_core::Result<()> + Send> = if kept_open {
+        Box::new(unless_kept_target_moved(
+            state,
+            session,
+            restore_target.clone(),
+        ))
+    } else {
+        Box::new(unless_palette_reopened(state, session))
+    };
     if let Err(err) = lease
-        .paste_frontmost_into_checked(
-            publish,
-            restore_target,
-            unless_palette_reopened(state, session),
-        )
+        .paste_frontmost_into_checked(publish, restore_target, precheck)
         .await
     {
         tracing::warn!(error = %err, "palette_auto_paste_failed");
@@ -723,7 +806,15 @@ async fn copy_from_palette(
     entry_id: EntryId,
     requested: Option<u64>,
 ) -> CommandResult<()> {
+    // A showing kept open when the copy is asked for stays up on it, with its
+    // focus where it is. Decided now, like a paste's target, so the palette's
+    // own record of how the showing ends agrees with what happens here.
+    let kept_open = palette_command_ticket(state, requested)
+        .is_some_and(|ticket| state.palette_kept_open(ticket));
     let session = copy_entry_while_palette_open(state, entry_id, requested).await?;
+    if kept_open {
+        return Ok(());
+    }
     if state.finish_palette_session(session).is_err() {
         return Err(CommandError::cancelled());
     }
@@ -912,6 +1003,7 @@ mod palette_session_tests {
     use tokio::sync::Notify;
 
     use super::*;
+    use crate::state::Frontmost;
     use crate::state::test_support::build_test_state_with;
 
     #[derive(Default)]
@@ -1111,6 +1203,9 @@ mod palette_session_tests {
             .save_settings(settings)
             .await
             .expect("save settings");
+        // As in the running app, where the platform's activation feed is
+        // reporting; tests of a silent feed switch it off.
+        state.set_activation_feed_live(true);
         Harness {
             state,
             window: RecordingWindow::default(),
@@ -1164,6 +1259,187 @@ mod palette_session_tests {
         assert_eq!(h.clipboard.inner.current_text().as_deref(), Some("hello"));
         assert_eq!(h.window.hidden(), 1);
         assert_eq!(h.paste.targets(), [Some("com.example.editor".to_owned())]);
+        assert_eq!(h.state.palette_ticket(), None);
+    }
+
+    #[tokio::test]
+    async fn a_palette_kept_open_pastes_into_the_app_the_user_was_in_last_and_stays_up() {
+        let h = harness(HeldClipboard::default(), 0).await;
+        h.state
+            .begin_palette_session_with(Some(target("com.example.editor")));
+        let ticket = h.state.palette_ticket().expect("open");
+        assert!(h.state.set_palette_kept_open(ticket, true));
+
+        run_palette_paste(&h.window, &h.state, text("first"), None)
+            .await
+            .expect("paste");
+        // The user moves on to another app and comes back to the palette.
+        h.state
+            .note_app_activated(Frontmost::Other(target("com.example.browser")));
+        h.state.note_app_activated(Frontmost::Own);
+        run_palette_paste(&h.window, &h.state, text("second"), Some(ticket.id()))
+            .await
+            .expect("paste");
+
+        assert_eq!(h.clipboard.inner.current_text().as_deref(), Some("second"));
+        assert_eq!(h.window.hidden(), 0);
+        assert_eq!(
+            h.paste.targets(),
+            [
+                Some("com.example.editor".to_owned()),
+                Some("com.example.browser".to_owned())
+            ]
+        );
+        // The showing is still the open one, still kept open.
+        assert_eq!(h.state.palette_ticket(), Some(ticket));
+        assert!(h.state.palette_kept_open(ticket));
+    }
+
+    #[tokio::test]
+    async fn a_palette_kept_open_without_a_known_target_copies_and_asks_for_a_manual_paste() {
+        let h = harness(HeldClipboard::default(), 0).await;
+        h.state.begin_palette_session_with(None);
+        let ticket = h.state.palette_ticket().expect("open");
+        assert!(h.state.set_palette_kept_open(ticket, true));
+
+        let result = run_palette_paste(&h.window, &h.state, text("hello"), None).await;
+
+        assert!(result.is_err());
+        assert_eq!(h.clipboard.inner.current_text().as_deref(), Some("hello"));
+        assert!(h.paste.targets().is_empty());
+        assert_eq!(h.window.failures(), ["previousAppLost"]);
+        assert_eq!(h.window.hidden(), 0);
+        assert!(h.state.palette_kept_open(ticket));
+    }
+
+    #[tokio::test]
+    async fn a_kept_palette_paste_stops_when_another_app_comes_to_the_front_meanwhile() {
+        let h = harness(HeldClipboard::default(), 0).await;
+        h.state
+            .begin_palette_session_with(Some(target("com.example.editor")));
+        let ticket = h.state.palette_ticket().expect("open");
+        assert!(h.state.set_palette_kept_open(ticket, true));
+        let lease = h.state.runtime.clipboard_lease().await;
+        let paste = run_palette_paste(&h.window, &h.state, text("hello"), None);
+        tokio::pin!(paste);
+        run_until_parked(&mut paste).await;
+
+        // The user switches apps while the paste waits.
+        h.state
+            .note_app_activated(Frontmost::Other(target("com.example.browser")));
+        drop(lease);
+
+        assert!(paste.await.is_err());
+        assert_eq!(h.clipboard.inner.current_text().as_deref(), Some("hello"));
+        assert!(h.paste.targets().is_empty());
+        assert_eq!(h.window.failures(), ["previousAppLost"]);
+        assert!(h.state.palette_kept_open(ticket));
+    }
+
+    #[tokio::test]
+    async fn a_kept_palette_closed_during_the_paste_delay_sends_no_keystroke() {
+        let h = harness(HeldClipboard::default(), 400).await;
+        h.state
+            .begin_palette_session_with(Some(target("com.example.editor")));
+        let ticket = h.state.palette_ticket().expect("open");
+        assert!(h.state.set_palette_kept_open(ticket, true));
+        let paste = run_palette_paste(&h.window, &h.state, text("hello"), None);
+        tokio::pin!(paste);
+        run_until_parked(&mut paste).await;
+
+        h.state.end_palette_session();
+
+        assert!(paste.await.is_err());
+        assert!(h.paste.targets().is_empty());
+        assert_eq!(h.window.failures(), ["previousAppLost"]);
+    }
+
+    #[tokio::test]
+    async fn a_kept_palette_does_not_paste_while_the_activation_feed_is_silent() {
+        let h = harness(HeldClipboard::default(), 0).await;
+        h.state.set_activation_feed_live(false);
+        h.state
+            .begin_palette_session_with(Some(target("com.example.editor")));
+        let ticket = h.state.palette_ticket().expect("open");
+        assert!(h.state.set_palette_kept_open(ticket, true));
+
+        let result = run_palette_paste(&h.window, &h.state, text("hello"), None).await;
+
+        // The copy lands; the keystroke does not go to a target that may be
+        // stale, and the user is asked to paste by hand.
+        assert!(result.is_err());
+        assert_eq!(h.clipboard.inner.current_text().as_deref(), Some("hello"));
+        assert!(h.paste.targets().is_empty());
+        assert_eq!(h.window.failures(), ["previousAppLost"]);
+        assert_eq!(h.window.hidden(), 0);
+    }
+
+    #[tokio::test]
+    async fn an_ordinary_paste_does_not_need_the_activation_feed() {
+        let h = harness(HeldClipboard::default(), 0).await;
+        h.state.set_activation_feed_live(false);
+        h.state
+            .begin_palette_session_with(Some(target("com.example.editor")));
+
+        run_palette_paste(&h.window, &h.state, text("hello"), None)
+            .await
+            .expect("paste");
+
+        assert_eq!(h.paste.targets(), [Some("com.example.editor".to_owned())]);
+        assert_eq!(h.window.hidden(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_kept_palette_paste_stops_when_the_feed_falls_silent_during_the_delay() {
+        let h = harness(HeldClipboard::default(), 400).await;
+        h.state
+            .begin_palette_session_with(Some(target("com.example.editor")));
+        let ticket = h.state.palette_ticket().expect("open");
+        assert!(h.state.set_palette_kept_open(ticket, true));
+        let paste = run_palette_paste(&h.window, &h.state, text("hello"), None);
+        tokio::pin!(paste);
+        run_until_parked(&mut paste).await;
+
+        h.state.set_activation_feed_live(false);
+
+        assert!(paste.await.is_err());
+        assert!(h.paste.targets().is_empty());
+        assert_eq!(h.window.failures(), ["previousAppLost"]);
+        assert!(h.state.palette_kept_open(ticket));
+    }
+
+    #[tokio::test]
+    async fn a_kept_palette_paste_stops_when_the_app_in_front_is_lost_during_the_delay() {
+        let h = harness(HeldClipboard::default(), 400).await;
+        h.state
+            .begin_palette_session_with(Some(target("com.example.editor")));
+        let ticket = h.state.palette_ticket().expect("open");
+        assert!(h.state.set_palette_kept_open(ticket, true));
+        let paste = run_palette_paste(&h.window, &h.state, text("hello"), None);
+        tokio::pin!(paste);
+        run_until_parked(&mut paste).await;
+
+        h.state.note_app_activated(Frontmost::Unidentified);
+
+        assert!(paste.await.is_err());
+        assert!(h.paste.targets().is_empty());
+        assert_eq!(h.window.failures(), ["previousAppLost"]);
+    }
+
+    #[tokio::test]
+    async fn a_paste_after_the_kept_palette_was_released_hides_it_again() {
+        let h = harness(HeldClipboard::default(), 0).await;
+        h.state
+            .begin_palette_session_with(Some(target("com.example.editor")));
+        let ticket = h.state.palette_ticket().expect("open");
+        assert!(h.state.set_palette_kept_open(ticket, true));
+        assert!(!h.state.set_palette_kept_open(ticket, false));
+
+        run_palette_paste(&h.window, &h.state, text("hello"), None)
+            .await
+            .expect("paste");
+
+        assert_eq!(h.window.hidden(), 1);
         assert_eq!(h.state.palette_ticket(), None);
     }
 
@@ -1424,6 +1700,29 @@ mod palette_session_tests {
         assert_eq!(h.clipboard.inner.current_text().as_deref(), Some("kept"));
         assert_eq!(h.window.hidden(), 1);
         assert_eq!(h.state.palette_ticket(), None);
+    }
+
+    #[tokio::test]
+    async fn a_copy_leaves_a_palette_kept_open_up() {
+        let h = harness(HeldClipboard::default(), 0).await;
+        let id = h
+            .state
+            .runtime
+            .add_text("kept".to_owned())
+            .await
+            .expect("add entry");
+        h.state
+            .begin_palette_session_with(Some(target("com.example.editor")));
+        let ticket = h.state.palette_ticket().expect("open");
+        assert!(h.state.set_palette_kept_open(ticket, true));
+
+        copy_from_palette(&h.window, &h.state, id, None)
+            .await
+            .expect("copy");
+
+        assert_eq!(h.clipboard.inner.current_text().as_deref(), Some("kept"));
+        assert_eq!(h.window.hidden(), 0);
+        assert!(h.state.palette_kept_open(ticket));
     }
 
     #[tokio::test]
