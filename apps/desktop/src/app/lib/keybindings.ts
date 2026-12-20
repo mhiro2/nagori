@@ -455,6 +455,41 @@ export const resolveAction = (
   bindings: readonly Binding[] = PALETTE_BINDINGS,
 ): PaletteAction | undefined => bindings.find((b) => matches(b, event))?.action;
 
+export type MenuStep = 'next' | 'prev';
+
+/// The row step a non-arrow chord takes inside an open menu (the action menu,
+/// the filter menu, the right-click menu, the paste-format picker). The chords
+/// that move the result list's cursor besides the arrows — Ctrl+N / Ctrl+P on
+/// macOS — move through the menu's rows as well, so the same keys work
+/// wherever the cursor is. Each menu owns the keyboard while open (it swallows
+/// its keydowns), so the step moves one row in the menu and never the list
+/// behind it.
+///
+/// Read from the palette's live `bindings`: a chord the user remapped to
+/// another action stops stepping, and a platform without the chords (Windows /
+/// Linux, where Ctrl+P is the pin chord) gains none. Arrows are left to the
+/// menus' own handling. Never taken during an IME composition (the candidate
+/// window steps with Ctrl+N / Ctrl+P there) or inside a multi-line field,
+/// where the same chords move the caret.
+export const menuStepChord = (
+  event: KeyboardEvent,
+  bindings: readonly Binding[],
+): MenuStep | undefined => {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') return undefined;
+  if (isImeComposing(event)) return undefined;
+  const target = event.target;
+  if (
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  ) {
+    return undefined;
+  }
+  const action = resolveAction(event, bindings);
+  if (action === 'select-next') return 'next';
+  if (action === 'select-prev') return 'prev';
+  return undefined;
+};
+
 // Display glyphs follow the Apple HIG convention (Ctrl → Opt → Shift → Cmd →
 // key, no separator). On non-Apple platforms we stay with the plain
 // `Ctrl+Shift+V` rendering that menubars on those OSes already use, so the

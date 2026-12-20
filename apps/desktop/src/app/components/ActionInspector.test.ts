@@ -94,6 +94,8 @@ vi.mock('../lib/commands', async () =>
 // AI surfaces gate on a wired backend. Default to supported (macOS) so the
 // AI-action tests render the buttons; the gating test flips it to false.
 vi.mock('../stores/capabilities.svelte', () => ({
+  // macOS, where Ctrl+N / Ctrl+P step the menus, whatever host runs the tests.
+  capabilitiesState: { capabilities: { platform: 'macos' }, loaded: true },
   aiActionsSupported: vi.fn(() => true),
   imageTextRecognitionSupported: vi.fn(() => false),
 }));
@@ -1224,6 +1226,31 @@ describe('ActionInspector', () => {
     expect(document.activeElement).toBe(getByTestId('quick-RedactSecrets'));
     await user.keyboard('{Home}');
     expect(document.activeElement).toBe(getByTestId('entry-name'));
+  });
+
+  it('walks the rows with Ctrl+N / Ctrl+P, one row per press', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getAiAvailability).mockResolvedValue(availability(false));
+    const windowKeys: string[] = [];
+    const spy = (event: KeyboardEvent): void => {
+      windowKeys.push(event.key);
+    };
+    window.addEventListener('keydown', spy);
+    try {
+      const { getByTestId } = render(ActionInspector, {
+        props: { open: true, target: sample(), onClose: () => {} },
+      });
+      await flush();
+      expect(document.activeElement).toBe(getByTestId('entry-name'));
+      await user.keyboard('{Control>}n{/Control}');
+      expect(document.activeElement).toBe(getByTestId('entry-edit'));
+      await user.keyboard('{Control>}p{/Control}');
+      expect(document.activeElement).toBe(getByTestId('entry-name'));
+      // The list behind the menu never sees the chord.
+      expect(windowKeys).toEqual([]);
+    } finally {
+      window.removeEventListener('keydown', spy);
+    }
   });
 
   it('moves into the editor when a result is edited, and keeps Tab inside', async () => {

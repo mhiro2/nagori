@@ -75,6 +75,27 @@ describe('PasteFormatPicker', () => {
     expect(document.activeElement).toBe(getByRole('menuitem', { name: 'Files' }));
   });
 
+  it('moves between rows with Ctrl+N / Ctrl+P, without reaching the palette', async () => {
+    const user = userEvent.setup();
+    const windowKeys: string[] = [];
+    const spy = (event: KeyboardEvent): void => {
+      windowKeys.push(event.key);
+    };
+    window.addEventListener('keydown', spy);
+    try {
+      const { getByRole } = render(PasteFormatPicker);
+      await user.keyboard('{Control>}n{/Control}');
+      expect(document.activeElement).toBe(getByRole('menuitem', { name: 'Files' }));
+      await user.keyboard('{Control>}n{/Control}');
+      expect(document.activeElement).toBe(getByRole('menuitem', { name: 'Image (PNG)' }));
+      await user.keyboard('{Control>}p{/Control}');
+      expect(document.activeElement).toBe(getByRole('menuitem', { name: 'Files' }));
+      expect(windowKeys).toEqual([]);
+    } finally {
+      window.removeEventListener('keydown', spy);
+    }
+  });
+
   it('keep-original applies the default paste (undefined option)', async () => {
     const user = userEvent.setup();
     const { getByRole } = render(PasteFormatPicker);

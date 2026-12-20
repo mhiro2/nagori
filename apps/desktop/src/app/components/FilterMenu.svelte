@@ -2,9 +2,10 @@
   import { tick } from 'svelte';
 
   import { messages } from '../lib/i18n/index.svelte';
-  import { isImeComposing } from '../lib/keybindings';
+  import { isImeComposing, menuStepChord } from '../lib/keybindings';
   import { tooltip } from '../lib/tooltip';
   import type { ContentKind } from '../lib/types';
+  import { currentPaletteBindings } from '../stores/paletteBindings.svelte';
   import { setFiltersRetained } from '../stores/paletteSession.svelte';
   import {
     activeFilterCount,
@@ -176,10 +177,12 @@
   // window level, so an arrow would otherwise move the result selection,
   // Enter would paste, and Escape would dismiss the whole palette. Buttons
   // still activate on Enter / Space through their own default action. While
-  // closed, only ↓ on the trigger is taken, to open the panel.
+  // closed, only ↓ on the trigger is taken, to open the panel. The list's
+  // other step chords (Ctrl+N / Ctrl+P on macOS) count as ↓ / ↑ throughout.
   const onKeydown = (event: KeyboardEvent): void => {
+    const step = menuStepChord(event, currentPaletteBindings());
     if (!open) {
-      if (event.key !== 'ArrowDown' || event.target !== triggerEl) return;
+      if ((event.key !== 'ArrowDown' && step !== 'next') || event.target !== triggerEl) return;
       // Keep the palette from also moving the result selection.
       event.preventDefault();
       event.stopPropagation();
@@ -193,7 +196,7 @@
     // The app search field keeps its editing keys; ↓ moves into the list and
     // Enter picks the first app that matches.
     if (event.target === appSearchEl) {
-      if (event.key === 'ArrowDown') {
+      if (event.key === 'ArrowDown' || step === 'next') {
         event.preventDefault();
         els.find((el) => el.dataset.app !== undefined)?.focus();
       } else if (event.key === 'Enter') {
@@ -204,6 +207,11 @@
         event.preventDefault();
         void showFilters();
       }
+      return;
+    }
+    if (step !== undefined) {
+      event.preventDefault();
+      focusControl(current + (step === 'next' ? 1 : -1));
       return;
     }
     switch (event.key) {

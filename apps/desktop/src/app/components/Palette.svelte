@@ -11,7 +11,6 @@
   } from '../lib/commands';
   import { messages } from '../lib/i18n/index.svelte';
   import {
-    buildBindings,
     isImeComposing,
     isPrimaryModifierHeld,
     resolveAction,
@@ -38,6 +37,7 @@
   } from '../stores/combine.svelte';
   import { entryContextMenuState, openEntryContextMenu } from '../stores/entryContextMenu.svelte';
   import { clearFormatNotice } from '../stores/formatNotice';
+  import { currentPaletteBindings } from '../stores/paletteBindings.svelte';
   import {
     currentShowing,
     dismissPaletteSession,
@@ -595,16 +595,8 @@
     fitToRows(paletteRowCount);
   });
 
-  // Pass the platform so user overrides written as `CmdOrCtrl+...` (the canonical
-  // wire format from AppSettings) bind to the right physical modifier — Cmd on
-  // macOS, Ctrl on Windows/Linux. Falls back to macOS semantics until the
-  // capability snapshot hydrates.
-  const paletteBindings = $derived(
-    buildBindings(
-      settingsState.settings?.paletteHotkeys ?? {},
-      capabilitiesState.capabilities?.platform,
-    ),
-  );
+  // Shared with the menus that own the keyboard while open (see the store).
+  const paletteBindings = $derived(currentPaletteBindings());
   let previewExpanded = $state(false);
   // The list is unmounted while the preview is expanded or empty, so there is
   // no option to point at then.

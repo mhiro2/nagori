@@ -2,8 +2,10 @@
   import { onMount, untrack } from 'svelte';
 
   import { messages } from '../lib/i18n/index.svelte';
+  import { menuStepChord } from '../lib/keybindings';
   import { combineCounts } from '../stores/combine.svelte';
   import { closeEntryContextMenu, entryContextMenuState } from '../stores/entryContextMenu.svelte';
+  import { currentPaletteBindings } from '../stores/paletteBindings.svelte';
   import {
     copyEntriesByIds,
     copyEntryById,
@@ -218,7 +220,10 @@
   const onKeydown = (event: KeyboardEvent): void => {
     const els = itemButtons();
     const current = els.findIndex((el) => el === document.activeElement);
-    switch (event.key) {
+    // The list's other step chords (Ctrl+N / Ctrl+P on macOS) step like ↓ / ↑.
+    const step = menuStepChord(event, currentPaletteBindings());
+    const key = step === 'next' ? 'ArrowDown' : step === 'prev' ? 'ArrowUp' : event.key;
+    switch (key) {
       case 'ArrowDown':
         event.preventDefault();
         event.stopPropagation();
