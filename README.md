@@ -130,8 +130,8 @@ compatibility matrix and troubleshooting.
    tray icon instead.
 2. Press the hotkey to open the palette (centred on the screen under the
    pointer, or at the pointer itself with **Settings → Appearance → Where the
-   palette opens**), type to search, arrow keys to
-   navigate, **Enter** to paste the highlighted entry back into the previous
+   palette opens**), type to search, arrow keys (also **Ctrl+N / Ctrl+P** on
+   macOS) to navigate, **Enter** to paste the highlighted entry back into the previous
    window. **Cmd/Ctrl+Shift+Enter** opens a picker to paste (or, with
    auto-paste off, copy) the entry as one of its formats (files / image / text)
    when it has more than one.
@@ -142,6 +142,11 @@ compatibility matrix and troubleshooting.
    Press **↑** on the newest entry (or click the section header) to reach
    them.
 3. Use **Settings** for privacy and hotkey configuration. **Settings →
+   Shortcuts → Palette shortcuts** reassigns, switches off or resets the keys
+   used inside the palette (extra keys for the next / previous item, pinning,
+   keeping the palette open, actions, multi-select and more). The arrows,
+   Enter and Escape always keep their job, and a key another action already
+   uses is refused with that action's name. **Settings →
    Appearance → Palette layout** shows the three layouts as pictures: list and
    preview side by side, the list alone at full width, or **Compact**, a
    narrow list that opens the preview to its right only on request. Run `nagori doctor`

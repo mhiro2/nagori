@@ -2081,6 +2081,26 @@ not duplicate runtime logic.
   and an auto-repeated deletion chord never does, so holding Ctrl+Backspace
   to wipe the query cannot roll on into deleting entries. ⌘⌫ on macOS stays
   a palette chord even while typing, matching the Finder / Maccy convention.
+  The defaults live in one table (`PALETTE_BINDINGS`); an entry with a `slot`
+  is the one binding a `paletteHotkeys` setting stands for (`buildBindings`):
+  an absent setting keeps it, an empty string switches it off, any other
+  value replaces it. Entries without a slot are fixed, so the "Next item" /
+  "Previous item" settings change only the extra cursor keys (Ctrl+N /
+  Ctrl+P, shipped on macOS only because Ctrl+P is the pin chord elsewhere)
+  and ↑↓ always move the cursor. Settings refuses a value whose chord —
+  resolved per platform, so `CmdOrCtrl+P` and `Ctrl+P` are one chord off
+  macOS — another binding or a global shortcut already holds, or that types
+  into the search field
+  (`paletteHotkeyProblem`), names the holder, and changes nothing else; a
+  return to the default is checked the same way, and switching a key off
+  frees it for a swap. `validate_for_save` refuses the same shapes among the
+  stored values. A stored collision (a value saved before a newer default
+  took its key, or one edited by hand) still loads: a user value takes over
+  a modified default as it did when saved, two user values on one chord are
+  both left unbound, the unmodified fixed keys (arrows, Home / End, Enter,
+  Escape) always win, a stored key that types into the search field stays
+  unbound, and Settings notes the problem under each setting involved. The open menus step with the same `select-next` / `select-prev`
+  bindings (`menuStepChord`), so a changed cursor key works there too.
   Plain Enter / Space on a focused native control belong to that control
   (`yieldsToControlActivation`), so activating a filter, disclosure, or settings
   button cannot also confirm a result. The search input and enabled result
