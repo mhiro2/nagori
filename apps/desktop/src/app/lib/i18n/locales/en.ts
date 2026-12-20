@@ -778,13 +778,23 @@ export type Messages = {
       clearAriaLabel: string;
       defaultMarker: string;
       notSet: string;
+      off: string;
       reset: string;
       fieldAriaLabel: string;
       restoreDefault: string;
       removeShortcut: string;
       disableShortcut: string;
+      // A refused or colliding palette binding: the key, and the action that
+      // already uses it.
+      conflict: string;
+      typingKey: string;
       paletteActions: {
+        'select-next': string;
+        'select-previous': string;
         pin: string;
+        'keep-open': string;
+        'open-actions': string;
+        'multi-select': string;
         delete: string;
         'paste-as-plain': string;
         'copy-without-paste': string;
@@ -857,6 +867,11 @@ export type Messages = {
     delete: string;
     openSettings: string;
     close: string;
+    clearHistory: string;
+    selectAll: string;
+    extendNext: string;
+    extendPrev: string;
+    quickLook: string;
   };
   time: {
     justNow: string;
@@ -1585,13 +1600,21 @@ export const en: Messages = {
       clearAriaLabel: 'Clear shortcut',
       defaultMarker: 'Default',
       notSet: 'Not set',
+      off: 'Off',
       reset: 'Reset',
       fieldAriaLabel: '{action} shortcut',
       restoreDefault: 'Restore default for {action}',
       removeShortcut: 'Remove shortcut for {action}',
       disableShortcut: 'Disable {action}',
+      conflict: '{key} is already used by “{action}”.',
+      typingKey: '{key} on its own types into the search field. Add a modifier key.',
       paletteActions: {
-        pin: 'Toggle pin',
+        'select-next': 'Next item (extra key)',
+        'select-previous': 'Previous item (extra key)',
+        pin: 'Pin / unpin item',
+        'keep-open': 'Keep palette open',
+        'open-actions': 'Open / close Quick actions',
+        'multi-select': 'Add to / remove from selection',
         delete: 'Delete item',
         'paste-as-plain': 'Paste as…',
         'copy-without-paste': 'Copy to clipboard',
@@ -1664,6 +1687,11 @@ export const en: Messages = {
     delete: 'Delete',
     openSettings: 'Open settings',
     close: 'Close',
+    clearHistory: 'Clear history',
+    selectAll: 'Select all',
+    extendNext: 'Extend selection down',
+    extendPrev: 'Extend selection up',
+    quickLook: 'Quick Look',
   },
   time: {
     justNow: 'just now',

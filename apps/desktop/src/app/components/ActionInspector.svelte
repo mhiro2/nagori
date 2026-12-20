@@ -17,7 +17,7 @@
   } from '../lib/commands';
   import { describeError, isCancelledError } from '../lib/errors';
   import { messages } from '../lib/i18n/index.svelte';
-  import { menuStepChord } from '../lib/keybindings';
+  import { isImeComposing, menuStepChord } from '../lib/keybindings';
   import { MAX_TEXT_ENTRY_SIZE_BYTES } from '../lib/limits';
   import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
   import {
@@ -1546,19 +1546,28 @@
     tabindex="-1"
     bind:this={panelEl}
     onkeydown={(e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onEscape();
-        return;
-      }
       // The open-actions chord pressed while the inspector holds focus toggles
       // it closed. Swallow it so the window-level handler can't re-open it on
       // the same keystroke, and dismiss outright: closing cancels any in-flight
       // run (via the `open` effect), unlike Escape which steps back one level.
-      if (matchesToggle?.(e)) {
+      // A key an editor inside already handled (a template form's fill chord)
+      // or one still composing in an IME is not the toggle.
+      if (!e.defaultPrevented && !isImeComposing(e) && matchesToggle?.(e)) {
         e.preventDefault();
         e.stopPropagation();
         onClose();
+        return;
+      }
+      // A cursor key from Settings steps the menu even when it is built on
+      // Escape or Tab (Ctrl+Esc, Ctrl+Tab), as it does in the other menus.
+      if (!working && menuStepChord(e, currentPaletteBindings()) && onMenuKeydown(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onEscape();
         return;
       }
       if (e.key === 'Tab') trapTab(e);

@@ -313,13 +313,26 @@ const pointerClick = async (row: HTMLElement): Promise<void> => {
 const firstRow = (container: HTMLElement): HTMLElement =>
   container.querySelector<HTMLElement>('.result-item') as HTMLElement;
 
-// Settings for the compact layout, with `open-preview` on a plain key.
+// Settings for the compact layout, with `open-preview` on ⌥E.
 const compactSettings = (): void => {
   settingsState.settings = {
     paletteRowCount: 8,
     paletteLayout: 'compact',
-    paletteHotkeys: { 'open-preview': 'e' },
+    paletteHotkeys: { 'open-preview': 'Alt+e' },
   } as unknown as NonNullable<typeof settingsState.settings>;
+};
+
+// Settings holding only the given palette keys.
+const useSettings = (paletteHotkeys: Record<string, string>): void => {
+  settingsState.settings = { paletteRowCount: 8, paletteHotkeys } as unknown as NonNullable<
+    typeof settingsState.settings
+  >;
+};
+const onPlatform = (platform: 'macos' | 'windows' | 'linuxWayland'): void => {
+  capabilitiesState.capabilities = {
+    platform,
+    autoPaste: { status: 'available' },
+  } as PlatformCapabilities;
 };
 
 describe('Palette', () => {
@@ -582,13 +595,13 @@ describe('Palette', () => {
       settingsState.settings = {
         paletteLayout: 'list_only',
         paletteRowCount: 8,
-        paletteHotkeys: { 'open-preview': 'e' },
+        paletteHotkeys: { 'open-preview': 'Alt+e' },
       } as unknown as NonNullable<typeof settingsState.settings>;
       const { container, getByRole } = render(Palette);
       toggleMultiSelect('a');
       await tick();
       expect(container.querySelector('[data-testid="combined-preview"]')).toBeNull();
-      await fireEvent.keyDown(getByRole('combobox'), { key: 'e' });
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'e', altKey: true });
       await tick();
       expect(container.querySelector('[data-testid="combined-preview"]')).toBeTruthy();
     });
@@ -942,18 +955,18 @@ describe('Palette', () => {
     searchState.results = [item];
     previewState.entryId = 'u1';
     previewState.preview = urlPreview('u1', 'https://example.com/');
-    // Remap `open-preview` to a plain key (its default is Cmd/Ctrl+E) so the
-    // test can toggle the expanded pane with a single unmodified keystroke.
+    // Remap `open-preview` to ⌥E (its default is Cmd/Ctrl+E) so the test does
+    // not depend on the host's primary modifier.
     settingsState.settings = {
       paletteRowCount: 8,
-      paletteHotkeys: { 'open-preview': 'e' },
+      paletteHotkeys: { 'open-preview': 'Alt+e' },
     } as unknown as NonNullable<typeof settingsState.settings>;
 
     const { container } = render(Palette);
     const input = container.querySelector('input[type="text"]');
     expect(input).toBeTruthy();
     // Expand the preview; PreviewPane mounts and reports `enterOpensUrl`.
-    if (input) await fireEvent.keyDown(input, { key: 'e' });
+    if (input) await fireEvent.keyDown(input, { key: 'e', altKey: true });
     await tick();
     // Plain Enter now belongs to the URL preview — the palette must not paste.
     if (input) await fireEvent.keyDown(input, { key: 'Enter' });
@@ -1271,7 +1284,7 @@ describe('Palette', () => {
       expect(container.querySelector('.preview-pane')).toBeNull();
       expect(fitPaletteWidth).toHaveBeenLastCalledWith(480, false);
 
-      await fireEvent.keyDown(getByRole('combobox'), { key: 'e' });
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'e', altKey: true });
       await tick();
       expect(container.querySelector('.preview-pane')).toBeTruthy();
       expect(fitPaletteWidth).toHaveBeenLastCalledWith(800, false);
@@ -1302,7 +1315,7 @@ describe('Palette', () => {
       searchState.results = [item];
       compactSettings();
       const { container, getByRole, getByTestId } = render(Palette);
-      await fireEvent.keyDown(getByRole('combobox'), { key: 'e' });
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'e', altKey: true });
       await tick();
       // The pane's own button opens the full-width view, not a pane toggle.
       await fireEvent.click(getByTestId('preview-expand'));
@@ -1324,7 +1337,7 @@ describe('Palette', () => {
       searchState.results = [resultRow('a', 'alpha')];
       compactSettings();
       const { getByRole } = render(Palette);
-      await fireEvent.keyDown(getByRole('combobox'), { key: 'e' });
+      await fireEvent.keyDown(getByRole('combobox'), { key: 'e', altKey: true });
       await tick();
       window.dispatchEvent(new Event('focus'));
       await tick();
@@ -1376,7 +1389,7 @@ describe('Palette', () => {
     previewState.preview = urlPreview('u1', 'https://example.com/');
     settingsState.settings = {
       paletteRowCount: 8,
-      paletteHotkeys: { 'open-preview': 'e' },
+      paletteHotkeys: { 'open-preview': 'Alt+e' },
     } as unknown as NonNullable<typeof settingsState.settings>;
     capabilitiesState.capabilities = {
       platform: 'macos',
@@ -1386,7 +1399,7 @@ describe('Palette', () => {
     const { container, findByTestId } = render(Palette);
     const input = container.querySelector('input[type="text"]');
     expect(input).not.toBeNull();
-    await fireEvent.keyDown(input!, { key: 'e' });
+    await fireEvent.keyDown(input!, { key: 'e', altKey: true });
     await tick();
     await fireEvent.keyDown(input!, { key: 'Enter' });
     await findByTestId('preview-url-confirm');
@@ -1448,6 +1461,71 @@ describe('Palette', () => {
     // Closing ends the session, so an Enter still waiting on its search
     // does not paste into whatever the user went back to.
     expect(isPaletteSessionCurrent(session)).toBe(false);
+  });
+
+  describe('cursor keys from Settings', () => {
+    it.each(['windows', 'linuxWayland'] as const)(
+      'steps one row per press with Ctrl+N / Ctrl+P on %s once assigned',
+      async (platform) => {
+        onPlatform(platform);
+        useSettings({
+          pin: 'CmdOrCtrl+Alt+P',
+          'select-next': 'CmdOrCtrl+N',
+          'select-previous': 'CmdOrCtrl+P',
+        });
+        const { getByRole } = render(Palette);
+        const box = getByRole('combobox');
+        await fireEvent.keyDown(box, { key: 'n', ctrlKey: true });
+        await fireEvent.keyDown(box, { key: 'p', ctrlKey: true });
+        expect(selectNext).toHaveBeenCalledTimes(1);
+        expect(selectPrev).toHaveBeenCalledTimes(1);
+        expect(togglePinSelection).not.toHaveBeenCalled();
+        await fireEvent.keyDown(box, { key: 'p', ctrlKey: true, altKey: true });
+        expect(togglePinSelection).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each(['macos', 'windows', 'linuxWayland'] as const)(
+      'keeps the arrows on %s with the extra keys switched off',
+      async (platform) => {
+        onPlatform(platform);
+        useSettings({ 'select-next': '', 'select-previous': '' });
+        const { getByRole } = render(Palette);
+        const box = getByRole('combobox');
+        await fireEvent.keyDown(box, { key: 'n', ctrlKey: true });
+        expect(selectNext).not.toHaveBeenCalled();
+        await fireEvent.keyDown(box, { key: 'ArrowDown' });
+        await fireEvent.keyDown(box, { key: 'ArrowUp' });
+        expect(selectNext).toHaveBeenCalledTimes(1);
+        expect(selectPrev).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('applies a change from Settings without reopening', async () => {
+      onPlatform('macos');
+      useSettings({});
+      const { getByRole } = render(Palette);
+      const box = getByRole('combobox');
+      await fireEvent.keyDown(box, { key: 'n', ctrlKey: true });
+      expect(selectNext).toHaveBeenCalledTimes(1);
+      useSettings({ 'select-next': 'Alt+J' });
+      await tick();
+      await fireEvent.keyDown(box, { key: 'n', ctrlKey: true });
+      await fireEvent.keyDown(box, { key: 'j', altKey: true });
+      expect(selectNext).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves an assigned key to an IME composition', async () => {
+      onPlatform('windows');
+      useSettings({ 'multi-select': 'CmdOrCtrl+M', 'select-next': 'CmdOrCtrl+J' });
+      const { getByRole } = render(Palette);
+      await fireEvent.keyDown(getByRole('combobox'), {
+        key: 'j',
+        ctrlKey: true,
+        isComposing: true,
+      });
+      expect(selectNext).not.toHaveBeenCalled();
+    });
   });
 
   describe('kept open', () => {

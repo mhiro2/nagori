@@ -1253,6 +1253,75 @@ describe('ActionInspector', () => {
     }
   });
 
+  it('walks the rows with the cursor keys set in Settings', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getAiAvailability).mockResolvedValue(availability(false));
+    settingsState.settings = {
+      paletteHotkeys: { 'select-next': 'Alt+J', 'select-previous': 'Alt+K' },
+    } as unknown as NonNullable<typeof settingsState.settings>;
+    try {
+      const { getByTestId } = render(ActionInspector, {
+        props: { open: true, target: sample(), onClose: () => {} },
+      });
+      await flush();
+      expect(document.activeElement).toBe(getByTestId('entry-name'));
+      await user.keyboard('{Control>}n{/Control}');
+      expect(document.activeElement).toBe(getByTestId('entry-name'));
+      await user.keyboard('{Alt>}j{/Alt}');
+      expect(document.activeElement).toBe(getByTestId('entry-edit'));
+      await user.keyboard('{Alt>}k{/Alt}');
+      expect(document.activeElement).toBe(getByTestId('entry-name'));
+    } finally {
+      settingsState.settings = undefined;
+    }
+  });
+
+  it('does not take the toggle chord an editor inside handled, or one still composing', async () => {
+    vi.mocked(getAiAvailability).mockResolvedValue(availability(false));
+    const onClose = vi.fn();
+    const { getByTestId } = render(ActionInspector, {
+      props: { open: true, target: sample(), onClose, matchesToggle: () => true },
+    });
+    await flush();
+    const panel = getByTestId('action-inspector');
+    // A template form fills on ⌘/Ctrl+Enter and marks the key handled.
+    const handled = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    handled.preventDefault();
+    panel.dispatchEvent(handled);
+    panel.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, isComposing: true }),
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('steps with a cursor key built on Escape instead of closing', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getAiAvailability).mockResolvedValue(availability(false));
+    const onClose = vi.fn();
+    settingsState.settings = {
+      paletteHotkeys: { 'select-next': 'Ctrl+Escape' },
+    } as unknown as NonNullable<typeof settingsState.settings>;
+    try {
+      const { getByTestId } = render(ActionInspector, {
+        props: { open: true, target: sample(), onClose },
+      });
+      await flush();
+      expect(document.activeElement).toBe(getByTestId('entry-name'));
+      await user.keyboard('{Control>}{Escape}{/Control}');
+      expect(document.activeElement).toBe(getByTestId('entry-edit'));
+      expect(onClose).not.toHaveBeenCalled();
+    } finally {
+      settingsState.settings = undefined;
+    }
+  });
+
   it('moves into the editor when a result is edited, and keeps Tab inside', async () => {
     const user = userEvent.setup();
     vi.mocked(runQuickAction).mockResolvedValue({ text: 'formatted', warnings: [] });

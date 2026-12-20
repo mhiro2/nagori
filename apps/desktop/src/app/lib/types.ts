@@ -450,7 +450,12 @@ export type Appearance = 'light' | 'dark' | 'system';
 export type UpdateChannel = 'stable';
 
 export type PaletteHotkeyAction =
+  | 'select-next'
+  | 'select-previous'
   | 'pin'
+  | 'keep-open'
+  | 'open-actions'
+  | 'multi-select'
   | 'delete'
   | 'paste-as-plain'
   | 'copy-without-paste'

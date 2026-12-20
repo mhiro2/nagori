@@ -14,7 +14,14 @@ vi.mock('../lib/commands', async () =>
 import type { SearchResultDto } from '../lib/types';
 import { clearFilters, filterState, sourceAppOptions } from '../stores/searchFilters.svelte';
 import { searchState } from '../stores/searchQuery.svelte';
+import { settingsState } from '../stores/settings.svelte';
 import FilterMenu from './FilterMenu.svelte';
+
+const useCursorKeys = (): void => {
+  settingsState.settings = {
+    paletteHotkeys: { 'select-next': 'Alt+J', 'select-previous': 'Alt+K' },
+  } as unknown as NonNullable<typeof settingsState.settings>;
+};
 
 const result = (id: string, sourceAppName?: string): SearchResultDto => ({
   id,
@@ -180,6 +187,24 @@ describe('FilterMenu', () => {
       expect(windowKeys.filter((key) => key !== 'Control')).toEqual([]);
     } finally {
       window.removeEventListener('keydown', spy);
+    }
+  });
+
+  it('steps with the cursor keys set in Settings instead of Ctrl+N', async () => {
+    useCursorKeys();
+    const user = userEvent.setup();
+    try {
+      const { getByRole } = render(FilterMenu);
+      await user.click(getByRole('button', { name: 'Filters' }));
+      expect(document.activeElement).toBe(getByRole('button', { name: 'Today' }));
+      await user.keyboard('{Control>}n{/Control}');
+      expect(document.activeElement).toBe(getByRole('button', { name: 'Today' }));
+      await user.keyboard('{Alt>}j{/Alt}');
+      expect(document.activeElement).toBe(getByRole('button', { name: 'Yesterday' }));
+      await user.keyboard('{Alt>}k{/Alt}');
+      expect(document.activeElement).toBe(getByRole('button', { name: 'Today' }));
+    } finally {
+      settingsState.settings = undefined;
     }
   });
 

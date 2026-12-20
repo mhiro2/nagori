@@ -101,6 +101,31 @@ DAEMON_PID=$!
 wait_for "ipc socket" test -S "${SOCKET}"
 wait_for "daemon health" run_cli daemon status >/dev/null
 
+# The first clipboard the capture loop sees only seeds its baseline (a copy
+# made before the daemon started is never recorded), so a marker copied
+# before that first tick would never be captured. Copy throwaway values until
+# one is recorded; from then on every copy is new to the loop.
+prime_capture() {
+  local copy_cmd="$1" attempt probe deadline
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    probe="nagori e2e warm-up ${attempt} ${RANDOM}"
+    printf %s "${probe}" | ${copy_cmd}
+    deadline=$(( $(date +%s) + 2 ))
+    while (( $(date +%s) < deadline )); do
+      if [[ "$(run_cli list --limit 1 --json 2> "${CLI_ERR}" \
+        | jq -r '.[0].text // .[0].preview // ""')" == "${probe}" ]]; then
+        return 0
+      fi
+      sleep 0.2
+    done
+  done
+  echo "capture loop never recorded a warm-up copy" >&2
+  return 1
+}
+
+step "wait for the capture loop's first tick"
+prime_capture pbcopy
+
 step "capture: pbcopy -> daemon -> nagori list"
 MARKER="nagori e2e marker $(date -u +%Y%m%dT%H%M%SZ) ${RANDOM}${RANDOM}"
 printf %s "${MARKER}" | pbcopy

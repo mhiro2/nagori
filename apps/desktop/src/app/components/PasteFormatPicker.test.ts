@@ -96,6 +96,29 @@ describe('PasteFormatPicker', () => {
     }
   });
 
+  it('moves with the cursor keys set in Settings, without reaching the palette', async () => {
+    settingsState.settings = {
+      paletteHotkeys: { 'select-next': 'Alt+J', 'select-previous': '' },
+    } as unknown as NonNullable<typeof settingsState.settings>;
+    const user = userEvent.setup();
+    const windowKeys: string[] = [];
+    const spy = (event: KeyboardEvent): void => {
+      windowKeys.push(event.key);
+    };
+    window.addEventListener('keydown', spy);
+    try {
+      const { getByRole } = render(PasteFormatPicker);
+      await user.keyboard('{Alt>}j{/Alt}');
+      expect(document.activeElement).toBe(getByRole('menuitem', { name: 'Files' }));
+      // Switched off: Ctrl+P no longer steps back.
+      await user.keyboard('{Control>}p{/Control}');
+      expect(document.activeElement).toBe(getByRole('menuitem', { name: 'Files' }));
+      expect(windowKeys).toEqual([]);
+    } finally {
+      window.removeEventListener('keydown', spy);
+    }
+  });
+
   it('keep-original applies the default paste (undefined option)', async () => {
     const user = userEvent.setup();
     const { getByRole } = render(PasteFormatPicker);

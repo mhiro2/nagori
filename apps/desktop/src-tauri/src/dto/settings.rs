@@ -729,6 +729,8 @@ mod tests {
         use std::collections::BTreeMap;
         let mut palette_hotkeys = BTreeMap::new();
         palette_hotkeys.insert(PaletteHotkeyAction::Pin, "Cmd+Alt+P".to_owned());
+        // Empty = the user switched the default off; it must survive the trip.
+        palette_hotkeys.insert(PaletteHotkeyAction::SelectNext, String::new());
         let mut secondary_hotkeys = BTreeMap::new();
         secondary_hotkeys.insert(SecondaryHotkeyAction::RepasteLast, "Cmd+Alt+V".to_owned());
 

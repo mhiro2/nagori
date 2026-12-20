@@ -707,6 +707,50 @@ describe('SettingsView', () => {
     expect(sent?.globalHotkey).toBe('CmdOrCtrl+Shift+Z');
   });
 
+  it('saves a switched-off palette key as empty and shows it as off after a reload', async () => {
+    vi.mocked(updateSettings).mockResolvedValue();
+    const first = render(SettingsView);
+    await first.findByRole('button', { name: 'Back to palette' });
+    await fireEvent.click(await first.findByRole('tab', { name: 'Shortcuts' }));
+    await fireEvent.click(
+      await first.findByRole('button', { name: 'Disable Next item (extra key)' }),
+    );
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
+    const sent = vi.mocked(updateSettings).mock.calls[0]?.[0];
+    // Empty = switched off; absent would mean "use the default".
+    expect(sent?.paletteHotkeys).toEqual({ 'select-next': '' });
+    cleanup();
+
+    vi.mocked(getSettings).mockResolvedValue({
+      ...baseSettings(),
+      paletteHotkeys: { ...sent?.paletteHotkeys },
+    });
+    const second = render(SettingsView);
+    await second.findByRole('button', { name: 'Back to palette' });
+    await fireEvent.click(await second.findByRole('tab', { name: 'Shortcuts' }));
+    const row = await second.findByTestId('palette-hotkey-select-next');
+    expect(row.querySelector('.display')?.textContent).toContain('Off');
+    // Restoring drops the entry again.
+    await fireEvent.click(
+      second.getByRole('button', { name: 'Restore default for Next item (extra key)' }),
+    );
+    await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(updateSettings).mock.calls[1]?.[0]?.paletteHotkeys).toEqual({});
+  });
+
+  it('does not save a palette key that another action uses', async () => {
+    vi.mocked(updateSettings).mockResolvedValue();
+    const { findByRole, findByTestId } = render(SettingsView);
+    await findByRole('button', { name: 'Back to palette' });
+    await fireEvent.click(await findByRole('tab', { name: 'Shortcuts' }));
+    const row = await findByTestId('palette-hotkey-delete');
+    const display = row.querySelector('.display') as HTMLButtonElement;
+    await fireEvent.click(display);
+    await fireEvent.keyDown(display, { key: 'k', code: 'KeyK', metaKey: true });
+    expect(row.querySelector('[role="alert"]')?.textContent).toContain('⌘K is already used by');
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
   it('requires confirmation before switching to store_full and skips save on cancel', async () => {
     vi.mocked(updateSettings).mockResolvedValue();
     const { findByRole, getByDisplayValue, getByTestId } = render(SettingsView);

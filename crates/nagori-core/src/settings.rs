@@ -483,9 +483,10 @@ pub struct AppSettings {
     /// `StoreRedacted` so the durable copy on disk is the redacted form, not
     /// the raw secret — even if the user later exports the DB.
     pub secret_handling: SecretHandling,
-    /// User-overridable bindings for in-palette local actions. Missing keys
-    /// fall back to the built-in defaults defined on the frontend; this map
-    /// is intentionally sparse so users only need to record overrides.
+    /// User-overridable bindings for in-palette local actions. A missing key
+    /// keeps the built-in default defined on the frontend, an empty string
+    /// switches the binding off, and any other value replaces the default.
+    /// The map is intentionally sparse so users only record their changes.
     #[serde(default)]
     pub palette_hotkeys: BTreeMap<PaletteHotkeyAction, String>,
     /// Optional auxiliary global shortcuts beyond `global_hotkey`. The value
@@ -722,7 +723,16 @@ impl UpdateChannel {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PaletteHotkeyAction {
+    /// An extra key for moving to the next row, alongside the fixed ↓.
+    SelectNext,
+    /// An extra key for moving to the previous row, alongside the fixed ↑.
+    SelectPrevious,
     Pin,
+    /// Keep the palette open across pastes (not the same as pinning an entry).
+    KeepOpen,
+    OpenActions,
+    /// Add the selected row to the multi-selection, or take it out.
+    MultiSelect,
     Delete,
     PasteAsPlain,
     CopyWithoutPaste,
@@ -1052,13 +1062,18 @@ impl AppSettings {
         // sweeps, so an inverted pair is suboptimal, not incoherent.
         //
         // Auxiliary shortcuts share `global_hotkey`'s accelerator grammar.
-        // Empty values mean "unset" (the binding falls back to its built-in
-        // default), so they are skipped rather than rejected.
+        // Empty values mean "no binding" (a secondary shortcut left unset, a
+        // palette binding switched off), so they are skipped rather than
+        // rejected.
         for (action, accel) in &self.palette_hotkeys {
             if accel.trim().is_empty() {
                 continue;
             }
-            validate_accelerator(&format!("palette_hotkeys[{action:?}]"), accel)?;
+            validate_accelerator_with(
+                &format!("palette_hotkeys[{action:?}]"),
+                accel,
+                is_valid_palette_key,
+            )?;
         }
         for (action, accel) in &self.secondary_hotkeys {
             if accel.trim().is_empty() {
@@ -1104,6 +1119,12 @@ impl AppSettings {
     /// - `global_hotkey` and every set `secondary_hotkeys` binding must hold
     ///   a modifier other than Shift, unless the key is a function key: a
     ///   bare or Shift-only letter would swallow that character in every app.
+    /// - A set `palette_hotkeys` binding must not be a character typed into
+    ///   the search field (a letter, digit, punctuation or Space with at most
+    ///   Shift), and must not resolve to the same chord as another palette
+    ///   binding on this OS (`CmdOrCtrl` is Cmd on macOS, Ctrl elsewhere).
+    ///   The desktop also refuses collisions with its built-in palette keys,
+    ///   which live in the frontend.
     /// - An `app_denylist` rule must have a non-empty value; an empty one
     ///   never matches, so the rule the user meant to add would silently do
     ///   nothing.
@@ -1129,6 +1150,7 @@ impl AppSettings {
             }
             require_global_modifier(&format!("secondary_hotkeys[{action:?}]"), accel)?;
         }
+        self.validate_palette_hotkeys_for_save(previous)?;
         for (index, rule) in self.app_denylist.iter().enumerate() {
             if previous.is_some_and(|p| p.app_denylist.contains(rule)) {
                 continue;
@@ -1143,6 +1165,70 @@ impl AppSettings {
             }
         }
         Ok(())
+    }
+}
+
+impl AppSettings {
+    fn validate_palette_hotkeys_for_save(&self, previous: Option<&Self>) -> Result<()> {
+        let bound = || {
+            self.palette_hotkeys
+                .iter()
+                .filter(|(_, accel)| !accel.trim().is_empty())
+        };
+        for (action, accel) in bound() {
+            if previous.is_some_and(|p| p.palette_hotkeys.get(action) == Some(accel)) {
+                continue;
+            }
+            let field = format!("palette_hotkeys[{action:?}]");
+            let chord = palette_chord(accel);
+            if chord.types_text() {
+                return Err(AppError::InvalidInput(format!(
+                    "{field} types text in the palette's search field; \
+                     add Cmd/Ctrl or Alt"
+                )));
+            }
+            if let Some((other, _)) =
+                bound().find(|(other, raw)| *other != action && palette_chord(raw) == chord)
+            {
+                return Err(AppError::InvalidInput(format!(
+                    "{field} uses the same keys as palette_hotkeys[{other:?}]"
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The chord a palette accelerator (already shape-checked by
+/// [`validate_accelerator`]) resolves to on this OS, for comparing bindings.
+#[derive(Debug, PartialEq, Eq)]
+struct PaletteChord {
+    modifiers: std::collections::BTreeSet<&'static str>,
+    key: String,
+}
+
+impl PaletteChord {
+    fn types_text(&self) -> bool {
+        self.modifiers.iter().all(|m| *m == "shift")
+            && (self.key.chars().count() == 1 || self.key == "space" || self.key == "plus")
+    }
+}
+
+fn palette_chord(raw: &str) -> PaletteChord {
+    let segments: Vec<&str> = raw.trim().split('+').collect();
+    let (key, mods) = segments.split_last().unwrap_or((&"", &[]));
+    let modifiers = mods
+        .iter()
+        .filter_map(|m| canonical_modifier(m))
+        .map(|m| match m {
+            "cmdorctrl" if cfg!(target_os = "macos") => "super",
+            "cmdorctrl" => "ctrl",
+            other => other,
+        })
+        .collect();
+    PaletteChord {
+        modifiers,
+        key: key.to_lowercase(),
     }
 }
 
@@ -1189,6 +1275,11 @@ pub fn validate_hotkey(raw: &str) -> Result<()> {
 /// the error names the setting at fault (`global_hotkey`, a `palette_hotkeys`
 /// entry, …). See [`validate_hotkey`] for the format the check enforces.
 fn validate_accelerator(field: &str, raw: &str) -> Result<()> {
+    validate_accelerator_with(field, raw, is_valid_hotkey_key)
+}
+
+/// [`validate_accelerator`] with the accepted keys given by `key_ok`.
+fn validate_accelerator_with(field: &str, raw: &str, key_ok: fn(&str) -> bool) -> Result<()> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err(AppError::InvalidInput(format!("{field} must not be empty")));
@@ -1220,7 +1311,7 @@ fn validate_accelerator(field: &str, raw: &str) -> Result<()> {
             "{field} must end with a non-modifier key"
         )));
     }
-    if !is_valid_hotkey_key(key) {
+    if !key_ok(key) {
         return Err(AppError::InvalidInput(format!(
             "{field}: invalid key `{key}`"
         )));
@@ -1244,6 +1335,18 @@ fn canonical_modifier(token: &str) -> Option<&'static str> {
         "shift" => Some("shift"),
         _ => None,
     }
+}
+
+/// A palette binding is matched against `KeyboardEvent.key` in the webview,
+/// not registered with the OS, so it also takes any single printed character
+/// the layout produces — `!` for Shift+1 on a US layout, `ä` on a German one —
+/// and `Plus` for the `+` key, which cannot appear bare between separators.
+fn is_valid_palette_key(key: &str) -> bool {
+    let mut chars = key.chars();
+    let single = chars
+        .next()
+        .filter(|c| chars.next().is_none() && !c.is_whitespace() && !c.is_control());
+    single.is_some() || key.eq_ignore_ascii_case("plus") || is_valid_hotkey_key(key)
 }
 
 fn is_valid_hotkey_key(key: &str) -> bool {
@@ -1607,12 +1710,142 @@ mod tests {
             "unset stays allowed"
         );
         // In-palette bindings only fire while the palette has focus, so a bare
-        // key (Enter, Delete) is legitimate there.
+        // non-character key (Delete, F2) is legitimate there.
         let mut settings = AppSettings::default();
         settings
             .palette_hotkeys
             .insert(PaletteHotkeyAction::Delete, "Delete".to_owned());
         assert!(settings.validate_for_save(None).is_ok());
+    }
+
+    #[test]
+    fn save_refuses_palette_bindings_that_type_into_the_search_field() {
+        for accel in ["R", "Shift+R", "Space", "Shift+1", "/"] {
+            let mut settings = AppSettings::default();
+            settings
+                .palette_hotkeys
+                .insert(PaletteHotkeyAction::Pin, accel.to_owned());
+            assert!(
+                settings.validate_for_save(None).is_err(),
+                "{accel} must be refused as a palette binding"
+            );
+        }
+        for accel in ["Ctrl+N", "Alt+R", "CmdOrCtrl+Shift+P", "F2"] {
+            let mut settings = AppSettings::default();
+            settings
+                .palette_hotkeys
+                .insert(PaletteHotkeyAction::Pin, accel.to_owned());
+            assert!(
+                settings.validate_for_save(None).is_ok(),
+                "{accel} must be accepted as a palette binding"
+            );
+        }
+    }
+
+    #[test]
+    fn palette_bindings_take_any_printed_character() {
+        for accel in ["CmdOrCtrl+Shift+!", "Alt+ä", "Ctrl+?", "Ctrl+Shift+Plus"] {
+            let mut settings = AppSettings::default();
+            settings
+                .palette_hotkeys
+                .insert(PaletteHotkeyAction::Pin, accel.to_owned());
+            settings
+                .validate_for_save(None)
+                .unwrap_or_else(|err| panic!("{accel} must be accepted: {err}"));
+        }
+        // The global hotkey still follows the OS parser.
+        assert!(validate_hotkey("CmdOrCtrl+Shift+!").is_err());
+    }
+
+    #[test]
+    fn save_treats_an_empty_palette_binding_as_switched_off() {
+        let mut settings = AppSettings::default();
+        settings
+            .palette_hotkeys
+            .insert(PaletteHotkeyAction::SelectNext, String::new());
+        settings
+            .palette_hotkeys
+            .insert(PaletteHotkeyAction::SelectPrevious, String::new());
+        settings
+            .validate_for_save(None)
+            .expect("two switched-off bindings never collide");
+    }
+
+    #[test]
+    fn save_refuses_two_palette_bindings_on_one_chord() {
+        let mut settings = AppSettings::default();
+        settings
+            .palette_hotkeys
+            .insert(PaletteHotkeyAction::Pin, "Ctrl+Alt+P".to_owned());
+        settings.palette_hotkeys.insert(
+            PaletteHotkeyAction::SelectPrevious,
+            "control+alt+p".to_owned(),
+        );
+        let err = settings
+            .validate_for_save(None)
+            .expect_err("same chord for two actions");
+        assert!(err.to_string().contains("palette_hotkeys"), "got: {err}");
+    }
+
+    #[test]
+    fn save_compares_palette_chords_after_resolving_cmd_or_ctrl() {
+        let mut settings = AppSettings::default();
+        settings
+            .palette_hotkeys
+            .insert(PaletteHotkeyAction::Pin, "CmdOrCtrl+P".to_owned());
+        settings
+            .palette_hotkeys
+            .insert(PaletteHotkeyAction::SelectPrevious, "Ctrl+P".to_owned());
+        // ⌘P and ⌃P are distinct on macOS; both are Ctrl+P elsewhere.
+        assert_eq!(
+            settings.validate_for_save(None).is_ok(),
+            cfg!(target_os = "macos")
+        );
+        settings
+            .palette_hotkeys
+            .insert(PaletteHotkeyAction::SelectPrevious, "Cmd+P".to_owned());
+        assert_eq!(
+            settings.validate_for_save(None).is_ok(),
+            !cfg!(target_os = "macos")
+        );
+    }
+
+    #[test]
+    fn save_keeps_accepting_a_stored_palette_collision_it_did_not_change() {
+        // A pair saved before this check existed must not block saving
+        // unrelated settings; only a newly entered collision is refused.
+        let mut previous = AppSettings::default();
+        previous
+            .palette_hotkeys
+            .insert(PaletteHotkeyAction::Pin, "Alt+P".to_owned());
+        previous
+            .palette_hotkeys
+            .insert(PaletteHotkeyAction::Delete, "Alt+P".to_owned());
+        let mut next = previous.clone();
+        next.palette_row_count = 9;
+        next.validate_for_save(Some(&previous))
+            .expect("unchanged collision stays loadable and saveable");
+        next.palette_hotkeys
+            .insert(PaletteHotkeyAction::KeepOpen, "Alt+P".to_owned());
+        assert!(next.validate_for_save(Some(&previous)).is_err());
+    }
+
+    #[test]
+    fn palette_hotkey_actions_use_kebab_case_on_the_wire() {
+        let json = serde_json::json!({
+            "select-next": "Ctrl+J",
+            "select-previous": "",
+            "keep-open": "CmdOrCtrl+Alt+P",
+            "open-actions": "CmdOrCtrl+L",
+            "multi-select": "CmdOrCtrl+M",
+        });
+        let map: BTreeMap<PaletteHotkeyAction, String> =
+            serde_json::from_value(json).expect("known actions");
+        assert_eq!(
+            map.get(&PaletteHotkeyAction::SelectPrevious),
+            Some(&String::new())
+        );
+        assert_eq!(map.len(), 5);
     }
 
     #[test]

@@ -392,7 +392,8 @@ describe('StatusBar action hints', () => {
         props: { ...props, bindings, onOpenActions: vi.fn() },
       });
       expect(getByTestId('status-open-actions').querySelector('kbd')).toBeNull();
-      expect(queryByTestId('status-confirm-hint')).toBeNull();
+      // Enter is protected: a stored value cannot take it from pasting.
+      expect(queryByTestId('status-confirm-hint')).not.toBeNull();
     },
   );
 });
