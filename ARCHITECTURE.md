@@ -1637,13 +1637,16 @@ The result-row right-click menu (`EntryContextMenu.svelte`) exposes the same
 picker through its *Paste as…* row, gated the same way (the row appears only
 for ≥2 formats, via `offersPasteFormatChoice`, and the backend listing stays
 the authority). With auto-paste off the menu row, the picker title and the
-shortcut setting read *Copy as…* and the picker notes that the chosen format is
-only copied for a manual paste. The picker names the entry it acts on
-under its title and gives each row a one-line description of what lands in
-the target app (every original format, the files themselves, the picture,
-text only, or formatted text as HTML / RTF), exposed through
-`aria-describedby` so the accessible name stays the short label. It owns the
-keyboard while open: focus starts on the first row, arrows and Tab /
+shortcut setting read *Copy as…*, and the picker's key guide says Enter
+copies. The picker shows the entry it acts on under its title (the row's own
+preview text, or an image's dimensions) and gives each row a glyph, a format
+badge where the label alone is ambiguous (HTML / RTF, PNG / JPEG) and a short
+description of what lands in the target app (every original format, the files
+themselves, the picture, text only, or formatted text), exposed through
+`aria-describedby` so the accessible name stays the short label. Only the row
+list scrolls, so the title and the ↑↓ / ↵ / Esc key guide stay in view in a
+short window. It owns the keyboard while open: focus starts on the first row
+and paints it like the palette's selected result, arrows and Tab /
 Shift+Tab cycle the rows without leaving the picker, and closing it without a
 choice returns focus to where it was. Choosing one runs `copy_entry_representation`,
 which re-reads the representation set (so a concurrent eviction can't make

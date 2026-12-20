@@ -20,6 +20,7 @@ import PasteFormatPicker from './PasteFormatPicker.svelte';
 afterEach(() => {
   cleanup();
   closePasteFormatPicker();
+  vi.clearAllMocks();
 });
 
 beforeEach(() => {
@@ -31,21 +32,23 @@ beforeEach(() => {
 });
 
 describe('PasteFormatPicker', () => {
-  it('updates its title and accessible name for copy-only mode', async () => {
+  it('updates its title, accessible name and Enter hint for copy-only mode', async () => {
     const user = userEvent.setup();
-    const { getByRole, queryByTestId } = render(PasteFormatPicker);
+    const { getByRole, container } = render(PasteFormatPicker);
+    const footer = (): string => container.querySelector('.footer')?.textContent ?? '';
     expect(getByRole('dialog', { name: 'Paste as' })).toBeTruthy();
-    expect(queryByTestId('paste-picker-copy-note')).toBeNull();
+    expect(footer()).toContain('↵Paste');
     settingsState.settings = { autoPasteEnabled: false } as NonNullable<
       typeof settingsState.settings
     >;
     await tick();
     const dialog = getByRole('dialog', { name: 'Copy as' });
     expect(dialog.querySelector('.title')?.textContent).toBe('Copy as');
-    // Copy-only mode spells out that the chosen format is only copied.
-    expect(queryByTestId('paste-picker-copy-note')?.textContent).toContain(
-      'copied to the clipboard',
-    );
+    // The title and the footer say the choice is copied; no separate note.
+    expect(footer()).toContain('↵Copy');
+    expect(footer()).not.toContain('Paste');
+    expect(footer()).toContain('↑↓Select');
+    expect(footer()).toContain('EscCancel');
     await user.click(getByRole('menuitem', { name: 'Image (PNG)' }));
     expect(confirmPasteFormat).toHaveBeenCalledWith({ mime: 'image/png', category: 'image' });
   });
@@ -146,12 +149,100 @@ describe('PasteFormatPicker', () => {
     const files = getByRole('menuitem', { name: 'Files' });
     expect(files.getAttribute('aria-describedby')).toBe('paste-format-desc-text/uri-list');
     expect(document.getElementById('paste-format-desc-text/uri-list')?.textContent).toBe(
-      'The files themselves, as if dragged from the file manager.',
+      'The files themselves, as from a file manager',
     );
     const dialog = getByRole('dialog', { name: 'Paste as' });
     expect(dialog.getAttribute('aria-describedby')).toBe('paste-picker-target');
-    expect(dialog.querySelector('.target')?.textContent).toBe('quarterly report.pdf');
+    expect(document.getElementById('paste-picker-target')?.textContent).toBe(
+      'quarterly report.pdf',
+    );
     searchState.results = [];
+  });
+
+  // An image row has no preview text; the target names its dimensions, as the
+  // result row does, instead of showing an empty box.
+  it('names an image target by its dimensions', () => {
+    searchState.results = [
+      sampleSearchResult({
+        id: 'e1',
+        kind: 'image',
+        preview: '',
+        imageWidth: 800,
+        imageHeight: 600,
+      }),
+    ];
+    render(PasteFormatPicker);
+    expect(document.getElementById('paste-picker-target')?.textContent).toBe('800×600');
+    searchState.results = [];
+  });
+
+  // Every category the backend can offer gets a row, in the order given,
+  // with a badge where the label alone does not name the format.
+  it('labels every format, badging HTML / RTF and image subtypes', async () => {
+    closePasteFormatPicker();
+    openPasteFormatPicker('e1', [
+      { mime: 'text/uri-list', category: 'files' },
+      { mime: 'image/png', category: 'image' },
+      { mime: 'image/jpeg', category: 'image' },
+      { mime: 'text/html', category: 'html' },
+      { mime: 'application/rtf', category: 'richText' },
+      { mime: 'text/plain', category: 'plainText' },
+    ]);
+    const user = userEvent.setup();
+    const { getAllByRole, getByRole } = render(PasteFormatPicker);
+    expect(getAllByRole('menuitem').map((row) => row.getAttribute('aria-label'))).toEqual([
+      'Keep original format',
+      'Files',
+      'Image (PNG)',
+      'Image (JPEG)',
+      'Formatted text (HTML)',
+      'Formatted text (RTF)',
+      'Plain text',
+    ]);
+    const html = getByRole('menuitem', { name: 'Formatted text (HTML)' });
+    expect(html.querySelector('.badge')?.textContent).toBe('HTML');
+    expect(getByRole('menuitem', { name: 'Plain text' }).querySelector('.badge')).toBeNull();
+    // Each row pastes exactly its own representation.
+    await user.click(getByRole('menuitem', { name: 'Image (JPEG)' }));
+    expect(confirmPasteFormat).toHaveBeenLastCalledWith({ mime: 'image/jpeg', category: 'image' });
+    await user.click(getByRole('menuitem', { name: 'Formatted text (RTF)' }));
+    expect(confirmPasteFormat).toHaveBeenLastCalledWith({
+      mime: 'application/rtf',
+      category: 'richText',
+    });
+    await user.click(getByRole('menuitem', { name: 'Plain text' }));
+    expect(confirmPasteFormat).toHaveBeenLastCalledWith({
+      mime: 'text/plain',
+      category: 'plainText',
+    });
+  });
+
+  it('runs the focused row on Enter and on Space, without reaching the palette', async () => {
+    const user = userEvent.setup();
+    const windowKeys: string[] = [];
+    const spy = (event: KeyboardEvent): void => {
+      windowKeys.push(event.key);
+    };
+    window.addEventListener('keydown', spy);
+    try {
+      render(PasteFormatPicker);
+      await user.keyboard('{Enter}');
+      expect(confirmPasteFormat).toHaveBeenLastCalledWith(undefined);
+      await user.keyboard('{End} ');
+      expect(confirmPasteFormat).toHaveBeenLastCalledWith({ mime: 'image/png', category: 'image' });
+      await user.keyboard('{Home}');
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Keep original format');
+      expect(windowKeys).toEqual([]);
+    } finally {
+      window.removeEventListener('keydown', spy);
+    }
+  });
+
+  it('cancels on a click outside the panel', async () => {
+    const user = userEvent.setup();
+    const { container } = render(PasteFormatPicker);
+    await user.pointer({ keys: '[MouseLeft]', target: container.querySelector('.backdrop')! });
+    expect(cancelPasteFormat).toHaveBeenCalledTimes(1);
   });
 
   it('keeps Tab inside the picker and returns focus when it closes', async () => {
