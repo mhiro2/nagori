@@ -7,6 +7,7 @@ vi.mock('../lib/commands', async () =>
 
 import { currentPaletteSession } from '../lib/commands';
 import { isTauri } from '../lib/tauri';
+import { keepOpenState } from './paletteKeepOpenState.svelte';
 import {
   currentShowing,
   dismissPaletteSession,
@@ -49,6 +50,59 @@ describe('palette session', () => {
     expect(await show()).toBe('fresh');
     // Consumed: the reopen after that one resumes again.
     expect(await show()).toBe('resume');
+  });
+
+  it('resumes after an action that left a palette kept open up', async () => {
+    expect(await show()).toBe('resume');
+    keepOpenState.kept = true;
+    try {
+      await runSessionEndingAction(async () => undefined);
+    } finally {
+      keepOpenState.kept = false;
+    }
+    // Escape then closed it: the search comes back.
+    expect(await show()).toBe('resume');
+  });
+
+  it('resumes after a kept paste fails and Escape dismisses the palette', async () => {
+    await show();
+    keepOpenState.kept = true;
+    await expect(
+      runSessionEndingAction(async () => {
+        // The palette stayed up, yet the backend still raises its notice.
+        noteActionEndedAfterHide(1);
+        throw new Error('manual paste');
+      }),
+    ).rejects.toThrow('manual paste');
+    keepOpenState.kept = false;
+    dismissPaletteSession();
+    expect(await show()).toBe('resume');
+  });
+
+  it('goes by the keep the action started under, not a later release', async () => {
+    await show();
+    keepOpenState.kept = true;
+    try {
+      await runSessionEndingAction(async () => {
+        // Let go while the paste is under way; the notice arrives after.
+        keepOpenState.kept = false;
+        noteActionEndedAfterHide(1);
+      });
+    } finally {
+      keepOpenState.kept = false;
+    }
+    dismissPaletteSession();
+    expect(await show()).toBe('resume');
+  });
+
+  it('still starts fresh after a paste kept-open did not start', async () => {
+    await show();
+    await runSessionEndingAction(async () => {
+      // Kept open only after the paste was sent: it hides the palette.
+      keepOpenState.kept = true;
+    });
+    keepOpenState.kept = false;
+    expect(await show()).toBe('fresh');
   });
 
   it('learns the number of each showing', async () => {

@@ -80,6 +80,8 @@ export const de: Messages = {
       actions: 'Aktionen',
       settings: 'Einstellungen',
       preview: 'Vorschau',
+      keepOpen: 'Palette geöffnet lassen',
+      keepOpenOn: 'Bleibt geöffnet – Esc schließt sie',
     },
     filters: {
       menuLabel: 'Filter',

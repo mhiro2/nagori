@@ -162,6 +162,15 @@ Enter pastes the group joined that way and Cmd/Ctrl+Enter copies it. Images,
 files and masked entries are left out of the join (a selection of only those
 can be deleted but not joined). Up to 100 entries can be selected at once.
 
+To fill several input fields from one search, keep the palette open with the
+button at the right of the search box (or **Cmd/Ctrl+Shift+P**). It then stays
+up after each paste or copy and while you work in other apps, keeping the
+search and the highlighted row; each paste goes to the app you were in last
+before returning to the palette. When that app cannot be determined (always on
+Linux), the entry is only copied and the palette asks you to paste manually.
+The hotkey brings a palette kept open back to the keyboard; **Escape** closes it
+and lets go, so the next opening behaves as usual.
+
 Paste-failure and skipped-capture notices expand to show recovery guidance while
 the palette's actions and settings stay available. Empty states distinguish
 first use, no matches, paused capture, and search errors, with reset or retry

@@ -75,6 +75,8 @@ export const ja: Messages = {
       actions: 'アクション',
       settings: '設定',
       preview: 'プレビュー',
+      keepOpen: 'パレットを固定',
+      keepOpenOn: '固定中（Esc で閉じる）',
     },
     filters: {
       menuLabel: '絞り込み',

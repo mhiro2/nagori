@@ -11,6 +11,7 @@
   } from '../lib/commands';
   import { messages } from '../lib/i18n/index.svelte';
   import {
+    formatBinding,
     isImeComposing,
     isPrimaryModifierHeld,
     resolveAction,
@@ -21,6 +22,7 @@
   import { offersPasteFormatChoice } from '../lib/representations';
   import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
   import { tooltip } from '../lib/tooltip';
+  import { forgetActionResult } from '../stores/actionResult.svelte';
   import {
     capabilitiesState,
     quickLookAvailable,
@@ -35,16 +37,30 @@
     refreshCombinedPreview,
     resetCombinedPreview,
   } from '../stores/combine.svelte';
-  import { entryContextMenuState, openEntryContextMenu } from '../stores/entryContextMenu.svelte';
+  import {
+    closeEntryContextMenu,
+    entryContextMenuState,
+    openEntryContextMenu,
+  } from '../stores/entryContextMenu.svelte';
   import { clearFormatNotice } from '../stores/formatNotice';
   import { currentPaletteBindings } from '../stores/paletteBindings.svelte';
   import {
+    keepOpenState,
+    returnedToKeptShowing,
+    releaseKeepOpen,
+    toggleKeepOpen,
+  } from '../stores/paletteKeepOpen.svelte';
+  import {
     currentShowing,
     dismissPaletteSession,
+    endPaletteSession,
     setFiltersRetained,
     takeReopenMode,
   } from '../stores/paletteSession.svelte';
-  import { pasteFormatPickerState } from '../stores/pasteFormatPicker.svelte';
+  import {
+    closePasteFormatPicker,
+    pasteFormatPickerState,
+  } from '../stores/pasteFormatPicker.svelte';
   import {
     clearBulkActionError,
     confirmClickedEntry,
@@ -597,6 +613,15 @@
 
   // Shared with the menus that own the keyboard while open (see the store).
   const paletteBindings = $derived(currentPaletteBindings());
+  // The keep-open toggle names its chord, as long as one is bound (a remap can
+  // take it away).
+  const keepOpenTooltip = $derived.by((): string => {
+    const label = keepOpenState.kept ? t.palette.hints.keepOpenOn : t.palette.hints.keepOpen;
+    const binding = paletteBindings.find((b) => b.action === 'toggle-keep-open');
+    return binding
+      ? `${label} (${formatBinding(binding, capabilitiesState.capabilities?.platform)})`
+      : label;
+  });
   let previewExpanded = $state(false);
   // The list is unmounted while the preview is expanded or empty, so there is
   // no option to point at then.
@@ -810,6 +835,9 @@
       case 'toggle-pin':
         void togglePinSelection();
         break;
+      case 'toggle-keep-open':
+        void toggleKeepOpen();
+        break;
       case 'delete':
         if (multiSelectState.selected.size > 0) void deleteMultiSelection();
         else void deleteSelection();
@@ -855,6 +883,9 @@
           // here, so an action still waiting on its search gives up.
           dismissPaletteSession();
           cancelPendingQuery();
+          // Closing lets go of a palette kept open; the next showing closes
+          // after its actions again.
+          releaseKeepOpen();
           void closePalette();
         }
         break;
@@ -976,6 +1007,34 @@
     if (landed !== false) settlePlacement(showing);
   };
 
+  // Focus coming back to a palette kept open is the user returning to the same
+  // showing — after pasting into another app, or clicking away and back — so
+  // the search, selection and scroll stay as they were. Only when the showing
+  // was closed meanwhile (the shortcut, the tray, the Settings window) does
+  // this focus open a new one; the old showing's leftovers go first, as the
+  // blur that would have cleared them was let through while it was kept.
+  const handleFocus = (): void => {
+    if (!keepOpenState.kept) {
+      handleShown();
+      return;
+    }
+    void returnToKeptShowing();
+  };
+  const returnToKeptShowing = async (): Promise<void> => {
+    if (await returnedToKeptShowing()) {
+      // The shortcut from another app focuses the window, not a control.
+      if (document.activeElement === document.body) searchBox?.focus();
+      return;
+    }
+    endPaletteSession();
+    cancelPendingQuery();
+    closePasteFormatPicker();
+    closeEntryContextMenu();
+    forgetActionResult();
+    handleHidden();
+    handleShown();
+  };
+
   const handleShown = (): void => {
     // The cursor starts back at the top, away from any range left from the
     // previous showing, so the next Shift+↑/↓ anchors afresh.
@@ -1024,11 +1083,14 @@
   // clears its work area, so a result from this session cannot reappear (or be
   // remembered late) after the user dismissed the palette.
   const handleHidden = (): void => {
+    // A palette kept open stays up while the user works elsewhere, action
+    // menu included.
+    if (keepOpenState.kept) return;
     actionsOpen = false;
     actionsReturnFocus = null;
   };
   onMount(() => {
-    window.addEventListener('focus', handleShown);
+    window.addEventListener('focus', handleFocus);
     window.addEventListener('blur', handleHidden);
     window.addEventListener('keydown', noteInteraction, true);
     window.addEventListener('mousedown', noteInteraction, true);
@@ -1036,7 +1098,7 @@
     window.addEventListener('mousemove', noteInteraction, true);
     window.addEventListener('wheel', noteInteraction, true);
     return () => {
-      window.removeEventListener('focus', handleShown);
+      window.removeEventListener('focus', handleFocus);
       window.removeEventListener('blur', handleHidden);
       window.removeEventListener('keydown', noteInteraction, true);
       window.removeEventListener('mousedown', noteInteraction, true);
@@ -1062,6 +1124,18 @@
     {activeDescendantId}
   >
     {#snippet trailing()}
+      <button
+        type="button"
+        class="header-tool keep-open"
+        class:active={keepOpenState.kept}
+        data-testid="palette-keep-open"
+        aria-label={t.palette.hints.keepOpen}
+        aria-pressed={keepOpenState.kept}
+        use:tooltip={keepOpenTooltip}
+        onclick={() => void toggleKeepOpen()}
+      >
+        <Icon name="keep-open" size={18} />
+      </button>
       <FilterMenu />
       <button
         type="button"
@@ -1243,6 +1317,10 @@
   .header-tool:hover {
     background: color-mix(in srgb, var(--fg) 8%, transparent);
     color: var(--fg);
+  }
+  .header-tool.keep-open.active {
+    background: color-mix(in srgb, var(--accent, #6c8dff) 18%, transparent);
+    color: var(--accent, #6c8dff);
   }
   .header-tool:focus-visible {
     outline: 2px solid var(--accent, #6c8dff);

@@ -32,6 +32,26 @@ describe('resolveAction', () => {
     expect(resolveAction(event({ key: 'p', ctrlKey: true }))).toBe('select-prev');
   });
 
+  it('keeps the palette open on the pin chord with Shift, under each platform modifier', () => {
+    expect(resolveAction(event({ key: 'P', metaKey: true, shiftKey: true }))).toBe(
+      'toggle-keep-open',
+    );
+    expect(resolveAction(event({ key: 'p', metaKey: true }))).toBe('toggle-pin');
+    expect(
+      resolveAction(
+        event({ key: 'P', ctrlKey: true, shiftKey: true }),
+        paletteBindingsFor('windows'),
+      ),
+    ).toBe('toggle-keep-open');
+    // A remap onto the chord takes it over.
+    expect(
+      resolveAction(
+        event({ key: 'P', metaKey: true, shiftKey: true }),
+        buildBindings({ pin: 'Cmd+Shift+P' }, 'macos'),
+      ),
+    ).toBe('toggle-pin');
+  });
+
   it('requires Ctrl for the n/p shortcuts', () => {
     expect(resolveAction(event({ key: 'n' }))).toBeUndefined();
     expect(resolveAction(event({ key: 'p' }))).toBeUndefined();

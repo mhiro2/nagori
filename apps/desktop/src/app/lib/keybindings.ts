@@ -18,6 +18,7 @@ export type PaletteAction =
   | 'copy'
   | 'open-actions'
   | 'toggle-pin'
+  | 'toggle-keep-open'
   | 'delete'
   | 'clear-query'
   | 'clear-history'
@@ -58,6 +59,10 @@ export const PALETTE_BINDINGS: readonly Binding[] = [
   { action: 'copy', key: 'Enter', meta: true },
   { action: 'open-actions', key: 'k', meta: true },
   { action: 'toggle-pin', key: 'p', meta: true },
+  // Keeping the palette open is the window-level sibling of pinning an entry,
+  // so it takes the pin chord with Shift (⌘⇧P / Ctrl+Shift+P). Not a global
+  // shortcut: it acts on the showing on screen, and pressing it again lets go.
+  { action: 'toggle-keep-open', key: 'p', meta: true, shift: true },
   { action: 'delete', key: 'Backspace', meta: true },
   // Clearing the whole history is the destructive escalation of the
   // single-row delete above, so it takes the same key with an extra modifier

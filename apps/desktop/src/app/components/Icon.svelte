@@ -15,6 +15,7 @@
     | 'file'
     | 'files'
     | 'pin'
+    | 'keep-open'
     | 'check'
     | 'copy'
     | 'expand'
@@ -95,6 +96,11 @@
   {:else if name === 'pin'}
     <path d="M9 4h6l-1 6 3 3H7l3-3z" />
     <path d="M12 13v7" />
+  {:else if name === 'keep-open'}
+    <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
+    <path d="M3.5 9h17" />
+    <circle cx="12" cy="13" r="1.8" />
+    <path d="M12 14.8V17" />
   {:else if name === 'check'}
     <path d="m5 12.5 4.5 4.5L19 7.5" />
   {:else if name === 'copy'}

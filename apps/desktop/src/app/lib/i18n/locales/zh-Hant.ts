@@ -69,6 +69,8 @@ export const zhHant: Messages = {
       actions: '動作',
       settings: '設定',
       preview: '預覽',
+      keepOpen: '固定面板',
+      keepOpenOn: '已固定（按 Esc 關閉）',
     },
     filters: {
       menuLabel: '篩選',

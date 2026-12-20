@@ -69,6 +69,8 @@ export const zhHans: Messages = {
       actions: '操作',
       settings: '设置',
       preview: '预览',
+      keepOpen: '固定面板',
+      keepOpenOn: '已固定（按 Esc 关闭）',
     },
     filters: {
       menuLabel: '筛选',
