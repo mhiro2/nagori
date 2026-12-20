@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildBindings,
+  type HotkeyOwner,
+  paletteHotkeyProblem,
   captureFromKeyboardEvent,
   defaultPaletteAccelerator,
   formatAccelerator,
@@ -339,15 +341,14 @@ describe('buildBindings', () => {
     expect(resolveAction(event({ key: 'Backspace', metaKey: true }), overlaid)).toBe('delete');
   });
 
-  it('drops both overrides when they collide on the same shortcut', () => {
-    // Two custom hotkeys aimed at the same combo would otherwise leave one
-    // action silently unreachable; dropping both restores defaults and
-    // makes the misconfiguration visible to the user.
-    const overlaid = buildBindings({ pin: 'Cmd+P', delete: 'Cmd+P' });
-    // Default Cmd+P (toggle-pin) and default Cmd+Backspace (delete) both
-    // come back because neither override survived the collision check.
-    expect(resolveAction(event({ key: 'p', metaKey: true }), overlaid)).toBe('toggle-pin');
-    expect(resolveAction(event({ key: 'Backspace', metaKey: true }), overlaid)).toBe('delete');
+  it('leaves both overrides unbound when they collide on the same shortcut', () => {
+    // Settings refuses such a pair, but a stored one (edited by hand) must not
+    // fire two actions on one key, nor silently pick one of them.
+    const overlaid = buildBindings({ pin: 'Alt+P', delete: 'Alt+P' }, 'macos');
+    expect(resolveAction(event({ key: 'p', altKey: true }), overlaid)).toBeUndefined();
+    // Each override still replaces its own default.
+    expect(resolveAction(event({ key: 'p', metaKey: true }), overlaid)).toBeUndefined();
+    expect(resolveAction(event({ key: 'Backspace', metaKey: true }), overlaid)).toBeUndefined();
   });
 
   it('expands CmdOrCtrl to Meta on macOS', () => {
@@ -375,6 +376,16 @@ describe('buildBindings', () => {
     expect(resolveAction(event({ key: 'i', ctrlKey: true }), overlaid)).toBeUndefined();
   });
 
+  it('reads the Win key the recorder stores on Windows / Linux', () => {
+    for (const [platform, accel] of [
+      ['windows', 'Win+I'],
+      ['linuxWayland', 'Super+I'],
+    ] as const) {
+      const overlaid = buildBindings({ pin: accel }, platform);
+      expect(resolveAction(event({ key: 'i', metaKey: true }), overlaid)).toBe('toggle-pin');
+    }
+  });
+
   it('defaults to macOS semantics when platform is undefined', () => {
     // Capability snapshot is hydrated asynchronously; before it lands we keep
     // the historical default (Meta) so the macOS-focused default bindings
@@ -398,6 +409,8 @@ describe('buildBindings', () => {
   });
 
   it('lets a remap onto Shift+ArrowDown replace the range extension', () => {
+    // A modified fixed key can be taken over by a stored value (it worked
+    // that way when it was saved); Settings now refuses new ones.
     const overlaid = buildBindings({ pin: 'Shift+ArrowDown' }, 'windows');
     expect(resolveAction(event({ key: 'ArrowDown', shiftKey: true }), overlaid)).toBe('toggle-pin');
     expect(resolveAction(event({ key: 'ArrowUp', shiftKey: true }), overlaid)).toBe(
@@ -691,4 +704,298 @@ describe('defaultPaletteAccelerator', () => {
     expect(defaultPaletteAccelerator('clear', 'macos')).toBeNull();
     expect(defaultPaletteAccelerator('clear', 'windows')).toBeNull();
   });
+});
+
+const PLATFORMS = ['macos', 'windows', 'linuxWayland'] as const;
+const isMac = (platform: (typeof PLATFORMS)[number]): boolean => platform === 'macos';
+// The primary modifier of each platform, as a KeyboardEvent init.
+const primary = (platform: (typeof PLATFORMS)[number]): KeyboardEventInit =>
+  isMac(platform) ? { metaKey: true } : { ctrlKey: true };
+const setting = (action: Parameters<typeof paletteHotkeyProblem>[1]): HotkeyOwner => ({
+  kind: 'setting',
+  action,
+});
+
+describe('palette shortcut settings', () => {
+  describe.each(PLATFORMS)('on %s', (platform) => {
+    const resolve = (init: KeyboardEventInit & { key: string }, overrides = {}) =>
+      resolveAction(event(init), buildBindings(overrides, platform));
+
+    it('binds the default keys', () => {
+      expect(resolve({ key: 'p', ...primary(platform) })).toBe('toggle-pin');
+      expect(resolve({ key: 'p', shiftKey: true, ...primary(platform) })).toBe('toggle-keep-open');
+      expect(resolve({ key: 'k', ...primary(platform) })).toBe('open-actions');
+      expect(resolve({ key: 'j', ...primary(platform) })).toBe('multi-toggle');
+      // The extra cursor keys only ship on macOS, where ⌃P and ⌘P differ.
+      expect(resolve({ key: 'n', ctrlKey: true })).toBe(
+        isMac(platform) ? 'select-next' : undefined,
+      );
+      expect(resolve({ key: 'p', ctrlKey: true })).toBe(
+        isMac(platform) ? 'select-prev' : 'toggle-pin',
+      );
+      expect(defaultPaletteAccelerator('select-next', platform)).toBe(
+        isMac(platform) ? '⌃N' : null,
+      );
+      expect(defaultPaletteAccelerator('keep-open', platform)).toBe(
+        isMac(platform) ? '⇧⌘P' : 'Ctrl+Shift+P',
+      );
+      expect(defaultPaletteAccelerator('multi-select', platform)).toBe(
+        isMac(platform) ? '⌘J' : 'Ctrl+J',
+      );
+    });
+
+    it('changes, switches off and restores the extra cursor keys without touching the arrows', () => {
+      const changed = { 'select-next': 'Alt+J', 'select-previous': 'Alt+K' };
+      expect(resolve({ key: 'j', altKey: true }, changed)).toBe('select-next');
+      expect(resolve({ key: 'k', altKey: true }, changed)).toBe('select-prev');
+      expect(resolve({ key: 'n', ctrlKey: true }, changed)).toBeUndefined();
+      const off = { 'select-next': '', 'select-previous': '' };
+      expect(resolve({ key: 'n', ctrlKey: true }, off)).toBeUndefined();
+      // Back to the default: the entry is simply absent.
+      expect(resolve({ key: 'n', ctrlKey: true }, {})).toBe(
+        isMac(platform) ? 'select-next' : undefined,
+      );
+      for (const overrides of [changed, off, {}]) {
+        expect(resolve({ key: 'ArrowDown' }, overrides)).toBe('select-next');
+        expect(resolve({ key: 'ArrowUp' }, overrides)).toBe('select-prev');
+      }
+    });
+
+    it('never lets a stored value take the arrows, Enter or Escape', () => {
+      const overrides = { pin: 'ArrowDown', delete: 'Enter', 'keep-open': 'Escape' };
+      expect(resolve({ key: 'ArrowDown' }, overrides)).toBe('select-next');
+      expect(resolve({ key: 'Enter' }, overrides)).toBe('confirm');
+      expect(resolve({ key: 'Escape' }, overrides)).toBe('close');
+      expect(paletteHotkeyProblem(overrides, 'pin', platform)).toEqual({
+        kind: 'conflict',
+        binding: expect.objectContaining({ key: 'ArrowDown' }),
+        owner: { kind: 'fixed', action: 'select-next' },
+      });
+    });
+
+    it('names the default a new key collides with', () => {
+      expect(paletteHotkeyProblem({ delete: 'CmdOrCtrl+K' }, 'delete', platform)).toMatchObject({
+        kind: 'conflict',
+        owner: setting('open-actions'),
+      });
+      expect(paletteHotkeyProblem({ pin: 'CmdOrCtrl+,' }, 'pin', platform)).toMatchObject({
+        kind: 'conflict',
+        owner: { kind: 'fixed', action: 'open-settings' },
+      });
+    });
+
+    it('names another custom key a new key collides with', () => {
+      const overrides = { delete: 'Alt+D', pin: 'Alt+D' };
+      expect(paletteHotkeyProblem(overrides, 'pin', platform)).toMatchObject({
+        kind: 'conflict',
+        owner: setting('delete'),
+      });
+    });
+
+    it('refuses a key that types into the search field', () => {
+      for (const accel of ['A', 'Shift+A', 'Space']) {
+        expect(paletteHotkeyProblem({ pin: accel }, 'pin', platform)).toMatchObject({
+          kind: 'typing',
+        });
+      }
+      expect(paletteHotkeyProblem({ pin: 'Delete' }, 'pin', platform)).toBeNull();
+    });
+
+    it('checks a return to the default against the other keys', () => {
+      // Pin moved away and its old chord reused; restoring pin would collide.
+      const overrides = { 'keep-open': 'CmdOrCtrl+P' };
+      expect(paletteHotkeyProblem(overrides, 'pin', platform)).toMatchObject({
+        owner: setting('keep-open'),
+      });
+    });
+
+    it('accepts Ctrl+J / Ctrl+K for the cursor once their actions moved', () => {
+      const wanted = { 'select-next': 'Ctrl+J', 'select-previous': 'Ctrl+K' };
+      if (!isMac(platform)) {
+        expect(paletteHotkeyProblem(wanted, 'select-next', platform)).toMatchObject({
+          owner: setting('multi-select'),
+        });
+        expect(paletteHotkeyProblem(wanted, 'select-previous', platform)).toMatchObject({
+          owner: setting('open-actions'),
+        });
+      }
+      const moved = { ...wanted, 'multi-select': 'CmdOrCtrl+M', 'open-actions': 'CmdOrCtrl+L' };
+      expect(paletteHotkeyProblem(moved, 'select-next', platform)).toBeNull();
+      expect(paletteHotkeyProblem(moved, 'select-previous', platform)).toBeNull();
+      const bindings = buildBindings(moved, platform);
+      expect(resolveAction(event({ key: 'j', ctrlKey: true }), bindings)).toBe('select-next');
+      expect(resolveAction(event({ key: 'k', ctrlKey: true }), bindings)).toBe('select-prev');
+      expect(menuStepChord(event({ key: 'j', ctrlKey: true }), bindings)).toBe('next');
+      expect(menuStepChord(event({ key: 'k', ctrlKey: true }), bindings)).toBe('prev');
+    });
+
+    it('swaps two keys by switching one off first', () => {
+      // keep-open ⇄ multi-select, one change at a time.
+      let overrides: Record<string, string> = { 'keep-open': '' };
+      expect(paletteHotkeyProblem(overrides, 'keep-open', platform)).toBeNull();
+      overrides = { ...overrides, 'multi-select': 'CmdOrCtrl+Shift+P' };
+      expect(paletteHotkeyProblem(overrides, 'multi-select', platform)).toBeNull();
+      overrides = { ...overrides, 'keep-open': 'CmdOrCtrl+J' };
+      expect(paletteHotkeyProblem(overrides, 'keep-open', platform)).toBeNull();
+      const bindings = buildBindings(overrides, platform);
+      expect(resolveAction(event({ key: 'j', ...primary(platform) }), bindings)).toBe(
+        'toggle-keep-open',
+      );
+      expect(
+        resolveAction(event({ key: 'p', shiftKey: true, ...primary(platform) }), bindings),
+      ).toBe('multi-toggle');
+    });
+
+    it('keeps a value saved before a newer default took its key', () => {
+      // An earlier version let pin take ⌘⇧P / Ctrl+Shift+P, which is now the
+      // keep-open default. The user's choice keeps working; keep-open loses
+      // its key, and both settings report the collision.
+      const legacy = { pin: 'CmdOrCtrl+Shift+P' };
+      const bindings = buildBindings(legacy, platform);
+      expect(
+        resolveAction(event({ key: 'p', shiftKey: true, ...primary(platform) }), bindings),
+      ).toBe('toggle-pin');
+      expect(bindings.some((b) => b.action === 'toggle-keep-open')).toBe(false);
+      expect(paletteHotkeyProblem(legacy, 'pin', platform)).toMatchObject({
+        owner: setting('keep-open'),
+      });
+      expect(paletteHotkeyProblem(legacy, 'keep-open', platform)).toMatchObject({
+        owner: setting('pin'),
+      });
+    });
+  });
+
+  it('tells Ctrl+P apart from Cmd+P on macOS only', () => {
+    // "Previous item" on Ctrl+P: free on macOS (⌘P pins), the pin chord elsewhere.
+    expect(
+      paletteHotkeyProblem({ 'select-previous': 'Ctrl+P' }, 'select-previous', 'macos'),
+    ).toBeNull();
+    for (const platform of ['windows', 'linuxWayland'] as const) {
+      for (const accel of ['Ctrl+P', 'CmdOrCtrl+P']) {
+        expect(
+          paletteHotkeyProblem({ 'select-previous': accel }, 'select-previous', platform),
+        ).toMatchObject({ kind: 'conflict', owner: setting('pin') });
+      }
+      // Once pin moves to Ctrl+Alt+P, Ctrl+P can step back.
+      const moved = { pin: 'CmdOrCtrl+Alt+P', 'select-previous': 'CmdOrCtrl+P' };
+      expect(paletteHotkeyProblem(moved, 'select-previous', platform)).toBeNull();
+      const bindings = buildBindings(moved, platform);
+      expect(resolveAction(event({ key: 'p', ctrlKey: true }), bindings)).toBe('select-prev');
+      expect(resolveAction(event({ key: 'p', ctrlKey: true, altKey: true }), bindings)).toBe(
+        'toggle-pin',
+      );
+    }
+    // On macOS ⌘P stays the pin key whatever the cursor keys are.
+    expect(
+      paletteHotkeyProblem({ 'select-previous': 'CmdOrCtrl+P' }, 'select-previous', 'macos'),
+    ).toMatchObject({ owner: setting('pin') });
+  });
+
+  it('switching a key off never collides', () => {
+    for (const platform of PLATFORMS) {
+      expect(paletteHotkeyProblem({ pin: '' }, 'pin', platform)).toBeNull();
+    }
+  });
+
+  it('gives every fixed default a distinct chord from every other default', () => {
+    for (const platform of PLATFORMS) {
+      const bindings = paletteBindingsFor(platform);
+      for (const [i, a] of bindings.entries()) {
+        for (const b of bindings.slice(i + 1)) {
+          const same =
+            a.key.toLowerCase() === b.key.toLowerCase() &&
+            !!a.meta === !!b.meta &&
+            !!a.ctrl === !!b.ctrl &&
+            !!a.shift === !!b.shift &&
+            !!a.alt === !!b.alt;
+          expect(same, `${platform}: ${a.action} / ${b.action}`).toBe(false);
+        }
+      }
+    }
+  });
+});
+
+describe('palette shortcut edge cases', () => {
+  it('steps a menu with a modified arrow assigned to the cursor', () => {
+    const bindings = buildBindings({ 'select-previous': 'Ctrl+ArrowDown' }, 'macos');
+    expect(menuStepChord(event({ key: 'ArrowDown', ctrlKey: true }), bindings)).toBe('prev');
+    expect(menuStepChord(event({ key: 'ArrowDown' }), bindings)).toBeUndefined();
+  });
+
+  it('matches a recorded Space chord against the space bar', () => {
+    const bindings = buildBindings({ pin: 'Alt+Space' }, 'macos');
+    expect(resolveAction(event({ key: ' ', altKey: true }), bindings)).toBe('toggle-pin');
+  });
+
+  it('leaves a stored key that types into the search field unbound', () => {
+    // An earlier version could store `delete: "D"`; typing d must not delete.
+    const bindings = buildBindings({ delete: 'D' }, 'windows');
+    expect(resolveAction(event({ key: 'd' }), bindings)).toBeUndefined();
+    expect(paletteHotkeyProblem({ delete: 'D' }, 'delete', 'windows')).toMatchObject({
+      kind: 'typing',
+    });
+  });
+
+  it('keeps recording past a bare Tab for a palette binding', () => {
+    expect(
+      captureFromKeyboardEvent(
+        captureEvent({ key: 'Tab', code: 'Tab' }),
+        'palette-binding',
+        'macos',
+      ),
+    ).toBeNull();
+    expect(
+      captureFromKeyboardEvent(
+        captureEvent({ key: 'Tab', code: 'Tab', altKey: true }),
+        'palette-binding',
+        'macos',
+      ),
+    ).toBe('Alt+Tab');
+  });
+});
+
+describe('the plus key', () => {
+  it('records `+` as Plus, which parses, matches and saves', () => {
+    const accel = captureFromKeyboardEvent(
+      captureEvent({ key: '+', code: 'Equal', ctrlKey: true, shiftKey: true }),
+      'palette-binding',
+      'macos',
+    );
+    expect(accel).toBe('Ctrl+Shift+Plus');
+    const bindings = buildBindings({ 'select-next': accel ?? '' }, 'macos');
+    expect(resolveAction(event({ key: '+', ctrlKey: true, shiftKey: true }), bindings)).toBe(
+      'select-next',
+    );
+  });
+
+  it('shows Plus where `+` joins the parts of the label', () => {
+    expect(formatAccelerator('Ctrl+Shift+Plus', 'macos')).toBe('⌃⇧+');
+    expect(formatAccelerator('CmdOrCtrl+Shift+Plus', 'windows')).toBe('Ctrl+Shift+Plus');
+  });
+
+  it('refuses a bare + as a key that types into the search field', () => {
+    expect(paletteHotkeyProblem({ pin: 'Shift+Plus' }, 'pin', 'macos')).toMatchObject({
+      kind: 'typing',
+    });
+  });
+});
+
+describe('global shortcuts', () => {
+  const globals = [
+    { action: 'open-palette', accelerator: 'CmdOrCtrl+Shift+V' },
+    { action: 'repaste-last', accelerator: 'CmdOrCtrl+Alt+V' },
+  ] as const;
+
+  it.each(['macos', 'windows', 'linuxWayland'] as const)(
+    'names the global shortcut a palette key would collide with on %s',
+    (platform) => {
+      expect(
+        paletteHotkeyProblem({ pin: 'CmdOrCtrl+Shift+V' }, 'pin', platform, globals),
+      ).toMatchObject({ kind: 'conflict', owner: { kind: 'global', action: 'open-palette' } });
+      expect(
+        paletteHotkeyProblem({ pin: 'CmdOrCtrl+Alt+V' }, 'pin', platform, globals),
+      ).toMatchObject({ owner: { kind: 'global', action: 'repaste-last' } });
+      expect(paletteHotkeyProblem({ pin: 'CmdOrCtrl+Alt+P' }, 'pin', platform, globals)).toBeNull();
+    },
+  );
 });

@@ -6,24 +6,25 @@
   } from '../lib/keybindings';
   import type { Platform } from '../lib/types';
 
-  // `simple`           — a single always-set field (the main global hotkey).
-  //                      Shows the stored value or the placeholder, with a ×
-  //                      to clear it. No default/override distinction.
-  // `palette`          — an in-palette action that ships with a built-in
-  //                      default. Empty = the default key (in the normal text
-  //                      colour, since it works, with a muted "Default"
-  //                      marker); an override shows the custom key
-  //                      with a ↺ "restore default" control.
-  // `palette-optional` — an in-palette action with NO default (today only
-  //                      `clear`). Empty = "Not set"; an override shows the
-  //                      custom key with a × "remove shortcut" control.
-  // `secondary`        — an optional global shortcut with no default. Empty =
-  //                      "Not set"; an override shows the
-  //                      custom key with a × "disable" control.
-  type HotkeyVariant = 'simple' | 'palette' | 'palette-optional' | 'secondary';
+  // `simple`    — a single always-set field (the main global hotkey). Shows
+  //               the stored value or the placeholder, with a × to clear it.
+  //               No default/override distinction.
+  // `palette`   — an in-palette action. `value` is `undefined` while the
+  //               action keeps its built-in default (`defaultDisplay`), `''`
+  //               once the user switched that default off, and the
+  //               accelerator otherwise. With a default: the default key (in
+  //               the normal text colour, since it works, with a muted
+  //               "Default" marker) and a × that switches it off; once
+  //               changed or switched off, a "Reset" chip brings the default
+  //               back. Without a default (`defaultDisplay` null): "Not set",
+  //               or the custom key with a × that removes it.
+  // `secondary` — an optional global shortcut with no default. Empty = "Not
+  //               set"; an override shows the custom key with a × "disable"
+  //               control.
+  type HotkeyVariant = 'simple' | 'palette' | 'secondary';
 
   type Props = {
-    value: string;
+    value: string | undefined;
     platform: Platform | undefined;
     target: CaptureTarget;
     variant?: HotkeyVariant;
@@ -42,16 +43,26 @@
     // Group-variant state strings — see the variant doc above.
     defaultMarker?: string;
     notSet?: string;
+    // Shown in place of the key once a palette default is switched off.
+    offText?: string;
     // Visible text on the restore control (e.g. "Reset" / 「リセット」). An action
     // word — deliberately NOT `defaultMarker`, so the in-field "Default" status
     // and the restore *action* never read as the same thing.
     restoreText?: string;
     // Trailing-control accessible names, pre-composed with the action.
-    // `restoreLabel` drives the restore chip (palette); `removeLabel` drives the
-    // × control (palette-optional → "remove", secondary → "disable").
+    // `restoreLabel` drives the restore chip, `disableLabel` the × that
+    // switches a palette default off, `removeLabel` the × that drops a
+    // binding with no default (palette) or a secondary shortcut.
     restoreLabel?: string;
+    disableLabel?: string;
     removeLabel?: string;
-    onChange: (next: string) => void;
+    // The field's value is refused or collides; the message is rendered by
+    // the row (see `describedBy`).
+    invalid?: boolean;
+    describedBy?: string | undefined;
+    // A recorded accelerator; `''` to clear (simple) or switch a palette
+    // default off; `undefined` to return to the default / drop the binding.
+    onChange: (next: string | undefined) => void;
     // Optional id for label association — the surrounding row labels the
     // input via `aria-label`, but an explicit `id` still helps AT pair a
     // visible label with the composite control.
@@ -71,9 +82,13 @@
     clearLabel,
     defaultMarker,
     notSet,
+    offText,
     restoreText,
     restoreLabel,
+    disableLabel,
     removeLabel,
+    invalid = false,
+    describedBy,
     onChange,
     id,
   }: Props = $props();
@@ -83,49 +98,53 @@
 
   const hasOverride = $derived(!!value);
   const overrideFormatted = $derived(value ? formatAccelerator(value, platform) : '');
+  const hasDefault = $derived(variant === 'palette' && !!defaultDisplay);
+  const usingDefault = $derived(hasDefault && value === undefined);
+  const switchedOff = $derived(hasDefault && value !== undefined && !hasOverride);
 
   // Showing a real key glyph (vs. a placeholder / "Not set" hint): either the
-  // user's override, or — for the `palette` variant only — the built-in
-  // default, which is a working binding and so reads like one.
-  const showingKey = $derived(hasOverride || (variant === 'palette' && !!defaultDisplay));
+  // user's override, or the palette default still in use, which is a working
+  // binding and so reads like one.
+  const showingKey = $derived(hasOverride || usingDefault);
   const keyText = $derived(hasOverride ? overrideFormatted : (defaultDisplay ?? ''));
-  const placeholderText = $derived(variant === 'simple' ? (placeholder ?? '') : (notSet ?? ''));
+  const placeholderText = $derived(
+    variant === 'simple' ? (placeholder ?? '') : switchedOff ? (offText ?? '') : (notSet ?? ''),
+  );
 
   // Muted state marker rendered alongside the value (text, never colour-only):
   // "Default" for an un-customized palette action. That is what tells the
   // default apart from a custom binding; the key itself keeps the normal
-  // colour. Empty once the user supplies an override.
-  const stateMarker = $derived.by(() => {
-    if (hasOverride) return '';
-    if (variant === 'palette' && defaultDisplay) return defaultMarker ?? '';
-    return '';
-  });
+  // colour.
+  const stateMarker = $derived(usingDefault ? (defaultMarker ?? '') : '');
 
-  // Trailing control kind. `clear`/`remove` both render × but carry different
-  // accessible names; `restore` renders ↺. All three call `onChange('')` —
-  // they only differ in what that means to the user, so the label/icon split
-  // is what communicates intent (a11y: not colour-dependent).
-  type Trailing = 'clear' | 'restore' | 'remove' | null;
-  const trailing = $derived.by<Trailing>(() => {
-    if (recording) return null;
-    if (variant === 'simple') return hasOverride ? 'clear' : null;
-    if (!hasOverride) return null;
-    return variant === 'palette' ? 'restore' : 'remove';
+  // Trailing controls. `restore` renders the "Reset" chip; the others render
+  // × with different accessible names, so the label/icon split is what
+  // communicates intent (a11y: not colour-dependent). A changed palette key
+  // with a default gets both, so it can be switched off without first going
+  // back to a default another action may hold by now.
+  type Trailing = 'clear' | 'restore' | 'disable' | 'remove';
+  const trailing = $derived.by<readonly Trailing[]>(() => {
+    if (recording) return [];
+    if (variant === 'simple') return hasOverride ? ['clear'] : [];
+    if (hasDefault) {
+      if (usingDefault) return ['disable'];
+      return hasOverride ? ['restore', 'disable'] : ['restore'];
+    }
+    return hasOverride ? ['remove'] : [];
   });
-  const trailingLabel = $derived(
-    trailing === 'restore'
+  const trailingLabel = (kind: Trailing): string =>
+    kind === 'restore'
       ? (restoreLabel ?? '')
-      : trailing === 'remove'
-        ? (removeLabel ?? '')
-        : clearLabel,
-  );
+      : kind === 'disable'
+        ? (disableLabel ?? '')
+        : kind === 'remove'
+          ? (removeLabel ?? '')
+          : clearLabel;
   // The restore control is a short text chip — an action word ("Reset" /
   // 「リセット」), deliberately distinct from the in-field "Default" status
   // marker so the two never read as the same thing, and clearer than a ↺ glyph
-  // (which reads as "refresh/reload"). Remove/disable stays a plain × icon.
+  // (which reads as "refresh/reload"). The others stay a plain × icon.
   // (aria-label/title still carry the full action-scoped meaning for AT.)
-  const trailingIsText = $derived(trailing === 'restore');
-  const trailingContent = $derived(trailing === 'restore' ? (restoreText ?? '') : '×');
 
   // Accessible name for the recording button. While recording, announce the
   // prompt (+ the cancel affordance). Otherwise fold the current value/state
@@ -199,15 +218,15 @@
     if (recording) stopRecording();
   };
 
-  const handleClear = (event: MouseEvent): void => {
+  const handleTrailing = (event: MouseEvent, kind: Trailing): void => {
     // Stop the click from bubbling to the parent button (which would
     // arm recording mode immediately after we cleared the value).
     event.stopPropagation();
     event.preventDefault();
-    onChange('');
-    // Clearing the override removes this very (trailing) button from the DOM,
-    // which would otherwise drop keyboard focus to <body>. Hand focus back to
-    // the row's main recording button so keyboard/AT users stay oriented.
+    onChange(kind === 'clear' || kind === 'disable' ? '' : undefined);
+    // The change can remove this very (trailing) button from the DOM, which
+    // would otherwise drop keyboard focus to <body>. Hand focus back to the
+    // row's main recording button so keyboard/AT users stay oriented.
     buttonEl?.focus();
   };
 </script>
@@ -220,7 +239,9 @@
     class="display"
     class:recording
     class:empty={!showingKey}
+    class:invalid
     aria-label={buttonAriaLabel}
+    aria-describedby={describedBy}
     onclick={startRecording}
     onkeydown={handleKeyDown}
     onblur={handleBlur}
@@ -242,18 +263,18 @@
       {/if}
     {/if}
   </button>
-  {#if trailing}
+  {#each trailing as kind (kind)}
     <button
       type="button"
       class="clear"
-      class:text-chip={trailingIsText}
-      aria-label={trailingLabel}
-      title={trailingLabel}
-      onclick={handleClear}
+      class:text-chip={kind === 'restore'}
+      aria-label={trailingLabel(kind)}
+      title={trailingLabel(kind)}
+      onclick={(event) => handleTrailing(event, kind)}
     >
-      {trailingContent}
+      {kind === 'restore' ? (restoreText ?? '') : '×'}
     </button>
-  {/if}
+  {/each}
 </div>
 
 <style>
@@ -284,6 +305,9 @@
   .display:focus-visible {
     outline: 2px solid var(--accent, #6aa6ff);
     outline-offset: 1px;
+  }
+  .display.invalid {
+    border-color: var(--danger);
   }
   .display.recording {
     border-color: var(--accent, #6aa6ff);

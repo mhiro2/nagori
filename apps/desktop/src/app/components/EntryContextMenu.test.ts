@@ -129,6 +129,20 @@ describe('EntryContextMenu (single target)', () => {
     }
   });
 
+  it('steps with the cursor keys set in Settings', async () => {
+    settingsState.settings = {
+      paletteHotkeys: { 'select-next': 'Alt+J', 'select-previous': 'Alt+K' },
+    } as unknown as NonNullable<typeof settingsState.settings>;
+    const user = userEvent.setup();
+    const { getByTestId } = render(EntryContextMenu, { props: { onOpenActions: vi.fn() } });
+    await user.keyboard('{Control>}n{/Control}');
+    expect(document.activeElement).toBe(getByTestId('context-menu-paste'));
+    await user.keyboard('{Alt>}j{/Alt}');
+    expect(document.activeElement).not.toBe(getByTestId('context-menu-paste'));
+    await user.keyboard('{Alt>}k{/Alt}');
+    expect(document.activeElement).toBe(getByTestId('context-menu-paste'));
+  });
+
   it.each([true, false])('copy retains its action with auto-paste=%s', async (autoPasteEnabled) => {
     const user = userEvent.setup();
     settingsState.settings = { autoPasteEnabled } as NonNullable<typeof settingsState.settings>;

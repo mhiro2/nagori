@@ -95,13 +95,21 @@
   const PANEL_ID = 'settings-page';
   const PAGE_TITLE_ID = 'settings-page-title';
   const tabId = (tab: Tab): string => `settings-tab-${tab}`;
+  // Related actions sit together: moving the cursor, acting on the item,
+  // then the palette itself. Pinning an item and keeping the palette open are
+  // kept apart on purpose — they share a key but not a meaning.
   const PALETTE_HOTKEY_ACTIONS: readonly PaletteHotkeyAction[] = [
-    'pin',
-    'delete',
+    'select-next',
+    'select-previous',
     'paste-as-plain',
     'copy-without-paste',
-    'clear',
+    'pin',
+    'multi-select',
+    'delete',
+    'open-actions',
     'open-preview',
+    'clear',
+    'keep-open',
   ];
   const SECONDARY_HOTKEY_ACTIONS: readonly SecondaryHotkeyAction[] = ['repaste-last'];
 
@@ -136,43 +144,44 @@
   };
 
   // Hotkey override editors store the trimmed accelerator string back onto
-  // the settings map; an empty value drops the override so the palette
-  // falls back to the default binding declared in `keybindings.ts`. State
-  // updates fire on every keystroke; the backend round-trip waits for
-  // `onblur` so partial accelerator strings ("Cmd+Sh…") don't churn the
-  // OS-level shortcut registration.
+  // the settings map; `undefined` drops the entry so the action falls back to
+  // its default declared in `keybindings.ts` (or stays unset). A palette
+  // binding keeps an empty string: the user switched its default off.
   const setOverride = <Action extends string, Field extends 'paletteHotkeys' | 'secondaryHotkeys'>(
     field: Field,
     action: Action,
-    raw: string,
+    raw: string | undefined,
   ): void => {
     if (!settings) return;
-    const value = raw.trim();
     const next: Partial<Record<Action, string>> = {
       ...(settings[field] as Partial<Record<Action, string>>),
     };
-    if (value.length === 0) delete next[action];
-    else next[action] = value;
+    if (raw === undefined) delete next[action];
+    else next[action] = raw.trim();
     (settings[field] as Partial<Record<Action, string>>) = next;
   };
 
-  const onGlobalHotkeyChange = (next: string): void => {
+  const onGlobalHotkeyChange = (next: string | undefined): void => {
     if (!settings) return;
-    settings.globalHotkey = next;
-    lastBlurredGlobalHotkey = next;
+    settings.globalHotkey = next ?? '';
+    lastBlurredGlobalHotkey = settings.globalHotkey;
     scheduleSave(0);
   };
 
-  const onPaletteHotkeyChange = (action: PaletteHotkeyAction, next: string): void => {
+  // ShortcutsPage refuses a value that collides before calling this.
+  const onPaletteHotkeyChange = (action: PaletteHotkeyAction, next: string | undefined): void => {
     if (!settings) return;
     setOverride('paletteHotkeys', action, next);
     lastBlurredPaletteHotkeys = { ...settings.paletteHotkeys };
     scheduleSave(0);
   };
 
-  const onSecondaryHotkeyChange = (action: SecondaryHotkeyAction, next: string): void => {
+  const onSecondaryHotkeyChange = (
+    action: SecondaryHotkeyAction,
+    next: string | undefined,
+  ): void => {
     if (!settings) return;
-    setOverride('secondaryHotkeys', action, next);
+    setOverride('secondaryHotkeys', action, next?.trim() ? next : undefined);
     lastBlurredSecondaryHotkeys = { ...settings.secondaryHotkeys };
     scheduleSave(0);
   };

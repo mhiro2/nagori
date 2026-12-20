@@ -24,7 +24,7 @@
     children?: Snippet<[SettingsRowIds]>;
     // Content under the label and control spanning the full row width: an
     // inline error, the reason a control is disabled, or a follow-up action.
-    below?: Snippet;
+    below?: Snippet | undefined;
   };
 
   const {

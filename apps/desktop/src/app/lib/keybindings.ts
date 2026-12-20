@@ -6,7 +6,7 @@
 // (`palette.hints.*` and `keybindings.*`) and are looked up by the consumer.
 
 import { isTauri } from './tauri';
-import type { PaletteHotkeyAction, Platform } from './types';
+import type { PaletteHotkeyAction, Platform, SecondaryHotkeyAction } from './types';
 
 export type PaletteAction =
   | 'select-next'
@@ -40,30 +40,50 @@ export type Binding = {
   alt?: boolean;
 };
 
+// A default binding, optionally tied to the setting that can replace it.
+//
+// `slot` names the `paletteHotkeys` entry (Settings → Shortcuts → In the
+// palette) that replaces or switches off this one binding. Bindings without a
+// slot are fixed: the arrows, Enter and Escape always do what they say, so a
+// setting can add a chord for moving the cursor (Ctrl+N / Ctrl+P) without ever
+// taking the arrows away. `macOnly` bindings only exist on macOS.
+export type DefaultBinding = Binding & {
+  slot?: PaletteHotkeyAction;
+  macOnly?: boolean;
+};
+
 // Defaults are written with `meta: true` standing in for the *primary OS
 // modifier* — Cmd on macOS, Ctrl on Windows/Linux. `paletteBindingsFor`
 // rewrites those to `ctrl: true` on non-mac hosts so the same logical
 // binding fires under the modifier that platform's users actually press.
-// The literal `ctrl: true` entries (Ctrl+N / Ctrl+P) stay verbatim on
-// every platform — those come from the Emacs convention and are
-// independent of the primary-modifier swap.
-export const PALETTE_BINDINGS: readonly Binding[] = [
+// The literal `ctrl: true` entries (Ctrl+N / Ctrl+P) stay verbatim: they come
+// from the Emacs convention and are independent of the primary-modifier swap.
+export const PALETTE_BINDINGS: readonly DefaultBinding[] = [
   { action: 'select-next', key: 'ArrowDown' },
   { action: 'select-prev', key: 'ArrowUp' },
-  { action: 'select-next', key: 'n', ctrl: true },
-  { action: 'select-prev', key: 'p', ctrl: true },
+  // On Windows/Linux the primary-modifier swap makes Ctrl+P the pin chord, so
+  // these extra cursor keys ship on macOS only. Users elsewhere can bind them
+  // once Ctrl+P (or Ctrl+N) is free.
+  { action: 'select-next', key: 'n', ctrl: true, slot: 'select-next', macOnly: true },
+  { action: 'select-prev', key: 'p', ctrl: true, slot: 'select-previous', macOnly: true },
   { action: 'select-first', key: 'Home' },
   { action: 'select-last', key: 'End' },
   { action: 'confirm', key: 'Enter' },
-  { action: 'confirm-alternate-format', key: 'Enter', meta: true, shift: true },
-  { action: 'copy', key: 'Enter', meta: true },
-  { action: 'open-actions', key: 'k', meta: true },
-  { action: 'toggle-pin', key: 'p', meta: true },
+  {
+    action: 'confirm-alternate-format',
+    key: 'Enter',
+    meta: true,
+    shift: true,
+    slot: 'paste-as-plain',
+  },
+  { action: 'copy', key: 'Enter', meta: true, slot: 'copy-without-paste' },
+  { action: 'open-actions', key: 'k', meta: true, slot: 'open-actions' },
+  { action: 'toggle-pin', key: 'p', meta: true, slot: 'pin' },
   // Keeping the palette open is the window-level sibling of pinning an entry,
   // so it takes the pin chord with Shift (⌘⇧P / Ctrl+Shift+P). Not a global
   // shortcut: it acts on the showing on screen, and pressing it again lets go.
-  { action: 'toggle-keep-open', key: 'p', meta: true, shift: true },
-  { action: 'delete', key: 'Backspace', meta: true },
+  { action: 'toggle-keep-open', key: 'p', meta: true, shift: true, slot: 'keep-open' },
+  { action: 'delete', key: 'Backspace', meta: true, slot: 'delete' },
   // Clearing the whole history is the destructive escalation of the
   // single-row delete above, so it takes the same key with an extra modifier
   // (⌘⌥⌫ / Ctrl+Alt+Backspace). It is deliberately *not* a global shortcut:
@@ -76,7 +96,7 @@ export const PALETTE_BINDINGS: readonly Binding[] = [
   // toggle for multi-select without stealing typing in the search box.
   // (Plain Space would conflict with typing a literal space; Cmd+A
   // would break the input's native select-all-text behaviour.)
-  { action: 'multi-toggle', key: 'j', meta: true },
+  { action: 'multi-toggle', key: 'j', meta: true, slot: 'multi-select' },
   { action: 'multi-select-all', key: 'a', meta: true, shift: true },
   // Shift+↑/↓ grows or shrinks a contiguous multi-selection from the cursor,
   // the list-view convention. Inside a search box holding text the same chord
@@ -89,30 +109,22 @@ export const PALETTE_BINDINGS: readonly Binding[] = [
   // Cmd+J rather than Space.
   { action: 'preview-quick-look', key: 'y', meta: true },
   // Toggle the full-width expanded preview (where image keyboard zoom lives).
-  // `e` for "expand"; Cmd+E / Ctrl+E has no OS-reserved palette meaning. Like
-  // the other overridable actions it can be remapped via `paletteHotkeys`.
-  { action: 'open-preview', key: 'e', meta: true },
+  // `e` for "expand"; Cmd+E / Ctrl+E has no OS-reserved palette meaning.
+  { action: 'open-preview', key: 'e', meta: true, slot: 'open-preview' },
   { action: 'close', key: 'Escape' },
 ];
 
-// Resolve the default binding set for a given platform. The static
-// `PALETTE_BINDINGS` list above expresses every primary-modifier binding
-// as `meta: true` (mac-shaped); this swaps to `ctrl: true` on
-// Windows/Linux so the literal modifier the user presses actually
-// matches. The Emacs-style `Ctrl+N` / `Ctrl+P` navigation bindings are
-// dropped on non-mac hosts because the Cmd→Ctrl swap collides them with
-// `toggle-pin` (Cmd+P) and `select-next`/`select-prev` — Arrow keys
-// continue to cover that affordance on every platform.
-export const paletteBindingsFor = (platform: Platform | undefined): readonly Binding[] => {
+// Resolve the default binding set for a given platform: drop the macOS-only
+// bindings elsewhere, and swap the mac-shaped `meta: true` for `ctrl: true` on
+// Windows/Linux so the literal modifier the user presses actually matches.
+export const paletteBindingsFor = (platform: Platform | undefined): readonly DefaultBinding[] => {
   if (macOsLikePlatform(platform)) return PALETTE_BINDINGS;
-  const out: Binding[] = [];
+  const out: DefaultBinding[] = [];
   for (const b of PALETTE_BINDINGS) {
-    if (b.ctrl === true && b.meta !== true && (b.key === 'n' || b.key === 'p')) continue;
+    if (b.macOnly) continue;
     if (b.meta) {
-      const swapped: Binding = { action: b.action, key: b.key, ctrl: true };
-      if (b.shift !== undefined) swapped.shift = b.shift;
-      if (b.alt !== undefined) swapped.alt = b.alt;
-      out.push(swapped);
+      const { meta: _meta, ...rest } = b;
+      out.push({ ...rest, ctrl: true });
     } else {
       out.push(b);
     }
@@ -129,13 +141,14 @@ export const isPrimaryModifierHeld = (
   platform: Platform | undefined,
 ): boolean => (macOsLikePlatform(platform) ? !!event.metaKey : !!event.ctrlKey);
 
-// Overrides target the same `PaletteAction` codes via the
-// `PaletteHotkeyAction` enum (kebab-case wire format). The mapping is
-// intentionally sparse so user settings only carry actual changes; the
-// in-palette behaviour for the four overridable actions is otherwise
-// served by the entries in `PALETTE_BINDINGS`.
+// The palette action each `paletteHotkeys` setting drives.
 const ACTION_FROM_OVERRIDE: Record<PaletteHotkeyAction, PaletteAction> = {
+  'select-next': 'select-next',
+  'select-previous': 'select-prev',
   pin: 'toggle-pin',
+  'keep-open': 'toggle-keep-open',
+  'open-actions': 'open-actions',
+  'multi-select': 'multi-toggle',
   delete: 'delete',
   'paste-as-plain': 'confirm-alternate-format',
   'copy-without-paste': 'copy',
@@ -145,29 +158,37 @@ const ACTION_FROM_OVERRIDE: Record<PaletteHotkeyAction, PaletteAction> = {
 
 const isPaletteHotkeyAction = (value: string): value is PaletteHotkeyAction =>
   Object.prototype.hasOwnProperty.call(ACTION_FROM_OVERRIDE, value);
+const PALETTE_HOTKEY_SLOTS: readonly PaletteHotkeyAction[] =
+  Object.keys(ACTION_FROM_OVERRIDE).filter(isPaletteHotkeyAction);
+
+// A setting's built-in binding on this platform, without the table metadata.
+const slotDefault = (slot: PaletteHotkeyAction, platform?: Platform): Binding | null => {
+  const found = paletteBindingsFor(platform).find((b) => b.slot === slot);
+  if (!found) return null;
+  const { slot: _slot, macOnly: _macOnly, ...binding } = found;
+  return binding;
+};
 
 // Resolve the built-in default accelerator for an overridable palette action,
 // already formatted in the platform's idiom (`⌘P` on macOS, `Ctrl+P` on
-// Windows/Linux). Returns `null` for actions that ship without a default —
-// today only `clear`, whose `clear-query` behaviour exists in the palette but
-// has no entry in `PALETTE_BINDINGS`, so the Settings UI shows it as "not set"
-// instead of inventing a binding. Derived from the same `ACTION_FROM_OVERRIDE`
-// + `paletteBindingsFor` data the live matcher consumes, so the displayed
-// default can never drift from the binding that actually fires.
+// Windows/Linux). Returns `null` for actions that ship without a default on
+// this platform (`clear` everywhere, the extra cursor keys off macOS), so the
+// Settings UI shows them as "not set" instead of inventing a binding.
 export const defaultPaletteAccelerator = (
   action: PaletteHotkeyAction,
   platform?: Platform,
 ): string | null => {
-  const target = ACTION_FROM_OVERRIDE[action];
-  const binding = paletteBindingsFor(platform).find((b) => b.action === target);
+  const binding = slotDefault(action, platform);
   return binding ? formatBinding(binding, platform) : null;
 };
 
 // Always compare keys case-insensitively so a binding stored as `p` still
 // matches `event.key === 'P'` when Shift is held — `KeyboardEvent.key`
 // follows the OS' shifted output, which would otherwise dodge the binding.
+// The recorder stores the space bar as `Space`; the DOM reports `' '`.
+const eventKey = (event: KeyboardEvent): string => (event.key === ' ' ? 'Space' : event.key);
 const matches = (binding: Binding, event: KeyboardEvent): boolean =>
-  binding.key.toLowerCase() === event.key.toLowerCase() &&
+  binding.key.toLowerCase() === eventKey(event).toLowerCase() &&
   (binding.meta ?? false) === (event.metaKey || false) &&
   (binding.ctrl ?? false) === (event.ctrlKey || false) &&
   (binding.shift ?? false) === (event.shiftKey || false) &&
@@ -278,7 +299,9 @@ export const parseAccelerator = (
   const cmdOrCtrlIsMeta = macOsLikePlatform(platform);
   for (const token of tokens) {
     const lower = token.toLowerCase();
-    if (lower === 'cmd' || lower === 'meta') {
+    // `Win` / `Super` are what the recorder stores for the Meta key on
+    // Windows / Linux.
+    if (lower === 'cmd' || lower === 'meta' || lower === 'win' || lower === 'super') {
       if (binding.meta) return null;
       binding.meta = true;
     } else if (lower === 'cmdorctrl') {
@@ -301,6 +324,9 @@ export const parseAccelerator = (
     } else if (binding.key) {
       // Already saw a key segment — multiple keys are not a thing.
       return null;
+    } else if (lower === 'plus') {
+      // `+` separates the segments, so the key itself is spelled out.
+      binding.key = '+';
     } else if (token.length === 1) {
       binding.key = token.toLowerCase();
     } else if (NAMED_KEYS.has(token)) {
@@ -314,50 +340,155 @@ export const parseAccelerator = (
   return binding.key ? binding : null;
 };
 
-/// Build the effective binding list by overlaying user overrides on top of
-/// the defaults. Defaults are dropped for any `PaletteAction` whose
-/// override resolves cleanly so the new accelerator wins outright; if the
-/// user's accelerator string doesn't parse, the default for that action
-/// stays in place. We additionally drop default bindings whose key+modifier
-/// shape collides with any successful override — otherwise the matcher
-/// would fire the (still-present) default first and shadow the user's
-/// remap. Overrides that collide with each other are *all* discarded so
-/// neither action silently shadows the other; the affected actions fall
-/// back to their defaults (after the default-vs-replacement filter) and
-/// the misconfiguration surfaces as "neither remap is active" rather than
-/// as a single mysterious gap.
-export const buildBindings = (
-  overrides: Partial<Record<PaletteHotkeyAction, string>>,
-  platform?: Platform,
-): readonly Binding[] => {
-  const parsed = new Map<PaletteAction, Binding>();
-  for (const [override, accel] of Object.entries(overrides)) {
-    if (!accel || !isPaletteHotkeyAction(override)) continue;
-    const action = ACTION_FROM_OVERRIDE[override];
-    const binding = parseAccelerator(action, accel, platform);
-    if (binding) parsed.set(action, binding);
+// A `paletteHotkeys` value: absent means the built-in default, an empty
+// string means the user switched the binding off, anything else is the
+// user's accelerator.
+export type PaletteHotkeyOverrides = Partial<Record<PaletteHotkeyAction, string>>;
+
+// Who holds a chord: one of the settings, a fixed binding (no setting), or a
+// global shortcut, which the OS hands to Nagori before the palette sees it.
+export type HotkeyOwner =
+  | { kind: 'setting'; action: PaletteHotkeyAction }
+  | { kind: 'fixed'; action: PaletteAction }
+  | { kind: 'global'; action: 'open-palette' | SecondaryHotkeyAction };
+
+// A global shortcut as stored in settings (Tauri accelerator format).
+export type GlobalShortcut = {
+  action: 'open-palette' | SecondaryHotkeyAction;
+  accelerator: string;
+};
+
+type Claim = { owner: HotkeyOwner; binding: Binding; custom: boolean };
+
+const isDisabledValue = (raw: string): boolean => raw.trim() === '';
+
+// The binding a setting asks for: the user's accelerator when it parses,
+// nothing when switched off, otherwise the built-in default. An accelerator
+// that does not parse keeps the default so a typo cannot lock the action out.
+const requestedClaim = (
+  slot: PaletteHotkeyAction,
+  overrides: PaletteHotkeyOverrides,
+  platform: Platform | undefined,
+): Claim | null => {
+  const owner: HotkeyOwner = { kind: 'setting', action: slot };
+  const raw = overrides[slot];
+  if (raw !== undefined) {
+    if (isDisabledValue(raw)) return null;
+    const parsed = parseAccelerator(ACTION_FROM_OVERRIDE[slot], raw, platform);
+    if (parsed) return { owner, binding: parsed, custom: true };
   }
-  const parsedBindings = Array.from(parsed.values());
-  const colliding = new Set<PaletteAction>();
-  for (let i = 0; i < parsedBindings.length; i += 1) {
-    const a = parsedBindings[i];
-    if (!a) continue;
-    for (let j = i + 1; j < parsedBindings.length; j += 1) {
-      const b = parsedBindings[j];
-      if (!b) continue;
-      if (sameShortcut(a, b)) {
-        colliding.add(a.action);
-        colliding.add(b.action);
-      }
+  const binding = slotDefault(slot, platform);
+  return binding ? { owner, binding, custom: false } : null;
+};
+
+// Every chord the palette is asked to bind, in table order: fixed bindings,
+// then each setting's request in the place of its default. Settings without a
+// default on this platform go last.
+const claimsFor = (overrides: PaletteHotkeyOverrides, platform: Platform | undefined): Claim[] => {
+  const claims: Claim[] = [];
+  const placed = new Set<PaletteHotkeyAction>();
+  for (const b of paletteBindingsFor(platform)) {
+    if (b.slot) {
+      placed.add(b.slot);
+      const claim = requestedClaim(b.slot, overrides, platform);
+      if (claim) claims.push(claim);
+    } else {
+      const { slot: _slot, macOnly: _macOnly, ...binding } = b;
+      claims.push({ owner: { kind: 'fixed', action: b.action }, binding, custom: false });
     }
   }
-  const replacements = parsedBindings.filter((b) => !colliding.has(b.action));
-  const replacedActions = new Set(replacements.map((b) => b.action));
-  const overlaid: Binding[] = paletteBindingsFor(platform).filter(
-    (b) => !replacedActions.has(b.action) && !replacements.some((r) => sameShortcut(b, r)),
-  );
-  overlaid.push(...replacements);
-  return overlaid;
+  for (const slot of PALETTE_HOTKEY_SLOTS) {
+    if (placed.has(slot)) continue;
+    const claim = requestedClaim(slot, overrides, platform);
+    if (claim) claims.push(claim);
+  }
+  return claims;
+};
+
+// The unmodified fixed keys — arrows, Home / End, Enter, Escape. A user
+// binding never displaces these.
+const isProtected = (claim: Claim): boolean =>
+  claim.owner.kind === 'fixed' &&
+  !claim.binding.meta &&
+  !claim.binding.ctrl &&
+  !claim.binding.alt &&
+  !claim.binding.shift;
+
+// A single character (or Space) with at most Shift held types text into the
+// search field, so it cannot be a palette shortcut.
+const isTypingChord = (binding: Binding): boolean =>
+  !binding.meta &&
+  !binding.ctrl &&
+  !binding.alt &&
+  (binding.key.length === 1 || binding.key === 'Space');
+
+/// Build the effective binding list: the platform defaults with each
+/// setting's accelerator (or its absence) in place of that setting's default.
+///
+/// Settings saved through the UI never share a chord (see
+/// `paletteHotkeyProblem`), but a stored value can still collide — one saved
+/// before a default existed, or edited by hand. Such a value must neither
+/// stop the palette from working nor make two actions fire on one key, so:
+/// two user accelerators on one chord are both left unbound; one on a
+/// protected key (arrows, Enter, Escape, …) or on a key that types into the
+/// search field is left unbound; and one on any
+/// other default takes that chord over, as it did when it was saved. Settings
+/// shows every such collision next to the setting involved.
+export const buildBindings = (
+  overrides: PaletteHotkeyOverrides,
+  platform?: Platform,
+): readonly Binding[] => {
+  const claims = claimsFor(overrides, platform);
+  const customActive = (claim: Claim): boolean =>
+    !isTypingChord(claim.binding) &&
+    !claims.some(
+      (other) =>
+        other !== claim &&
+        sameShortcut(other.binding, claim.binding) &&
+        (other.custom || isProtected(other)),
+    );
+  const active = claims.filter((claim) => {
+    if (claim.custom) return customActive(claim);
+    if (isProtected(claim)) return true;
+    return !claims.some(
+      (other) => other.custom && sameShortcut(other.binding, claim.binding) && customActive(other),
+    );
+  });
+  return active.map((claim) => claim.binding);
+};
+
+export type PaletteHotkeyProblem =
+  | { kind: 'conflict'; binding: Binding; owner: HotkeyOwner }
+  | { kind: 'typing'; binding: Binding };
+
+/// What stands in the way of a setting's binding under `overrides`, judged on
+/// the chord it resolves to on this platform (so `CmdOrCtrl+P` and `Ctrl+P`
+/// are the same chord on Windows/Linux, and distinct ones on macOS). Settings
+/// checks the would-be value before saving it — a new accelerator, or the
+/// default it would return to — and refuses it while this reports anything,
+/// leaving every other binding untouched. It also flags stored values that
+/// already collide, so the user can see which setting to move. `globals` are
+/// the global shortcuts: one of them on the same chord would take the key
+/// before the palette sees it.
+export const paletteHotkeyProblem = (
+  overrides: PaletteHotkeyOverrides,
+  slot: PaletteHotkeyAction,
+  platform?: Platform,
+  globals: readonly GlobalShortcut[] = [],
+): PaletteHotkeyProblem | null => {
+  const claims = claimsFor(overrides, platform);
+  const mine = claims.find((c) => c.owner.kind === 'setting' && c.owner.action === slot);
+  if (!mine) return null;
+  if (mine.custom && isTypingChord(mine.binding)) return { kind: 'typing', binding: mine.binding };
+  const other = claims.find((c) => c !== mine && sameShortcut(c.binding, mine.binding));
+  if (other) return { kind: 'conflict', binding: mine.binding, owner: other.owner };
+  const global = globals.find(({ accelerator }) => {
+    const parsed = parseAccelerator(mine.binding.action, accelerator, platform);
+    return parsed !== null && sameShortcut(parsed, mine.binding);
+  });
+  return global
+    ? { kind: 'conflict', binding: mine.binding, owner: { kind: 'global', action: global.action } }
+    : null;
 };
 
 // True while a keystroke belongs to an in-progress IME composition
@@ -470,17 +601,25 @@ export type MenuStep = 'next' | 'prev';
 /// its keydowns), so the step moves one row in the menu and never the list
 /// behind it.
 ///
-/// Read from the palette's live `bindings`: a chord the user remapped to
-/// another action stops stepping, and a platform without the chords (Windows /
-/// Linux, where Ctrl+P is the pin chord) gains none. Arrows are left to the
-/// menus' own handling. Never taken during an IME composition (the candidate
+/// Read from the palette's live `bindings`, so the "Next item" / "Previous
+/// item" settings apply here too: a chord the user assigns there steps the
+/// menus, one switched off or given to another action stops stepping, and a
+/// platform without them by default (Windows / Linux, where Ctrl+P is the pin
+/// chord) steps only with what the user assigned. Bare arrows are left to the
+/// menus' own handling; an arrow chord with a modifier follows its binding. Never taken during an IME composition (the candidate
 /// window steps with Ctrl+N / Ctrl+P there) or inside a multi-line field,
 /// where the same chords move the caret.
 export const menuStepChord = (
   event: KeyboardEvent,
   bindings: readonly Binding[],
 ): MenuStep | undefined => {
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') return undefined;
+  const bareArrow =
+    (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !event.shiftKey;
+  if (bareArrow) return undefined;
   if (isImeComposing(event)) return undefined;
   const target = event.target;
   if (
@@ -533,12 +672,15 @@ const DISPLAY_KEY_LABELS: Record<string, { mac: string; other: string }> = {
   End: { mac: 'End', other: 'End' },
   PageUp: { mac: 'PgUp', other: 'PgUp' },
   PageDown: { mac: 'PgDn', other: 'PgDn' },
+  // `+` joins the parts of a non-mac label, so spell the key out there.
+  Plus: { mac: '+', other: 'Plus' },
+  '+': { mac: '+', other: 'Plus' },
 };
 
 const formatKeyForDisplay = (key: string, isMac: boolean): string => {
-  if (key.length === 1) return key.toUpperCase();
   const entry = DISPLAY_KEY_LABELS[key];
   if (entry) return isMac ? entry.mac : entry.other;
+  if (key.length === 1) return key.toUpperCase();
   return key;
 };
 
@@ -703,6 +845,8 @@ const keyFromCode = (event: KeyboardEvent, target: CaptureTarget): string | null
   // long DOM name.
   if (target === 'palette-binding') {
     const k = event.key;
+    // `+` is the accelerator separator, so it is stored as `Plus`.
+    if (k === '+') return 'Plus';
     if (k && k.length === 1 && k !== ' ') return k;
     return PALETTE_KEY_FROM_CODE[code] ?? null;
   }
@@ -762,6 +906,9 @@ export const captureFromKeyboardEvent = (
   if (target === 'tauri-global' && tokens.length === 0 && !FUNCTION_KEY.test(keyToken)) {
     return null;
   }
+  // Tab / Shift+Tab move the focus inside the palette and its menus, so a
+  // palette binding keeps recording until a modifier joins them.
+  if (target === 'palette-binding' && tokens.length === 0 && keyToken === 'Tab') return null;
   if (event.shiftKey) tokens.push('Shift');
   tokens.push(keyToken);
   return tokens.join('+');

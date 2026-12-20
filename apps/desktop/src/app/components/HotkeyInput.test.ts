@@ -188,17 +188,24 @@ describe('HotkeyInput — group variants', () => {
     restoreText: 'Reset',
     restoreLabel: 'Restore default for Toggle pin',
     removeLabel: 'Remove shortcut for Toggle pin',
+    disableLabel: 'Disable Toggle pin',
+    offText: 'Off',
     onChange: () => {},
   };
 
-  it('palette: shows the default key + Default marker, no trailing control, when not overridden', () => {
+  it('palette: shows the default key + Default marker and a × that switches it off', async () => {
+    const onChange = vi.fn();
     const { container } = render(HotkeyInput, {
-      props: { ...baseProps, variant: 'palette', defaultDisplay: '⌘P', value: '' },
+      props: { ...baseProps, variant: 'palette', defaultDisplay: '⌘P', value: undefined, onChange },
     });
-    const combo = container.querySelector('.combo');
-    expect(combo?.textContent).toBe('⌘P');
+    expect(container.querySelector('.combo')?.textContent).toBe('⌘P');
     expect(container.querySelector('.marker')?.textContent).toBe('Default');
-    expect(container.querySelector('.clear')).toBeNull();
+    const off = container.querySelector('.clear') as HTMLButtonElement;
+    expect(off.getAttribute('aria-label')).toBe('Disable Toggle pin');
+    expect(off.textContent?.trim()).toBe('×');
+    await fireEvent.click(off);
+    // An empty string is "switched off", distinct from "use the default".
+    expect(onChange).toHaveBeenCalledWith('');
   });
 
   it('palette: shows the custom key + a restore-default control when overridden', async () => {
@@ -215,37 +222,91 @@ describe('HotkeyInput — group variants', () => {
     const combo = container.querySelector('.combo');
     expect(combo?.textContent).toBe('⇧⌘P');
     expect(container.querySelector('.marker')).toBeNull();
-    const reset = container.querySelector('.clear') as HTMLButtonElement;
+    const [reset, off] = Array.from(container.querySelectorAll<HTMLButtonElement>('.clear'));
+    if (!reset || !off) throw new Error('expected Reset and × controls');
+    // A changed key can also be switched off directly.
+    expect(off.getAttribute('aria-label')).toBe('Disable Toggle pin');
+    await fireEvent.click(off);
+    expect(onChange).toHaveBeenLastCalledWith('');
     expect(reset.getAttribute('aria-label')).toBe('Restore default for Toggle pin');
     // Restore is a short action-word text chip ("Reset"), distinct from the
     // in-field "Default" status marker and not a glyph.
     expect(reset.classList.contains('text-chip')).toBe(true);
     expect(reset.textContent?.trim()).toBe('Reset');
     await fireEvent.click(reset);
-    expect(onChange).toHaveBeenCalledWith('');
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
   });
 
-  it('palette-optional: shows "Not set" with no marker / control when unset', () => {
+  it('palette: shows "Off" and a Reset chip once the default is switched off', async () => {
+    const onChange = vi.fn();
     const { container } = render(HotkeyInput, {
-      props: { ...baseProps, variant: 'palette-optional', defaultDisplay: null, value: '' },
+      props: { ...baseProps, variant: 'palette', defaultDisplay: '⌃N', value: '', onChange },
+    });
+    expect(container.querySelector('.combo')).toBeNull();
+    expect(container.querySelector('.hint')?.textContent).toBe('Off');
+    expect(container.querySelector('.marker')).toBeNull();
+    const reset = container.querySelector('.clear') as HTMLButtonElement;
+    expect(reset.textContent?.trim()).toBe('Reset');
+    await fireEvent.click(reset);
+    expect(onChange).toHaveBeenCalledWith(undefined);
+  });
+
+  it('palette without a default: shows "Not set" with no marker / control when unset', () => {
+    const { container } = render(HotkeyInput, {
+      props: { ...baseProps, variant: 'palette', defaultDisplay: null, value: undefined },
     });
     expect(container.querySelector('.hint')?.textContent).toBe('Not set');
     expect(container.querySelector('.marker')).toBeNull();
     expect(container.querySelector('.clear')).toBeNull();
   });
 
-  it('palette-optional: shows a × remove-shortcut control when set', () => {
+  it('palette without a default: shows a × remove-shortcut control when set', async () => {
+    const onChange = vi.fn();
     const { container } = render(HotkeyInput, {
       props: {
         ...baseProps,
-        variant: 'palette-optional',
+        variant: 'palette',
         defaultDisplay: null,
         value: 'CmdOrCtrl+Backspace',
+        onChange,
       },
     });
     const remove = container.querySelector('.clear') as HTMLButtonElement;
     expect(remove.getAttribute('aria-label')).toBe('Remove shortcut for Toggle pin');
     expect(remove.textContent?.trim()).toBe('×');
+    await fireEvent.click(remove);
+    expect(onChange).toHaveBeenCalledWith(undefined);
+  });
+
+  it('marks a refused value and points at the message', () => {
+    const { container } = render(HotkeyInput, {
+      props: {
+        ...baseProps,
+        variant: 'palette',
+        defaultDisplay: '⌘P',
+        value: undefined,
+        invalid: true,
+        describedBy: 'pin-problem',
+      },
+    });
+    const display = container.querySelector('.display') as HTMLButtonElement;
+    expect(display.classList.contains('invalid')).toBe(true);
+    expect(display.getAttribute('aria-describedby')).toBe('pin-problem');
+  });
+
+  it('keeps a recorded chord from reaching the window while recording', async () => {
+    const onChange = vi.fn();
+    const onWindowKey = vi.fn();
+    window.addEventListener('keydown', onWindowKey);
+    const { container } = render(HotkeyInput, {
+      props: { ...baseProps, variant: 'palette', defaultDisplay: '⌘P', value: undefined, onChange },
+    });
+    const display = container.querySelector('.display') as HTMLButtonElement;
+    await fireEvent.click(display);
+    await fireEvent.keyDown(display, { key: 'k', code: 'KeyK', metaKey: true });
+    expect(onChange).toHaveBeenCalledWith('CmdOrCtrl+k');
+    expect(onWindowKey).not.toHaveBeenCalled();
+    window.removeEventListener('keydown', onWindowKey);
   });
 
   it('secondary: shows only "Not set", no marker or control, when unset', () => {
@@ -280,7 +341,7 @@ describe('HotkeyInput — group variants', () => {
 
   it('folds the action name and current state into the accessible name', () => {
     const { container } = render(HotkeyInput, {
-      props: { ...baseProps, variant: 'palette', defaultDisplay: '⌘P', value: '' },
+      props: { ...baseProps, variant: 'palette', defaultDisplay: '⌘P', value: undefined },
     });
     const display = container.querySelector('.display') as HTMLButtonElement;
     expect(display.getAttribute('aria-label')).toBe('Toggle pin shortcut, ⌘P, Default');
