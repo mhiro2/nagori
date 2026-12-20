@@ -17,9 +17,36 @@
     // Controls kept at the field's trailing edge (the filter menu and the
     // settings button), so the search row stays a single line.
     trailing?: Snippet | undefined;
+    // The primary button went down on the row's frame around the field or on
+    // the search glyph — the parts that do nothing else — to move the window.
+    onDragStart?: (() => void) | undefined;
   };
 
-  const { value, placeholder, onInput, listboxId, activeDescendantId, trailing }: Props = $props();
+  const {
+    value,
+    placeholder,
+    onInput,
+    listboxId,
+    activeDescendantId,
+    trailing,
+    onDragStart,
+  }: Props = $props();
+
+  // Only the bare frame (the row's padding, the field's own border and
+  // padding) and the glyph start a drag: the input keeps its text
+  // selection and the trailing buttons their clicks. Default prevented so the
+  // field keeps the focus.
+  const handleMouseDown = (event: MouseEvent): void => {
+    if (!onDragStart || event.button !== 0) return;
+    const target = event.target;
+    const onFrame =
+      target === event.currentTarget ||
+      (target instanceof Element &&
+        (target.classList.contains('field') || target.closest('.glyph') !== null));
+    if (!onFrame) return;
+    event.preventDefault();
+    onDragStart();
+  };
 
   const effectivePlaceholder = $derived(placeholder ?? messages().palette.placeholder);
 
@@ -44,7 +71,13 @@
   };
 </script>
 
-<div class="search-box">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="search-box"
+  class:draggable={onDragStart !== undefined}
+  data-testid="palette-drag-area"
+  onmousedown={handleMouseDown}
+>
   <div class="field">
     <span class="glyph"><Icon name="search" size={18} /></span>
     <input
@@ -113,6 +146,18 @@
   }
   .search-input::placeholder {
     color: var(--muted, rgba(255, 255, 255, 0.4));
+  }
+  /* The parts that move the window show it with the grab hand; the field's
+     text and the tools beside it keep their own cursors. */
+  .draggable,
+  .draggable .field {
+    cursor: grab;
+  }
+  .draggable .search-input {
+    cursor: text;
+  }
+  .draggable .trailing {
+    cursor: default;
   }
   .trailing {
     display: flex;

@@ -71,6 +71,10 @@ pub struct PaletteSession {
     /// palette asks rather than going by its own copy of the settings, which
     /// can lag a change just made in the Settings window.
     placed_at_pointer: bool,
+    /// The user dragged this showing somewhere else. Its later size changes
+    /// then keep it there instead of placing it again; the next showing opens
+    /// where the settings say.
+    moved_by_user: bool,
     /// `target` is Nagori itself: the palette was opened while one of its own
     /// windows (Settings) was in front. Kept as the target of an ordinary
     /// paste, as before; a showing kept open never pastes into it, as the
@@ -120,6 +124,7 @@ impl PaletteSession {
         self.target = target;
         self.open_pointer = None;
         self.placed_at_pointer = false;
+        self.moved_by_user = false;
         self.target_is_own = false;
         self.kept_open = false;
     }
@@ -308,6 +313,23 @@ impl AppState {
     /// pointer over its rows.
     pub fn placed_at_pointer(&self, ticket: PaletteTicket) -> bool {
         self.with_palette_session(|session| session.is_current(ticket) && session.placed_at_pointer)
+    }
+
+    /// The user starts dragging the ticket's showing. Returns `false`,
+    /// noting nothing, when that showing is no longer the open one.
+    pub fn note_palette_moved(&self, ticket: PaletteTicket) -> bool {
+        self.with_palette_session(|session| {
+            let current = session.is_current(ticket);
+            if current {
+                session.moved_by_user = true;
+            }
+            current
+        })
+    }
+
+    /// Whether the open showing was dragged by the user.
+    pub fn palette_moved_by_user(&self) -> bool {
+        self.with_palette_session(|session| session.open && session.moved_by_user)
     }
 
     pub fn open_pointer(&self, ticket: PaletteTicket) -> Option<(f64, f64)> {
@@ -534,6 +556,29 @@ mod tests {
         state.end_palette_session();
         state.note_placed_at_pointer();
         assert!(!state.placed_at_pointer(second));
+    }
+
+    #[test]
+    fn a_drag_belongs_to_the_showing_it_moved() {
+        let state = crate::state::test_support::build_test_state();
+        state.begin_palette_session_with(None);
+        let first = state.palette_ticket().expect("open");
+        assert!(!state.palette_moved_by_user());
+        assert!(state.note_palette_moved(first));
+        assert!(state.palette_moved_by_user());
+
+        // The next showing opens where the settings say again, and a drag
+        // reported for the old one is ignored.
+        state.begin_palette_session_with(None);
+        assert!(!state.palette_moved_by_user());
+        assert!(!state.note_palette_moved(first));
+        assert!(!state.palette_moved_by_user());
+
+        // A palette that is not open was not moved.
+        let second = state.palette_ticket().expect("open");
+        assert!(state.note_palette_moved(second));
+        state.end_palette_session();
+        assert!(!state.palette_moved_by_user());
     }
 
     #[test]

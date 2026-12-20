@@ -131,6 +131,7 @@ import {
   palettePlacedAtPointer,
   clearHistory,
   currentPaletteSession,
+  dragPalette,
   closePalette,
   fitPaletteHeight,
   fitPaletteWidth,
@@ -1461,6 +1462,20 @@ describe('Palette', () => {
     // Closing ends the session, so an Enter still waiting on its search
     // does not paste into whatever the user went back to.
     expect(isPaletteSessionCurrent(session)).toBe(false);
+  });
+
+  it('moves the window by its top area, for the showing on screen', async () => {
+    vi.mocked(isTauri).mockReturnValue(true);
+    vi.mocked(currentPaletteSession).mockResolvedValue(7);
+    const { getByTestId } = render(Palette);
+    window.dispatchEvent(new Event('focus'));
+    await fireEvent.mouseDown(getByTestId('palette-drag-area'), { button: 0 });
+    await vi.waitFor(() => expect(dragPalette).toHaveBeenCalledWith(7));
+    // The buttons beside the field keep their clicks.
+    vi.mocked(dragPalette).mockClear();
+    await fireEvent.mouseDown(getByTestId('palette-keep-open'), { button: 0 });
+    expect(dragPalette).not.toHaveBeenCalled();
+    vi.mocked(isTauri).mockReturnValue(false);
   });
 
   describe('cursor keys from Settings', () => {

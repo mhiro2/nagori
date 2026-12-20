@@ -45,6 +45,7 @@ fn main() {
             "fit_palette_height",
             "current_palette_session",
             "fit_palette_width",
+            "drag_palette",
             "align_palette_to_pointer",
             "palette_placed_at_pointer",
             "set_palette_kept_open",

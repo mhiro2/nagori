@@ -2379,6 +2379,15 @@ not duplicate runtime logic.
   fewer the preview pane drops its footer details and tightens its padding,
   so the body keeps some of the little height there is; the compact footer
   hides its key guide while a status note shows, so the note reads whole.
+  The user can move the palette by pressing on the frame around the search
+  field or its glyph (`SearchBox.svelte`), kept open or not: the palette
+  sends `drag_palette` with its showing's number, and the backend notes the
+  move on that showing before starting the native drag, so the palette needs
+  no core window permission. For the rest of that showing the height and
+  width fits keep the top-left corner instead of centring again,
+  `align_palette_to_pointer` stands down, and a kept-open palette brought
+  back by the hotkey stays put; the next showing opens where *Where the
+  palette opens* says. No position is stored.
 - Narrow layout (`Palette.svelte`, `FilterChips.svelte`). The window can be
   as narrow as 480px while the side preview pane takes 38% of the palette
   width (clamped to 260–360px, so ~270px in the default 720px window), so below a
