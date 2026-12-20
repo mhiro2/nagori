@@ -2781,9 +2781,25 @@ not duplicate runtime logic.
   "don't ask again" box to skip it (clearing on quit is a separate,
   explicit setting). The dialog guards against a
   mistyped chord, not against a compromised webview: the palette already holds
-  `delete_entries`, which reaches the same rows. Like `PreviewUrlConfirmDialog.svelte` it focuses
-  itself on mount and swallows Escape / Enter so neither leaks into the palette
-  behind it.
+  `delete_entries`, which reaches the same rows. Focus starts on *Cancel*, so
+  an Enter pressed right after the chord backs out; only the *Clear history*
+  button clears, and a failed clear keeps the dialog open with the reason.
+- `ConfirmDialog.svelte` — the frame shared by the in-app confirmations (clear
+  history, open a previewed URL, store secrets in plaintext): icon, title,
+  description, an optional tinted callout for the consequence, an error line
+  and a *Cancel* / confirm pair, in a default or danger tone. It keeps keys
+  and Tab focus inside the dialog (`lib/dialogFocus.ts`), so nothing reaches
+  the palette's window shortcuts behind it, parks focus on the dialog while a
+  request runs, and hands focus back on close. Each dialog keeps its own
+  request and error handling; only the URL dialog lets Enter on the dialog
+  confirm, matching the *Enter to open* hint that raised it. An
+  auto-repeated Enter is never taken as a decision (the Enter that opened
+  the URL dialog may still be held), and an Enter or Escape still held when
+  a dialog closes is kept from repeating into the palette. Hiding the window
+  cancels an open dialog unless its request is already running. When the window is too
+  short for the body, the body scrolls above the always-visible buttons; the
+  arrow, Page and Home / End keys scroll it from anywhere in the dialog, and
+  it joins the Tab order only while it overflows.
 - **Quick Look (macOS only).** Cmd+Y on a selected palette row invokes
   the `preview_entry` Tauri command, which is gated to the desktop
   process because the daemon does not host an AppKit event loop. The

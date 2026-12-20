@@ -146,6 +146,7 @@ export type Messages = {
     clearHistory: {
       title: string;
       description: string;
+      pinnedKept: string;
       undoWarning: string;
       cancel: string;
       confirm: string;
@@ -276,9 +277,11 @@ export type Messages = {
       // entry + allowlisted scheme). Hidden otherwise so the user is
       // never told to press a key that won't work.
       openHint: string;
-      // Confirm modal labels. `host` is the displayed (Unicode) host.
+      // Confirm modal labels. The host is shown on its own line under
+      // `confirmHostLabel`.
       confirmTitle: string;
-      confirmDescription: (parts: { host: string }) => string;
+      confirmDescription: string;
+      confirmHostLabel: string;
       confirm: string;
       cancel: string;
       // Toast surfaced when `open_url_external` rejects the request
@@ -691,6 +694,8 @@ export type Messages = {
       storeFullConfirm: {
         title: string;
         body: string;
+        // The consequence, set apart from the body in the dialog.
+        risk: string;
         cancel: string;
         confirm: string;
       };
@@ -1052,10 +1057,11 @@ export const en: Messages = {
     },
     clearHistory: {
       title: 'Clear history?',
-      description: 'Every unpinned item is deleted. Pinned items are kept.',
+      description: 'All unpinned items will be deleted.',
+      pinnedKept: 'Pinned items are kept.',
       undoWarning: "You can't undo this.",
       cancel: 'Cancel',
-      confirm: 'Clear',
+      confirm: 'Clear history',
       failed: 'Could not clear the history.',
     },
     fileList: {
@@ -1157,7 +1163,8 @@ export const en: Messages = {
       punycodeBadgeTitle: ({ ascii }) => `IDN host. Raw ASCII form: ${ascii}`,
       openHint: 'Enter to open',
       confirmTitle: 'Open this link?',
-      confirmDescription: ({ host }) => `Nagori will hand ${host} to your default browser.`,
+      confirmDescription: 'The link opens in your default browser.',
+      confirmHostLabel: 'Site',
       confirm: 'Open',
       cancel: 'Cancel',
       openFailed: 'Could not open the URL.',
@@ -1462,7 +1469,7 @@ export const en: Messages = {
       blockSensitiveCapturesHelp:
         'When on, private content and API keys are never kept in the history.',
       storeFullUnblockBody:
-        'API keys and similar are set to Store as is, so secrets will then be stored in plain text. The database is not encrypted, so they can be recovered from disk and from backups.',
+        'API keys and similar are set to Store as is, so turning this off saves them exactly as copied.',
       appDenylistPasswordManagers: 'Block password managers',
       appDenylistPasswordManagersHelp:
         'Drops captures from bundled password managers (1Password, Bitwarden, KeePassXC, Apple Passwords) by exact app identifier. The preset is fixed; recommended on unless you actively copy from a password manager via the clipboard. On macOS, copies from the 1Password, Bitwarden, and LastPass Chrome extensions are also dropped when the browser identifies them as the source.',
@@ -1494,7 +1501,8 @@ export const en: Messages = {
         "Warning: 'Store as is' keeps raw API keys, JWTs, and private keys in the local SQLite DB. The DB is not encrypted at rest, so anyone with read access to your home directory (backups, sync clients, malware) can recover the secrets. Prefer 'Store masked' unless you understand the risk.",
       storeFullConfirm: {
         title: 'Store secrets in plaintext?',
-        body: 'The DB is not encrypted; raw secrets will be recoverable from disk and from any backup that includes the data directory.',
+        body: 'API keys, tokens and private keys will be saved exactly as copied, without masking or encryption.',
+        risk: 'The database is not encrypted. Anyone who can read the data directory or its backups can recover the original values.',
         cancel: 'Cancel',
         confirm: 'Store in plaintext',
       },

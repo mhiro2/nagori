@@ -36,7 +36,9 @@
     | 'appearance'
     | 'command'
     | 'terminal'
-    | 'accessibility';
+    | 'accessibility'
+    | 'warning'
+    | 'external';
 </script>
 
 <script lang="ts">
@@ -166,6 +168,12 @@
     <circle cx="12" cy="5" r="1.6" />
     <path d="M5 8.5c2.3.6 4.6.9 7 .9s4.7-.3 7-.9" />
     <path d="M12 9.4v4.1M9 20l3-6.5 3 6.5" />
+  {:else if name === 'warning'}
+    <path d="M10.3 4.4 3.2 17a2 2 0 0 0 1.7 3h14.2a2 2 0 0 0 1.7-3L13.7 4.4a2 2 0 0 0-3.4 0Z" />
+    <path d="M12 9.5v4M12 16.8h.01" />
+  {:else if name === 'external'}
+    <path d="M14 4h6v6M20 4l-8.5 8.5" />
+    <path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
   {/if}
 </svg>
 

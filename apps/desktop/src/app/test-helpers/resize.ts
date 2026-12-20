@@ -40,3 +40,23 @@ export const resizeElement = (element: HTMLElement, clientWidth: number): void =
     if (observer.targets.has(element)) observer.callback([entry], observer);
   }
 };
+
+/// Give a scrolling `element` a measured content and box height, with a
+/// clamped `scrollTop`, and notify its observers, as a short window would.
+export const overflowElement = (
+  element: HTMLElement,
+  scrollHeight: number,
+  clientHeight: number,
+): void => {
+  let top = 0;
+  Object.defineProperty(element, 'scrollHeight', { configurable: true, value: scrollHeight });
+  Object.defineProperty(element, 'clientHeight', { configurable: true, value: clientHeight });
+  Object.defineProperty(element, 'scrollTop', {
+    configurable: true,
+    get: () => top,
+    set: (value: number) => {
+      top = Math.max(0, Math.min(value, scrollHeight - clientHeight));
+    },
+  });
+  resizeElement(element, element.clientWidth);
+};

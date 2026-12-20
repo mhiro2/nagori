@@ -108,10 +108,11 @@ export const es: Messages = {
     },
     clearHistory: {
       title: '¿Borrar el historial?',
-      description: 'Se eliminarán todos los elementos sin fijar. Los fijados se conservan.',
+      description: 'Se eliminarán todos los elementos sin fijar.',
+      pinnedKept: 'Los elementos fijados se conservan.',
       undoWarning: 'Esta acción no se puede deshacer.',
       cancel: 'Cancelar',
-      confirm: 'Borrar',
+      confirm: 'Borrar historial',
       failed: 'No se pudo borrar el historial.',
     },
     fileList: {
@@ -230,8 +231,8 @@ export const es: Messages = {
         `Host IDN. Forma ASCII: ${ascii}`,
       openHint: 'Pulsa Enter para abrir',
       confirmTitle: '¿Abrir este enlace?',
-      confirmDescription: ({ host }: { host: string }): string =>
-        `Nagori abrirá ${host} en tu navegador predeterminado.`,
+      confirmDescription: 'El enlace se abrirá en tu navegador predeterminado.',
+      confirmHostLabel: 'Sitio',
       confirm: 'Abrir',
       cancel: 'Cancelar',
       openFailed: 'No se pudo abrir el URL.',
@@ -543,7 +544,7 @@ export const es: Messages = {
       blockSensitiveCapturesHelp:
         'Si está activado, el contenido privado y las claves de API nunca quedan en el historial.',
       storeFullUnblockBody:
-        'Como las claves de API y similares están en «Guardar tal cual», los secretos se guardarán en texto plano. La base de datos no está cifrada y se pueden recuperar del disco y de las copias de seguridad.',
+        'Como las claves de API y similares están en «Guardar tal cual», al desactivarlo se guardarán tal como se copiaron.',
       appDenylistPasswordManagers: 'Bloquear gestores de contraseñas',
       appDenylistPasswordManagersHelp:
         'Descarta las capturas de los gestores de contraseñas incluidos (1Password, Bitwarden, KeePassXC, Apple Passwords) usando identificadores exactos de app. El preset es fijo y no editable. Recomendado; déjalo activado salvo que necesites pegar activamente desde un gestor de contraseñas vía el portapapeles. En macOS también se descartan las copias de las extensiones de Chrome de 1Password, Bitwarden y LastPass cuando el navegador las identifica como origen.',
@@ -576,7 +577,8 @@ export const es: Messages = {
         'Aviso: «Guardar tal cual» mantiene claves API, JWT y claves privadas en texto plano dentro de la base de datos SQLite local. La base de datos no está cifrada en reposo, así que cualquiera con acceso de lectura a tu carpeta personal (copias de seguridad, clientes de sincronización, malware) podría recuperar los secretos. Usa «Guardar enmascarado» a menos que entiendas el riesgo.',
       storeFullConfirm: {
         title: '¿Almacenar los secretos en texto plano?',
-        body: 'La base de datos no está cifrada; los secretos en bruto serán recuperables desde el disco y desde cualquier copia de seguridad que incluya el directorio de datos.',
+        body: 'Las claves de API, los tokens y las claves privadas se guardarán tal como se copiaron, sin enmascarar ni cifrar.',
+        risk: 'La base de datos no está cifrada. Cualquiera que pueda leer el directorio de datos o sus copias de seguridad podrá recuperar los valores originales.',
         cancel: 'Cancelar',
         confirm: 'Almacenar en texto plano',
       },

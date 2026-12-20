@@ -99,10 +99,11 @@ export const zhHant: Messages = {
     },
     clearHistory: {
       title: '要清除歷史記錄嗎？',
-      description: '將刪除所有未釘選的項目，已釘選的項目會保留。',
+      description: '將刪除所有未釘選的項目。',
+      pinnedKept: '已釘選的項目會保留。',
       undoWarning: '此操作無法復原。',
       cancel: '取消',
-      confirm: '清除',
+      confirm: '清除歷史記錄',
       failed: '無法清除歷史記錄。',
     },
     fileList: {
@@ -206,8 +207,8 @@ export const zhHant: Messages = {
         `IDN 主機名稱。ASCII 形式：${ascii}`,
       openHint: '按 Enter 開啟',
       confirmTitle: '要開啟此連結嗎？',
-      confirmDescription: ({ host }: { host: string }): string =>
-        `Nagori 將在預設瀏覽器開啟 ${host}。`,
+      confirmDescription: '將在預設瀏覽器開啟此連結。',
+      confirmHostLabel: '網站',
       confirm: '開啟',
       cancel: '取消',
       openFailed: '無法開啟該 URL。',
@@ -499,7 +500,7 @@ export const zhHant: Messages = {
       blockSensitiveCaptures: '絕不儲存敏感資訊',
       blockSensitiveCapturesHelp: '開啟後，私密內容和 API 金鑰都不會留在歷史記錄中。',
       storeFullUnblockBody:
-        '由於「API 金鑰、私密金鑰等」設為「原樣儲存」，關閉後 API 金鑰等將以明文儲存。資料庫未加密，可從磁碟和備份中復原原文。',
+        '由於「API 金鑰、私密金鑰等」設為「原樣儲存」，關閉後 API 金鑰等將依複製時的原樣以明文儲存。',
       appDenylistPasswordManagers: '封鎖密碼管理器',
       appDenylistPasswordManagersHelp:
         '使用精確的應用程式識別碼封鎖內建預設(1Password、Bitwarden、KeePassXC、Apple Passwords)的複製。預設內容為固定,無法編輯。除非你需要透過剪貼簿從密碼管理器貼上,否則建議保持開啟。在 macOS 上，若瀏覽器能識別複製來源，也會封鎖來自 1Password、Bitwarden 與 LastPass Chrome 擴充功能的複製。',
@@ -530,7 +531,8 @@ export const zhHant: Messages = {
         '警告：選擇「原樣儲存」會將 API 金鑰、JWT、私密金鑰等機密以明文保存在本機 SQLite 資料庫。資料庫並未加密，任何能讀取家目錄的程序（備份、同步用戶端、惡意軟體等）都可能還原這些機密。除非您完全理解相關風險，否則建議使用「遮罩後儲存」。',
       storeFullConfirm: {
         title: '確定要以明文儲存機密嗎？',
-        body: '資料庫並未加密，磁碟與包含資料目錄的備份都將能還原原文。',
+        body: 'API 金鑰、權杖和私密金鑰等將不經遮蔽或加密，依複製時的原樣儲存。',
+        risk: '資料庫並未加密。能讀取資料目錄或其備份的人都可以還原原文。',
         cancel: '取消',
         confirm: '以明文儲存',
       },

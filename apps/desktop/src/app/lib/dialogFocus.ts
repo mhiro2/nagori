@@ -51,3 +51,31 @@ export const holdDialogFocus = (dialog: HTMLElement): (() => void) => {
     }
   };
 };
+
+// A key still held when a dialog or menu closes keeps auto-repeating into
+// whatever takes focus next — normally the search box, where a repeated Enter
+// would paste the selected entry. Swallows that key's auto-repeats at the
+// window, ahead of every other listener, until the key is released or a fresh
+// press of it arrives.
+export const swallowHeldKeyRepeats = (key: string): void => {
+  const release = (): void => {
+    window.removeEventListener('keydown', onKeydown, true);
+    window.removeEventListener('keyup', onKeyup, true);
+    window.removeEventListener('blur', release);
+  };
+  const onKeydown = (event: KeyboardEvent): void => {
+    if (event.key !== key) return;
+    if (!event.repeat) {
+      release();
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  const onKeyup = (event: KeyboardEvent): void => {
+    if (event.key === key) release();
+  };
+  window.addEventListener('keydown', onKeydown, true);
+  window.addEventListener('keyup', onKeyup, true);
+  window.addEventListener('blur', release);
+};

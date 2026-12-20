@@ -1,11 +1,13 @@
 <script lang="ts">
   import { clearHistory } from '../lib/commands';
-  import { holdDialogFocus, trapTabFocus } from '../lib/dialogFocus';
   import { describeError } from '../lib/errors';
+  import ConfirmDialog from './ConfirmDialog.svelte';
+  import Icon from './Icon.svelte';
 
   type Labels = {
     title: string;
     description: string;
+    pinnedKept: string;
     undoWarning: string;
     cancel: string;
     confirm: string;
@@ -24,22 +26,9 @@
 
   let clearing = $state(false);
   let clearError = $state<string | undefined>(undefined);
-  let dialogEl = $state<HTMLDivElement | undefined>(undefined);
-
-  // Focus the dialog on mount so screen readers announce the role and Escape
-  // fires from a reachable element, then give focus back to the search box on
-  // close. Mirrors PreviewUrlConfirmDialog.svelte.
-  $effect(() => {
-    if (dialogEl) {
-      return holdDialogFocus(dialogEl);
-    }
-  });
 
   async function performClear(): Promise<void> {
-    // Park focus on the dialog before the buttons disable themselves: a
-    // focused button that turns disabled drops focus to <body>, and keys typed
-    // while the clear runs would then bypass the dialog's containment.
-    dialogEl?.focus();
+    if (clearing) return;
     clearing = true;
     clearError = undefined;
     try {
@@ -56,128 +45,35 @@
 
 <!-- Confirm modal for the destructive clear. Clearing is irreversible (the
      rows are hidden immediately and physically reclaimed moments later), so
-     the dialog states that plainly, every time. -->
-<div
-  class="confirm-overlay"
-  role="dialog"
-  tabindex="-1"
-  aria-modal="true"
-  aria-labelledby="clear-history-confirm-title"
-  aria-describedby="clear-history-confirm-desc"
-  data-testid="clear-history-confirm"
-  bind:this={dialogEl}
-  onkeydown={(e) => {
-    // Every key stops here. The palette resolves its shortcuts on a window
-    // listener, so anything that bubbled out would act on the list behind the
-    // dialog — Enter on Cancel would paste the selected entry, ⌘⌫ would delete
-    // it. The browser's own handling (button activation, checkbox toggle) is
-    // left intact because nothing but Enter-on-scaffold and Tab is cancelled.
-    e.stopPropagation();
-    if (e.key === 'Escape') {
-      if (!clearing) {
-        onClose();
-      }
-      return;
-    }
-    // Enter confirms only while focus is on the dialog scaffold itself. Once
-    // Tab has moved focus onto a button, let the browser activate that button
-    // so the Cancel path is honoured.
-    if (e.key === 'Enter' && !clearing && e.target === dialogEl) {
-      e.preventDefault();
-      void performClear();
-      return;
-    }
-    trapTabFocus(e, e.currentTarget);
-  }}
+     the dialog states that plainly, every time. Focus starts on Cancel and
+     only an explicit press of the clear button clears. -->
+<ConfirmDialog
+  tone="danger"
+  icon="warning"
+  title={labels.title}
+  description={labels.description}
+  callout={labels.undoWarning}
+  cancelLabel={labels.cancel}
+  confirmLabel={labels.confirm}
+  busy={clearing}
+  error={clearError}
+  testid="clear-history-confirm"
+  confirmTestId="clear-history-confirm-clear"
+  onConfirm={() => void performClear()}
+  onCancel={onClose}
 >
-  <div class="confirm-card">
-    <h3 id="clear-history-confirm-title">{labels.title}</h3>
-    <p id="clear-history-confirm-desc">{labels.description}</p>
-    <p class="warning">{labels.undoWarning}</p>
-    {#if clearError}
-      <p class="error" role="alert">{clearError}</p>
-    {/if}
-    <div class="confirm-actions">
-      <button
-        type="button"
-        class="secondary"
-        data-testid="clear-history-confirm-cancel"
-        disabled={clearing}
-        onclick={onClose}
-      >
-        {labels.cancel}
-      </button>
-      <button
-        type="button"
-        class="danger"
-        data-testid="clear-history-confirm-clear"
-        disabled={clearing}
-        onclick={performClear}
-      >
-        {labels.confirm}
-      </button>
-    </div>
-  </div>
-</div>
+  <p class="kept"><Icon name="pin" size={14} />{labels.pinnedKept}</p>
+</ConfirmDialog>
 
 <style>
-  .confirm-overlay {
-    position: fixed;
-    inset: 0;
+  .kept {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(0, 0, 0, 0.55);
-    z-index: 50;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 0;
+    color: var(--fg-secondary);
   }
-  .confirm-card {
-    width: min(420px, 90vw);
-    padding: 1.25rem;
-    border-radius: 8px;
-    background: var(--bg, #1a1a1a);
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-    color: var(--fg, #f5f5f5);
-    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
-  }
-  .confirm-card h3 {
-    margin: 0 0 0.5rem;
-    font-size: 1rem;
-  }
-  .confirm-card p {
-    margin: 0 0 0.5rem;
-    color: var(--fg-secondary, rgba(255, 255, 255, 0.72));
-    font-size: 0.875rem;
-    overflow-wrap: anywhere;
-  }
-  .confirm-card p.warning {
-    margin-bottom: 0.75rem;
-  }
-  .confirm-card p.error {
-    color: var(--danger, #f87171);
-  }
-  .confirm-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
-  }
-  .confirm-actions button {
-    padding: 0.35rem 0.85rem;
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
-    border-radius: 4px;
-    background: transparent;
-    color: var(--fg, #f5f5f5);
-    font: inherit;
-    font-size: 0.8125rem;
-    cursor: pointer;
-  }
-  .confirm-actions button.danger {
-    background: var(--danger, #f87171);
-    border-color: transparent;
-    color: var(--bg, #1a1a1a);
-    font-weight: 600;
-  }
-  .confirm-actions button[disabled] {
-    opacity: 0.5;
-    cursor: progress;
+  .kept :global(.icon) {
+    margin-top: 2px;
   }
 </style>

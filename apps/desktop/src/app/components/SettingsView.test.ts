@@ -771,6 +771,10 @@ describe('SettingsView', () => {
     // focus starts on Cancel so a reflexive Enter does not opt in.
     expect(select.value).toBe('store_redacted');
     expect(document.activeElement).toBe(getByTestId('store-full-confirm-cancel'));
+    // The risk stays part of what the dialog announces, not only its body.
+    const desc = document.getElementById(dialog.getAttribute('aria-describedby')!);
+    expect(desc?.textContent).toContain('The database is not encrypted.');
+    expect(desc?.textContent).toContain('backups');
 
     await fireEvent.click(getByTestId('store-full-confirm-cancel'));
     await waitFor(() => {

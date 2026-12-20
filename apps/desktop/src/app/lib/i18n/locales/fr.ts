@@ -108,11 +108,11 @@ export const fr: Messages = {
     },
     clearHistory: {
       title: 'Effacer l’historique ?',
-      description:
-        'Tous les éléments non épinglés seront supprimés. Les éléments épinglés sont conservés.',
+      description: 'Tous les éléments non épinglés seront supprimés.',
+      pinnedKept: 'Les éléments épinglés sont conservés.',
       undoWarning: 'Cette action est irréversible.',
       cancel: 'Annuler',
-      confirm: 'Effacer',
+      confirm: 'Effacer l’historique',
       failed: 'Impossible d’effacer l’historique.',
     },
     fileList: {
@@ -232,8 +232,8 @@ export const fr: Messages = {
         `Hôte IDN. Forme ASCII : ${ascii}`,
       openHint: 'Entrée pour ouvrir',
       confirmTitle: 'Ouvrir ce lien ?',
-      confirmDescription: ({ host }: { host: string }): string =>
-        `Nagori va ouvrir ${host} dans votre navigateur par défaut.`,
+      confirmDescription: 'Le lien s’ouvrira dans votre navigateur par défaut.',
+      confirmHostLabel: 'Site',
       confirm: 'Ouvrir',
       cancel: 'Annuler',
       openFailed: 'Impossible d’ouvrir l’URL.',
@@ -545,7 +545,7 @@ export const fr: Messages = {
       blockSensitiveCapturesHelp:
         'Activé, le contenu privé et les clés d’API ne restent jamais dans l’historique.',
       storeFullUnblockBody:
-        'Les clés d’API et similaires étant réglées sur « Enregistrer tel quel », les secrets seront enregistrés en clair. La base n’est pas chiffrée : ils restent récupérables depuis le disque et les sauvegardes.',
+        'Les clés d’API et similaires étant réglées sur « Enregistrer tel quel », elles seront enregistrées telles que copiées une fois cette option désactivée.',
       appDenylistPasswordManagers: 'Bloquer les gestionnaires de mots de passe',
       appDenylistPasswordManagersHelp:
         'Rejette les captures provenant des gestionnaires de mots de passe fournis (1Password, Bitwarden, KeePassXC, Apple Passwords) via des identifiants exacts. Le préréglage est figé et non modifiable. Recommandé ; gardez l’option activée sauf si vous devez réellement coller depuis un gestionnaire de mots de passe via le presse-papiers. Sur macOS, les copies issues des extensions Chrome de 1Password, Bitwarden et LastPass sont aussi rejetées lorsque le navigateur les identifie comme source.',
@@ -577,7 +577,8 @@ export const fr: Messages = {
         'Avertissement : « Enregistrer tel quel » conserve les clés API, JWT et clés privées en clair dans la base SQLite locale. La base n’est pas chiffrée au repos, donc quiconque a accès en lecture à votre dossier personnel (sauvegardes, clients de synchronisation, logiciels malveillants) peut récupérer les secrets. Préférez « Enregistrer masqué » si vous ne mesurez pas le risque.',
       storeFullConfirm: {
         title: 'Enregistrer les secrets en clair ?',
-        body: 'La base n’est pas chiffrée ; les secrets bruts seront récupérables depuis le disque et depuis toute sauvegarde incluant le répertoire de données.',
+        body: 'Les clés d’API, jetons et clés privées seront enregistrés tels que copiés, sans masquage ni chiffrement.',
+        risk: 'La base n’est pas chiffrée. Toute personne pouvant lire le répertoire de données ou ses sauvegardes peut récupérer les valeurs d’origine.',
         cancel: 'Annuler',
         confirm: 'Enregistrer en clair',
       },

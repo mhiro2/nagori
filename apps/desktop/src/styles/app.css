@@ -88,6 +88,14 @@
      translucent fill. */
   --settings-control-solid: #2a2c31;
   --settings-control-solid-hover: #32353b;
+  /* Modal confirm dialogs and the paste-format picker: a raised card over a
+     scrim that dims the window behind it. */
+  --dialog-bg: #24262b;
+  --dialog-border: rgba(255, 255, 255, 0.12);
+  --dialog-scrim: rgba(0, 0, 0, 0.5);
+  --dialog-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  /* Keyboard focus ring: clearly visible, but softer than a solid accent. */
+  --focus-ring: color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
 :root[data-theme='light'] {
@@ -157,6 +165,10 @@
   --settings-switch-knob: #ffffff;
   --settings-control-solid: #ececee;
   --settings-control-solid-hover: #e3e3e6;
+  --dialog-bg: #ffffff;
+  --dialog-border: rgba(0, 0, 0, 0.12);
+  --dialog-scrim: rgba(0, 0, 0, 0.22);
+  --dialog-shadow: 0 18px 48px rgba(0, 0, 0, 0.18);
 }
 
 :root[data-theme='dark'] {
@@ -226,6 +238,10 @@
     --settings-switch-knob: #ffffff;
     --settings-control-solid: #ececee;
     --settings-control-solid-hover: #e3e3e6;
+    --dialog-bg: #ffffff;
+    --dialog-border: rgba(0, 0, 0, 0.12);
+    --dialog-scrim: rgba(0, 0, 0, 0.22);
+    --dialog-shadow: 0 18px 48px rgba(0, 0, 0, 0.18);
   }
 }
 

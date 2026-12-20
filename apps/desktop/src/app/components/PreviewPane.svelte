@@ -641,6 +641,7 @@
       labels={{
         title: t.preview.url.confirmTitle,
         description: t.preview.url.confirmDescription,
+        hostLabel: t.preview.url.confirmHostLabel,
         cancel: t.preview.url.cancel,
         confirm: t.preview.url.confirm,
         openFailed: t.preview.url.openFailed,
