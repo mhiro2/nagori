@@ -1,4 +1,4 @@
-import { cleanup, render } from '@testing-library/svelte';
+import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -48,4 +48,33 @@ describe('SearchBox', () => {
       expect((getByRole('combobox') as HTMLInputElement).placeholder).toBe(expected);
     },
   );
+
+  it('starts a drag from the frame and the glyph only, keeping the field focused', async () => {
+    const onDragStart = vi.fn();
+    const { getByTestId, getByRole, container } = render(SearchBox, {
+      props: { value: '', onInput: vi.fn(), onDragStart },
+    });
+    const input = getByRole('combobox');
+    input.focus();
+    const frame = getByTestId('palette-drag-area');
+    const notPrevented = await fireEvent.mouseDown(frame, { button: 0 });
+    expect(onDragStart).toHaveBeenCalledTimes(1);
+    // Default prevented, so the press does not take the focus from the field.
+    expect(notPrevented).toBe(false);
+    await fireEvent.mouseDown(container.querySelector('.glyph') as Element, { button: 0 });
+    await fireEvent.mouseDown(container.querySelector('.field') as Element, { button: 0 });
+    expect(onDragStart).toHaveBeenCalledTimes(3);
+    // The text field keeps its own presses (selecting text), and a secondary
+    // button never drags.
+    await fireEvent.mouseDown(input, { button: 0 });
+    await fireEvent.mouseDown(frame, { button: 2 });
+    expect(onDragStart).toHaveBeenCalledTimes(3);
+    expect(document.activeElement).toBe(input);
+    expect(frame.classList.contains('draggable')).toBe(true);
+  });
+
+  it('shows no drag affordance without a drag handler', () => {
+    const { getByTestId } = render(SearchBox, { props: { value: '', onInput: vi.fn() } });
+    expect(getByTestId('palette-drag-area').classList.contains('draggable')).toBe(false);
+  });
 });

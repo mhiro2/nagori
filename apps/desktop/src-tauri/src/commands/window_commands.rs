@@ -358,7 +358,7 @@ pub fn align_palette_to_pointer(
         .palette_pointer_anchor
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((x, y));
-    if palette_position(&window) != PalettePosition::Pointer {
+    if palette_position(&window) != PalettePosition::Pointer || state.palette_moved_by_user() {
         return Ok(false);
     }
     let Some(pointer) = state.open_pointer(ticket) else {
@@ -384,6 +384,35 @@ pub fn align_palette_to_pointer(
     // The OS can refuse the move; then the row was not put under the pointer.
     let applied = apply_frame(&window, fitted, target);
     Ok(applied && lands_at(target, wanted))
+}
+
+/// Start dragging the palette `session` showing with the mouse button held on
+/// its top area. From then on the showing stays where the user puts it: size
+/// changes keep its top-left corner rather than placing it again. The next
+/// showing opens where the settings say. Returns `false`, not moving
+/// anything, when `session` is no longer the open showing.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+pub fn drag_palette(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    session: u64,
+) -> CommandResult<bool> {
+    if !state.note_palette_moved(crate::state::PaletteTicket::from_id(session)) {
+        return Ok(false);
+    }
+    window
+        .start_dragging()
+        .map_err(|err| CommandError::internal(err.to_string()))?;
+    Ok(true)
+}
+
+/// Whether the open showing keeps the place the user dragged it to.
+fn moved_by_user(window: &WebviewWindow) -> bool {
+    window
+        .app_handle()
+        .try_state::<AppState>()
+        .is_some_and(|state| state.palette_moved_by_user())
 }
 
 /// Whether `target` sits where it was wanted, so the measured row is under the
@@ -427,8 +456,8 @@ pub(crate) fn fit_at(area: Rect, x: f64, y: f64, width: f64, height: f64) -> Rec
 /// Size the palette to `height` logical pixels — the height its content asks
 /// for at the configured number of visible rows — within the work area of the
 /// monitor it is on, then re-centre it there, or, when it opens at the
-/// pointer, keep its top-left corner (moving only to stay on screen). The
-/// width is left as is.
+/// pointer or the user dragged it, keep its top-left corner (moving only to
+/// stay on screen). The width is left as is.
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
 pub fn fit_palette_height(window: WebviewWindow, height: f64) -> CommandResult<()> {
@@ -446,8 +475,10 @@ pub fn fit_palette_height(window: WebviewWindow, height: f64) -> CommandResult<(
         return Ok(());
     };
     match palette_position(&window) {
-        PalettePosition::Center => place_in_work_area(&window, &monitor, Some(height)),
-        PalettePosition::Pointer => {
+        PalettePosition::Center if !moved_by_user(&window) => {
+            place_in_work_area(&window, &monitor, Some(height));
+        }
+        PalettePosition::Center | PalettePosition::Pointer => {
             if let Some((area, frame, scale)) = window_geometry(&window, &monitor) {
                 let target = fit_at(area, frame.x, frame.y, frame.width, height * scale);
                 apply_frame(&window, frame, target);
@@ -602,9 +633,9 @@ pub(crate) fn resize_from_left(area: Rect, frame: Rect, width: f64) -> Rect {
 
 /// Set the palette's width to `width` logical pixels. With `recenter` the
 /// palette is placed again as a showing opens it (centred, or at the pointer)
-/// — a fresh showing, or leaving the compact layout; otherwise it keeps its
-/// left edge, so a pane opening on the right never moves the list (the
-/// compact layout).
+/// — a fresh showing, or leaving the compact layout — unless the user dragged
+/// this showing; otherwise it keeps its left edge, so a pane opening on the
+/// right never moves the list (the compact layout).
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
 pub fn fit_palette_width(window: WebviewWindow, width: f64, recenter: bool) -> CommandResult<()> {
@@ -613,7 +644,7 @@ pub fn fit_palette_width(window: WebviewWindow, width: f64, recenter: bool) -> C
             "palette width must be a positive number",
         ));
     }
-    if recenter {
+    if recenter && !moved_by_user(&window) {
         place_palette_for_open(&window, Some(width));
         return Ok(());
     }

@@ -3,6 +3,7 @@
 
   import {
     alignPaletteToPointer,
+    dragPalette,
     palettePlacedAtPointer,
     closePalette,
     fitPaletteHeight,
@@ -975,6 +976,16 @@
     if (session === undefined) return false;
     return palettePlacedAtPointer(session).catch(() => false);
   };
+  // Moving the window by its top area. The backend keeps a dragged showing
+  // where the user put it until it closes; the next showing opens where the
+  // settings say.
+  const startDrag = async (): Promise<void> => {
+    if (!isTauri()) return;
+    interactedSinceShown = true;
+    const session = await currentShowing();
+    if (session === undefined) return;
+    await dragPalette(session).catch(() => false);
+  };
   const alignToPointer = async (
     showing: Promise<number | undefined>,
     atPointer: Promise<boolean>,
@@ -1122,6 +1133,7 @@
     onInput={handleInput}
     listboxId={RESULT_LISTBOX_ID}
     {activeDescendantId}
+    onDragStart={() => void startDrag()}
   >
     {#snippet trailing()}
       <button

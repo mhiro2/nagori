@@ -174,7 +174,10 @@ search and the highlighted row; each paste goes to the app you were in last
 before returning to the palette. When that app cannot be determined (always on
 Linux), the entry is only copied and the palette asks you to paste manually.
 The hotkey brings a palette kept open back to the keyboard; **Escape** closes it
-and lets go, so the next opening behaves as usual.
+and lets go, so the next opening behaves as usual. Drag the frame around the
+search box (or its magnifier) to move the palette out of the way, kept open or
+not; it stays there until it closes, and the next opening follows **Where the
+palette opens** again.
 
 Paste-failure and skipped-capture notices expand to show recovery guidance while
 the palette's actions and settings stay available. Empty states distinguish

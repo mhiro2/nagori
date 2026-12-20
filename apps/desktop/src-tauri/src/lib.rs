@@ -304,6 +304,7 @@ pub fn run() {
             commands::window_commands::fit_palette_height,
             commands::window_commands::current_palette_session,
             commands::window_commands::fit_palette_width,
+            commands::window_commands::drag_palette,
             commands::window_commands::align_palette_to_pointer,
             commands::window_commands::palette_placed_at_pointer,
             commands::window_commands::set_palette_kept_open,

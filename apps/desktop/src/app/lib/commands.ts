@@ -72,6 +72,12 @@ export const fitPaletteHeight = (height: number): Promise<void> =>
 export const alignPaletteToPointer = (session: number, x: number, y: number): Promise<boolean> =>
   invoke('align_palette_to_pointer', { session, x, y });
 
+// Start moving the palette with the mouse button held on its top area. The
+// `session` showing then keeps the place the user drags it to, through later
+// size changes. Resolves false, moving nothing, once that showing has ended.
+export const dragPalette = (session: number): Promise<boolean> =>
+  invoke('drag_palette', { session });
+
 // Keep the `session` showing open after its pastes and copies (or release it).
 // Resolves whether it is kept open now: false once the showing ended. Without
 // a number the backend means the open showing.
