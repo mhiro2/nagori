@@ -168,6 +168,32 @@ try {
 
     Wait-For 'daemon health' { Invoke-CliSilent @('daemon', 'status'); $true }
 
+    # The first clipboard the capture loop sees only seeds its baseline (a
+    # copy made before the daemon started is never recorded), so a marker
+    # copied before that first tick would never be captured. Copy throwaway
+    # values until one is recorded; from then on every copy is new to the loop.
+    Step "wait for the capture loop's first tick"
+    $primed = $false
+    foreach ($attempt in 1..10) {
+        $probe = "nagori e2e warm-up $attempt $(Get-Random -Maximum 100000)"
+        Set-Clipboard -Value $probe
+        $probeDeadline = (Get-Date).AddSeconds(2)
+        while ((Get-Date) -lt $probeDeadline) {
+            try {
+                $list = Invoke-Cli @('list', '--limit', '1', '--json') | ConvertFrom-Json
+                if ($null -ne $list -and $list.Count -gt 0 -and (Get-EntryText $list[0]) -eq $probe) {
+                    $primed = $true
+                    break
+                }
+            } catch {
+                # The daemon can still be settling; keep polling.
+            }
+            Start-Sleep -Milliseconds 200
+        }
+        if ($primed) { break }
+    }
+    if (-not $primed) { throw 'capture loop never recorded a warm-up copy' }
+
     Step 'capture: Set-Clipboard -> daemon -> nagori list'
     # `Get-Random` returns an Int32, so `$((Get-Random))$((Get-Random))` can
     # produce a 13-20 digit run with no separator. The sensitivity classifier's
