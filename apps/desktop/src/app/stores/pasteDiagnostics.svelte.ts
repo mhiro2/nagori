@@ -29,6 +29,7 @@ const PASTE_FAILURE_REASONS = [
   'synthUnsupported',
   'previousAppLost',
   'clipboardChanged',
+  'targetNotAllowed',
   'unknown',
 ] as const satisfies readonly PasteFailureReason[];
 

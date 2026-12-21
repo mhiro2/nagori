@@ -20,6 +20,7 @@ describe('normalizePasteReason', () => {
       'synthUnsupported',
       'previousAppLost',
       'clipboardChanged',
+      'targetNotAllowed',
       'unknown',
     ] as const) {
       expect(normalizePasteReason(reason)).toBe(reason);

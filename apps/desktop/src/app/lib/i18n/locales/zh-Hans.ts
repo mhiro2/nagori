@@ -244,6 +244,8 @@ export const zhHans: Messages = {
         synthUnsupported: '此平台不支持自动粘贴。已复制 — 请手动粘贴。',
         previousAppLost: '已跳过自动粘贴：无法切回源应用。已复制 — 请手动粘贴。',
         clipboardChanged: '已取消自动粘贴：复制后剪贴板已改变，未粘贴任何内容。请重新复制。',
+        targetNotAllowed:
+          '未粘贴：此应用不允许自动粘贴。已复制——按 ⌘V，或在“系统设置”中添加该应用。',
         unknown: '自动粘贴失败。已复制 — 请手动粘贴。',
       },
     },

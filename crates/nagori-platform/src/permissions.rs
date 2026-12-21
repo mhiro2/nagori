@@ -15,9 +15,41 @@ pub enum PermissionKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PermissionState {
     Granted,
+    /// Granted for some target apps only. macOS 27.3 lets the user allow
+    /// auto-paste into the apps they choose instead of every app; a paste
+    /// into any other app is refused before a key is sent.
+    Limited,
     Denied,
     NotDetermined,
     Unsupported,
+}
+
+impl PermissionState {
+    /// The permission is held for at least some uses (`Granted`, or
+    /// `Limited` to chosen target apps).
+    #[must_use]
+    pub const fn is_granted(self) -> bool {
+        matches!(self, Self::Granted | Self::Limited)
+    }
+}
+
+/// How the user grants the permission auto-paste needs on this host. The
+/// platform layer decides it from what the OS offers, so the UI never checks
+/// OS versions itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PasteGrantFlow {
+    /// No grant to give (Windows, Linux).
+    None,
+    /// macOS before 27.3: *Privacy & Security → Accessibility*. The app is
+    /// dragged into the list (or added with "+") and switched on; the grant
+    /// covers every app.
+    AccessibilityList,
+    /// macOS 27.3 and later: *Privacy & Security → System & App Protection
+    /// Override*. The app is added with "+" → *Choose App…*, then allowed to
+    /// control the apps the user picks (each "Always" or "Ask First") or the
+    /// whole Mac.
+    ProtectionOverride,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

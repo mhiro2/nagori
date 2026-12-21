@@ -459,6 +459,7 @@ impl PermissionAssist {
             tokio::time::timeout(CHECK_TIMEOUT, runtime.request_accessibility(false)).await;
         let view = match result {
             Ok(Ok(status)) if status.state == PermissionState::Granted => PermissionView::Granted,
+            Ok(Ok(status)) if status.state == PermissionState::Limited => PermissionView::Limited,
             // The macOS probe reports its own timeout as `Denied` with this
             // code; it means "could not tell", never "not granted".
             Ok(Ok(status)) if status.reason_code.as_deref() == Some("probe_timed_out") => {
@@ -475,7 +476,9 @@ impl PermissionAssist {
         // tell leaves its grant item as it was.
         let missing = match view {
             PermissionView::Missing => Some(true),
-            PermissionView::Granted | PermissionView::Unavailable => Some(false),
+            PermissionView::Granted | PermissionView::Limited | PermissionView::Unavailable => {
+                Some(false)
+            }
             PermissionView::Checking | PermissionView::Unknown => None,
         };
         if let Some(missing) = missing {
@@ -530,6 +533,23 @@ impl PermissionAssist {
         // it was granted meanwhile, and not when the check could not tell
         // (the page then offers "Check again" instead).
         self.check_and_apply(app, generation).await;
+        // Changing the apps of a grant for chosen apps: just open the list.
+        // There is no grant to wait for (the answer stays limited while apps
+        // are added), so no watch or docking runs.
+        let change_apps = {
+            let inner = self.lock();
+            if inner.state.generation != generation || !inner.state.may_open_pane() {
+                return;
+            }
+            inner.state.permission == PermissionView::Limited
+        };
+        if change_apps {
+            let opened = tauri::async_runtime::spawn_blocking(native::open_pane).await;
+            if !matches!(opened, Ok(Ok(()))) {
+                tracing::warn!("permission_assist_pane_failed");
+            }
+            return;
+        }
         {
             let mut inner = self.lock();
             if inner.state.generation != generation || !inner.state.may_open_pane() {
@@ -619,7 +639,7 @@ impl PermissionAssist {
                     return;
                 }
                 if inner.state.assist != AssistPhase::Assisting
-                    || inner.state.permission == PermissionView::Granted
+                    || inner.state.permission.is_granted()
                     || started.elapsed() < WATCH_BUDGET
                 {
                     continue;

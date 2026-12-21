@@ -31,6 +31,11 @@ beforeEach(() => {
 });
 
 describe('resolvePermissionUiState', () => {
+  it('reports a grant for chosen apps as Limited, even after an earlier revoke', () => {
+    const revoked = onboarding({ accessibilityFirstGrantedAt: '2026-01-01T00:00:00Z' });
+    expect(resolvePermissionUiState(accessibility('limited'), revoked, 'macos')).toBe('Limited');
+  });
+
   it('returns Unavailable when the platform itself is unsupported', () => {
     expect(
       resolvePermissionUiState(undefined, onboarding(), 'unsupported' satisfies Platform),

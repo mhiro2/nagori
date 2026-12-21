@@ -71,10 +71,20 @@ impl PermissionChecker for MacosPermissionChecker {
         // the request path from diverging into a bare synchronous FFI call.
         let probe =
             run_blocking_with_timeout("macos_accessibility_request", PROBE_TIMEOUT, move || {
-                accessibility_trusted_with_prompt(prompt)
+                let trusted = accessibility_trusted_with_prompt(prompt);
+                let everywhere = if trusted {
+                    crate::paste_grant::trusted_for_all_apps()
+                } else {
+                    None
+                };
+                (trusted, everywhere)
             })
             .await;
-        Ok(accessibility_request_row(probe))
+        let everywhere = probe.as_ref().ok().and_then(|&(_, everywhere)| everywhere);
+        Ok(limit_row(
+            accessibility_request_row(probe.map(|(trusted, _)| trusted)),
+            everywhere,
+        ))
     }
 }
 
@@ -143,14 +153,42 @@ fn denied_accessibility_row() -> PermissionStatus {
 async fn accessibility_status(ctx: &PermissionCheckContext) -> PermissionStatus {
     // `AXIsProcessTrusted()` is a synchronous FFI call into the
     // Accessibility/TCC subsystem; bound it so a wedged WindowServer can't
-    // pin the runtime.
-    let probe = run_blocking_with_timeout(
-        "macos_accessibility_probe",
-        PROBE_TIMEOUT,
-        accessibility_trusted,
-    )
+    // pin the runtime. Where the grant can be limited to chosen apps (macOS
+    // 27.3), `AXIsProcessTrusted()` is true once any app is allowed, so the
+    // whole-Mac answer is read alongside it.
+    let probe = run_blocking_with_timeout("macos_accessibility_probe", PROBE_TIMEOUT, || {
+        let trusted = accessibility_trusted();
+        let everywhere = if trusted {
+            crate::paste_grant::trusted_for_all_apps()
+        } else {
+            None
+        };
+        (trusted, everywhere)
+    })
     .await;
-    accessibility_row(probe, ctx)
+    let everywhere = probe.as_ref().ok().and_then(|&(_, everywhere)| everywhere);
+    limit_row(
+        accessibility_row(probe.map(|(trusted, _)| trusted), ctx),
+        everywhere,
+    )
+}
+
+/// Turn a granted row into `Limited` when the grant covers chosen apps only
+/// (`everywhere` is `Some(false)`).
+fn limit_row(row: PermissionStatus, everywhere: Option<bool>) -> PermissionStatus {
+    match (row.state, everywhere) {
+        (PermissionState::Granted, Some(false)) => PermissionStatus {
+            kind: PermissionKind::Accessibility,
+            state: PermissionState::Limited,
+            message: Some(
+                "Auto-paste allowed per app; apps set to Ask First get a copy".to_owned(),
+            ),
+            reason_code: Some("accessibility_limited".to_owned()),
+            setup_route: Some(ACCESSIBILITY_SETUP_ROUTE.to_owned()),
+            docs_url: None,
+        },
+        _ => row,
+    }
 }
 
 /// Map an `AXIsProcessTrusted()` probe outcome plus the persisted prompt
@@ -441,6 +479,29 @@ mod tests {
             op: "macos_accessibility_probe",
             limit: PROBE_TIMEOUT,
         }
+    }
+
+    #[test]
+    fn a_grant_for_chosen_apps_only_reads_as_limited() {
+        let ctx = PermissionCheckContext::default();
+        let granted = || accessibility_row(Ok(true), &ctx);
+        let limited = limit_row(granted(), Some(false));
+        assert_eq!(limited.state, PermissionState::Limited);
+        assert_eq!(
+            limited.reason_code.as_deref(),
+            Some("accessibility_limited")
+        );
+        // The whole Mac, or a system without per-app grants: granted.
+        assert_eq!(
+            limit_row(granted(), Some(true)).state,
+            PermissionState::Granted
+        );
+        assert_eq!(limit_row(granted(), None).state, PermissionState::Granted);
+        // Not trusted at all, or a probe that timed out, keeps its own row.
+        let denied = accessibility_row(Ok(false), &ctx);
+        assert_eq!(limit_row(denied.clone(), Some(false)), denied);
+        let timed_out = accessibility_row(Err(timeout()), &ctx);
+        assert_eq!(limit_row(timed_out.clone(), None), timed_out);
     }
 
     #[test]

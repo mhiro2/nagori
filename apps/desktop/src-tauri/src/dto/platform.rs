@@ -30,6 +30,7 @@ impl From<PermissionKind> for PermissionKindDto {
 #[serde(rename_all = "camelCase")]
 pub enum PermissionStateDto {
     Granted,
+    Limited,
     Denied,
     NotDetermined,
     Unsupported,
@@ -39,6 +40,7 @@ impl From<PermissionState> for PermissionStateDto {
     fn from(value: PermissionState) -> Self {
         match value {
             PermissionState::Granted => Self::Granted,
+            PermissionState::Limited => Self::Limited,
             PermissionState::Denied => Self::Denied,
             PermissionState::NotDetermined => Self::NotDetermined,
             PermissionState::Unsupported => Self::Unsupported,
