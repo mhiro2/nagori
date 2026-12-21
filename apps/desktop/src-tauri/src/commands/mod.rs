@@ -27,6 +27,8 @@ pub(crate) use self::preview::{
 // hotkeys, and `lib.rs`) keep their original `commands::*` paths via these
 // re-exports.
 pub(crate) use paste_commands::{emit_paste_failed_with_reason, paste_failure_reason};
+#[cfg(target_os = "macos")]
+pub(crate) use window_commands::{join_active_space, place_on_working_display};
 pub(crate) use window_commands::{
     recenter_palette_on_cursor_monitor, refocus_kept_open_palette, show_settings_window,
 };

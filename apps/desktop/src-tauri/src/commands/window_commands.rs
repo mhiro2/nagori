@@ -672,15 +672,97 @@ pub(super) fn hide_main_palette(app: &AppHandle) -> CommandResult<()> {
     Ok(())
 }
 
-/// Show + focus the standalone Settings window. The window is declared in
-/// `tauri.conf.json` with native decorations, so it gets an OS title bar
-/// (drag, close button, no always-on-top) — this command only flips its
-/// visibility. The palette is hidden as a side effect so the two windows
-/// don't fight over focus on hotkey-driven open paths.
-pub(crate) fn show_settings_window(app: &AppHandle) -> CommandResult<()> {
+/// Where a window measuring `frame` goes on a display with work area `area`:
+/// left where it is when it already lies wholly inside (the user may have
+/// placed it there by hand), otherwise centred there and shrunk to fit — it
+/// was on another display, one that has since been unplugged, or one whose
+/// resolution changed under it.
+#[cfg(target_os = "macos")]
+pub(crate) fn keep_or_centre(area: Rect, frame: Rect) -> Rect {
+    let inside = frame.x >= area.x
+        && frame.y >= area.y
+        && frame.x + frame.width <= area.x + area.width
+        && frame.y + frame.height <= area.y + area.height;
+    if inside {
+        frame
+    } else {
+        fit_centered(area, frame.width, frame.height)
+    }
+}
+
+/// Put a decorated window (Settings, the permissions window) on the display
+/// the user is working on before it is ordered front: the display of
+/// `source`, the window it was opened from — the palette may have been
+/// dragged away from the pointer — or, with no source (the tray, first
+/// launch), the display under the pointer. A position the user chose on that
+/// display is kept. Showing it then brings it to that display's current Space
+/// (see `nagori_platform_macos::join_active_space`). Best-effort: a failed
+/// probe leaves the window where it was.
+#[cfg(target_os = "macos")]
+pub(crate) fn place_on_working_display(target: &WebviewWindow, source: Option<&WebviewWindow>) {
+    let monitor = source
+        .and_then(|window| window.current_monitor().ok().flatten())
+        .or_else(|| monitor_at(target, read_pointer(target)?));
+    let Some(monitor) = monitor else {
+        return;
+    };
+    let Some((area, frame, _)) = window_geometry(target, &monitor) else {
+        return;
+    };
+    let placed = keep_or_centre(area, frame);
+    if needs_resize(frame, placed) {
+        // `set_size` takes the content size while the frame includes the
+        // title bar, so take the difference off.
+        let scale = target.scale_factor().unwrap_or(1.0);
+        let Ok(inner) = target.inner_size() else {
+            return;
+        };
+        let chrome_w = frame.width - f64::from(inner.width) / scale;
+        let chrome_h = frame.height - f64::from(inner.height) / scale;
+        let _ = target.set_size(tauri::LogicalSize::new(
+            (placed.width - chrome_w).max(0.0),
+            (placed.height - chrome_h).max(0.0),
+        ));
+    }
+    if !lands_at(frame, (placed.x, placed.y)) {
+        let _ = target.set_position(tauri::LogicalPosition::new(placed.x, placed.y));
+    }
+}
+
+/// Let `window` follow the user across Spaces (see
+/// `nagori_platform_macos::join_active_space`). Runs on the main thread, as
+/// `AppKit` requires; posted from a worker it is applied before any later
+/// show of the window, which goes through the same event loop.
+#[cfg(target_os = "macos")]
+pub(crate) fn join_active_space(window: &WebviewWindow) {
+    let target = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        if let Ok(raw) = target.ns_window() {
+            // SAFETY: on the main thread, and `target` keeps the window alive
+            // for this call.
+            #[allow(unsafe_code)]
+            unsafe {
+                nagori_platform_macos::join_active_space(raw);
+            }
+        }
+    });
+}
+
+/// Show Settings on the display the user works on (see
+/// [`place_on_working_display`]) — placed before it is ordered front, so it
+/// never flashes on the old display or Space — then end the palette's
+/// showing. `source` is the window it was opened from, `None` from the tray.
+pub(crate) fn show_settings_window(
+    app: &AppHandle,
+    source: Option<&WebviewWindow>,
+) -> CommandResult<()> {
+    #[cfg(not(target_os = "macos"))]
+    let _ = source;
     let target = app.get_webview_window("settings").ok_or_else(|| {
         CommandError::internal("settings window is not registered in tauri.conf.json".to_string())
     })?;
+    #[cfg(target_os = "macos")]
+    place_on_working_display(&target, source);
     target
         .show()
         .and_then(|()| target.unminimize())
@@ -710,7 +792,7 @@ fn hide_settings_window(app: &AppHandle) -> CommandResult<()> {
 #[tauri::command]
 pub fn open_settings(window: WebviewWindow, route: Option<String>) -> CommandResult<()> {
     let app = window.app_handle();
-    show_settings_window(app)?;
+    show_settings_window(app, Some(&window))?;
     // Emit *after* the window is shown so the Settings webview is mounted
     // and its `nagori://navigate` listener is attached. `emit_to` scopes
     // the broadcast to the Settings window only — the palette's own
@@ -740,6 +822,35 @@ mod placement_tests {
         width: 1440.0,
         height: 875.0,
     };
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_window_keeps_a_place_on_its_display_and_is_centred_elsewhere() {
+        let frame = Rect {
+            x: 70.0,
+            y: 60.0,
+            width: 760.0,
+            height: 620.0,
+        };
+        // Already on the display: the user's position stays.
+        assert_eq!(super::keep_or_centre(AREA, frame), frame);
+        // Another display (left of the primary): centred there.
+        let left = Rect { x: -1440.0, ..AREA };
+        let placed = super::keep_or_centre(left, frame);
+        assert_eq!((placed.x, placed.y), (-1100.0, 152.5));
+        assert!(!needs_resize(frame, placed));
+        // A display smaller than the window: shrunk to its work area.
+        let small = Rect {
+            width: 700.0,
+            height: 550.0,
+            ..left
+        };
+        assert_eq!(super::keep_or_centre(small, frame), small);
+        // Partly off the display (it was resized or unplugged): centred.
+        let hanging = Rect { x: 1000.0, ..frame };
+        let placed = super::keep_or_centre(AREA, hanging);
+        assert_eq!((placed.x, placed.y), (340.0, 152.5));
+    }
 
     #[test]
     fn centres_inside_the_work_area_not_the_whole_screen() {

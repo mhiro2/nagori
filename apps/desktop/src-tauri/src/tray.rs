@@ -469,7 +469,7 @@ fn open_permissions(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let assist = app.state::<PermissionAssist>();
-        if let Err(err) = assist.show(&app, AssistMode::Manage, true).await {
+        if let Err(err) = assist.show(&app, AssistMode::Manage, true, None).await {
             tracing::warn!(error = %err.message, "tray_open_permissions_failed");
         }
     });
@@ -481,7 +481,7 @@ fn open_settings(app: &AppHandle) {
     // so the OS supplies a close button, drag-by-titlebar, and standard
     // Cmd+Tab / Alt+Tab membership. The tray entry just brings that
     // window forward.
-    if let Err(err) = show_settings_window(app) {
+    if let Err(err) = show_settings_window(app, None) {
         tracing::warn!(error = %err.message, "tray_open_settings_failed");
     }
 }
