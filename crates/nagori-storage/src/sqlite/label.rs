@@ -9,6 +9,13 @@ use super::search::upsert_document_blocking;
 impl SqliteStore {
     /// Set or clear the user-given name of a live entry.
     ///
+    /// Naming an entry also pins it, in the same transaction: a name exists
+    /// to recall the entry later, which only works if it survives retention
+    /// and history clears, so a name is never stored without the pin (a
+    /// failed pin, or a clear landing between two separate writes, would
+    /// leave a named entry unprotected). Clearing the name keeps the pin;
+    /// unpinning stays a separate choice.
+    ///
     /// # Errors
     ///
     /// [`AppError::NotFound`] when the entry is missing or deleted.
@@ -32,6 +39,11 @@ impl SqliteStore {
                              search_text = excluded.search_text,
                              updated_at = excluded.updated_at",
                         params![id.to_string(), label.name, aliases, label.search_text(), now],
+                    )
+                    .map_err(storage_err)?;
+                    tx.execute(
+                        "UPDATE entries SET pinned = 1, updated_at = ?1 WHERE id = ?2",
+                        params![now, id.to_string()],
                     )
                     .map_err(storage_err)?;
                 }

@@ -12,7 +12,7 @@ use nagori_search::{
     DefaultRanker, MAX_NGRAM_INPUT_CHARS, generate_document_ngrams, generate_query_ngrams, has_cjk,
     ngram_input_was_truncated,
 };
-use rusqlite::{Connection, OptionalExtension, ToSql, params};
+use rusqlite::{Connection, OptionalExtension, ToSql, TransactionBehavior, params};
 use tokio_util::sync::CancellationToken;
 
 use super::SqliteStore;
@@ -296,6 +296,13 @@ impl SqliteStore {
     /// inside it, each row's version is re-checked under the writer lock and
     /// skipped if a concurrent capture already refreshed it (whose grams are
     /// then authoritative), so the worker never clobbers a newer write.
+    ///
+    /// The transaction takes the writer lock as it begins (`IMMEDIATE`), so a
+    /// capture holding the lock is waited out through `busy_timeout`. A
+    /// deferred one would read the versions first and then have to upgrade
+    /// to a writer, which `SQLite` refuses at once with `SQLITE_BUSY` while
+    /// another connection writes — the busy handler is not consulted there,
+    /// since waiting could deadlock.
     pub async fn rebuild_stale_ngrams(&self) -> Result<usize> {
         self.run_blocking(move |store| {
             let mut conn = store.conn()?;
@@ -333,7 +340,9 @@ impl SqliteStore {
                 .map(|(entry_id, normalized)| (entry_id, generate_document_ngrams(&normalized)))
                 .collect();
 
-            let tx = conn.transaction().map_err(storage_err)?;
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(storage_err)?;
             {
                 let mut current = tx
                     .prepare_cached(

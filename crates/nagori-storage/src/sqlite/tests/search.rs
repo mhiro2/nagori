@@ -333,6 +333,61 @@ async fn rebuild_stale_ngrams_drains_and_restamps() {
 }
 
 #[tokio::test]
+async fn rebuild_stale_ngrams_drains_while_another_connection_commits() {
+    // Another connection (a capture) holds the write lock when a batch starts
+    // and commits while the batch waits for it. The batch must still apply
+    // and the backlog drain to zero, instead of failing to upgrade a read
+    // snapshot the commit made stale.
+    let temp = tempfile::tempdir().unwrap();
+    let db_path = temp.path().join("nagori.sqlite");
+    let store = SqliteStore::open(&db_path).unwrap();
+    let refreshed = insert_text(&store, "設計資料のメモ").await;
+    let stale = insert_text(&store, "週次レポートの下書き").await;
+    {
+        let conn = store.conn().unwrap();
+        conn.execute("DELETE FROM ngrams", []).unwrap();
+        conn.execute("UPDATE search_documents SET ngram_index_version = 0", [])
+            .unwrap();
+    }
+    assert_eq!(store.pending_ngram_rebuild().await.unwrap(), 2);
+
+    let (locked_tx, locked_rx) = std::sync::mpsc::channel();
+    let writer_path = db_path.clone();
+    let refreshed_id = refreshed.to_string();
+    let writer = std::thread::spawn(move || {
+        let conn = rusqlite::Connection::open(writer_path).unwrap();
+        conn.execute_batch("BEGIN IMMEDIATE").unwrap();
+        locked_tx.send(()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        // A capture refreshing one of the rows meanwhile.
+        conn.execute(
+            "UPDATE search_documents SET ngram_index_version = ?1 WHERE entry_id = ?2",
+            rusqlite::params![super::super::search::NGRAM_INDEX_VERSION, refreshed_id],
+        )
+        .unwrap();
+        conn.execute_batch("COMMIT").unwrap();
+    });
+    locked_rx.recv().unwrap();
+
+    let mut rounds = 0;
+    while store.rebuild_stale_ngrams().await.unwrap() > 0 {
+        rounds += 1;
+        assert!(rounds < 10, "the backlog does not drain");
+    }
+    writer.join().unwrap();
+    assert_eq!(store.pending_ngram_rebuild().await.unwrap(), 0);
+    let conn = store.conn().unwrap();
+    let grams: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM ngrams WHERE entry_id = ?1",
+            rusqlite::params![stale.to_string()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(grams > 0, "the stale row is rebuilt");
+}
+
+#[tokio::test]
 async fn pinned_only_filter_excludes_others() {
     let store = SqliteStore::open_memory().unwrap();
     let pinned_id = insert_text(&store, "pinned snippet").await;

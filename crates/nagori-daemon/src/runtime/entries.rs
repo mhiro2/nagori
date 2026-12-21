@@ -94,15 +94,11 @@ impl NagoriRuntime {
     }
 
     /// Set or clear an entry's user-given name. Naming an entry also pins
-    /// it: a name exists to recall the entry later, which only works if the
-    /// entry survives retention and history clears.
+    /// it, in the same write: a name exists to recall the entry later, which
+    /// only works if the entry survives retention and history clears.
     pub async fn set_entry_label(&self, id: EntryId, label: Option<EntryLabel>) -> Result<()> {
         self.invalidate_search_cache();
-        let pin = label.is_some();
         self.store.set_label(id, label).await?;
-        if pin {
-            self.store.set_pinned(id, true).await?;
-        }
         self.invalidate_search_cache();
         Ok(())
     }

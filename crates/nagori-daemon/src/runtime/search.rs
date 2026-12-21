@@ -105,8 +105,10 @@ impl NagoriRuntime {
     /// the backlog there is nothing left to do — there is no steady-state tick.
     /// It runs *after* the daemon is already serving, so startup is never
     /// blocked; CJK recall for not-yet-rebuilt rows is briefly incomplete and
-    /// self-heals as batches land. A failed or interrupted pass simply leaves
-    /// the rows stale for the next daemon start to retry.
+    /// self-heals as batches land. A batch refused because the database was
+    /// busy is tried again a few times, waiting longer each time (see
+    /// [`ngram_rebuild_busy_backoff`]); any other failure, or an interrupted
+    /// pass, leaves the rows stale for the next daemon start to retry.
     pub async fn run_ngram_rebuild(self, mut shutdown: ShutdownHandle) {
         // Yield the single SQLite writer lock between batches so concurrent
         // captures aren't starved by the backfill.
@@ -123,25 +125,43 @@ impl NagoriRuntime {
         tracing::info!(pending, "ngram_rebuild_started");
 
         let mut done: u64 = 0;
+        let mut busy_in_row: u32 = 0;
         loop {
             if shutdown.is_cancelled() {
                 tracing::info!(done, pending, "ngram_rebuild_interrupted");
                 return;
             }
-            match self.store.rebuild_stale_ngrams().await {
+            let pause = match self.store.rebuild_stale_ngrams().await {
                 Ok(0) => break,
-                Ok(batch) => done += u64::try_from(batch).unwrap_or(0),
-                Err(err) => {
-                    tracing::warn!(error = %err, done, "ngram_rebuild_batch_failed");
-                    return;
+                Ok(batch) => {
+                    done += u64::try_from(batch).unwrap_or(0);
+                    busy_in_row = 0;
+                    BATCH_PAUSE
                 }
-            }
+                Err(err) => {
+                    let backoff = nagori_storage::is_busy(&err)
+                        .then(|| ngram_rebuild_busy_backoff(busy_in_row))
+                        .flatten();
+                    let Some(backoff) = backoff else {
+                        tracing::warn!(error = %err, done, "ngram_rebuild_batch_failed");
+                        return;
+                    };
+                    busy_in_row += 1;
+                    tracing::debug!(
+                        error = %err,
+                        done,
+                        attempt = busy_in_row,
+                        "ngram_rebuild_batch_busy"
+                    );
+                    backoff
+                }
+            };
             tokio::select! {
                 () = shutdown.cancelled() => {
                     tracing::info!(done, pending, "ngram_rebuild_interrupted");
                     return;
                 }
-                () = tokio::time::sleep(BATCH_PAUSE) => {}
+                () = tokio::time::sleep(pause) => {}
             }
         }
 
@@ -150,6 +170,17 @@ impl NagoriRuntime {
         self.invalidate_search_cache();
         tracing::info!(done, "ngram_rebuild_completed");
     }
+}
+
+/// How long the ngram backfill waits before trying a batch again after
+/// `busy_in_row` batches in a row were refused because the database was busy,
+/// or `None` once it has tried enough and should give up until the next start.
+/// Each wait doubles the one before, so a long write (a large capture, a
+/// maintenance pass) is outlasted without polling the writer lock.
+pub(crate) fn ngram_rebuild_busy_backoff(busy_in_row: u32) -> Option<Duration> {
+    const RETRIES: u32 = 5;
+    const FIRST: Duration = Duration::from_millis(200);
+    (busy_in_row < RETRIES).then(|| FIRST * 2_u32.pow(busy_in_row))
 }
 
 /// Emit the per-search observability event. `mode` is an enum discriminant and

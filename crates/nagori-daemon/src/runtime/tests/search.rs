@@ -223,3 +223,15 @@ async fn clear_history_hides_entries_and_kicks_maintenance() {
     assert_eq!(results.len(), 1, "the pinned row survives");
     assert_eq!(results[0].entry_id, pinned);
 }
+
+#[test]
+fn a_busy_ngram_batch_is_retried_a_few_times_with_growing_waits() {
+    let waits: Vec<_> = (0..)
+        .map_while(super::super::search::ngram_rebuild_busy_backoff)
+        .collect();
+    assert_eq!(waits.len(), 5, "gives up after a few tries");
+    assert!(
+        waits.windows(2).all(|pair| pair[1] == pair[0] * 2),
+        "{waits:?}"
+    );
+}

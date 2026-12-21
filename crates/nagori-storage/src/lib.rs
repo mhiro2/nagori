@@ -10,5 +10,5 @@ pub use process_lock::{ProcessLock, resolve_db_path, store_lock_dir};
 #[cfg(feature = "semantic-index")]
 pub use sqlite::{PendingEmbedding, SemanticIndexCounts};
 pub use sqlite::{
-    PendingTextRecognition, SqliteStore, TextRecognitionOutcome, ensure_private_directory,
+    PendingTextRecognition, SqliteStore, TextRecognitionOutcome, ensure_private_directory, is_busy,
 };
