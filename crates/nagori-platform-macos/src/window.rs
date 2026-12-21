@@ -6,6 +6,29 @@ use nagori_platform::{FrontmostApp, RestoreTarget, SingleFlightGate, WindowBehav
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
 use objc2_foundation::NSString;
 
+/// Make a decorated window (Settings, the permissions window) follow the user
+/// across Spaces.
+///
+/// Ordered front, it moves to the active Space of its display instead of the
+/// system switching to the Space it was last shown on, and it may appear over
+/// a full-screen app. It is never shown on every Space.
+///
+/// # Safety
+/// The caller must pass a live `AppKit` `NSWindow` on the main thread.
+pub unsafe fn join_active_space(raw: *mut std::ffi::c_void) {
+    use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior as Behavior};
+    // SAFETY: The caller owns the live window throughout this call.
+    let window = unsafe { &*raw.cast::<NSWindow>() };
+    let mut behavior = window.collectionBehavior();
+    // `MoveToActiveSpace` excludes `CanJoinAllSpaces`, and only one of the
+    // full-screen roles may be set.
+    behavior.remove(
+        Behavior::CanJoinAllSpaces | Behavior::FullScreenPrimary | Behavior::FullScreenNone,
+    );
+    behavior.insert(Behavior::MoveToActiveSpace | Behavior::FullScreenAuxiliary);
+    window.setCollectionBehavior(behavior);
+}
+
 /// Thread-safety notes for the `AppKit` calls used here.
 ///
 /// `NSWorkspace::sharedWorkspace`, `frontmostApplication`, and

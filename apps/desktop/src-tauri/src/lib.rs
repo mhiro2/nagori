@@ -146,6 +146,11 @@ pub fn run() {
             // never leaves a previewed `Public` body lingering in `/tmp`.
             commands::purge_preview_temp_dir();
 
+            #[cfg(target_os = "macos")]
+            if let Some(settings) = app.get_webview_window("settings") {
+                commands::join_active_space(&settings);
+            }
+
             let state = match AppState::try_new() {
                 Ok(state) => state,
                 Err(err) => {

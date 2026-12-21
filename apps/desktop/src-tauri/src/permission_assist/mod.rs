@@ -154,6 +154,10 @@ pub(crate) struct PermissionAssist {
     drag_notices_rx: Mutex<Option<tokio::sync::mpsc::UnboundedReceiver<(u64, DragNotice)>>>,
     /// Serialises window creation so two callers never build it twice.
     create_lock: tokio::sync::Mutex<()>,
+    /// Serializes `show`'s placement and showing, so two opens racing from a
+    /// hidden window cannot both place it: the second sees it shown. Never
+    /// taken on the main thread.
+    show_lock: tokio::sync::Mutex<()>,
     /// One permission check at a time, whoever asks.
     check_lock: tokio::sync::Mutex<()>,
 }
@@ -176,6 +180,7 @@ impl PermissionAssist {
             drag_notices,
             drag_notices_rx: Mutex::new(Some(drag_notices_rx)),
             create_lock: tokio::sync::Mutex::new(()),
+            show_lock: tokio::sync::Mutex::new(()),
             check_lock: tokio::sync::Mutex::new(()),
         }
     }
@@ -268,25 +273,41 @@ impl PermissionAssist {
         let builder = builder
             .title_bar_style(tauri::TitleBarStyle::Overlay)
             .hidden_title(true);
-        builder.build().map_err(|err| {
+        let window = builder.build().map_err(|err| {
             CommandError::internal(format!("the permissions window failed to open: {err}"))
-        })
+        })?;
+        #[cfg(target_os = "macos")]
+        crate::commands::join_active_space(&window);
+        Ok(window)
     }
 
     /// Show the window, starting a fresh session if it was hidden. With
     /// `start`, the assisted grant begins straight away, so the user does
-    /// not press "Allow…" twice.
+    /// not press "Allow…" twice. `source` is the window it was opened from:
+    /// a hidden window is placed on that window's display, or with none (the
+    /// tray, first launch) on the display under the pointer.
     pub(crate) async fn show(
         &self,
         app: &AppHandle,
         mode: AssistMode,
         start: bool,
+        source: Option<&WebviewWindow>,
     ) -> CommandResult<()> {
         if !Self::assists(app) {
             return Ok(());
         }
         self.ensure_drag_consumer(app);
         let window = self.ensure_window(app).await?;
+        let _showing = self.show_lock.lock().await;
+        // Placed before the session lock: the window getters wait for the
+        // main thread. A window already showing (docked beside System
+        // Settings, or moved by hand) stays where it is.
+        #[cfg(target_os = "macos")]
+        if !self.lock().shown {
+            crate::commands::place_on_working_display(&window, source);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = source;
         // The session, not the window, says whether it is showing: the OS
         // hides a closed window asynchronously, so its visibility can lag.
         let (generation, stale_drag, shown) = {
@@ -354,7 +375,7 @@ impl PermissionAssist {
         if self.check(app).await != PermissionView::Missing || !still_wanted() {
             return;
         }
-        if let Err(err) = self.show(app, AssistMode::Welcome, false).await {
+        if let Err(err) = self.show(app, AssistMode::Welcome, false, None).await {
             tracing::warn!(error = ?err, "first_launch_welcome_failed");
         }
     }

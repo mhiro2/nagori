@@ -2829,6 +2829,19 @@ not duplicate runtime logic.
   `clear_on_quit` exit path purges it again. A regenerate-on-demand cache
   means a pinned entry's temp file removed by `clear_history` is simply
   rebuilt on its next preview.
+- Settings and permissions window placement (macOS) — both windows join
+  the active Space when ordered front (`NSWindowCollectionBehavior`
+  `MoveToActiveSpace` + `FullScreenAuxiliary`, never `CanJoinAllSpaces`),
+  so opening one never switches the user to the Space it was last shown on
+  and it can appear over a full-screen app. Before each show they are put on
+  the display of the window they were opened from (the palette, which may
+  have been dragged off the pointer's display, or the permissions window),
+  or under the pointer from the tray and first launch; a frame lying wholly
+  inside that display's work area is kept, anything else is centred and
+  shrunk to fit (another display, an unplugged one, a resolution change).
+  The permissions window is placed only when it is not already showing, so
+  docking beside System Settings is left alone. Windows and Linux keep the
+  OS placement.
 - `SettingsView.svelte` — the Settings window: a sidebar of pages
   (*General* / *Appearance* / *Shortcuts*, then *Privacy* / *AI* / *CLI* /
   *Advanced*) that turns into a page menu below 680px, and the selected

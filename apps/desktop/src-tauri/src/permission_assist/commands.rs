@@ -41,7 +41,9 @@ pub async fn open_permissions_window(
             )));
         }
     };
-    assist.show(&app, AssistMode::Manage, start).await
+    assist
+        .show(&app, AssistMode::Manage, start, Some(&window))
+        .await
 }
 
 /// The current snapshot; later ones arrive on `on_update`. Replaces any
@@ -153,7 +155,7 @@ pub async fn open_shortcut_settings(
     if assist.current_generation() != generation {
         return Ok(());
     }
-    crate::commands::show_settings_window(&app)?;
+    crate::commands::show_settings_window(&app, Some(&window))?;
     let _ = app.emit_to("settings", crate::NAVIGATE_EVENT, "shortcuts");
     Ok(())
 }
