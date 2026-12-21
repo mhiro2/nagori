@@ -34,6 +34,7 @@
     AiErrorEvent,
     AiReplaceEvent,
     ContentKind,
+    DirectAction,
     EntryLabel,
     QuickActionId,
     SearchResultDto,
@@ -76,6 +77,10 @@
     // whether that preview had to leave part of the body out.
     sourceText?: string | undefined;
     sourceTruncated?: boolean;
+    // Open straight into this action's work view instead of the menu (the
+    // preview's edit button). Escape then closes the panel rather than
+    // stepping back to the menu, returning to the search as it was.
+    startWith?: DirectAction | undefined;
   };
 
   const {
@@ -85,6 +90,7 @@
     matchesToggle,
     sourceText,
     sourceTruncated = false,
+    startWith,
   }: Props = $props();
   // The transform ran on the whole body, so a cut-down original says so.
   const sourcePartial = $derived(sourceText === undefined || sourceTruncated);
@@ -250,7 +256,10 @@
   // Two views. The menu floats over the palette, leaving the list and the
   // preview in sight; once an action has something to show (a run, a result,
   // an error, or a form) the work view takes the whole palette.
-  const working = $derived(phase !== 'idle' || naming || filling !== undefined);
+  // Opened straight into an action (`startWith`): the work view shows from the
+  // first frame, while the body loads, so the menu never flashes up.
+  let direct = $state(false);
+  const working = $derived(phase !== 'idle' || naming || filling !== undefined || direct);
   // A transform result sits beside what it was made from. The entry's own
   // body in the editor, a filled template, and the forms have no "before".
   const showSource = $derived(
@@ -617,7 +626,9 @@
 
   // Load the pin's text and ask for its fields. A pin without fields says so
   // in the work area instead of opening an empty form.
-  const startFillTemplate = async (): Promise<void> => {
+  // `orEdit`: a pin without fields opens its body in the editor instead of
+  // saying it has none (the preview's button, which cannot see the whole body).
+  const startFillTemplate = async ({ orEdit = false } = {}): Promise<void> => {
     if (!target || !isTauri() || busy) return;
     const token = ++runToken;
     const entryId = target.id;
@@ -631,6 +642,13 @@
       const limit = MAX_TEXT_ENTRY_SIZE_BYTES;
       if (token !== runToken) return;
       const fields = templateFieldNames(text);
+      if (fields.length === 0 && orEdit) {
+        activeKey = 'entry-edit';
+        lastResult = text;
+        editing = true;
+        editedEntryId = entryId;
+        return;
+      }
       if (fields.length === 0) {
         runError = t.actionMenu.fillForm.noFields;
         return;
@@ -1159,6 +1177,7 @@
   // The menu comes back focused on the action the user came from.
   let returnToKey: string | undefined;
   const backToMenu = (): void => {
+    direct = false;
     returnToKey = activeKey;
     resetRun();
     activeKey = undefined;
@@ -1169,6 +1188,7 @@
   // the work view to the menu, and closes from the menu.
   const onEscape = (): void => {
     if (aiStreaming) cancelAi();
+    else if (direct) onClose();
     else if (working) backToMenu();
     else onClose();
   };
@@ -1247,6 +1267,7 @@
     if (!open) {
       resetRun();
       activeKey = undefined;
+      direct = false;
     }
   });
 
@@ -1272,6 +1293,33 @@
     untrack(() => {
       resetRun();
       activeKey = undefined;
+      direct = false;
+    });
+  });
+
+  // Opened with `startWith`: run that action at once, as its menu row would.
+  // Declared after the target watch above, which resets the work area when
+  // the panel opens on a new entry and would otherwise undo this. An
+  // action the menu would refuse (a masked body, a run in flight) falls back
+  // to the menu, which explains why.
+  $effect(() => {
+    if (!open || startWith === undefined) return;
+    const key = startWith;
+    untrack(() => {
+      if (direct || activeKey !== undefined) return;
+      const item = allPickerItems.find((candidate) => candidate.key === key);
+      if (item === undefined || ('hidden' in item && item.hidden) || item.disabled) return;
+      direct = true;
+      // A named pin is resolved from its whole body: its fields are filled
+      // in when it has any, wherever they sit, and it is edited otherwise.
+      const pin = target !== undefined && isNamedPin(target);
+      if (pin && allPickerItems.some((candidate) => candidate.key === 'entry-fill-template')) {
+        activeKey = 'entry-fill-template';
+        void startFillTemplate({ orEdit: true });
+        return;
+      }
+      activeKey = key;
+      item.run();
     });
   });
 

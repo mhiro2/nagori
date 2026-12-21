@@ -2746,7 +2746,18 @@ not duplicate runtime logic.
   selectable text that opens on its own when it holds the match; image
   result rows show the matched passage of that text next to the pixel
   dimensions. *Settings → AI → Search text in images* turns the background
-  indexer on. *Name…* (`EntryLabelForm.svelte`) opens a small form for
+  indexer on. The preview pane's header offers the same edit in one click
+  (`PreviewPane.svelte`'s edit button, `ActionInspector`'s `startWith`):
+  for a Public / Unknown text or code entry it opens the panel straight
+  into *Edit text*, and for a named pin into *Fill in fields…* when its
+  whole body (read on the click, not the possibly cut preview) has
+  `{{fields}}`, else into the editor; the button's label follows the
+  shown body. The menu never shows on the way; Escape
+  closes the panel rather than stepping back to the menu, and the focus
+  returns to the search field with the query and the selected row as they
+  were. Masked entries, images, file lists and URLs get no button, nor do
+  multi-selected rows; an entry the menu would refuse falls back to the
+  menu with its reason. *Name…* (`EntryLabelForm.svelte`) opens a small form for
   the name and comma-separated aliases (`get_entry_label` /
   `set_entry_label`); saving pins the entry and refreshes the list, where
   `ResultItem.svelte` leads a named row with its name in bold. A named

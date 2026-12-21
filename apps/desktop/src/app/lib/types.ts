@@ -443,6 +443,9 @@ export type RecentOrder = 'by_recency' | 'by_use_count';
 // the pointer over its first result row.
 export type PalettePosition = 'center' | 'pointer' | 'last';
 
+// An action-menu entry the preview pane can open straight into.
+export type DirectAction = 'entry-edit' | 'entry-fill-template';
+
 // `split`: list and preview side by side. `compact`: a narrow list that
 // widens to the right while the preview is open or rows are multi-selected.
 export type PaletteLayout = 'split' | 'list_only' | 'compact';
