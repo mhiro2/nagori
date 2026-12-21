@@ -303,6 +303,18 @@ Notes (`crates/nagori-daemon/src/capture_loop.rs`,
   across host pauses; macOS `changeCount` is used only while the wake-gap flag
   is clear, because it can lap across sleep. The Wayland adapter does not
   record its writes yet and keeps the default (no suppression).
+- An empty snapshot is not a decided clip: on macOS a copy's clear and write
+  share one `changeCount`, so a read landing between them sees nothing at the
+  sequence the content then arrives at. The loop records that sequence and
+  re-reads its body past the cheap dedup — on the next few ticks, then at
+  doubling intervals up to 16 ticks apart while it stays empty. Only that
+  sequence is re-read: a new one, the app's own copy-back included, goes
+  through the usual checks, unlike the wake-gap flag, which distrusts every
+  sequence. Content that lands keeps the source of the first empty read (the
+  app that cleared the clipboard), so the source denylist is not escaped by
+  switching apps before the re-read. A body read whose snapshot carries one of
+  the app's own write sequences, newer than the probe's, is decided as a
+  self-write too.
 - Frontmost app metadata is captured **before** the clipboard body so
   `Cmd+C → Cmd+Tab → paste` flows still attribute the source correctly
   to the password manager / denylisted app.

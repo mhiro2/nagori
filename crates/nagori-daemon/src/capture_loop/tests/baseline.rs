@@ -499,6 +499,7 @@ async fn force_content_check_survives_snapshot_failure() {
 /// sequence the content then lands at.
 mod mid_write {
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     use async_trait::async_trait;
     use nagori_core::{
@@ -511,11 +512,45 @@ mod mid_write {
         pub(super) sequence: Mutex<ClipboardSequence>,
         // `None` models the empty pasteboard observed mid-write.
         pub(super) text: Mutex<Option<String>>,
+        /// Body reads so far.
+        pub(super) reads: AtomicUsize,
+        /// The sequence the app's own last write produced.
+        pub(super) self_write: Mutex<Option<ClipboardSequence>>,
+        /// The sequence a body read reports when it differs from the probe's
+        /// (a write landing between the two).
+        pub(super) snapshot_sequence: Mutex<Option<ClipboardSequence>>,
+    }
+
+    impl MidWriteReader {
+        pub(super) fn new(sequence: &str, text: Option<&str>) -> Self {
+            Self {
+                sequence: Mutex::new(ClipboardSequence::content_hash(sequence)),
+                text: Mutex::new(text.map(str::to_owned)),
+                reads: AtomicUsize::new(0),
+                self_write: Mutex::new(None),
+                snapshot_sequence: Mutex::new(None),
+            }
+        }
+
+        /// Another writer took the clipboard: a new sequence holding `text`.
+        pub(super) fn set(&self, sequence: &str, text: Option<&str>) {
+            *self.sequence.lock().unwrap() = ClipboardSequence::content_hash(sequence);
+            *self.text.lock().unwrap() = text.map(str::to_owned);
+        }
+
+        pub(super) fn reads(&self) -> usize {
+            self.reads.load(Ordering::SeqCst)
+        }
     }
 
     #[async_trait]
     impl ClipboardReader for MidWriteReader {
+        fn matches_self_write(&self, sequence: &ClipboardSequence) -> bool {
+            self.self_write.lock().unwrap().as_ref() == Some(sequence)
+        }
+
         async fn current_snapshot(&self) -> Result<ClipboardSnapshot> {
+            self.reads.fetch_add(1, Ordering::SeqCst);
             let snapshot_text = self.text.lock().unwrap().clone();
             let representations = match snapshot_text {
                 Some(text) => vec![ClipboardRepresentation {
@@ -524,8 +559,14 @@ mod mid_write {
                 }],
                 None => Vec::new(),
             };
+            let sequence = self
+                .snapshot_sequence
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or_else(|| self.sequence.lock().unwrap().clone());
             Ok(ClipboardSnapshot {
-                sequence: self.sequence.lock().unwrap().clone(),
+                sequence,
                 captured_at: OffsetDateTime::now_utc(),
                 source: None,
                 representations,
@@ -545,15 +586,10 @@ async fn empty_midwrite_snapshot_does_not_strand_content_at_same_sequence() {
     // that changeCount, and the real content then lands at the *same*
     // changeCount. Without the empty-snapshot body re-read, the next tick
     // dedup-skips it and the clip is stranded (the file-list E2E flake).
-    use std::sync::Mutex;
-
     use mid_write::MidWriteReader;
     use nagori_core::ClipboardSequence;
 
-    let reader = MidWriteReader {
-        sequence: Mutex::new(ClipboardSequence::content_hash("seq-baseline")),
-        text: Mutex::new(Some("baseline clip".to_owned())),
-    };
+    let reader = MidWriteReader::new("seq-baseline", Some("baseline clip"));
     let store = SqliteStore::open_memory().expect("memory store");
     let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
     loop_.dedup.pristine = false;
@@ -599,15 +635,9 @@ async fn a_copy_landing_while_the_launch_read_saw_an_empty_clipboard_is_captured
     // (macOS clears and writes under one changeCount). That copy is made
     // after launch, so the content landing at the same sequence is recorded
     // rather than dedup-skipped.
-    use std::sync::Mutex;
-
     use mid_write::MidWriteReader;
-    use nagori_core::ClipboardSequence;
 
-    let reader = MidWriteReader {
-        sequence: Mutex::new(ClipboardSequence::content_hash("seq-at-launch")),
-        text: Mutex::new(None),
-    };
+    let reader = MidWriteReader::new("seq-at-launch", None);
     let store = SqliteStore::open_memory().expect("memory store");
     let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
 
@@ -621,6 +651,201 @@ async fn a_copy_landing_while_the_launch_read_saw_an_empty_clipboard_is_captured
         .expect("content landing at the launch sequence must be captured");
     let stored = store.get(id).await.unwrap().expect("stored row");
     assert_eq!(stored.plain_text(), Some("copied during launch"));
+}
+
+/// A loop over a [`mid_write::MidWriteReader`] that captured `baseline clip`
+/// at `t0` and then saw the clipboard go empty at a new sequence.
+async fn loop_after_an_empty_read(
+    t0: SystemTime,
+) -> (
+    CaptureLoop<mid_write::MidWriteReader, SqliteStore, SqliteStore>,
+    SqliteStore,
+) {
+    let reader = mid_write::MidWriteReader::new("seq-baseline", Some("baseline clip"));
+    let store = SqliteStore::open_memory().expect("memory store");
+    let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default());
+    loop_.dedup.pristine = false;
+    loop_
+        .capture_once_at(t0)
+        .await
+        .unwrap()
+        .expect("baseline capture");
+    loop_.reader.set("seq-cleared", None);
+    assert!(
+        loop_
+            .capture_once_at(t0 + Duration::from_secs(1))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    (loop_, store)
+}
+
+#[tokio::test]
+async fn an_empty_clipboard_is_read_less_often_the_longer_it_stays_empty() {
+    // Every poll re-reading a clipboard that simply stays empty costs a body
+    // read per tick for as long as it stays so. The re-reads of one empty
+    // sequence start every tick and then space out.
+    let t0 = SystemTime::now();
+    let (mut loop_, _store) = loop_after_an_empty_read(t0).await;
+    let before = loop_.reader.reads();
+    // One-second steps stay below the wake-resync threshold.
+    for tick in 2..=40 {
+        assert!(
+            loop_
+                .capture_once_at(t0 + Duration::from_secs(tick))
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+    let reads = loop_.reader.reads() - before;
+    assert!(
+        reads > EMPTY_REREAD_EAGER as usize && reads < 12,
+        "39 empty ticks read the body {reads} times",
+    );
+}
+
+#[tokio::test]
+async fn content_landing_late_after_a_long_empty_spell_is_still_captured() {
+    let t0 = SystemTime::now();
+    let (mut loop_, store) = loop_after_an_empty_read(t0).await;
+    for tick in 2..=30 {
+        loop_
+            .capture_once_at(t0 + Duration::from_secs(tick))
+            .await
+            .unwrap();
+    }
+    *loop_.reader.text.lock().unwrap() = Some("late clip".to_owned());
+    let mut captured = None;
+    for tick in 31..=31 + u64::from(EMPTY_REREAD_MAX_SKIP) {
+        captured = loop_
+            .capture_once_at(t0 + Duration::from_secs(tick))
+            .await
+            .unwrap();
+        if captured.is_some() {
+            break;
+        }
+    }
+    let id = captured.expect("content landing at the empty sequence is captured");
+    let stored = store.get(id).await.unwrap().expect("stored row");
+    assert_eq!(stored.plain_text(), Some("late clip"));
+}
+
+#[tokio::test]
+async fn the_apps_own_write_after_an_empty_read_is_not_captured() {
+    // An empty read re-reads its own sequence only: Nagori copying an entry
+    // back next lands at a new sequence that it recognises as its own write,
+    // and re-capturing that would hoist the entry or duplicate it.
+    let t0 = SystemTime::now();
+    let (mut loop_, store) = loop_after_an_empty_read(t0).await;
+    loop_.reader.set("seq-own-write", Some("baseline clip"));
+    *loop_.reader.self_write.lock().unwrap() = Some(nagori_core::ClipboardSequence::content_hash(
+        "seq-own-write",
+    ));
+    let reads = loop_.reader.reads();
+    assert!(
+        loop_
+            .capture_once_at(t0 + Duration::from_secs(2))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        loop_.reader.reads(),
+        reads,
+        "the body of our own write is not read"
+    );
+    assert_eq!(store.list_recent(10).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn the_apps_own_write_landing_during_the_re_read_is_not_captured() {
+    // The sequence probe still sees the empty sequence, but Nagori's own
+    // copy-back lands before the body is read: the body belongs to our write.
+    let t0 = SystemTime::now();
+    let (mut loop_, store) = loop_after_an_empty_read(t0).await;
+    let own = nagori_core::ClipboardSequence::content_hash("seq-own-write");
+    *loop_.reader.self_write.lock().unwrap() = Some(own.clone());
+    *loop_.reader.snapshot_sequence.lock().unwrap() = Some(own);
+    *loop_.reader.text.lock().unwrap() = Some("copied back".to_owned());
+    assert!(
+        loop_
+            .capture_once_at(t0 + Duration::from_secs(2))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(store.list_recent(10).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn late_content_keeps_the_source_of_the_app_that_cleared_the_clipboard() {
+    // A password manager clears the clipboard and the copy is read empty
+    // while it is in front; by the time its content lands at the same
+    // sequence the user is in another app. The content is still the
+    // password manager's, so its denylist rule applies.
+    use async_trait::async_trait;
+    use nagori_core::SourceApp;
+    use nagori_platform::{FrontmostApp, WindowBehavior};
+
+    struct SwitchingFrontmost(Arc<std::sync::Mutex<&'static str>>);
+
+    #[async_trait]
+    impl WindowBehavior for SwitchingFrontmost {
+        async fn frontmost_app(&self) -> Result<Option<FrontmostApp>> {
+            Ok(Some(FrontmostApp {
+                source: SourceApp {
+                    bundle_id: Some((*self.0.lock().unwrap()).to_owned()),
+                    name: None,
+                    executable_path: None,
+                },
+                window_title: None,
+            }))
+        }
+        async fn show_palette(&self) -> Result<()> {
+            Ok(())
+        }
+        async fn hide_palette(&self) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    let frontmost = Arc::new(std::sync::Mutex::new("com.example.editor"));
+    let reader = mid_write::MidWriteReader::new("seq-baseline", Some("baseline clip"));
+    let store = SqliteStore::open_memory().expect("memory store");
+    let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default())
+        .with_window(Arc::new(SwitchingFrontmost(frontmost.clone())));
+    loop_.dedup.pristine = false;
+    let t0 = SystemTime::now();
+    loop_
+        .capture_once_at(t0)
+        .await
+        .unwrap()
+        .expect("baseline capture");
+
+    *frontmost.lock().unwrap() = "com.agilebits.onepassword7";
+    loop_.reader.set("seq-cleared", None);
+    assert!(
+        loop_
+            .capture_once_at(t0 + Duration::from_secs(1))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    *frontmost.lock().unwrap() = "com.example.editor";
+    *loop_.reader.text.lock().unwrap() = Some("vault secret".to_owned());
+    for tick in 2..=5 {
+        assert!(
+            loop_
+                .capture_once_at(t0 + Duration::from_secs(tick))
+                .await
+                .unwrap()
+                .is_none(),
+            "the password manager's content is not recorded",
+        );
+    }
+    assert_eq!(store.list_recent(10).await.unwrap().len(), 1);
 }
 
 #[tokio::test]

@@ -208,6 +208,78 @@ fn jitter_entropy() -> u64 {
         .map_or(0, |d| u64::try_from(d.as_nanos()).unwrap_or(u64::MAX))
 }
 
+/// Empty reads of one sequence that are re-read on the very next tick before
+/// the re-reads start to space out (see [`EmptyRead`]).
+const EMPTY_REREAD_EAGER: u32 = 4;
+/// The most ticks skipped between two re-reads of a sequence that keeps
+/// reading empty.
+const EMPTY_REREAD_MAX_SKIP: u32 = 16;
+
+/// A sequence whose body read empty.
+///
+/// An empty read can be a copy caught between its owner clearing the
+/// clipboard and writing to it — on macOS the clear and the write are a
+/// *single* changeCount bump, so the content lands at the sequence already
+/// anchored and the cheap dedup would skip it — or a clipboard that really is
+/// empty. The body is read again at that same sequence: on the next few
+/// ticks, then at doubling intervals up to [`EMPTY_REREAD_MAX_SKIP`] ticks
+/// apart, so late content is still caught while a clipboard that stays empty
+/// is not re-read on every poll.
+///
+/// Kept apart from `force_content_check` on purpose. That flag distrusts the
+/// sequence altogether (a sleep/wake resync, an accessibility outage) and so
+/// bypasses the self-write check too; a re-read of an empty sequence trusts
+/// it, so a *new* sequence — the app's own copy-back included — goes through
+/// the usual checks, and the content-hash cross-check of a resync does not
+/// apply to the late content.
+#[derive(Clone, Debug)]
+struct EmptyRead {
+    sequence: ClipboardSequence,
+    /// The source the first empty read of this sequence was attributed to.
+    /// The content that lands later is attributed to it too, not to whatever
+    /// is frontmost by the re-read: the copy started in the app that cleared
+    /// the clipboard, and the source denylist must see that app.
+    source: Option<nagori_core::SourceApp>,
+    /// Empty reads of this sequence so far.
+    reads: u32,
+    /// Ticks still to skip before the next re-read.
+    skip: u32,
+}
+
+impl EmptyRead {
+    /// The state after `sequence` read empty with `source` as its source,
+    /// counting on from `previous` (and keeping its source) when it was the
+    /// same sequence.
+    fn after(
+        previous: Option<Self>,
+        sequence: ClipboardSequence,
+        source: Option<nagori_core::SourceApp>,
+    ) -> Self {
+        let previous = previous.filter(|previous| previous.sequence == sequence);
+        let source = previous
+            .as_ref()
+            .map_or(source, |previous| previous.source.clone());
+        let reads = previous
+            .map_or(0, |previous| previous.reads)
+            .saturating_add(1);
+        let skip = if reads <= EMPTY_REREAD_EAGER {
+            0
+        } else {
+            1_u32
+                .checked_shl(reads - EMPTY_REREAD_EAGER)
+                .map_or(EMPTY_REREAD_MAX_SKIP, |skip| {
+                    skip.min(EMPTY_REREAD_MAX_SKIP)
+                })
+        };
+        Self {
+            sequence,
+            source,
+            reads,
+            skip,
+        }
+    }
+}
+
 /// Dedup / baseline state the capture loop uses to decide whether a tick's
 /// snapshot is new content.
 ///
@@ -215,10 +287,10 @@ fn jitter_entropy() -> u64 {
 /// them *optimistically*, and a transient failure between that refresh and
 /// the durable insert must restore **all** of them to their pre-clip values —
 /// see [`DedupState::begin_clip`] / [`DedupState::rollback`]. Restoring only
-/// `last_sequence` is not enough: after an empty-snapshot one-shot the real
-/// content lands at the *same* changeCount, so the retry relies on
-/// `force_content_check` being re-armed and `last_content_hash` still holding
-/// the previous capture's hash to clear both dedup gates.
+/// `last_sequence` is not enough: after an empty read the real content lands
+/// at the *same* changeCount, so the retry relies on `empty_read` still
+/// naming that sequence (and on `force_content_check` when a resync armed it)
+/// to get past the cheap dedup.
 struct DedupState {
     /// Sequence of the last snapshot we acted on. `None` until the first
     /// observation (or after [`CaptureLoop::reset_sequence_baseline`]).
@@ -249,6 +321,9 @@ struct DedupState {
     /// restores it, so a stale marker can never claim a later clip whose
     /// lapped sequence happens to collide with it.
     secure_skipped_sequence: Option<ClipboardSequence>,
+    /// The anchored sequence whose body read empty, re-read until content
+    /// lands or another sequence is decided. See [`EmptyRead`].
+    empty_read: Option<EmptyRead>,
     /// `true` until the loop has observed and acted on its first sequence.
     /// The first observed sequence only seeds the dedup baseline
     /// (`last_sequence` plus a content hash): whatever was already on the
@@ -305,6 +380,7 @@ struct DedupRollback {
     content_hash: Option<String>,
     force_content_check: bool,
     secure_skipped_sequence: Option<ClipboardSequence>,
+    empty_read: Option<EmptyRead>,
 }
 
 impl DedupState {
@@ -314,6 +390,7 @@ impl DedupState {
             last_content_hash: None,
             force_content_check: false,
             secure_skipped_sequence: None,
+            empty_read: None,
             pristine: true,
             reseed_on_resume: false,
         }
@@ -344,6 +421,7 @@ impl DedupState {
             content_hash: self.last_content_hash.clone(),
             force_content_check: force_flag_at_tick_start,
             secure_skipped_sequence: self.secure_skipped_sequence.take(),
+            empty_read: self.empty_read.take(),
         }
     }
 
@@ -358,6 +436,7 @@ impl DedupState {
         self.last_content_hash = saved.content_hash;
         self.force_content_check = saved.force_content_check;
         self.secure_skipped_sequence = saved.secure_skipped_sequence;
+        self.empty_read = saved.empty_read;
     }
 
     /// Anchor `sequence` as a decided clip without capturing it, retiring a
@@ -366,7 +445,25 @@ impl DedupState {
         if self.secure_skipped_sequence.as_ref() != Some(&sequence) {
             self.secure_skipped_sequence = None;
         }
+        self.empty_read = None;
         self.last_sequence = Some(sequence);
+    }
+
+    /// Whether the anchored `sequence`, which read empty before, is due for
+    /// another body read on this tick. Counts down the ticks to skip.
+    fn empty_reread_due(&mut self, sequence: &ClipboardSequence) -> bool {
+        let Some(empty) = self
+            .empty_read
+            .as_mut()
+            .filter(|empty| &empty.sequence == sequence)
+        else {
+            return false;
+        };
+        if empty.skip > 0 {
+            empty.skip -= 1;
+            return false;
+        }
+        true
     }
 
     /// Whether `sequence` is the clip a positive secure-field skip anchored
@@ -997,16 +1094,17 @@ where
             .await?
         {
             CapturedSnapshot::Captured(snapshot) => {
+                let snapshot_sequence = snapshot.sequence.clone();
                 self.dedup.anchor_decided(snapshot.sequence.clone());
                 self.dedup.last_content_hash = EntryFactory::from_snapshot(snapshot)
                     .map(|entry| effective_dedupe_hash(&entry));
                 // An empty read may be the middle of a copy (clear, then
-                // write, under one sequence on macOS). Re-read the body next
-                // tick, as the capture path does, so content landing at this
-                // sequence is not dedup-skipped; while the clipboard really
-                // is empty the re-read finds nothing.
+                // write, under one sequence on macOS). Re-read the body at
+                // this sequence, as the capture path does, so content landing
+                // there is not dedup-skipped; while the clipboard really is
+                // empty the re-reads space out.
                 if self.dedup.last_content_hash.is_none() {
-                    self.dedup.force_content_check = true;
+                    self.dedup.empty_read = Some(EmptyRead::after(None, snapshot_sequence, None));
                 }
             }
             CapturedSnapshot::Oversized { sequence, .. } => {
@@ -1055,6 +1153,7 @@ where
         }
         self.seed_baseline().await?;
         self.dedup.force_content_check = false;
+        self.dedup.empty_read = None;
         self.dedup.reseed_on_resume = false;
         Ok(true)
     }
@@ -1170,6 +1269,7 @@ where
                 self.dedup.last_sequence = Some(sequence.clone());
                 self.dedup.secure_skipped_sequence = Some(sequence.clone());
                 self.dedup.force_content_check = false;
+                self.dedup.empty_read = None;
                 self.dedup.pristine = false;
                 self.secure_recovery = None;
                 true
@@ -1217,6 +1317,43 @@ where
                 true
             }
         }
+    }
+
+    /// Decide a body read as the app's own write when the probe saw an
+    /// earlier sequence but the read landed on one of our writes (a copy-back
+    /// finishing while the frontmost app was asked about), exactly as the
+    /// probe would have. Not under a resync, which distrusts sequences.
+    /// Returns `true` when the tick ends here.
+    fn skip_own_write_read(
+        &mut self,
+        probed: &ClipboardSequence,
+        read: &ClipboardSequence,
+        force_content_check: bool,
+    ) -> bool {
+        if force_content_check || read == probed || !self.reader.matches_self_write(read) {
+            return false;
+        }
+        info!("capture_skipped reason=self_write");
+        self.dedup.pristine = false;
+        self.dedup.anchor_decided(read.clone());
+        true
+    }
+
+    /// The source to attribute the clip read at `read_sequence` to: the
+    /// source of an earlier empty read of the same sequence (see
+    /// [`EmptyRead`]), else [`Self::recovered_capture_source`].
+    fn capture_source(
+        &self,
+        rollback: &DedupRollback,
+        read_sequence: &ClipboardSequence,
+        frontmost_source: Option<nagori_core::SourceApp>,
+    ) -> Option<nagori_core::SourceApp> {
+        rollback
+            .empty_read
+            .as_ref()
+            .filter(|empty| &empty.sequence == read_sequence)
+            .and_then(|empty| empty.source.clone())
+            .or_else(|| self.recovered_capture_source(read_sequence, frontmost_source))
     }
 
     /// The source to attribute a freshly-read clip to.
@@ -1469,9 +1606,11 @@ where
         // collide with a stale value) and fall through to the body read +
         // content-hash cross-check. A secure-skipped clip is the one exception.
         if !force_content_check {
-            // Cheap dedup: the clip hasn't changed since the last tick.
+            // Cheap dedup: the clip hasn't changed since the last tick —
+            // unless its body read empty and is due to be read again, in
+            // case the copy was caught between its clear and its write.
             if self.dedup.last_sequence.as_ref() == Some(sequence) {
-                return true;
+                return !self.dedup.empty_reread_due(sequence);
             }
             // Self-write suppression: this exact clip was just written by the
             // app itself (a copy-back of an existing history entry on the paste
@@ -1537,14 +1676,15 @@ where
         // (clear) or is mid-retry (keep): a wake-gap tick landing right after a
         // decided fail-closed recovery must still drop the now-stale source, or
         // a lapped `changeCount` could re-apply it to a different clip.
-        let retry_armed_at_tick_start = self.dedup.force_content_check;
+        let retry_armed_at_tick_start =
+            self.dedup.force_content_check || self.dedup.empty_read.is_some();
 
         self.detect_wake_gap(now).await;
 
         // Drop a stale fail-closed recovery source once the clip it described is
-        // decided. A retry that must preserve it (empty snapshot mid-write,
-        // dedup rollback) leaves the flag armed *before* this tick, so we gate on
-        // the tick-start value rather than the post-`detect_wake_gap` one.
+        // decided. A retry that must preserve it (an empty read being re-read,
+        // a dedup rollback) is armed *before* this tick, so we gate on the
+        // tick-start value rather than the post-`detect_wake_gap` one.
         // Placed before the `capture_enabled` check and the sequence read so an
         // early return there can't strand a stale source into the next tick,
         // where a lapped `changeCount` could re-apply it to a different clip (a
@@ -1648,15 +1788,21 @@ where
         // denylist regex, durable insert hitting DB busy / disk full) feed it
         // to `DedupState::rollback` so the next tick re-reads and retries the
         // same clip instead of dedup-skipping it and losing it forever.
+        if self.skip_own_write_read(&sequence, &snapshot.sequence, force_content_check) {
+            return Ok(None);
+        }
+        let read_sequence = snapshot.sequence.clone();
         let rollback = self
             .dedup
             .begin_clip(snapshot.sequence.clone(), force_content_check);
         // An adapter sets a snapshot's source only to name where inside the
         // frontmost app the copy came from (see `with_origin_name`). Policy
         // sees the frontmost app as it is; the name is applied once the entry
-        // is admitted.
+        // is admitted. Content landing at a sequence that read empty before
+        // keeps the source of that first read (see [`EmptyRead`]).
         let origin = snapshot.source.take();
-        snapshot.source = self.recovered_capture_source(&snapshot.sequence, frontmost_source);
+        snapshot.source = self.capture_source(&rollback, &read_sequence, frontmost_source);
+        let source_at_read = snapshot.source.clone();
 
         let Some(entry) = EntryFactory::from_snapshot(snapshot) else {
             // An empty snapshot can mean we read the pasteboard mid-write: an
@@ -1666,12 +1812,15 @@ where
             // bump. We anchored `last_sequence` to that changeCount above, so
             // without intervention the next tick would dedup-skip the real
             // content that lands at the *same* changeCount and the clip would
-            // be stranded until some later, unrelated copy. Arm the one-shot
-            // body re-read so the following tick re-examines the sequence
-            // instead of trusting the dedup; it clears as soon as a snapshot
-            // yields content (or stays armed harmlessly while the clipboard is
-            // genuinely empty).
-            self.dedup.force_content_check = true;
+            // be stranded until some later, unrelated copy. Re-read the body
+            // at this sequence on later ticks (see [`EmptyRead`]); a new
+            // sequence is decided as usual, so a copy-back of our own is
+            // still recognised as ours.
+            self.dedup.empty_read = Some(EmptyRead::after(
+                rollback.empty_read,
+                read_sequence,
+                source_at_read,
+            ));
             return Ok(None);
         };
         // Wake-gap content cross-check: if a sleep gap forced the body read
@@ -1741,9 +1890,9 @@ where
                 // Durable insert failed (DB busy, disk full, …). Restore the
                 // full pre-clip dedup state so the next tick re-reads and
                 // retries this clip instead of dedup-skipping it and dropping
-                // it permanently — including the empty-snapshot one-shot case
-                // where the content lands at the same changeCount and the
-                // retry needs `force_content_check` re-armed.
+                // it permanently — including content that landed at the
+                // sequence an earlier read found empty, whose retry needs the
+                // empty read restored to get past the cheap dedup.
                 self.dedup.rollback(rollback);
                 return Err(err);
             }
