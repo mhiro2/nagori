@@ -855,6 +855,9 @@ export const fr: Messages = {
       chooseApps: 'Choisissez les apps où coller',
       chooseAppsDetail:
         'Utilisez « Choisir des apps » et réglez chaque app sur « Toujours ». N’activez « Contrôler l’ensemble de votre Mac et toutes les apps » que pour l’autoriser partout. Les apps réglées sur « Demander d’abord » reçoivent seulement une copie.',
+      checkPerApp: 'Vérifiez chaque app où coller',
+      checkPerAppDetail:
+        'Nagori ne distingue pas « Toujours » de « Demander d’abord ». Si les apps où vous collez sont réglées sur « Toujours », rien d’autre n’est nécessaire. Inutile d’activer « Contrôler l’ensemble de votre Mac et toutes les apps ».',
       dragIntoList: 'Faites glisser l’icône ci-dessus dans la liste',
       dragIntoListDetail:
         'Si le glisser est difficile, cliquez sur + sous la liste et choisissez Nagori.',

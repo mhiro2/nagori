@@ -796,6 +796,9 @@ export const zhHant: Messages = {
       chooseApps: '選擇要貼上的 App',
       chooseAppsDetail:
         '用「選擇App」加入 App，並設為「總是」。只有想在所有 App 使用時才開啟「控制整部Mac和所有App」。設為「永遠先詢問」的 App 只會收到拷貝。',
+      checkPerApp: '逐一確認要貼上的 App',
+      checkPerAppDetail:
+        'Nagori 無法分辨「總是」與「永遠先詢問」。要貼上的 App 若設為「總是」，就不需要其他設定，也不必開啟「控制整部Mac和所有App」。',
       dragIntoList: '將上方圖像拖到列表中',
       dragIntoListDetail: '如果不便拖移，請按一下列表下方的「+」並選擇 Nagori。',
       switchOn: '開啟 Nagori 的開關',

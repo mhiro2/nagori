@@ -84,8 +84,16 @@
   // and watches its window), and the grant read back. Adding the app ticks
   // once any grant reads back; choosing where it may paste only once the
   // whole Mac is allowed, since a grant per app cannot tell "Always" apart
-  // from "Ask First".
-  type Step = { key: string; title: string; detail?: string | undefined; done: boolean };
+  // from "Ask First". With a grant per app that step is neither done nor
+  // still to do (`perApp`): it asks the user to check the apps they paste
+  // into, without pressing them to allow the whole Mac.
+  type Step = {
+    key: string;
+    title: string;
+    detail?: string | undefined;
+    done: boolean;
+    perApp?: boolean;
+  };
   const paneName = $derived(
     flow === 'protectionOverride' ? t.panes.protectionOverride : t.panes.accessibilityList,
   );
@@ -98,15 +106,24 @@
       return [
         open,
         { key: 'add', title: t.steps.addApp, detail: t.steps.addAppDetail, done: usable },
-        {
-          key: 'targets',
-          title: t.steps.chooseApps,
-          detail: t.steps.chooseAppsDetail,
-          // A grant per app may still have no app set to "Always" (a newly
-          // added app starts at "Ask First"), and the OS does not say which:
-          // only the whole Mac completes this step, so its how-to stays.
-          done: granted,
-        },
+        // A grant per app may still have no app set to "Always" (a newly
+        // added app starts at "Ask First"), and the OS does not say which:
+        // only the whole Mac completes this step. Short of that it is left to
+        // the user to check per app rather than shown as unfinished.
+        limited
+          ? {
+              key: 'targets',
+              title: t.steps.checkPerApp,
+              detail: t.steps.checkPerAppDetail,
+              done: false,
+              perApp: true,
+            }
+          : {
+              key: 'targets',
+              title: t.steps.chooseApps,
+              detail: t.steps.chooseAppsDetail,
+              done: granted,
+            },
       ];
     }
     return [
@@ -120,12 +137,15 @@
       { key: 'switch', title: t.steps.switchOn, done: usable },
     ];
   });
-  const currentStep = $derived(steps.findIndex((step) => !step.done));
+  const currentStep = $derived(steps.findIndex((step) => !step.done && !step.perApp));
   // The current step spells out how; once System Settings is open, every step
   // left does too, since the ones after it tick together with it (adding the
-  // app and choosing where it pastes cannot be seen apart).
+  // app and choosing where it pastes cannot be seen apart). A step to check
+  // per app always says what to check.
   const showsDetail = (index: number): boolean =>
-    index === currentStep || (currentStep > 0 && index > currentStep);
+    index === currentStep ||
+    (currentStep > 0 && index > currentStep) ||
+    steps[index]?.perApp === true;
   const showChecklist = $derived(steps.length > 0 && snapshot?.permission !== 'unavailable');
 
   // "Set it up without dragging": open from the start when no drag is on
@@ -368,12 +388,16 @@
                 <li
                   class="step"
                   class:done={step.done}
+                  class:per-app={step.perApp}
                   class:current={i === currentStep}
                   data-testid={`grant-step-${step.key}`}
                   aria-current={i === currentStep ? 'step' : undefined}
                 >
                   <span class="mark" aria-hidden="true">
-                    {#if step.done}<Icon name="check" size={11} />{:else}{i + 1}{/if}
+                    {#if step.done}<Icon name="check" size={11} />{:else if step.perApp}<Icon
+                        name="info"
+                        size={11}
+                      />{:else}{i + 1}{/if}
                   </span>
                   <span class="step-text">
                     <span class="step-title">{step.title}</span>
@@ -592,6 +616,13 @@
   }
   .step.current .mark {
     border-color: var(--accent);
+    color: var(--accent);
+  }
+  .step.per-app {
+    color: var(--fg);
+  }
+  .step.per-app .mark {
+    border-color: transparent;
     color: var(--accent);
   }
   .step.done .mark {

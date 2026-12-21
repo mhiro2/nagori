@@ -2972,8 +2972,11 @@ not duplicate runtime logic.
   choosing the targets ticks only for the whole Mac. A grant per app
   (`limited`) may still have no app at *Always* — a newly added app starts at
   *Ask First*, and `AXIsProcessTrusted()` is already true then while no
-  per-app answer is (measured on 27.3) — so that step keeps its how-to, and
-  the window, Settings' auto-paste row and *Advanced*'s capability list say
+  per-app answer is (measured on 27.3) — so that step is neither ticked nor
+  left as the next to do: it becomes *Check each app you paste into*, saying
+  the app cannot tell *Always* from *Ask First* and that the whole Mac is not
+  needed, so a user whose apps are already at *Always* is not pushed further.
+  The window, Settings' auto-paste row and *Advanced*'s capability list say
   "Allowed per app" (auto-paste in the apps set to *Always*, a copy in those
   at *Ask First*) with *Change apps…*. That link opens the pane through the
   same launch as the assisted grant (never once the window closed meanwhile);
