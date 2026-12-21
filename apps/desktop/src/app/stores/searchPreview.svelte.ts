@@ -77,7 +77,7 @@ type Job = {
   query: string | undefined;
   sensitivity: string | undefined;
   // `cacheEpoch` when the job was made: an answer from before the cache was
-  // cleared (an edit, a settings change) is not kept.
+  // cleared (an edit, a settings change) is neither kept nor shown.
   epoch: number;
   // Callers of `hydratePreview` waiting for this job to land or be replaced.
   settle: Array<() => void>;
@@ -124,24 +124,35 @@ const forget = (entryId: string): void => {
   }
 };
 
-/// Drop every cached preview: settings that change how bodies are shown (or
-/// masked) were saved, or the history was cleared. Fetches still on their
-/// way are not kept either.
-export const clearPreviewCache = (): void => {
+// Forget every cached body and every answer still on its way, the full body
+// included.
+const forgetAll = (): void => {
   cacheEpoch += 1;
   cache.clear();
+  expandedInflight += 1;
+};
+
+/// Drop every cached preview: settings that change how bodies are shown (or
+/// masked) were saved, or the history was cleared. Fetches still on their
+/// way are not kept or shown either, and the row on screen is read again
+/// rather than left showing a body read under the old settings.
+export const clearPreviewCache = (): void => {
+  forgetAll();
+  const { entryId, query, sensitivity } = previewState;
+  if (entryId === undefined) return;
+  previewState.preview = undefined;
+  void hydratePreview(entryId, query, { force: true, sensitivity });
 };
 
 /// The palette closed: forget every body it fetched — cached, on screen or
 /// still on its way — so none stays in memory while it is hidden. The next
 /// showing fetches afresh.
 export const resetPreview = (): void => {
-  clearPreviewCache();
+  forgetAll();
   const replaced = waiting;
   waiting = undefined;
   current = undefined;
   if (replaced) settle(replaced);
-  expandedInflight += 1;
   settleLoading();
   previewState.entryId = undefined;
   previewState.query = undefined;
@@ -185,20 +196,39 @@ const show = (job: Job, preview: EntryPreviewDto): void => {
   settleLoading();
 };
 
+// The answer for `job`, the row on screen, was read before the cache was
+// cleared (its body was edited, or settings changed how it is shown): ask
+// again under the current epoch instead of showing it, or leaving the row
+// loading for an answer that never comes. Whoever waited on `job` waits on
+// the new fetch.
+const refetch = (job: Job): void => {
+  const again: Job = { ...job, epoch: cacheEpoch, settle: job.settle };
+  job.settle = [];
+  current = again;
+  waiting = again;
+};
+
 // `inflight` was counted up by `pump` before this started.
 const run = async (job: Job): Promise<void> => {
   try {
     const preview = await getEntryPreview(job.entryId, job.query);
+    if (job.epoch !== cacheEpoch) {
+      if (current === job) refetch(job);
+      return;
+    }
     // Kept even when the user moved on: it never reaches the pane then, but
     // it is the right body should they come back to that row.
     remember(job, preview);
     show(job, preview);
   } catch (err) {
-    if (current === job) {
-      current = undefined;
-      previewState.errorMessage = describeError(err);
-      settleLoading();
+    if (current !== job) return;
+    if (job.epoch !== cacheEpoch) {
+      refetch(job);
+      return;
     }
+    current = undefined;
+    previewState.errorMessage = describeError(err);
+    settleLoading();
   } finally {
     inflight -= 1;
     settle(job);
@@ -319,6 +349,11 @@ export const reloadPreview = async (entryId: string): Promise<void> => {
   // A body cached for another row view of this entry is stale too.
   forget(entryId);
   if (previewState.entryId !== entryId) return;
+  // A full body still on its way was read before the edit, and the body on
+  // screen is the old one: drop it rather than keep showing it while the new
+  // one loads, as Enter pastes the saved body.
+  expandedInflight += 1;
+  previewState.preview = undefined;
   await hydratePreview(entryId, previewState.query, {
     force: true,
     sensitivity: previewState.sensitivity,
