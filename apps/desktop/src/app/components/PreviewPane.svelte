@@ -12,8 +12,9 @@
   import { primaryRankReason, rankReasonLabel, rankReasonLabels } from '../lib/rankReason';
   import { additionalClipboardCategories, hasAccompanyingImage } from '../lib/representations';
   import { offersSourceAppIcon } from '../lib/sourceAppIcon';
+  import { templateFieldNames } from '../lib/templateFields';
   import { tooltip } from '../lib/tooltip';
-  import type { EntryPreviewDto, SearchResultDto } from '../lib/types';
+  import type { DirectAction, EntryPreviewDto, SearchResultDto } from '../lib/types';
   import { capabilitiesState } from '../stores/capabilities.svelte';
   import { kindLabel } from './filterLabels';
   import HighlightedText from './HighlightedText.svelte';
@@ -66,6 +67,9 @@
     onCopy?: ((entryId: string) => Promise<boolean>) | undefined;
     // Toggles the full-width preview from the header.
     onToggleExpand?: (() => void) | undefined;
+    // Opens the action panel straight into editing this entry, or filling in
+    // a named pin's fields. Omitted while rows are multi-selected.
+    onEdit?: ((action: DirectAction) => void) | undefined;
     // Bindable: true while a plain Enter in the expanded preview will open
     // the URL, so the palette can stand down its Enter-to-paste binding and
     // the two handlers don't both fire on the same keystroke.
@@ -94,6 +98,7 @@
     onRetry,
     onCopy,
     onToggleExpand,
+    onEdit,
     enterOpensUrl = $bindable(false),
     urlConfirmOpen = $bindable(false),
     query,
@@ -267,6 +272,22 @@
   );
   // Blocked entries cannot be pasted or copied, so they get no copy button.
   const canCopy = $derived(onCopy !== undefined && item?.sensitivity !== 'Blocked');
+  // Text and code whose body may be shown can be edited from the header; a
+  // named pin with fields offers filling them in instead, its usual next
+  // step. Masked bodies (secret, blocked) never get the button, so editing
+  // cannot reveal them.
+  const editAction = $derived.by((): DirectAction | undefined => {
+    if (onEdit === undefined || item === undefined) return undefined;
+    if (item.kind !== 'text' && item.kind !== 'code') return undefined;
+    if (item.sensitivity !== 'Public' && item.sensitivity !== 'Unknown') return undefined;
+    const namedPin = item.pinned && item.label !== undefined;
+    return namedPin && templateFieldNames(bodyText).length > 0
+      ? 'entry-fill-template'
+      : 'entry-edit';
+  });
+  const editLabel = $derived(
+    editAction === 'entry-fill-template' ? t.actionMenu.fillTemplate : t.actionMenu.editText,
+  );
   // The palette stays open after a copy, so the button itself confirms it:
   // a check for a moment, for the entry that was copied only.
   const COPIED_FEEDBACK_MS = 1500;
@@ -418,6 +439,18 @@
             onclick={() => void copyPreviewed(item.id)}
           >
             <Icon name={copied ? 'check' : 'copy'} size={17} />
+          </button>
+        {/if}
+        {#if editAction}
+          <button
+            type="button"
+            class="head-tool"
+            data-testid="preview-edit"
+            aria-label={editLabel}
+            use:tooltip={editLabel}
+            onclick={() => editAction && onEdit?.(editAction)}
+          >
+            <Icon name={editAction === 'entry-fill-template' ? 'form' : 'edit'} size={16} />
           </button>
         {/if}
         {#if onToggleExpand}

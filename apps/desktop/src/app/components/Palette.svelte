@@ -23,6 +23,7 @@
   import { offersPasteFormatChoice } from '../lib/representations';
   import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
   import { tooltip } from '../lib/tooltip';
+  import type { DirectAction } from '../lib/types';
   import { forgetActionResult } from '../stores/actionResult.svelte';
   import {
     capabilitiesState,
@@ -694,7 +695,19 @@
   // row context menu).
   const openActions = (): void => {
     if (actionsOpen) return;
+    actionsStart = undefined;
     actionsReturnFocus = document.activeElement;
+    actionsOpen = true;
+  };
+  // The preview's edit button: open the panel straight into editing (or
+  // filling in a named pin). Leaving it hands the focus to the search field,
+  // with the query and the selected row as they were, so typing or Enter
+  // carries on from there.
+  let actionsStart = $state<DirectAction | undefined>(undefined);
+  const openActionsWith = (start: DirectAction): void => {
+    if (actionsOpen) return;
+    actionsStart = start;
+    actionsReturnFocus = null;
     actionsOpen = true;
   };
   // Every way out of the menu hands the focus back to where it was when the
@@ -1236,6 +1249,7 @@
           ? undefined
           : (id: string) => copyEntryKeepingPalette(id)}
         onToggleExpand={() => void setPreviewExpanded(!previewExpanded)}
+        onEdit={multiSelectState.selected.size > 0 ? undefined : openActionsWith}
         bind:enterOpensUrl={previewEnterOpensUrl}
         bind:urlConfirmOpen={previewUrlConfirmOpen}
         query={searchState.appliedQuery}
@@ -1253,6 +1267,7 @@
     sourceText={previewMatchesSelection ? previewState.preview?.previewText : undefined}
     sourceTruncated={previewMatchesSelection && previewState.preview?.metadata.truncated === true}
     matchesToggle={matchesActionsToggle}
+    startWith={actionsStart}
     onClose={() => void closeActions()}
   />
   {#if clearConfirmOpen}

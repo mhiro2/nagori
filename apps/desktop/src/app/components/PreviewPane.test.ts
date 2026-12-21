@@ -20,6 +20,12 @@ const fileEntry = (overrides: Partial<FileEntry> & { name: string }): FileEntry 
 
 afterEach(cleanup);
 
+// The preview with an edit handler, as the palette renders it.
+const renderPane = (item = sampleItem(), onEdit = vi.fn()) =>
+  render(PreviewPane, {
+    props: { item, preview: undefined, loading: false, errorMessage: undefined, onEdit },
+  });
+
 describe('PreviewPane', () => {
   beforeEach(() => {
     vi.stubGlobal('navigator', { userAgent: 'jsdom' });
@@ -1658,5 +1664,43 @@ describe('PreviewPane', () => {
     });
     expect(getByTestId('preview-swatch')).toBeTruthy();
     expect(queryByTestId('preview-match-position')).toBeNull();
+  });
+
+  describe('edit button', () => {
+    it('opens text and code straight into the editor', async () => {
+      const onEdit = vi.fn();
+      const { getByTestId } = renderPane(sampleItem({ kind: 'code' }), onEdit);
+      const button = getByTestId('preview-edit');
+      expect(button.getAttribute('aria-label')).toBe('Edit text');
+      await fireEvent.click(button);
+      expect(onEdit).toHaveBeenCalledWith('entry-edit');
+    });
+
+    it('offers filling in a named pin with fields instead', async () => {
+      const onEdit = vi.fn();
+      const { getByTestId } = renderPane(
+        sampleItem({ pinned: true, label: 'Greeting', preview: 'Hi {{name}}' }),
+        onEdit,
+      );
+      await fireEvent.click(getByTestId('preview-edit'));
+      expect(onEdit).toHaveBeenCalledWith('entry-fill-template');
+    });
+
+    it.each([
+      ['a secret', sampleItem({ sensitivity: 'Secret' })],
+      ['a blocked entry', sampleItem({ sensitivity: 'Blocked' })],
+      ['an image', sampleItem({ kind: 'image' })],
+      ['a URL', sampleItem({ kind: 'url' })],
+    ])('is not offered for %s', (_label, item) => {
+      const { queryByTestId } = renderPane(item);
+      expect(queryByTestId('preview-edit')).toBeNull();
+    });
+
+    it('is not offered without a handler (rows multi-selected)', () => {
+      const { queryByTestId } = render(PreviewPane, {
+        props: { item: sampleItem(), preview: undefined, loading: false, errorMessage: undefined },
+      });
+      expect(queryByTestId('preview-edit')).toBeNull();
+    });
   });
 });

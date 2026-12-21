@@ -474,6 +474,72 @@ describe('ActionInspector', () => {
     expect((getByTestId('entry-name') as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('opens straight into the editor and leaves it on Escape', async () => {
+    const user = userEvent.setup();
+    vi.mocked(getEditableEntryText).mockResolvedValue('draft');
+    const onClose = vi.fn();
+    const { getByTestId, queryByTestId } = render(ActionInspector, {
+      props: { open: true, target: sample(), onClose, startWith: 'entry-edit' },
+    });
+    // The work view shows at once; the menu never does.
+    expect(queryByTestId('entry-edit')).toBeNull();
+    await flush();
+    expect(getEditableEntryText).toHaveBeenCalledWith('entry-id');
+    const editor = getByTestId('action-result-editor') as HTMLTextAreaElement;
+    expect(editor.value).toBe('draft');
+    editor.focus();
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a named pin straight into its fields', async () => {
+    vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+    const { getByTestId } = render(ActionInspector, {
+      props: {
+        open: true,
+        target: namedPin(),
+        onClose: () => {},
+        startWith: 'entry-fill-template',
+      },
+    });
+    await flush();
+    expect(getByTestId('template-field')).toBeTruthy();
+  });
+
+  it('edits a named pin whose whole body turns out to have no fields', async () => {
+    vi.mocked(getEditableEntryText).mockResolvedValue('No fields here');
+    const { getByTestId } = render(ActionInspector, {
+      props: { open: true, target: namedPin(), onClose: () => {}, startWith: 'entry-edit' },
+    });
+    await flush();
+    expect((getByTestId('action-result-editor') as HTMLTextAreaElement).value).toBe(
+      'No fields here',
+    );
+  });
+
+  it('fills in a named pin whose fields lie past the shown preview', async () => {
+    vi.mocked(getEditableEntryText).mockResolvedValue(`${'x'.repeat(10)} {{name}}`);
+    const { getByTestId } = render(ActionInspector, {
+      props: { open: true, target: namedPin(), onClose: () => {}, startWith: 'entry-edit' },
+    });
+    await flush();
+    expect(getByTestId('template-field')).toBeTruthy();
+  });
+
+  it('falls back to the menu when the entry may not be edited', async () => {
+    const { getByTestId } = render(ActionInspector, {
+      props: {
+        open: true,
+        target: sample({ sensitivity: 'Secret' }),
+        onClose: () => {},
+        startWith: 'entry-edit',
+      },
+    });
+    await flush();
+    expect(getEditableEntryText).not.toHaveBeenCalled();
+    expect((getByTestId('entry-edit') as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('edits the entry body, pastes the edit once, and can update the item', async () => {
     const user = userEvent.setup();
     vi.mocked(getEditableEntryText).mockResolvedValue('SELECT * FROM t WHERE id = 1');
