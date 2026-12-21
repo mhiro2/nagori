@@ -626,6 +626,15 @@ entries now** after deleting. Freed pages can still be recovered from
 the raw file or a backup until reused or `VACUUM`ed — see [Data at
 rest](#data-at-rest) — which is why full-disk encryption remains the
 recommended at-rest protection.
-Turning the toggle off stops indexing, and a model change (different
-identifier, revision, or dimension) clears and rebuilds the index
-rather than mixing incompatible embedding spaces.
+
+What happens to the stored vectors, by action:
+
+| Action | Stored vectors |
+|---|---|
+| Turn the semantic index off | Indexing and semantic queries stop, but the vectors already stored **stay in the database** until one of the actions below removes them. Turning the index back on reuses them while the model and policy still match. |
+| Change the privacy policy (`regex_denylist`, app denylist, OTP detection) | Every vector is deleted at once, even while the index is off, and the index is rebuilt under the new policy the next time it runs. |
+| Change the embedding model (identifier, revision, or dimension) | Cleared and rebuilt when the index next runs, rather than mixing incompatible embedding spaces. |
+| *Rebuild index* (index on) | Cleared and re-embedded, each entry re-checked against the current policy. |
+| Delete an entry | Kept with the tombstone until the maintenance purge or **Purge deleted entries now**; removed at once with **Delete entries permanently**. Secret entries never have a vector. |
+| Retention sweep, clear-on-quit | Removed with the entry in the same transaction. Clear-on-quit keeps pinned entries, and their vectors with them. |
+| *Clear history* | Pinned entries and their vectors stay. The others are tombstoned at once and their vectors removed by the maintenance purge it starts — usually seconds later, longer on a large history; if that purge fails, the next maintenance run or **Purge deleted entries now** finishes it. |
