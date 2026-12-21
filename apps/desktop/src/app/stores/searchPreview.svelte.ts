@@ -14,6 +14,10 @@ type PreviewState = {
   // sticking with the previous result would leave a stale "match in middle"
   // hint (or miss a real one) after the user keeps typing.
   query: string | undefined;
+  // The row's sensitivity the preview was asked for. A row that turns secret
+  // (or blocked) under the same id drops its body at once, never showing the
+  // unmasked one while the masked one loads.
+  sensitivity: string | undefined;
   preview: EntryPreviewDto | undefined;
   loading: boolean;
   // Delayed mirror of `loading`: only flips true once a fetch outlives
@@ -34,6 +38,7 @@ type PreviewState = {
 export const previewState = $state<PreviewState>({
   entryId: undefined,
   query: undefined,
+  sensitivity: undefined,
   preview: undefined,
   loading: false,
   loadingVisible: false,
@@ -42,7 +47,6 @@ export const previewState = $state<PreviewState>({
   expandedErrorMessage: undefined,
 });
 
-let previewInflight = 0;
 let expandedInflight = 0;
 let loadingDelayTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -58,13 +62,181 @@ const clearLoadingDelay = (): void => {
   }
 };
 
+// Fetches in flight at once. Holding an arrow key asks for a preview per row
+// faster than the backend answers; with this bound the oldest requests run
+// and only the newest waiting one follows them, so the pane keeps up with the
+// backend's pace instead of queueing a fetch per row passed. Two, not one, so
+// one slow body (a large image) does not hold up the next row's preview.
+const MAX_INFLIGHT = 2;
+// Recently fetched previews, newest last. Revisiting a row — scrolling back,
+// or the same rows under the next keystroke — shows its body at once.
+const CACHE_LIMIT = 32;
+
+type Job = {
+  entryId: string;
+  query: string | undefined;
+  sensitivity: string | undefined;
+  // `cacheEpoch` when the job was made: an answer from before the cache was
+  // cleared (an edit, a settings change) is not kept.
+  epoch: number;
+  // Callers of `hydratePreview` waiting for this job to land or be replaced.
+  settle: Array<() => void>;
+};
+
+const cache = new Map<string, EntryPreviewDto>();
+let cacheEpoch = 0;
+let inflight = 0;
+// The newest selection still to be fetched; a newer one replaces it.
+let waiting: Job | undefined;
+// The job whose answer the pane shows. Every other answer only fills the
+// cache, so an older fetch landing late never rolls the pane back.
+let current: Job | undefined;
+
+// A body shown in full is the same for any query (the query only marks an
+// elided match), so it is cached under the entry alone; a truncated one under
+// the query that produced it. The sensitivity is part of both: a row that
+// turned secret must never show a body cached before it was masked.
+const fullKey = (id: string, sensitivity: string | undefined): string =>
+  `${id}\0${sensitivity ?? ''}`;
+const queryKey = (job: Job): string =>
+  `${fullKey(job.entryId, job.sensitivity)}\0${job.query ?? ''}`;
+
+const cached = (job: Job): EntryPreviewDto | undefined =>
+  cache.get(fullKey(job.entryId, job.sensitivity)) ?? cache.get(queryKey(job));
+
+const remember = (job: Job, preview: EntryPreviewDto): void => {
+  if (job.epoch !== cacheEpoch) return;
+  const key = preview.metadata.truncated ? queryKey(job) : fullKey(job.entryId, job.sensitivity);
+  cache.delete(key);
+  cache.set(key, preview);
+  while (cache.size > CACHE_LIMIT) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+};
+
+const forget = (entryId: string): void => {
+  cacheEpoch += 1;
+  // Deleting the entry being visited is safe while iterating a Map.
+  for (const key of cache.keys()) {
+    if (key.startsWith(`${entryId}\0`)) cache.delete(key);
+  }
+};
+
+/// Drop every cached preview: settings that change how bodies are shown (or
+/// masked) were saved, or the history was cleared. Fetches still on their
+/// way are not kept either.
+export const clearPreviewCache = (): void => {
+  cacheEpoch += 1;
+  cache.clear();
+};
+
+/// The palette closed: forget every body it fetched — cached, on screen or
+/// still on its way — so none stays in memory while it is hidden. The next
+/// showing fetches afresh.
+export const resetPreview = (): void => {
+  clearPreviewCache();
+  const replaced = waiting;
+  waiting = undefined;
+  current = undefined;
+  if (replaced) settle(replaced);
+  expandedInflight += 1;
+  settleLoading();
+  previewState.entryId = undefined;
+  previewState.query = undefined;
+  previewState.sensitivity = undefined;
+  previewState.preview = undefined;
+  previewState.errorMessage = undefined;
+  previewState.expandedLoading = false;
+  previewState.expandedErrorMessage = undefined;
+};
+
+const settle = (job: Job): void => {
+  const waiters = job.settle;
+  job.settle = [];
+  for (const resolve of waiters) resolve();
+};
+
+const settleLoading = (): void => {
+  clearLoadingDelay();
+  previewState.loading = false;
+  previewState.loadingVisible = false;
+};
+
+const startLoading = (): void => {
+  previewState.loading = true;
+  // Reset the visible flag, not just the pending timer: a prior slow fetch
+  // may have already flipped it true, and leaving it set would let this new
+  // entry paint the message instantly instead of waiting out the delay.
+  previewState.loadingVisible = false;
+  clearLoadingDelay();
+  const job = current;
+  loadingDelayTimer = setTimeout(() => {
+    loadingDelayTimer = undefined;
+    if (previewState.loading && current === job) previewState.loadingVisible = true;
+  }, LOADING_VISIBLE_DELAY_MS);
+};
+
+const show = (job: Job, preview: EntryPreviewDto): void => {
+  if (current !== job) return;
+  current = undefined;
+  previewState.preview = preview;
+  settleLoading();
+};
+
+// `inflight` was counted up by `pump` before this started.
+const run = async (job: Job): Promise<void> => {
+  try {
+    const preview = await getEntryPreview(job.entryId, job.query);
+    // Kept even when the user moved on: it never reaches the pane then, but
+    // it is the right body should they come back to that row.
+    remember(job, preview);
+    show(job, preview);
+  } catch (err) {
+    if (current === job) {
+      current = undefined;
+      previewState.errorMessage = describeError(err);
+      settleLoading();
+    }
+  } finally {
+    inflight -= 1;
+    settle(job);
+    pump();
+  }
+};
+
+// Start the waiting job when a fetch slot is free. Only one job ever waits,
+// so this starts at most one.
+const pump = (): void => {
+  const job = waiting;
+  if (job === undefined || inflight >= MAX_INFLIGHT) return;
+  waiting = undefined;
+  // An answer for this row may have landed while it waited.
+  const hit = cached(job);
+  if (hit) {
+    show(job, hit);
+    settle(job);
+    return;
+  }
+  inflight += 1;
+  void run(job);
+};
+
+/// Show the preview of `entryId` for `query`: at once from the cache, or by
+/// fetching it. Fetches are bounded (see `MAX_INFLIGHT`), so calling this on
+/// every selection change — even at key-repeat speed — is safe; an answer for
+/// a row the user has left never replaces the one on screen. Resolves once
+/// the fetches it started or joined have landed.
 export const hydratePreview = async (
   entryId: string | undefined,
   query?: string,
-  // Fetch even when this entry + query already settled (an explicit retry).
-  { force = false }: { force?: boolean } = {},
+  // `force` fetches even when this entry + query already settled (an explicit
+  // retry, an edited body); `sensitivity` keys the cache (see `fullKey`).
+  { force = false, sensitivity }: { force?: boolean; sensitivity?: string | undefined } = {},
 ): Promise<void> => {
-  const sameEntry = previewState.entryId === entryId;
+  // The same row as shown: same entry, and not re-classified since.
+  const sameEntry = previewState.entryId === entryId && previewState.sensitivity === sensitivity;
   const sameQuery = previewState.query === query;
   if (
     !force &&
@@ -89,60 +261,41 @@ export const hydratePreview = async (
   }
   previewState.entryId = entryId;
   previewState.query = query;
-  // Keep the existing preview body visible while we refetch on a query-only
-  // change so the user doesn't get a flash of "loading…". A switch to a new
-  // entry drops the old body because the IDs no longer agree.
-  if (!sameEntry) {
-    previewState.preview = undefined;
-  }
+  previewState.sensitivity = sensitivity;
   previewState.errorMessage = undefined;
   previewState.expandedErrorMessage = undefined;
   previewState.expandedLoading = false;
+  // Keep the existing preview body visible while we refetch on a query-only
+  // change so the user doesn't get a flash of "loading…". A switch to a new
+  // entry, or a re-classified one, drops the old body, and any full body
+  // still on its way for it.
+  if (!sameEntry) {
+    previewState.preview = undefined;
+    expandedInflight += 1;
+  }
+  const replaced = waiting;
+  waiting = undefined;
+  current = undefined;
+  if (replaced) settle(replaced);
   if (!entryId || !isTauri()) {
-    clearLoadingDelay();
-    previewState.loading = false;
-    previewState.loadingVisible = false;
+    settleLoading();
     return;
   }
-  const ticket = ++previewInflight;
-  previewState.loading = true;
-  // Reset the visible flag, not just the pending timer: a prior slow fetch
-  // may have already flipped it true, and leaving it set would let this new
-  // entry paint the message instantly instead of waiting out the delay.
-  previewState.loadingVisible = false;
-  clearLoadingDelay();
-  loadingDelayTimer = setTimeout(() => {
-    loadingDelayTimer = undefined;
-    if (ticket === previewInflight) previewState.loadingVisible = true;
-  }, LOADING_VISIBLE_DELAY_MS);
-  try {
-    const preview = await getEntryPreview(entryId, query);
-    if (
-      ticket !== previewInflight ||
-      previewState.entryId !== entryId ||
-      previewState.query !== query
-    )
-      return;
-    previewState.preview = preview;
-  } catch (err) {
-    if (
-      ticket !== previewInflight ||
-      previewState.entryId !== entryId ||
-      previewState.query !== query
-    )
-      return;
-    previewState.errorMessage = describeError(err);
-  } finally {
-    if (
-      ticket === previewInflight &&
-      previewState.entryId === entryId &&
-      previewState.query === query
-    ) {
-      clearLoadingDelay();
-      previewState.loading = false;
-      previewState.loadingVisible = false;
-    }
+  const job: Job = { entryId, query, sensitivity, epoch: 0, settle: [] };
+  if (force) forget(entryId);
+  job.epoch = cacheEpoch;
+  const hit = force ? undefined : cached(job);
+  if (hit) {
+    previewState.preview = hit;
+    settleLoading();
+    return;
   }
+  current = job;
+  startLoading();
+  waiting = job;
+  const done = new Promise<void>((resolve) => job.settle.push(resolve));
+  pump();
+  await done;
 };
 
 /// Re-fetch the preview whose fetch failed. `hydratePreview` keeps a settled
@@ -153,15 +306,23 @@ export const retryPreview = async (): Promise<void> => {
   previewState.errorMessage = undefined;
   // A failed query-only refetch leaves the previous body on screen, which the
   // same-entry + same-query guard would treat as settled; force past it.
-  await hydratePreview(previewState.entryId, previewState.query, { force: true });
+  await hydratePreview(previewState.entryId, previewState.query, {
+    force: true,
+    sensitivity: previewState.sensitivity,
+  });
 };
 
 /// Re-read the preview of an entry whose body just changed (an edit replaced
 /// it), when it is the one on screen. The settled-state guard would otherwise
 /// keep showing the old body for the same entry + query.
 export const reloadPreview = async (entryId: string): Promise<void> => {
+  // A body cached for another row view of this entry is stale too.
+  forget(entryId);
   if (previewState.entryId !== entryId) return;
-  await hydratePreview(entryId, previewState.query, { force: true });
+  await hydratePreview(entryId, previewState.query, {
+    force: true,
+    sensitivity: previewState.sensitivity,
+  });
 };
 
 /// Replace the current standard-cap preview with the expanded 1 MiB body.

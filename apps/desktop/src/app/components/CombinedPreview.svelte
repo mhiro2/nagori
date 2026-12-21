@@ -162,6 +162,10 @@
     margin-right: 0.2rem;
   }
   .body {
+    /* Text the user may select shows the text cursor over its whole box. */
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
     flex: 1;
     min-height: 0;
     margin: 0;

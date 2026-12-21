@@ -73,6 +73,10 @@
     padding: 0.75rem;
   }
   .url-host {
+    /* Text the user may select shows the text cursor over its whole box. */
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
     margin: 0;
     color: var(--fg, #f5f5f5);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -81,6 +85,10 @@
     overflow-wrap: anywhere;
   }
   .url-path {
+    /* Text the user may select shows the text cursor over its whole box. */
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
     margin: 0;
     color: var(--fg-secondary, rgba(255, 255, 255, 0.72));
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;

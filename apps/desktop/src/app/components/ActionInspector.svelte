@@ -706,12 +706,12 @@
     try {
       const recognized = await recognizeImageText(target.id);
       if (token !== runToken) return;
-      // Its text read as private or secret, so the image is masked now:
-      // refresh the list and the preview so the picture stops showing.
-      if (recognized.masked) {
-        void refreshCurrent();
-        void reloadPreview(target.id);
-      }
+      // The recognized text is stored with the entry, so a preview fetched
+      // (or cached) before it is stale: read it again. Its text read as
+      // private or secret, so the image is masked now: refresh the list too
+      // so the picture stops showing.
+      if (recognized.masked) void refreshCurrent();
+      void reloadPreview(target.id);
       if (recognized.text.trim() === '') {
         runError = t.actionMenu.noTextFound;
         lastResult = undefined;

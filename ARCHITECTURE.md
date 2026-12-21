@@ -2495,7 +2495,22 @@ not duplicate runtime logic.
   offering the search again.
 - `PreviewPane.svelte` — hydrates full preview lazily through
   `get_entry_preview` (head+tail-truncated at 128 KiB / 4 000 lines so the
-  end of large bodies stays visible). The header names what the body is
+  end of large bodies stays visible). The palette asks
+  `stores/searchPreview` for the selected row's preview on every selection
+  change, held arrow keys included, with no debounce: the store answers from
+  a 32-entry cache at once (keyed by entry and sensitivity, plus the query
+  for a truncated body; dropped on an edit, an image's text recognition, a
+  settings save or a history clear, and for a fetch started before any of
+  them; everything — cache, body on screen, fetches on their way — is
+  forgotten when the palette hides unless it is kept open, and the next
+  showing fetches afresh), and otherwise keeps at most two fetches in
+  flight, the newest selection replacing any that waits, so the pane follows
+  the cursor at the backend's pace. An answer for a row the user has left
+  only fills the cache; until the selected row's body is shown the pane
+  falls back to the row's own list snippet. The pane's chrome keeps the
+  arrow cursor and is not selectable; each body that is (text and code,
+  recognized image text, URL host and path, file paths, a swatch value,
+  the combined preview) shows the text cursor over its whole box. The header names what the body is
   (the language for code, otherwise the kind) and carries a copy button —
   copy only, never a paste, whatever the auto-paste setting; it calls
   `copy_entry_in_palette`, the palette copy without the hide (same session

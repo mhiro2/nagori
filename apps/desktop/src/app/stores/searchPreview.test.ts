@@ -10,10 +10,12 @@ import { getEntryPreview, getEntryPreviewFull } from '../lib/commands';
 import { isTauri } from '../lib/tauri';
 import type { EntryPreviewDto } from '../lib/types';
 import {
+  clearPreviewCache,
   expandPreview,
   hydratePreview,
   previewState,
   reloadPreview,
+  resetPreview,
   retryPreview,
 } from './searchPreview.svelte';
 
@@ -35,8 +37,10 @@ const preview = (id: string, truncated = false): EntryPreviewDto => ({
 
 beforeEach(() => {
   vi.mocked(isTauri).mockReturnValue(true);
+  clearPreviewCache();
   previewState.entryId = undefined;
   previewState.query = undefined;
+  previewState.sensitivity = undefined;
   previewState.preview = undefined;
   previewState.loading = false;
   previewState.loadingVisible = false;
@@ -327,5 +331,110 @@ describe('reloadPreview', () => {
     expect(getEntryPreview).toHaveBeenCalledTimes(2);
     expect(getEntryPreview).toHaveBeenLastCalledWith('a', 'q');
     expect(previewState.preview?.previewText).toBe('edited');
+  });
+});
+
+describe('following the selection', () => {
+  it('shows a row visited before at once, without asking again', async () => {
+    vi.mocked(getEntryPreview).mockImplementation(async (id) => preview(id));
+    await hydratePreview('c1', 'q');
+    await hydratePreview('c2', 'q');
+    expect(getEntryPreview).toHaveBeenCalledTimes(2);
+    const back = hydratePreview('c1', 'q');
+    // Synchronously: no loading state, the cached body is already there.
+    expect(previewState.entryId).toBe('c1');
+    expect(previewState.preview?.id).toBe('c1');
+    expect(previewState.loading).toBe(false);
+    await back;
+    expect(getEntryPreview).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps at most two fetches in flight and then fetches only the newest row', async () => {
+    const pending = new Map<string, ReturnType<typeof deferred<EntryPreviewDto>>>();
+    vi.mocked(getEntryPreview).mockImplementation((id) => {
+      const d = deferred<EntryPreviewDto>();
+      pending.set(id, d);
+      return d.promise;
+    });
+    // A held arrow key passes five rows before the first answer lands.
+    const calls = ['h1', 'h2', 'h3', 'h4', 'h5'].map((id) => hydratePreview(id));
+    expect(getEntryPreview).toHaveBeenCalledTimes(2);
+    expect(previewState.entryId).toBe('h5');
+    pending.get('h1')?.resolve(preview('h1'));
+    await vi.waitFor(() => expect(getEntryPreview).toHaveBeenCalledTimes(3));
+    expect(getEntryPreview).toHaveBeenLastCalledWith('h5', undefined);
+    // An answer for a row passed by never replaces the selected row's.
+    expect(previewState.preview).toBeUndefined();
+    pending.get('h2')?.resolve(preview('h2'));
+    pending.get('h5')?.resolve(preview('h5'));
+    await Promise.all(calls);
+    expect(previewState.preview?.id).toBe('h5');
+    expect(previewState.loading).toBe(false);
+    // The rows passed on the way were never asked for.
+    expect(getEntryPreview).not.toHaveBeenCalledWith('h3', undefined);
+    expect(getEntryPreview).not.toHaveBeenCalledWith('h4', undefined);
+  });
+
+  it('does not reuse a body cached under another sensitivity', async () => {
+    vi.mocked(getEntryPreview).mockImplementation(async (id) => preview(id));
+    await hydratePreview('s1', undefined, { sensitivity: 'Public' });
+    await hydratePreview('s2');
+    await hydratePreview('s1', undefined, { sensitivity: 'Secret' });
+    expect(getEntryPreview).toHaveBeenCalledTimes(3);
+  });
+
+  it('drops the shown body at once when the row turns secret', async () => {
+    vi.mocked(getEntryPreview).mockResolvedValueOnce(preview('m1'));
+    await hydratePreview('m1', undefined, { sensitivity: 'Public' });
+    const masked = deferred<EntryPreviewDto>();
+    vi.mocked(getEntryPreview).mockReturnValueOnce(masked.promise);
+    const loading = hydratePreview('m1', undefined, { force: true, sensitivity: 'Secret' });
+    expect(previewState.sensitivity).toBe('Secret');
+    expect(previewState.preview).toBeUndefined();
+    masked.resolve({ ...preview('m1'), previewText: 'masked' });
+    await loading;
+    expect(previewState.preview?.previewText).toBe('masked');
+  });
+
+  it('drops a cached body once its entry is edited, even off screen', async () => {
+    vi.mocked(getEntryPreview).mockImplementation(async (id) => preview(id));
+    await hydratePreview('r1');
+    await hydratePreview('r2');
+    await reloadPreview('r1');
+    await hydratePreview('r1');
+    expect(getEntryPreview).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps a fetch started before an edit out of the cache', async () => {
+    const first = deferred<EntryPreviewDto>();
+    vi.mocked(getEntryPreview).mockReturnValueOnce(first.promise);
+    const loading = hydratePreview('x1');
+    vi.mocked(getEntryPreview).mockResolvedValueOnce({ ...preview('x1'), previewText: 'edited' });
+    await reloadPreview('x1');
+    first.resolve({ ...preview('x1'), previewText: 'old' });
+    await loading;
+    expect(previewState.preview?.previewText).toBe('edited');
+    await hydratePreview('x2');
+    await hydratePreview('x1');
+    expect(previewState.preview?.previewText).toBe('edited');
+  });
+
+  it('forgets every body when the palette closes, including one still on its way', async () => {
+    vi.mocked(getEntryPreview).mockImplementation(async (id) => preview(id));
+    await hydratePreview('z1');
+    const late = deferred<EntryPreviewDto>();
+    vi.mocked(getEntryPreview).mockReturnValueOnce(late.promise);
+    const loading = hydratePreview('z2');
+    resetPreview();
+    expect(previewState.entryId).toBeUndefined();
+    expect(previewState.preview).toBeUndefined();
+    expect(previewState.loading).toBe(false);
+    late.resolve(preview('z2'));
+    await loading;
+    expect(previewState.preview).toBeUndefined();
+    // Nothing was kept: both rows are fetched again.
+    await hydratePreview('z1');
+    await hydratePreview('z2');
+    expect(getEntryPreview).toHaveBeenCalledTimes(4);
   });
 });
