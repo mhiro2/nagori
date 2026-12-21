@@ -478,8 +478,6 @@ export type Messages = {
     // Title while auto-paste is on / off (the choice is then only copied).
     pasteTitle: string;
     copyTitle: string;
-    // Shown under the title while auto-paste is off.
-    copyNote: string;
     // Status notes from the alternate-format chord: the entry offers a single
     // format, or listing its formats failed. Neither pastes anything.
     noAlternative: string;
@@ -487,7 +485,8 @@ export type Messages = {
     // The leading row: re-paste the entry as captured (every publishable
     // format at once), identical to a plain Enter.
     keepOriginal: string;
-    // Row labels keyed by the representation's category token.
+    // Row labels keyed by the representation's category token. HTML / RTF
+    // and image subtypes are told apart by a format badge beside the label.
     categories: {
       files: string;
       image: string;
@@ -495,7 +494,7 @@ export type Messages = {
       html: string;
       richText: string;
     };
-    // One line per row on what lands in the target app, keyed like
+    // One short line per row on what lands in the target app, keyed like
     // `categories` plus `original` for the keep-original row.
     descriptions: {
       original: string;
@@ -504,6 +503,14 @@ export type Messages = {
       plainText: string;
       html: string;
       richText: string;
+    };
+    // The key guide along the picker's foot: ↑↓ / Enter / Esc. Enter reads
+    // `copy` while auto-paste is off.
+    keys: {
+      select: string;
+      paste: string;
+      copy: string;
+      cancel: string;
     };
   };
   // Per-row right-click context menu.
@@ -1306,7 +1313,6 @@ export const en: Messages = {
   pastePicker: {
     pasteTitle: 'Paste as',
     copyTitle: 'Copy as',
-    copyNote: 'The chosen format is copied to the clipboard. Paste it yourself in the target app.',
     noAlternative: 'No other format',
     optionsFailed: "Couldn't load formats",
     keepOriginal: 'Keep original format',
@@ -1314,16 +1320,22 @@ export const en: Messages = {
       files: 'Files',
       image: 'Image',
       plainText: 'Plain text',
-      html: 'Formatted text (HTML)',
-      richText: 'Formatted text (RTF)',
+      html: 'Formatted text',
+      richText: 'Formatted text',
     },
     descriptions: {
-      original: 'Every format it was copied with; the app picks what it supports.',
-      files: 'The files themselves, as if dragged from the file manager.',
-      image: 'The picture, for image editors, chats and documents.',
-      plainText: 'Text only, without fonts, links or layout.',
-      html: 'Keeps links, bold and lists where the app accepts web formatting.',
-      richText: 'Keeps fonts and styles for word processors.',
+      original: 'Keeps every format it was copied with',
+      files: 'The files themselves, as from a file manager',
+      image: 'The picture, for image editors and chats',
+      plainText: 'Text only, without fonts, links or layout',
+      html: 'Keeps links, bold and lists',
+      richText: 'Keeps fonts and styles, for word processors',
+    },
+    keys: {
+      select: 'Select',
+      paste: 'Paste',
+      copy: 'Copy',
+      cancel: 'Cancel',
     },
   },
   contextMenu: {

@@ -1,20 +1,4 @@
 <script module lang="ts">
-  import type { IconName } from './Icon.svelte';
-
-  // Glyph for the leading column when there is no picture to show. Every
-  // kind fills the same 22px slot, so the text column starts at the same x on
-  // every row whatever its kind.
-  const KIND_ICON: Record<string, IconName> = {
-    text: 'text',
-    url: 'link',
-    code: 'code',
-    image: 'image',
-    fileList: 'file',
-    richText: 'text',
-    unknown: 'text',
-  };
-  const kindIcon = (kind: string): IconName => KIND_ICON[kind] ?? 'text';
-
   // DOM id of a result option, referenced by the search combobox's
   // `aria-activedescendant`. Keyed by entry id so it survives re-ranking.
   export const resultOptionId = (entryId: string): string => `result-option-${entryId}`;
@@ -47,7 +31,7 @@
   import { capabilitiesState } from '../stores/capabilities.svelte';
   import EntryThumbnail from './EntryThumbnail.svelte';
   import HighlightedText from './HighlightedText.svelte';
-  import Icon from './Icon.svelte';
+  import Icon, { kindIcon } from './Icon.svelte';
   import SourceAppIcon from './SourceAppIcon.svelte';
 
   type Props = {

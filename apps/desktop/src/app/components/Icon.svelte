@@ -38,7 +38,23 @@
     | 'terminal'
     | 'accessibility'
     | 'warning'
-    | 'external';
+    | 'external'
+    | 'layers'
+    | 'rich-text';
+
+  // Glyph for an entry's content kind, used where the entry has no picture of
+  // its own to show (a result row's leading column, the paste picker's target).
+  const KIND_ICON: Record<string, IconName> = {
+    text: 'text',
+    url: 'link',
+    code: 'code',
+    image: 'image',
+    fileList: 'file',
+    richText: 'text',
+    unknown: 'text',
+  };
+
+  export const kindIcon = (kind: string): IconName => KIND_ICON[kind] ?? 'text';
 </script>
 
 <script lang="ts">
@@ -171,6 +187,12 @@
   {:else if name === 'warning'}
     <path d="M10.3 4.4 3.2 17a2 2 0 0 0 1.7 3h14.2a2 2 0 0 0 1.7-3L13.7 4.4a2 2 0 0 0-3.4 0Z" />
     <path d="M12 9.5v4M12 16.8h.01" />
+  {:else if name === 'layers'}
+    <path d="m12 4 8 4-8 4-8-4z" />
+    <path d="m4 12 8 4 8-4M4 16l8 4 8-4" />
+  {:else if name === 'rich-text'}
+    <path d="m5.5 16 5-11h1l5 11M7.6 11.5h6.8" />
+    <path d="M5 20h14" />
   {:else if name === 'external'}
     <path d="M14 4h6v6M20 4l-8.5 8.5" />
     <path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
