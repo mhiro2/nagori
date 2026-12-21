@@ -349,6 +349,7 @@ export type Messages = {
         synthUnsupported: string;
         previousAppLost: string;
         clipboardChanged: string;
+        targetNotAllowed: string;
         unknown: string;
       };
     };
@@ -1211,6 +1212,8 @@ export const en: Messages = {
           'Auto-paste skipped: could not refocus the source app. Copied — paste manually.',
         clipboardChanged:
           'Auto-paste cancelled: the clipboard changed after the copy, so nothing was pasted. Copy again to retry.',
+        targetNotAllowed:
+          "Not pasted: auto-paste isn't allowed in this app. Copied — press ⌘V, or add the app in System Settings.",
         unknown: 'Auto-paste failed. Copied — paste manually.',
       },
     },

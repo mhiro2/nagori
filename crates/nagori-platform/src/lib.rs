@@ -26,7 +26,8 @@ pub use hotkey::{Hotkey, HotkeyManager, HotkeyModifier};
 pub use image_decode::{DecodeRgbaError, decode_rgba_with_pixel_cap};
 pub use paste::{NoopPasteController, PasteController, PasteResult};
 pub use permissions::{
-    PermissionCheckContext, PermissionChecker, PermissionKind, PermissionState, PermissionStatus,
+    PasteGrantFlow, PermissionCheckContext, PermissionChecker, PermissionKind, PermissionState,
+    PermissionStatus,
 };
 pub use preview::{PreviewController, PreviewItem, UnsupportedPreviewController};
 pub use window::{FrontmostApp, RestoreTarget, WindowBehavior};

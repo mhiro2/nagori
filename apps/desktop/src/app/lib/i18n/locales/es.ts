@@ -277,6 +277,8 @@ export const es: Messages = {
           'Pegado automático omitido: no se pudo volver a la app de origen. Copiado — pega manualmente.',
         clipboardChanged:
           'Pegado automático cancelado: el portapapeles cambió después de copiar, así que no se pegó nada. Copia de nuevo.',
+        targetNotAllowed:
+          'No se pegó: el pegado automático no está permitido en esta app. Copiado — pulsa ⌘V o añade la app en Ajustes del Sistema.',
         unknown: 'Falló el pegado automático. Copiado — pega manualmente.',
       },
     },

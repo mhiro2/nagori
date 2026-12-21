@@ -159,8 +159,20 @@ fn synthesize_cmd_v(expected_bundle_id: Option<&str>) -> std::result::Result<(),
     // manual ⌘V.
     const KVK_ANSI_V: u32 = 0x09;
     let mut enigo = Enigo::new(&synth_settings()).map_err(|err| init_error(&err))?;
-    // Last check before any key event: the target must still be frontmost.
-    if let Some(expected) = expected_bundle_id
+    // A grant limited to chosen apps: the target must be one of them. Asked
+    // before the frontmost check below, so that check stays the last step
+    // before the key events and focus moving during these queries still
+    // stops the paste.
+    let target = match expected_bundle_id {
+        Some(expected) => Some(expected.to_owned()),
+        None => crate::window::frontmost_bundle_id(),
+    };
+    if let Some(reason) = crate::paste_grant::refusal_for_target(target.as_deref()) {
+        return Err((PasteFailureReason::TargetNotAllowed, reason));
+    }
+    // Last check before any key event: the target — the restore target, or
+    // the app the grant was checked for — must still be frontmost.
+    if let Some(expected) = expected_bundle_id.or(target.as_deref())
         && crate::window::frontmost_bundle_id().as_deref() != Some(expected)
     {
         return Err((

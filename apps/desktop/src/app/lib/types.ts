@@ -436,6 +436,7 @@ export type PasteFailureReason =
   | 'synthUnsupported'
   | 'previousAppLost'
   | 'clipboardChanged'
+  | 'targetNotAllowed'
   | 'unknown';
 export type RecentOrder = 'by_recency' | 'by_use_count';
 
@@ -559,7 +560,7 @@ export type PermissionKind =
   | 'notifications'
   | 'autoLaunch';
 
-export type PermissionState = 'granted' | 'denied' | 'notDetermined' | 'unsupported';
+export type PermissionState = 'granted' | 'limited' | 'denied' | 'notDetermined' | 'unsupported';
 
 export type PermissionStatus = {
   kind: PermissionKind;

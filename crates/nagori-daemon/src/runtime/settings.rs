@@ -2,7 +2,7 @@
 //! permission probes that stamp those markers.
 
 use nagori_core::{AppError, AppSettings, OnboardingSettings, Result, SettingsRepository};
-use nagori_platform::{PermissionCheckContext, PermissionKind, PermissionState, PermissionStatus};
+use nagori_platform::{PermissionCheckContext, PermissionKind, PermissionStatus};
 use time::OffsetDateTime;
 use tracing::error;
 
@@ -95,9 +95,9 @@ impl NagoriRuntime {
         {
             return;
         }
-        let observed_grant = statuses.iter().any(|s| {
-            s.kind == PermissionKind::Accessibility && s.state == PermissionState::Granted
-        });
+        let observed_grant = statuses
+            .iter()
+            .any(|s| s.kind == PermissionKind::Accessibility && s.state.is_granted());
         if !observed_grant {
             return;
         }
@@ -136,7 +136,7 @@ impl NagoriRuntime {
             })
             .await?;
         }
-        if status.state == PermissionState::Granted {
+        if status.state.is_granted() {
             self.stamp_first_grant_if_observed(std::slice::from_ref(&status))
                 .await;
         }

@@ -103,11 +103,7 @@ pub async fn get_permissions(
         if let Some(status) = accessibility
             && status.reason_code.as_deref() != Some("probe_timed_out")
         {
-            crate::tray::set_accessibility_missing(
-                &app,
-                sample,
-                status.state != nagori_platform::PermissionState::Granted,
-            );
+            crate::tray::set_accessibility_missing(&app, sample, !status.state.is_granted());
         }
     }
     Ok(statuses.into_iter().map(Into::into).collect())

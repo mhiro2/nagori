@@ -132,6 +132,11 @@ pub enum PasteFailureReason {
     /// between the copy-back and the synthesised keystroke; the copy itself
     /// already happened, so the user can re-copy and paste manually.
     ClipboardChanged,
+    /// Auto-paste is allowed into the apps the user chose only (macOS 27.3
+    /// *System & App Protection Override*), and the app in front is not one
+    /// of them or could not be identified. Nothing was sent; the copy landed,
+    /// so a manual paste works.
+    TargetNotAllowed,
     /// Anything else — e.g. Windows `SendInput` rejected by UIPI, or an
     /// unexpected internal failure on the paste path.
     Unknown,
@@ -149,6 +154,7 @@ impl PasteFailureReason {
             Self::SynthUnsupported => "synthUnsupported",
             Self::PreviousAppLost => "previousAppLost",
             Self::ClipboardChanged => "clipboardChanged",
+            Self::TargetNotAllowed => "targetNotAllowed",
             Self::Unknown => "unknown",
         }
     }

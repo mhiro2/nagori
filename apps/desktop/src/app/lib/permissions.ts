@@ -15,6 +15,9 @@ export type PermissionUiState =
   | 'NotRequested'
   | 'PromptShownNotGranted'
   | 'Granted'
+  // Allowed for the apps the user chose only (macOS 27.3): auto-paste works
+  // there and stays a copy elsewhere. Not a missing grant.
+  | 'Limited'
   | 'RevokedAfterGranted'
   | 'Unavailable';
 
@@ -33,6 +36,7 @@ export const resolvePermissionUiState = (
   }
   if (status.state === 'unsupported') return 'Unavailable';
   if (status.state === 'granted') return 'Granted';
+  if (status.state === 'limited') return 'Limited';
   // Non-macOS surfaces never drive the TCC dance: Windows reports a synthetic
   // granted (handled above) and the Wayland helper just reports denied when
   // `wtype` is missing. In either case the actionable copy is "install the

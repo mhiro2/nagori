@@ -277,6 +277,8 @@ export const de: Messages = {
           'Auto-Einfügen übersprungen: Quell-App konnte nicht reaktiviert werden. Kopiert — manuell einfügen.',
         clipboardChanged:
           'Automatisches Einfügen abgebrochen: Die Zwischenablage hat sich nach dem Kopieren geändert, es wurde nichts eingefügt. Kopiere erneut.',
+        targetNotAllowed:
+          'Nicht eingefügt: Automatisches Einfügen ist in dieser App nicht erlaubt. Kopiert — drücken Sie ⌘V oder fügen Sie die App in den Systemeinstellungen hinzu.',
         unknown: 'Auto-Einfügen fehlgeschlagen. Kopiert — manuell einfügen.',
       },
     },

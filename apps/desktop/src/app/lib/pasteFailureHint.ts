@@ -20,6 +20,8 @@ export const pasteFailureHint = (
       return hint.previousAppLost;
     case 'clipboardChanged':
       return hint.clipboardChanged;
+    case 'targetNotAllowed':
+      return hint.targetNotAllowed;
     case 'accessibilityMissing':
       return hint.accessibilityMissing;
     default:

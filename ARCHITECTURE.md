@@ -1477,8 +1477,35 @@ Implementations:
 enum PermissionKind { Accessibility, InputMonitoring, Clipboard,
                        Notifications, AutoLaunch }
 
-enum PermissionState { Granted, Denied, NotDetermined, Unsupported }
+enum PermissionState { Granted, Limited, Denied, NotDetermined, Unsupported }
+enum PasteGrantFlow { None, AccessibilityList, ProtectionOverride }
 ```
+
+**macOS 27.3 grants.** From macOS 27.3 the grant moved from *Privacy &
+Security → Accessibility* to *System & App Protection Override*
+(the same `Privacy_Accessibility` pane anchor), where the user adds the app
+with "+" → *Choose App…* and then lets it control the apps they pick (each
+*Always* or *Ask First*) or the whole Mac. `AXIsProcessTrusted()` there
+answers `true` as soon as one app is allowed, so it no longer means "auto-paste
+works everywhere". `nagori-platform-macos::paste_grant` is the one place that
+tells the releases apart: it looks up `kAXTrustedCheckOptionTargetBundleIdentifier`
+and `kAXTrustedCheckTargetAllApplications` at run time (the build also runs
+on macOS 26), and their presence selects `PasteGrantFlow::ProtectionOverride`
+over `AccessibilityList`. On that flow the checker reads the whole-Mac answer
+beside `AXIsProcessTrusted()` and reports a grant per app as `Limited`
+(`reason_code: accessibility_limited`) — which includes apps added but left
+at *Ask First*, where no app is allowed yet: on 27.3 `AXIsProcessTrusted()`
+and the per-app answer differ exactly there, while `CGPreflightPostEventAccess()`
+stays false even for an app at *Always* that does receive the paste, so it is
+not consulted, which counts as granted for
+the first-grant marker, the tray item and the permissions window's assist;
+asking the window to open the list again then only opens it, with no watch
+or docking, since a change of apps does not change the answer.
+The ⌘V synthesis then asks, just before its last frontmost check (which also
+covers the app the grant was checked for), whether that app is allowed (`AXIsProcessTrustedWithOptions` with the target's
+bundle id, never prompting); a target that is not allowed, set to *Ask First*,
+or cannot be identified is refused with `PasteFailureReason::TargetNotAllowed`
+before any key is sent, leaving the copy on the clipboard for a manual ⌘V.
 
 `PermissionChecker::check(&ctx)` returns the live state for every
 kind. The context carries
@@ -3511,7 +3538,8 @@ change.
   payload carries a classified `reason`
   (`nagori_core::PasteFailureReason` → camelCase token:
   `accessibilityMissing` / `toolMissing` (+ `tool`) / `timeout` /
-  `synthUnsupported` / `previousAppLost` / `clipboardChanged` / `unknown`)
+  `synthUnsupported` / `previousAppLost` / `clipboardChanged` /
+  `targetNotAllowed` / `unknown`)
   alongside the curated `error` string. Platform adapters raise
   `AppError::Paste { reason, message }` so the classification survives the
   `AppError → CommandError` collapse (which otherwise genericises

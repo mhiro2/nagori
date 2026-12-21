@@ -21,8 +21,19 @@ pub(crate) enum PermissionView {
     Unknown,
     Missing,
     Granted,
+    /// Granted for the apps the user chose only (macOS 27.3): auto-paste
+    /// works there and stays a copy elsewhere. Counts as granted for the
+    /// assist, which stops; the user may still widen it in System Settings.
+    Limited,
     /// Nothing to set up on this host.
     Unavailable,
+}
+
+impl PermissionView {
+    /// Auto-paste works in at least some apps.
+    pub(crate) const fn is_granted(self) -> bool {
+        matches!(self, Self::Granted | Self::Limited)
+    }
 }
 
 /// Where the assisted grant stands, independent of the OS answer.
@@ -96,8 +107,11 @@ impl SessionState {
     /// Whether "Allow…" may open System Settings now: only for a grant known
     /// to be missing (not granted meanwhile, not a check that could not
     /// tell) and not while an assist is already under way.
-    pub(crate) fn may_open_pane(&self) -> bool {
-        self.permission == PermissionView::Missing && !self.is_assisting()
+    pub(crate) const fn may_open_pane(&self) -> bool {
+        matches!(
+            self.permission,
+            PermissionView::Missing | PermissionView::Limited
+        ) && !self.is_assisting()
     }
 
     pub(crate) const fn is_assisting(&self) -> bool {
@@ -110,18 +124,18 @@ impl SessionState {
     /// Whether the icon should be a drag source now: while assisting, and
     /// still after the watch timed out, but not once System Settings closed
     /// (there is nothing to drop onto until it is reopened).
-    pub(crate) fn wants_drag_source(&self) -> bool {
+    pub(crate) const fn wants_drag_source(&self) -> bool {
         self.drag_available
-            && self.permission != PermissionView::Granted
+            && !self.permission.is_granted()
             && matches!(self.assist, AssistPhase::Assisting | AssistPhase::TimedOut)
     }
 
     /// Apply a check result. Returns `true` when the grant just landed.
-    pub(crate) fn apply_check(&mut self, view: PermissionView) -> bool {
-        let was_granted = self.permission == PermissionView::Granted;
+    pub(crate) const fn apply_check(&mut self, view: PermissionView) -> bool {
+        let was_granted = self.permission.is_granted();
         self.permission = view;
         match view {
-            PermissionView::Granted if !was_granted => {
+            PermissionView::Granted | PermissionView::Limited if !was_granted => {
                 self.assist = AssistPhase::Idle;
                 self.docked = false;
                 true
@@ -165,10 +179,8 @@ impl SessionState {
     }
 
     /// "Check again" after the watch ended resumes it.
-    pub(crate) fn resume_watch(&mut self) -> bool {
-        if matches!(self.assist, AssistPhase::TimedOut)
-            && self.permission != PermissionView::Granted
-        {
+    pub(crate) const fn resume_watch(&mut self) -> bool {
+        if matches!(self.assist, AssistPhase::TimedOut) && !self.permission.is_granted() {
             self.assist = AssistPhase::Assisting;
             return true;
         }
@@ -274,6 +286,17 @@ mod tests {
         assert_eq!(s.assist, AssistPhase::Assisting);
         assert!(s.docked);
         assert!(s.wants_drag_source());
+    }
+
+    #[test]
+    fn a_grant_for_chosen_apps_ends_the_assist_but_can_be_widened() {
+        let mut s = assisting();
+        assert!(s.apply_check(PermissionView::Limited));
+        assert_eq!(s.assist, AssistPhase::Idle);
+        assert!(!s.wants_drag_source());
+        assert!(s.may_open_pane());
+        // Widening it to the whole Mac is no second landing.
+        assert!(!s.apply_check(PermissionView::Granted));
     }
 
     #[test]

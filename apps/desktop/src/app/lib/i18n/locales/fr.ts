@@ -277,6 +277,8 @@ export const fr: Messages = {
           "Collage automatique ignoré : impossible de revenir à l'app source. Copié — collez manuellement.",
         clipboardChanged:
           'Collage automatique annulé : le presse-papiers a changé après la copie, rien n’a été collé. Copiez à nouveau.',
+        targetNotAllowed:
+          'Non collé : le collage automatique n’est pas autorisé dans cette app. Copié — appuyez sur ⌘V ou ajoutez l’app dans Réglages Système.',
         unknown: 'Échec du collage automatique. Copié — collez manuellement.',
       },
     },
