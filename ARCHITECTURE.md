@@ -2391,7 +2391,19 @@ not duplicate runtime logic.
   width fits keep the top-left corner instead of centring again,
   `align_palette_to_pointer` stands down, and a kept-open palette brought
   back by the hotkey stays put; the next showing opens where *Where the
-  palette opens* says. No position is stored.
+  palette opens* says. Only with *Where you last moved it*
+  (`palettePosition: last`) is a position stored: while a dragged showing
+  moves, each `WindowEvent::Moved` records the window's top-left corner in
+  memory as an offset from its monitor's work-area origin, keyed by the
+  monitor's name and its origin in the arrangement (so two displays of one
+  model keep their own places), and the file write is coalesced over
+  300 ms (`state/palette_place.rs`, up to 8 monitors, in
+  `<database file>.palette-place.json` beside the database). A showing opens at the offset
+  saved for the monitor under the pointer, moved in from the edges by
+  `plan_open` when the work area, scale, row count or layout width changed
+  since, and the height fit keeps that corner; a monitor never dragged on
+  (or one unplugged and replaced) gets the centred placement. Keeping the
+  palette open is independent of this setting.
 - Narrow layout (`Palette.svelte`, `FilterChips.svelte`). The window can be
   as narrow as 480px while the side preview pane takes 38% of the palette
   width (clamped to 260–360px, so ~270px in the default 720px window), so below a

@@ -54,4 +54,19 @@ describe('AppearancePage', () => {
     expect(value.paletteLayout).toBe('list_only');
     expect(view.scheduleSave).toHaveBeenCalledWith(0);
   });
+
+  it('offers the last place as a third opening position and saves it', async () => {
+    const value = settings();
+    const view = props(value);
+    const { getByLabelText } = render(AppearancePage, { props: view });
+    const select = getByLabelText(en.settings.display.palettePosition) as HTMLSelectElement;
+    expect([...select.options].map((option) => option.value)).toEqual([
+      'center',
+      'pointer',
+      'last',
+    ]);
+    await fireEvent.change(select, { target: { value: 'last' } });
+    expect(value.palettePosition).toBe('last');
+    expect(view.scheduleSave).toHaveBeenCalled();
+  });
 });

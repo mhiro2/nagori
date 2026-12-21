@@ -668,10 +668,11 @@ export const de: Messages = {
       rowCountHelp: 'Maximale Anzahl an Ergebniszeilen vor dem Scrollen (3–20).',
       palettePosition: 'Wo die Palette öffnet',
       palettePositionHelp:
-        'Am Zeiger liegt der neueste Eintrag unter der Maus; die Bildschirmmitte ist jedes Mal derselbe Ort.',
+        'Am Zeiger liegt der neueste Eintrag unter der Maus; die Bildschirmmitte ist jedes Mal derselbe Ort; die zuletzt verschobene Position öffnet die Palette dort, wohin Sie sie auf diesem Bildschirm zuletzt gezogen haben.',
       palettePositionOptions: {
         center: 'Bildschirmmitte',
         pointer: 'Am Mauszeiger',
+        last: 'Zuletzt verschobene Position',
       },
       paletteLayout: 'Palettenlayout',
       paletteLayoutCompactNote: 'Wird bei Bedarf nach rechts breiter',

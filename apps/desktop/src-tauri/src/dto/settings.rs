@@ -404,6 +404,7 @@ impl Default for AppearanceDto {
 pub enum PalettePositionDto {
     Center,
     Pointer,
+    Last,
 }
 
 impl From<PalettePosition> for PalettePositionDto {
@@ -411,6 +412,7 @@ impl From<PalettePosition> for PalettePositionDto {
         match value {
             PalettePosition::Center => Self::Center,
             PalettePosition::Pointer => Self::Pointer,
+            PalettePosition::Last => Self::Last,
         }
     }
 }
@@ -420,6 +422,7 @@ impl From<PalettePositionDto> for PalettePosition {
         match value {
             PalettePositionDto::Center => Self::Center,
             PalettePositionDto::Pointer => Self::Pointer,
+            PalettePositionDto::Last => Self::Last,
         }
     }
 }

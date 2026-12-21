@@ -665,6 +665,10 @@ pub enum PalettePosition {
     /// With the pointer over the first result row, so a mouse user's first
     /// pick is under the hand.
     Pointer,
+    /// Where the user last dragged it on the monitor under the pointer, kept
+    /// per monitor and moved in to stay on screen; centred on a monitor it
+    /// was never dragged on.
+    Last,
 }
 
 /// How the palette lays out the result list and the preview.

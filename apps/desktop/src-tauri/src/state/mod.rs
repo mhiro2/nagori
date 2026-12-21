@@ -10,6 +10,7 @@ use nagori_platform_native::{NativeRuntimeOptions, build_native_runtime};
 use nagori_storage::SqliteStore;
 
 mod clear_on_quit;
+mod palette_place;
 mod restart_handoff;
 mod search_cancel;
 mod startup;
@@ -35,6 +36,10 @@ pub use window_focus::{PaletteTicket, RESTORE_TARGET_EXPECTED};
 /// session many hours later doesn't surface a context-mismatched paste
 /// from a different task.
 const LAST_PASTED_TTL: Duration = Duration::from_mins(30);
+
+/// Appended to the database's file name for the palette places file beside
+/// it (see `palette_place`), so no database name can collide with it.
+const PALETTE_PLACE_SUFFIX: &str = ".palette-place.json";
 
 pub struct AppState {
     pub runtime: NagoriRuntime,
@@ -104,6 +109,9 @@ pub struct AppState {
     /// highlighted row's text, as the palette last measured it. `None` until
     /// the first measurement, when a fixed estimate stands in.
     pub palette_pointer_anchor: Mutex<Option<(f64, f64)>>,
+    /// Where the user last dragged the palette on each monitor, for
+    /// `PalettePosition::Last`.
+    pub palette_places: palette_place::PalettePlaces,
     /// Single-instance lock over the data directory, held for the whole
     /// process lifetime. Two desktop instances (or a desktop instance plus a
     /// standalone daemon) owning the same store would double-capture the
@@ -325,6 +333,9 @@ impl AppState {
             .map_err(|err| annotate_startup_error(err, db_path, StartupStage::OpenDb))?;
         let mut state = Self::build(store, db_path)?;
         state.instance_lock = Some(instance_lock);
+        let mut places_file = db_path.as_os_str().to_owned();
+        places_file.push(PALETTE_PLACE_SUFFIX);
+        state.palette_places = palette_place::PalettePlaces::load(Some(places_file.into()));
         state.clear_on_quit_marker = Some(nagori_daemon::ClearOnQuitMarker::for_db(db_path));
         state.restart_handoff = Some(restart_handoff::RestartHandoff::for_lock_dir(&lock_dir));
         // Fail-closed: complete any clear-on-quit purge the previous session
@@ -360,6 +371,7 @@ impl AppState {
             palette_shortcut_bound: std::sync::atomic::AtomicBool::new(true),
             inflight_search: InflightSearch::default(),
             palette_pointer_anchor: Mutex::new(None),
+            palette_places: palette_place::PalettePlaces::default(),
             // Set by `try_new_at` for real launches; `build`-only callers
             // (tests, in-memory stores) own no on-disk directory to lock.
             instance_lock: None,

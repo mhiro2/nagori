@@ -646,10 +646,11 @@ export const ja: Messages = {
       rowCountHelp: 'スクロール前にパレットへ表示する最大行数（3〜20）。',
       palettePosition: 'パレットを開く位置',
       palettePositionHelp:
-        'マウスポインター付近では、最新の項目がポインターの下に来ます。画面中央は毎回同じ位置に開きます。',
+        'マウスポインター付近では、最新の項目がポインターの下に来ます。画面中央は毎回同じ位置に開きます。前回の位置では、その画面で最後にドラッグした場所に開きます。',
       palettePositionOptions: {
         center: '画面中央',
         pointer: 'マウスポインター付近',
+        last: '前回の位置',
       },
       paletteLayout: 'パレットのレイアウト',
       paletteLayoutCompactNote: '必要なときに右へ広がります',

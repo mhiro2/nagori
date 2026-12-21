@@ -1597,10 +1597,11 @@ export const en: Messages = {
       rowCountHelp: 'Maximum number of result rows shown before scrolling (3–20).',
       palettePosition: 'Where the palette opens',
       palettePositionHelp:
-        'Near the pointer puts the newest entry under the mouse; the center is the same place every time.',
+        'Near the pointer puts the newest entry under the mouse; the center is the same place every time; where you last moved it reopens where you dragged it on that screen.',
       palettePositionOptions: {
         center: 'Center of the screen',
         pointer: 'Near the pointer',
+        last: 'Where you last moved it',
       },
       paletteLayout: 'Palette layout',
       paletteLayoutCompactNote: 'Widens to the right when needed',

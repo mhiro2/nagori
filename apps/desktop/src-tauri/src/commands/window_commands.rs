@@ -200,6 +200,7 @@ pub(crate) fn place_palette_for_open(window: &WebviewWindow, width: Option<f64>)
     };
     let at = match palette_position(window) {
         PalettePosition::Center => None,
+        PalettePosition::Last => saved_origin(window, &monitor, area),
         PalettePosition::Pointer => {
             if let Some(state) = window.try_state::<AppState>() {
                 state.note_placed_at_pointer();
@@ -433,6 +434,77 @@ fn palette_position(window: &WebviewWindow) -> PalettePosition {
         })
 }
 
+/// The key a monitor's saved palette place is stored under: its name with
+/// its origin in the arrangement, so two displays of the same model (which
+/// share a name) keep their own places. Rearranging the displays moves the
+/// origin, and the palette then opens centred until it is dragged again.
+fn monitor_key(monitor: &tauri::Monitor) -> String {
+    let origin = monitor.position();
+    format!(
+        "{}@{},{}",
+        monitor.name().map_or("", String::as_str),
+        origin.x,
+        origin.y
+    )
+}
+
+/// Where the palette's top-left corner goes on `monitor` (work area `area`)
+/// under `PalettePosition::Last`: the place the user last dragged it to
+/// there, or `None` (centre it) on a monitor it was never dragged on.
+/// `plan_open` then moves it in from the edges as far as the current work
+/// area and palette size need.
+fn saved_origin(
+    window: &WebviewWindow,
+    monitor: &tauri::Monitor,
+    area: Rect,
+) -> Option<(f64, f64)> {
+    let state = window.app_handle().try_state::<AppState>()?;
+    let (dx, dy) = state.palette_places.offset_on(&monitor_key(monitor))?;
+    Some((area.x + dx, area.y + dy))
+}
+
+/// After the palette moved: when the user dragged this showing and the
+/// palette opens at its last place, remember at once where it now is on the
+/// monitor it is on (so hiding it straight after the drag keeps the place),
+/// and write the places to disk once a burst of moves has settled.
+pub(crate) fn note_palette_moved(app: &AppHandle) {
+    static WRITE_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    use std::sync::atomic::Ordering;
+    let (Some(state), Some(window)) = (app.try_state::<AppState>(), app.get_webview_window("main"))
+    else {
+        return;
+    };
+    if state.runtime.current_settings().palette_position != PalettePosition::Last
+        || !state.palette_moved_by_user()
+    {
+        return;
+    }
+    let Some(monitor) = window.current_monitor().ok().flatten() else {
+        return;
+    };
+    let Some((area, frame, _)) = window_geometry(&window, &monitor) else {
+        return;
+    };
+    if !state
+        .palette_places
+        .remember(&monitor_key(&monitor), (frame.x - area.x, frame.y - area.y))
+        || WRITE_PENDING.swap(true, Ordering::SeqCst)
+    {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        WRITE_PENDING.store(false, Ordering::SeqCst);
+        let _ = tokio::task::spawn_blocking(move || {
+            if let Some(state) = app.try_state::<AppState>() {
+                state.palette_places.save();
+            }
+        })
+        .await;
+    });
+}
+
 /// Where the pointer lands before the palette has measured itself: the middle
 /// of the first row's text with no pin header or filter row above it — the
 /// search box (58) and two hairlines, then half a 40px row; across, the row
@@ -474,16 +546,20 @@ pub fn fit_palette_height(window: WebviewWindow, height: f64) -> CommandResult<(
     let Some(monitor) = monitor else {
         return Ok(());
     };
-    match palette_position(&window) {
-        PalettePosition::Center if !moved_by_user(&window) => {
-            place_in_work_area(&window, &monitor, Some(height));
-        }
-        PalettePosition::Center | PalettePosition::Pointer => {
-            if let Some((area, frame, scale)) = window_geometry(&window, &monitor) {
-                let target = fit_at(area, frame.x, frame.y, frame.width, height * scale);
-                apply_frame(&window, frame, target);
-            }
-        }
+    let centred = !moved_by_user(&window)
+        && match palette_position(&window) {
+            PalettePosition::Center => true,
+            PalettePosition::Pointer => false,
+            // Opened at a saved place: keep its corner, like the pointer.
+            PalettePosition::Last => window_geometry(&window, &monitor)
+                .and_then(|(area, _, _)| saved_origin(&window, &monitor, area))
+                .is_none(),
+        };
+    if centred {
+        place_in_work_area(&window, &monitor, Some(height));
+    } else if let Some((area, frame, scale)) = window_geometry(&window, &monitor) {
+        let target = fit_at(area, frame.x, frame.y, frame.width, height * scale);
+        apply_frame(&window, frame, target);
     }
     Ok(())
 }

@@ -669,10 +669,11 @@ export const es: Messages = {
       rowCountHelp: 'Número máximo de filas de resultados antes de desplazarse (3–20).',
       palettePosition: 'Dónde se abre la paleta',
       palettePositionHelp:
-        'Junto al puntero deja la entrada más reciente bajo el ratón; el centro es siempre el mismo lugar.',
+        'Junto al puntero deja la entrada más reciente bajo el ratón; el centro es siempre el mismo lugar; donde la moviste por última vez la abre donde la arrastraste en esa pantalla.',
       palettePositionOptions: {
         center: 'Centro de la pantalla',
         pointer: 'Junto al puntero',
+        last: 'Donde la moviste por última vez',
       },
       paletteLayout: 'Diseño de la paleta',
       paletteLayoutCompactNote: 'Se amplía a la derecha cuando hace falta',
