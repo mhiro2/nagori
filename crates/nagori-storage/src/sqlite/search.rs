@@ -112,7 +112,9 @@ const FALLBACK_PREVIEW_OVERSCAN: usize = 4;
 /// display metadata are capped in SQL so a malformed row cannot allocate a
 /// huge `String` before the provider gets a chance to enforce its byte budget.
 /// Missing search documents recover a preview from `content_json` inside
-/// `SQLite` and cap it before it crosses into Rust. Entry and document writes
+/// `SQLite` and cap it before it crosses into Rust — except for `Secret` and
+/// `Blocked` rows, whose stored preview is the redacted form while the body
+/// may be raw (`StoreFull`), so they recover an empty preview instead. Entry and document writes
 /// are atomic in normal operation, but preserving this bounded fallback keeps
 /// legacy or interrupted databases usable without reopening the candidate-
 /// memory failure mode.
@@ -137,7 +139,7 @@ fn candidate_columns_with_label(text_match_sql: &str, label_match_sql: &str) -> 
         "e.id, e.content_kind, e.created_at, e.use_count, e.pinned,
          e.sensitivity,
          substr(e.source_app_name, 1, {CANDIDATE_METADATA_MAX_CHARS}) AS source_app_name,
-         substr(ltrim(COALESCE(d.preview, {FALLBACK_PLAIN_TEXT_SQL}, ''), char(32, 9, 10, 13)), 1, {fallback_scan_chars}) AS preview,
+         substr(ltrim(COALESCE(d.preview, CASE WHEN e.sensitivity NOT IN ('secret', 'blocked') THEN {FALLBACK_PLAIN_TEXT_SQL} END, ''), char(32, 9, 10, 13)), 1, {fallback_scan_chars}) AS preview,
          d.entry_id IS NULL AS preview_is_fallback,
          substr(d.language, 1, {CANDIDATE_METADATA_MAX_CHARS}) AS language,
          COALESCE(length(d.normalized_text), 0) AS normalized_char_count,

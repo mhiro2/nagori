@@ -408,6 +408,68 @@ async fn retention_delete_prunes_search_tables() {
     }
 }
 
+#[tokio::test]
+async fn missing_search_document_is_not_rebuilt_from_raw_secret_body() {
+    // A `Secret` row kept under `StoreFull` stores the raw body next to a
+    // redacted preview. When its search document is missing, rebuilding the
+    // preview / normalized text from the body would hand the raw secret to
+    // every caller that trusts the preview to be redacted.
+    let store = SqliteStore::open_memory().unwrap();
+    let mut secret = EntryFactory::from_text("sk-live-very-secret-token");
+    secret.sensitivity = Sensitivity::Secret;
+    secret.search.preview = "sk-live-[redacted]".to_owned();
+    secret.search.normalized_text = normalize_text("sk-live-[redacted]");
+    let secret_id = store.insert(secret).await.unwrap();
+    let public_id = insert_text(&store, "ordinary public note").await;
+    {
+        let conn = store.conn().unwrap();
+        conn.execute("DELETE FROM search_documents", []).unwrap();
+    }
+
+    let secret = store.get(secret_id).await.unwrap().expect("secret row");
+    assert!(
+        !secret.search.preview.contains("very-secret-token"),
+        "raw secret rebuilt into the preview: {:?}",
+        secret.search.preview
+    );
+    assert!(
+        !secret.search.normalized_text.contains("very-secret-token"),
+        "raw secret rebuilt into the normalized text"
+    );
+
+    let public = store.get(public_id).await.unwrap().expect("public row");
+    assert_eq!(public.search.preview, "ordinary public note");
+    assert_eq!(
+        public.search.normalized_text,
+        normalize_text("ordinary public note")
+    );
+}
+
+#[tokio::test]
+async fn unreadable_search_column_fails_instead_of_rebuilding_from_body() {
+    // A value of the wrong type in a search column means the row is damaged.
+    // Reading it must fail rather than quietly substitute text derived from
+    // the body, which for a `Secret` row is the unredacted secret.
+    let store = SqliteStore::open_memory().unwrap();
+    let mut secret = EntryFactory::from_text("sk-live-very-secret-token");
+    secret.sensitivity = Sensitivity::Secret;
+    secret.search.preview = "sk-live-[redacted]".to_owned();
+    let secret_id = store.insert(secret).await.unwrap();
+    {
+        let conn = store.conn().unwrap();
+        conn.execute(
+            "UPDATE search_documents SET preview = X'00ff' WHERE entry_id = ?1",
+            params![secret_id.to_string()],
+        )
+        .unwrap();
+    }
+
+    assert!(
+        store.get(secret_id).await.is_err(),
+        "a damaged preview column must surface as an error"
+    );
+}
+
 fn count_active(store: &SqliteStore) -> i64 {
     let conn = store.conn().expect("lock conn");
     conn.query_row(
