@@ -1803,7 +1803,15 @@ the pair one serialised operation:
   `GetClipboardSequenceNumber`), or `MayLapAfterHostPause` (macOS
   `changeCount`); the Wayland adapter (which does not record its writes) and
   any host without a wired reader report *unverifiable* and the paste
-  proceeds as before. A macOS
+  proceeds as before. A verified sequence travels on to the adapter
+  (`PasteController::paste_frontmost_checked`): the macOS adapter still starts
+  input synthesis and asks the OS about the grant and the frontmost app before
+  its first key event, so it compares the pasteboard `changeCount` with that
+  sequence after the grant query and posts nothing on a mismatch; the
+  frontmost-app check stays the very last step, so focus moving during the
+  clipboard read stops the paste too. A copy
+  landing between that read and the target app reading the clipboard remains
+  out of reach. A macOS
   publish whose wall-clock age reaches the same 30 s host-pause threshold used
   by capture is refused even when its sequence still matches: `changeCount` can
   lap across sleep and make a foreign post-wake clip look like the pre-sleep

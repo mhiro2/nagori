@@ -175,7 +175,7 @@ mod transcode;
 mod write;
 
 #[cfg(target_os = "macos")]
-fn pasteboard_sequence() -> ClipboardSequence {
+pub(crate) fn pasteboard_sequence() -> ClipboardSequence {
     // Drain any AppKit autoreleased temporaries (NSPasteboard return value,
     // intermediate objects from `+generalPasteboard`) at the end of this call
     // so the daemon's long-running blocking-pool thread does not accumulate
