@@ -473,6 +473,32 @@ mod tests {
     }
 
     #[test]
+    fn text_with_inner_whitespace_after_a_url_stays_text() {
+        // The URL parser strips newlines and encodes spaces, so these would
+        // otherwise become one URL with the note joined onto its path.
+        for case in [
+            "https://example.com/path\nremember to file this",
+            "https://example.com/path\r\nsecond line",
+            "https://example.com/a\tb",
+            "https://example.com/path see notes",
+            "https://example.com/path\u{3000}メモ",
+        ] {
+            let content = ClipboardContent::from_plain_text(case);
+            assert_eq!(content.kind(), ContentKind::Text, "{case:?}");
+        }
+    }
+
+    #[test]
+    fn url_surrounded_by_whitespace_is_still_a_url() {
+        let ClipboardContent::Url(url) =
+            ClipboardContent::from_plain_text("  https://example.com/path\n")
+        else {
+            panic!("expected URL content");
+        };
+        assert_eq!(url.normalized, "https://example.com/path");
+    }
+
+    #[test]
     fn plain_text_classifies_multiline_code() {
         let content = ClipboardContent::from_plain_text("fn main() {\n    println!(\"hi\");\n}");
 
