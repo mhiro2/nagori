@@ -1225,7 +1225,11 @@ changes (the kana fold / Han 1-grams above), pre-upgrade rows default to
 `0` and a one-shot daemon worker (spawned after serving starts, so startup
 never blocks) regenerates them in small batches from the stored
 `normalized_text`, restamping each row and yielding the writer lock between
-batches. CJK recall for not-yet-rebuilt rows is briefly incomplete and
+batches. Each batch's write transaction takes the writer lock as it begins
+(`IMMEDIATE`) and re-checks the row versions under it, so a capture holding
+the lock is waited out rather than failing the upgrade of a read snapshot; a
+batch still refused as busy is retried up to five times with doubling waits
+before the worker gives up until the next start. CJK recall for not-yet-rebuilt rows is briefly incomplete and
 self-heals as batches land. The direct/local CLI search path drains any
 pending rebuild before querying (a single zero-row check once a daemon has
 already run), so it never serves stale grams.

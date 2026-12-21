@@ -350,6 +350,29 @@ pub(crate) fn storage_err(err: rusqlite::Error) -> AppError {
     AppError::storage_with(err.to_string(), err)
 }
 
+/// Whether `err` is `SQLite` reporting the database busy or locked.
+///
+/// Another connection held a lock past `busy_timeout`, or a lock upgrade was
+/// refused. Such a failure is transient, so a background pass may try the
+/// same work again instead of giving up.
+#[must_use]
+pub fn is_busy(err: &AppError) -> bool {
+    let mut cause: Option<&(dyn std::error::Error + 'static)> = Some(err);
+    while let Some(current) = cause {
+        if let Some(rusqlite::Error::SqliteFailure(failure, _)) =
+            current.downcast_ref::<rusqlite::Error>()
+            && matches!(
+                failure.code,
+                rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+            )
+        {
+            return true;
+        }
+        cause = current.source();
+    }
+    false
+}
+
 pub(crate) fn json_err(err: serde_json::Error) -> AppError {
     AppError::storage_with(err.to_string(), err)
 }
@@ -445,6 +468,20 @@ mod tests {
         let value = OffsetDateTime::from_unix_timestamp_nanos(1_780_000_000_123_456_789).unwrap();
         let stored = format_time(value).unwrap();
         assert_eq!(parse_time(&stored).unwrap(), value);
+    }
+
+    #[test]
+    fn busy_and_locked_failures_are_told_apart_from_other_errors() {
+        let failure = |code: std::ffi::c_int| {
+            storage_err(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(code),
+                None,
+            ))
+        };
+        assert!(is_busy(&failure(rusqlite::ffi::SQLITE_BUSY)));
+        assert!(is_busy(&failure(rusqlite::ffi::SQLITE_LOCKED)));
+        assert!(!is_busy(&failure(rusqlite::ffi::SQLITE_CORRUPT)));
+        assert!(!is_busy(&AppError::storage("database is locked")));
     }
 
     #[test]
