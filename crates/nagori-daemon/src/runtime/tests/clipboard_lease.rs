@@ -256,6 +256,8 @@ struct ObservingPaste {
     fails: AtomicBool,
     /// The restore target (bundle id) each synthesis was asked to check.
     targets: Mutex<Vec<Option<String>>>,
+    /// The clipboard sequence each synthesis was asked to check.
+    clipboards: Mutex<Vec<Option<ClipboardSequence>>>,
 }
 
 impl ObservingPaste {
@@ -270,11 +272,16 @@ impl ObservingPaste {
             gated,
             fails: AtomicBool::new(false),
             targets: Mutex::new(Vec::new()),
+            clipboards: Mutex::new(Vec::new()),
         }
     }
 
     fn targets(&self) -> Vec<Option<String>> {
         self.targets.lock().unwrap().clone()
+    }
+
+    fn clipboards(&self) -> Vec<Option<ClipboardSequence>> {
+        self.clipboards.lock().unwrap().clone()
     }
 
     fn fail_synthesis(&self) {
@@ -324,6 +331,15 @@ impl PasteController for ObservingPaste {
             .unwrap()
             .push(target.and_then(|target| target.source.bundle_id.clone()));
         self.paste_frontmost().await
+    }
+
+    async fn paste_frontmost_checked(
+        &self,
+        target: Option<&nagori_platform::RestoreTarget>,
+        clipboard: Option<&ClipboardSequence>,
+    ) -> Result<PasteResult> {
+        self.clipboards.lock().unwrap().push(clipboard.cloned());
+        self.paste_frontmost_into(target).await
     }
 }
 
@@ -1053,6 +1069,28 @@ async fn paste_hands_the_restore_target_to_the_synthesis_call() {
 
     assert_eq!(paste.targets(), vec![Some("com.example.editor".to_owned())]);
     assert_eq!(paste.calls(), 1);
+}
+
+#[tokio::test]
+async fn paste_hands_the_verified_clipboard_sequence_to_the_synthesis_call() {
+    // The adapter still has work to do before its first key event, so it
+    // compares the clipboard again right before posting: the lease must hand
+    // it the sequence it verified as its own publish.
+    let (runtime, clipboard, paste) = runtime_with_fake_native();
+    enable_auto_paste(&runtime).await;
+    let mut lease = runtime.clipboard_lease().await;
+    let publish = lease
+        .publish_text("verified".to_owned())
+        .await
+        .expect("publish text");
+    let published = clipboard.current_sequence().await.expect("sequence");
+
+    lease
+        .paste_frontmost_into(publish, None)
+        .await
+        .expect("paste");
+
+    assert_eq!(paste.clipboards(), vec![Some(published)]);
 }
 
 #[tokio::test]

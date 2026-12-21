@@ -86,7 +86,9 @@ to the same `Concealed` skip path; see
 Auto-paste is verified before the keystroke fires: the daemon re-reads the OS
 clipboard sequence right before synthesising ⌘/Ctrl+V and refuses to paste when
 the clipboard no longer holds the clip it just published (another app copied
-during the focus handoff). Windows' `GetClipboardSequenceNumber` is stable
+during the focus handoff); on macOS the adapter compares the pasteboard
+`changeCount` once more right before posting ⌘V, after its permission check
+and before its final check that the target app is still in front. Windows' `GetClipboardSequenceNumber` is stable
 across suspend/resume. macOS `changeCount` can lap across sleep, so a publish
 that reaches the same 30-second host-pause threshold used by capture is refused
 even when the counter still matches; trusting that collision could paste a

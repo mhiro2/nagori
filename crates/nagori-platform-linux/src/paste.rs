@@ -123,26 +123,13 @@ impl PasteController for LinuxPasteController {
 /// Run `wtype` to synthesise Ctrl+V, bounded by [`WTYPE_TIMEOUT`].
 #[cfg(target_os = "linux")]
 async fn synthesize_ctrl_v() -> Result<PasteResult> {
-    use std::process::Stdio;
-
-    // Run on the blocking pool for symmetry with the macOS /
-    // Windows adapters — a misbehaving compositor can keep
-    // wtype waiting on a virtual-keyboard handshake for tens of
-    // ms and we don't want that to pin a tokio worker.
-    //
-    // Spawn instead of `.output().await` so the child handle
-    // survives the timeout branch and we can SIGKILL a stuck
-    // `wtype` rather than leaving it hanging on the compositor.
-    let mut child = tokio::process::Command::new("wtype")
-        .arg("-M")
-        .arg("ctrl")
-        .arg("v")
-        .arg("-m")
-        .arg("ctrl")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
+    // Spawned rather than `.output().await` so the child handle survives the
+    // timeout branch and a stuck `wtype` can be killed rather than left
+    // hanging on the compositor.
+    let mut command = tokio::process::Command::new("wtype");
+    command.args(["-M", "ctrl", "v", "-m", "ctrl"]);
+    let run = run_bounded(command, WTYPE_TIMEOUT)
+        .await
         .map_err(|err| AppError::Paste {
             reason: PasteFailureReason::ToolMissing {
                 tool: "wtype".to_owned(),
@@ -153,58 +140,29 @@ async fn synthesize_ctrl_v() -> Result<PasteResult> {
                  zwp_virtual_keyboard_v1.",
             ),
         })?;
-    let stderr_task = spawn_stderr_drain(child.stderr.take());
-    match tokio::time::timeout(WTYPE_TIMEOUT, child.wait()).await {
-        Ok(Ok(status)) if status.success() => {
-            if let Some(task) = stderr_task {
-                task.abort();
-            }
-            Ok(PasteResult {
-                pasted: true,
-                message: None,
-            })
-        }
-        Ok(Ok(status)) => {
-            // `wtype` writes diagnostics to stderr. Surface them so
-            // the doctor / toast layer can show the actual reason
-            // (e.g. "compositor does not support the virtual
-            // keyboard protocol") without us having to enumerate
-            // every variant.
-            let buf = collect_stderr(stderr_task).await;
-            let stderr = String::from_utf8_lossy(&buf);
-            Err(AppError::Paste {
-                reason: PasteFailureReason::Unknown,
-                message: format!(
-                    "auto-paste failed: wtype exited with {} ({}).",
-                    status,
-                    stderr.trim(),
-                ),
-            })
-        }
-        Ok(Err(err)) => {
-            if let Some(task) = stderr_task {
-                task.abort();
-            }
-            Err(AppError::Paste {
-                reason: PasteFailureReason::Unknown,
-                message: format!("auto-paste failed: wtype wait error ({err})."),
-            })
-        }
-        Err(_elapsed) => {
-            // Compositor (or wtype) is wedged. SIGKILL + reap so
-            // we don't leak a zombie, then surface the timeout
-            // as a paste failure — the caller keeps the
-            // already-completed copy and notifies the user that
-            // paste did not run.
-            if let Err(err) = child.kill().await {
-                tracing::warn!(error = %err, "wtype_kill_failed");
-            }
-            // Once the child is reaped its stderr pipe closes
-            // and the drain task completes; collecting it here
-            // gives us whatever partial diagnostic `wtype`
-            // managed to emit before getting stuck.
-            let buf = collect_stderr(stderr_task).await;
-            let stderr = String::from_utf8_lossy(&buf);
+    match run {
+        ToolRun::Exited { status, .. } if status.success() => Ok(PasteResult {
+            pasted: true,
+            message: None,
+        }),
+        // `wtype` writes diagnostics to stderr. Surface them so the doctor /
+        // toast layer can show the actual reason (e.g. "compositor does not
+        // support the virtual keyboard protocol") without us having to
+        // enumerate every variant.
+        ToolRun::Exited { status, stderr } => Err(AppError::Paste {
+            reason: PasteFailureReason::Unknown,
+            message: format!(
+                "auto-paste failed: wtype exited with {status} ({}).",
+                stderr.trim(),
+            ),
+        }),
+        ToolRun::WaitFailed(err) => Err(AppError::Paste {
+            reason: PasteFailureReason::Unknown,
+            message: format!("auto-paste failed: wtype wait error ({err})."),
+        }),
+        // Compositor (or wtype) is wedged. The caller keeps the completed
+        // copy and tells the user the paste did not run.
+        ToolRun::TimedOut { stderr } => {
             let stderr_tail = stderr.trim();
             let detail = if stderr_tail.is_empty() {
                 String::new()
@@ -223,32 +181,180 @@ async fn synthesize_ctrl_v() -> Result<PasteResult> {
     }
 }
 
-/// Drain a child's stderr concurrently with `wait()`. If we read stderr only
-/// after the child exits, a chatty `wtype` whose output exceeds the pipe
-/// buffer would block on `write()` and `wait()` would never return — pushing
-/// us into the timeout branch *and* losing the stderr that would have
-/// explained the failure. The spawned task ends naturally when the child
-/// closes its stderr (on exit or `kill()`).
-#[cfg(target_os = "linux")]
-fn spawn_stderr_drain(
-    pipe: Option<tokio::process::ChildStderr>,
-) -> Option<tokio::task::JoinHandle<Vec<u8>>> {
-    use tokio::io::AsyncReadExt;
+/// Bytes of a helper's stderr kept for the error message: the tail, where a
+/// tool states why it failed. The rest is read and dropped, so a chatty
+/// helper cannot grow the daemon's memory.
+#[cfg(any(target_os = "linux", all(test, unix)))]
+const STDERR_TAIL_BYTES: usize = 4 * 1024;
 
-    pipe.map(|mut pipe| {
-        tokio::spawn(async move {
-            let mut buf = Vec::new();
-            let _ = pipe.read_to_end(&mut buf).await;
-            buf
-        })
-    })
+/// How long the stderr reader may still run once the helper exited or was
+/// killed. A wrapper's descendant that inherited the pipe keeps it open past
+/// the helper's own exit, so its end-of-file may never come.
+#[cfg(any(target_os = "linux", all(test, unix)))]
+const STDERR_COLLECT_GRACE: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// How long reaping a killed helper may take before the paste gives up on it.
+#[cfg(any(target_os = "linux", all(test, unix)))]
+const KILL_REAP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// How a bounded helper run ended. `stderr` is the tail of what it wrote.
+#[cfg(any(target_os = "linux", all(test, unix)))]
+#[derive(Debug)]
+// Off Linux only the tests build this, and they never read a wait error.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+enum ToolRun {
+    Exited {
+        status: std::process::ExitStatus,
+        stderr: String,
+    },
+    WaitFailed(std::io::Error),
+    TimedOut {
+        stderr: String,
+    },
 }
 
-#[cfg(target_os = "linux")]
-async fn collect_stderr(task: Option<tokio::task::JoinHandle<Vec<u8>>>) -> Vec<u8> {
-    match task {
-        Some(handle) => handle.await.unwrap_or_default(),
-        None => Vec::new(),
+/// Run `command` with no stdin or stdout and its stderr piped, waiting at
+/// most `timeout` for it to exit; a helper still running then is killed.
+/// Reading its stderr, reaping it after the kill and the read once it is
+/// gone are bounded too, so neither a stuck helper nor a descendant holding
+/// the pipe keeps the paste from returning. Fails only when the helper
+/// cannot be spawned.
+#[cfg(any(target_os = "linux", all(test, unix)))]
+async fn run_bounded(
+    mut command: tokio::process::Command,
+    timeout: std::time::Duration,
+) -> std::io::Result<ToolRun> {
+    use std::process::Stdio;
+
+    // A group of its own, so a timeout can stop whatever the helper started
+    // (a wrapper script's `wtype`) along with it.
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .spawn()?;
+    let stderr = StderrTail::drain(child.stderr.take());
+    let run = match tokio::time::timeout(timeout, child.wait()).await {
+        // A helper that succeeded has nothing to explain.
+        Ok(Ok(status)) if status.success() => {
+            stderr.abort();
+            ToolRun::Exited {
+                status,
+                stderr: String::new(),
+            }
+        }
+        Ok(Ok(status)) => ToolRun::Exited {
+            status,
+            stderr: stderr.collect().await,
+        },
+        Ok(Err(err)) => {
+            stderr.abort();
+            ToolRun::WaitFailed(err)
+        }
+        Err(_elapsed) => {
+            // SIGKILL the whole group first: a descendant left running could
+            // still post Ctrl+V after the paste reported failure and released
+            // the clipboard, pasting whatever is on it by then. The helper
+            // is not reaped yet, so its group id still names its group.
+            if let Some(pid) = child.id() {
+                kill_process_group(pid);
+            }
+            // Then SIGKILL and reap the helper so no zombie is left. Whatever
+            // it wrote before it got stuck explains the timeout.
+            match tokio::time::timeout(KILL_REAP_TIMEOUT, child.kill()).await {
+                Ok(Ok(())) => {}
+                Ok(Err(err)) => tracing::warn!(error = %err, "paste_helper_kill_failed"),
+                Err(_) => tracing::warn!("paste_helper_reap_timed_out"),
+            }
+            ToolRun::TimedOut {
+                stderr: stderr.collect().await,
+            }
+        }
+    };
+    Ok(run)
+}
+
+/// SIGKILL every process in the group `leader` leads.
+#[cfg(any(target_os = "linux", all(test, unix)))]
+fn kill_process_group(leader: u32) {
+    let Ok(group) = libc::pid_t::try_from(leader) else {
+        return;
+    };
+    // SAFETY: `killpg` only sends a signal and touches no memory of ours.
+    // `group` is the id of the group the helper was spawned to lead
+    // (`process_group(0)`), and the helper is not reaped yet, so the id
+    // cannot have been reused for another group.
+    let rc = unsafe { libc::killpg(group, libc::SIGKILL) };
+    if rc != 0 {
+        tracing::warn!(
+            error = %std::io::Error::last_os_error(),
+            "paste_helper_group_kill_failed"
+        );
+    }
+}
+
+/// A helper's stderr, read while it runs so a helper whose output exceeds
+/// the pipe buffer never blocks on `write()` (and so never exits), keeping
+/// only the last [`STDERR_TAIL_BYTES`].
+#[cfg(any(target_os = "linux", all(test, unix)))]
+struct StderrTail {
+    tail: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+    task: Option<tokio::task::JoinHandle<()>>,
+}
+
+#[cfg(any(target_os = "linux", all(test, unix)))]
+impl StderrTail {
+    fn drain(pipe: Option<tokio::process::ChildStderr>) -> Self {
+        use tokio::io::AsyncReadExt;
+
+        let tail = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let task = pipe.map(|mut pipe| {
+            let tail = std::sync::Arc::clone(&tail);
+            tokio::spawn(async move {
+                let mut chunk = [0_u8; 1024];
+                loop {
+                    match pipe.read(&mut chunk).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(read) => {
+                            let mut tail = tail
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            tail.extend_from_slice(&chunk[..read]);
+                            let excess = tail.len().saturating_sub(STDERR_TAIL_BYTES);
+                            tail.drain(..excess);
+                        }
+                    }
+                }
+            })
+        });
+        Self { tail, task }
+    }
+
+    /// Stop reading.
+    fn abort(&self) {
+        if let Some(task) = &self.task {
+            task.abort();
+        }
+    }
+
+    /// Wait up to [`STDERR_COLLECT_GRACE`] for the end of the stream, then
+    /// stop reading and return the tail read so far.
+    async fn collect(mut self) -> String {
+        if let Some(mut task) = self.task.take()
+            && tokio::time::timeout(STDERR_COLLECT_GRACE, &mut task)
+                .await
+                .is_err()
+        {
+            // The pipe is still open (a descendant holds it). Dropping a
+            // `JoinHandle` would only detach the reader, so stop it.
+            task.abort();
+        }
+        let tail = self
+            .tail
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        String::from_utf8_lossy(&tail).into_owned()
     }
 }
 
@@ -263,6 +369,112 @@ fn synthesize_ctrl_v() -> std::future::Ready<Result<PasteResult>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    fn shell(script: &str) -> tokio::process::Command {
+        let mut command = tokio::process::Command::new("sh");
+        command.args(["-c", script]);
+        command
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_chatty_helper_keeps_only_the_tail_of_its_stderr() {
+        // A megabyte of output, far past the pipe buffer: the helper must
+        // still exit (its stderr is read while it runs) and only the tail is
+        // kept.
+        let run = run_bounded(
+            shell("head -c 1048576 /dev/zero | tr '\\0' x >&2; echo reason >&2; exit 3"),
+            std::time::Duration::from_secs(10),
+        )
+        .await
+        .expect("spawn sh");
+        match run {
+            ToolRun::Exited { status, stderr } => {
+                assert_eq!(status.code(), Some(3));
+                assert!(stderr.len() <= STDERR_TAIL_BYTES, "{}", stderr.len());
+                assert!(stderr.trim_end().ends_with("reason"), "{stderr:?}");
+            }
+            other => panic!("expected an exit, got {other:?}"),
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_descendant_holding_the_pipe_does_not_hold_up_a_failed_run() {
+        // The wrapper exits at once, but the process it left behind keeps
+        // the stderr pipe open: the read must give up instead of waiting for
+        // an end-of-file that only comes when that process exits.
+        let started = std::time::Instant::now();
+        let run = run_bounded(
+            shell("sleep 5 & echo boom >&2; exit 1"),
+            std::time::Duration::from_secs(10),
+        )
+        .await
+        .expect("spawn sh");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(3),
+            "{:?}",
+            started.elapsed()
+        );
+        match run {
+            ToolRun::Exited { status, stderr } => {
+                assert_eq!(status.code(), Some(1));
+                assert_eq!(stderr.trim(), "boom");
+            }
+            other => panic!("expected an exit, got {other:?}"),
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_stuck_helper_is_stopped_with_everything_it_started() {
+        // A wrapper whose own helper is still running when the paste times
+        // out: that helper must not survive to post the keystroke later.
+        let run = run_bounded(
+            shell("sleep 30 & echo $! >&2; wait"),
+            std::time::Duration::from_millis(300),
+        )
+        .await
+        .expect("spawn sh");
+        let ToolRun::TimedOut { stderr } = run else {
+            panic!("expected a timeout, got {run:?}");
+        };
+        let descendant: libc::pid_t = stderr.trim().parse().expect("pid on stderr");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        loop {
+            // SAFETY: signal 0 only checks that the process exists.
+            if unsafe { libc::kill(descendant, 0) } != 0 {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the descendant {descendant} is still running"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_stuck_helper_is_killed_even_when_a_descendant_holds_the_pipe() {
+        let started = std::time::Instant::now();
+        let run = run_bounded(
+            shell("sleep 5 & echo stuck >&2; sleep 10"),
+            std::time::Duration::from_millis(300),
+        )
+        .await
+        .expect("spawn sh");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(3),
+            "{:?}",
+            started.elapsed()
+        );
+        match run {
+            ToolRun::TimedOut { stderr } => assert_eq!(stderr.trim(), "stuck"),
+            other => panic!("expected a timeout, got {other:?}"),
+        }
+    }
 
     #[test]
     fn auto_paste_is_disabled_unless_the_env_opts_in() {

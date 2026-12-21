@@ -77,10 +77,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use nagori_core::{
-    AppError, ClipboardContent, ClipboardEntry, CombineSeparator, EntryFactory, EntryId,
-    EntryRepository, MAX_COMBINED_COPY_ENTRIES, MAX_ENTRY_SIZE_BYTES, MAX_ENTRY_TEXT_WIRE_BYTES,
-    PasteFailureReason, PasteFormat, Result, Sensitivity, StoredClipboardRepresentation,
-    is_text_safe_for_default_output, json_escaped_len, select_representation,
+    AppError, ClipboardContent, ClipboardEntry, ClipboardSequence, CombineSeparator, EntryFactory,
+    EntryId, EntryRepository, MAX_COMBINED_COPY_ENTRIES, MAX_ENTRY_SIZE_BYTES,
+    MAX_ENTRY_TEXT_WIRE_BYTES, PasteFailureReason, PasteFormat, Result, Sensitivity,
+    StoredClipboardRepresentation, is_text_safe_for_default_output, json_escaped_len,
+    select_representation,
 };
 use nagori_platform::{PreparedClipboardWrite, RestoreTarget, SelfWriteTracking};
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard, oneshot};
@@ -216,10 +217,11 @@ impl std::fmt::Debug for ClipboardLease {
 }
 
 /// What the pre-paste re-read of the OS clipboard could establish.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum PublishVerification {
-    /// The clipboard still holds this process's most recent write.
-    Confirmed,
+    /// The clipboard still holds this process's most recent write, at this
+    /// sequence. The adapter compares it again right before the keystroke.
+    Confirmed(ClipboardSequence),
     /// Something else wrote to the clipboard after the publish.
     Changed,
     /// The adapter's counter may have lapped while the host was paused, so an
@@ -449,7 +451,7 @@ impl ClipboardLease {
             // Verify inside the task that owns the lease, immediately before
             // the adapter call, so the probe and the keystroke sit as close
             // together as the platform API allows.
-            match runtime.verify_own_publish(publish.write_started_at).await {
+            let verified = match runtime.verify_own_publish(publish.write_started_at).await {
                 PublishVerification::Changed => {
                     return Err(clipboard_changed(
                         "the system clipboard changed after the copy; nothing was pasted",
@@ -474,8 +476,9 @@ impl ClipboardLease {
                         "the paste request crossed a possible sleep/wake gap; nothing was pasted",
                     ));
                 }
-                PublishVerification::Confirmed | PublishVerification::Unverifiable => {}
-            }
+                PublishVerification::Confirmed(sequence) => Some(sequence),
+                PublishVerification::Unverifiable => None,
+            };
             // The probe is an await, so the request can go away during it.
             // Nothing has been synthesised yet, and the window that was in
             // front when the request arrived may not be in front now — so stop
@@ -490,9 +493,13 @@ impl ClipboardLease {
                 });
             }
             precheck()?;
+            // The adapter still initialises input synthesis and asks the OS
+            // about the grant and the frontmost app before the first key
+            // event; hand it the verified sequence so a copy made by another
+            // app meanwhile stops the paste there too.
             let outcome = runtime
                 .paste
-                .paste_frontmost_into(target.as_ref())
+                .paste_frontmost_checked(target.as_ref(), verified.as_ref())
                 .await
                 .and_then(ensure_pasted);
             // Keep the lease a beat past the synthesis call, *whatever* it
@@ -758,7 +765,7 @@ impl NagoriRuntime {
                     }
                 }
                 if reader.matches_self_write(&sequence) {
-                    PublishVerification::Confirmed
+                    PublishVerification::Confirmed(sequence)
                 } else {
                     PublishVerification::Changed
                 }

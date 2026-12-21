@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nagori_core::Result;
+use nagori_core::{ClipboardSequence, Result};
 use serde::{Deserialize, Serialize};
 
 use crate::RestoreTarget;
@@ -31,6 +31,30 @@ pub trait PasteController: Send + Sync {
     async fn paste_frontmost_into(&self, target: Option<&RestoreTarget>) -> Result<PasteResult> {
         let _ = target;
         self.paste_frontmost().await
+    }
+
+    /// [`Self::paste_frontmost_into`], synthesising only while the system
+    /// clipboard still holds the publish whose sequence is `clipboard`.
+    ///
+    /// The caller verifies its own publish before the call, but the adapter
+    /// still has work to do before the first key event (initialising input
+    /// synthesis, asking the OS about the grant and the frontmost app), and
+    /// another app can copy meanwhile. An adapter that can read the sequence
+    /// cheaply right before posting (macOS: the pasteboard `changeCount`)
+    /// compares it there and refuses with
+    /// [`PasteFailureReason::ClipboardChanged`] on a mismatch, without posting
+    /// anything. A race between that last read and the target app reading the
+    /// clipboard remains. The default ignores `clipboard`: the other adapters
+    /// have no sequence that is cheap and authoritative at that point.
+    ///
+    /// [`PasteFailureReason::ClipboardChanged`]: nagori_core::PasteFailureReason::ClipboardChanged
+    async fn paste_frontmost_checked(
+        &self,
+        target: Option<&RestoreTarget>,
+        clipboard: Option<&ClipboardSequence>,
+    ) -> Result<PasteResult> {
+        let _ = clipboard;
+        self.paste_frontmost_into(target).await
     }
 }
 
