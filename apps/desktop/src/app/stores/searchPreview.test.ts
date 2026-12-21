@@ -37,7 +37,7 @@ const preview = (id: string, truncated = false): EntryPreviewDto => ({
 
 beforeEach(() => {
   vi.mocked(isTauri).mockReturnValue(true);
-  clearPreviewCache();
+  resetPreview();
   previewState.entryId = undefined;
   previewState.query = undefined;
   previewState.sensitivity = undefined;
@@ -331,6 +331,103 @@ describe('reloadPreview', () => {
     expect(getEntryPreview).toHaveBeenCalledTimes(2);
     expect(getEntryPreview).toHaveBeenLastCalledWith('a', 'q');
     expect(previewState.preview?.previewText).toBe('edited');
+  });
+});
+
+describe('answers read before the cache was cleared', () => {
+  it('stops showing the old body of an edited entry while the new one loads', async () => {
+    vi.mocked(getEntryPreview).mockResolvedValueOnce({ ...preview('a'), previewText: 'old' });
+    await hydratePreview('a');
+    const edited = deferred<EntryPreviewDto>();
+    vi.mocked(getEntryPreview).mockReturnValueOnce(edited.promise);
+    const reloading = reloadPreview('a');
+    expect(previewState.preview).toBeUndefined();
+    edited.resolve({ ...preview('a'), previewText: 'new' });
+    await reloading;
+    expect(previewState.preview?.previewText).toBe('new');
+  });
+
+  it('re-reads the row on screen after a settings change and ignores the old answer', async () => {
+    // Truncated, so the next keystroke reads it again.
+    vi.mocked(getEntryPreview).mockResolvedValueOnce({ ...preview('a', true), previewText: 'old' });
+    await hydratePreview('a', 'q');
+    const before = deferred<EntryPreviewDto>();
+    const after = deferred<EntryPreviewDto>();
+    vi.mocked(getEntryPreview)
+      .mockReturnValueOnce(before.promise)
+      .mockReturnValueOnce(after.promise);
+    // A fetch for the row is on its way when the settings change.
+    const loading = hydratePreview('a', 'qq');
+    clearPreviewCache();
+    // The body read under the old settings is not left on screen.
+    expect(previewState.preview).toBeUndefined();
+    expect(getEntryPreview).toHaveBeenCalledTimes(3);
+    after.resolve({ ...preview('a'), previewText: 'new' });
+    await vi.waitFor(() => expect(previewState.preview?.previewText).toBe('new'));
+    // The answer from before the change lands last and changes nothing.
+    before.resolve({ ...preview('a'), previewText: 'old' });
+    await loading;
+    expect(previewState.preview?.previewText).toBe('new');
+    expect(previewState.loading).toBe(false);
+  });
+
+  it('asks again for the row on screen when another row was edited meanwhile', async () => {
+    const first = deferred<EntryPreviewDto>();
+    vi.mocked(getEntryPreview)
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ ...preview('a'), previewText: 'fresh' });
+    const loading = hydratePreview('a');
+    // Only another row's cache is dropped, but the epoch moves on.
+    await reloadPreview('b');
+    first.resolve({ ...preview('a'), previewText: 'stale epoch' });
+    await loading;
+    expect(getEntryPreview).toHaveBeenCalledTimes(2);
+    expect(previewState.preview?.previewText).toBe('fresh');
+    expect(previewState.loading).toBe(false);
+  });
+
+  it('shows the error of a fetch read after the change, not one from before', async () => {
+    const first = deferred<EntryPreviewDto>();
+    vi.mocked(getEntryPreview)
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(preview('a'));
+    const loading = hydratePreview('a');
+    await reloadPreview('b');
+    first.reject(new Error('read under the old settings'));
+    await loading;
+    expect(previewState.errorMessage).toBeUndefined();
+    expect(previewState.preview?.id).toBe('a');
+  });
+
+  it('drops a full body read before the same entry was edited', async () => {
+    vi.mocked(getEntryPreview).mockResolvedValueOnce(preview('e1', true));
+    await hydratePreview('e1');
+    const full = deferred<EntryPreviewDto>();
+    vi.mocked(getEntryPreviewFull).mockReturnValueOnce(full.promise);
+    const expanding = expandPreview('e1');
+    vi.mocked(getEntryPreview).mockResolvedValueOnce({
+      ...preview('e1', true),
+      previewText: 'edited',
+    });
+    await reloadPreview('e1');
+    full.resolve(fullBody('e1', 'before the edit'));
+    await expanding;
+    expect(previewState.preview?.previewText).toBe('edited');
+    expect(previewState.expandedLoading).toBe(false);
+  });
+
+  it('drops a full body read before a settings change', async () => {
+    vi.mocked(getEntryPreview).mockResolvedValue(preview('e1', true));
+    await hydratePreview('e1');
+    const full = deferred<EntryPreviewDto>();
+    vi.mocked(getEntryPreviewFull).mockReturnValueOnce(full.promise);
+    const expanding = expandPreview('e1');
+    clearPreviewCache();
+    full.resolve(fullBody('e1', 'under the old settings'));
+    await expanding;
+    await vi.waitFor(() => expect(previewState.loading).toBe(false));
+    expect(previewState.preview?.metadata.truncated).toBe(true);
+    expect(previewState.expandedLoading).toBe(false);
   });
 });
 

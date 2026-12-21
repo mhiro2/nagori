@@ -611,6 +611,56 @@ describe('ActionInspector', () => {
     expect((getByTestId('action-result-editor') as HTMLTextAreaElement).value).toBe('first body');
   });
 
+  it.each([
+    ['the menu closes', { open: false, target: sample() }],
+    ['the selection moves to another row', { open: true, target: sample({ id: 'other' }) }],
+  ])('drops the old body of an update that lands after %s', async (_label, next) => {
+    vi.mocked(reloadPreview).mockClear();
+    vi.mocked(refreshCurrent).mockClear();
+    const user = userEvent.setup();
+    vi.mocked(getEditableEntryText).mockResolvedValue('old body');
+    const { getByTestId, rerender } = render(ActionInspector, {
+      props: { open: true, target: sample(), onClose: () => {} },
+    });
+    await user.click(getByTestId('entry-edit'));
+    await user.type(getByTestId('action-result-editor'), ' edited');
+    let finish: (() => void) | undefined;
+    vi.mocked(updateEntryText).mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finish = resolve)),
+    );
+    await user.click(getByTestId('action-update-entry'));
+    await rerender({ ...next, onClose: () => {} });
+    expect(reloadPreview).not.toHaveBeenCalled();
+    finish?.();
+    await flush();
+    // The saved body replaced the old one, so the old one may not stay
+    // cached for the next Enter to paste.
+    expect(reloadPreview).toHaveBeenCalledWith('entry-id');
+    expect(refreshCurrent).toHaveBeenCalled();
+  });
+
+  it('drops the old preview of an image whose text lands after the menu closed', async () => {
+    vi.mocked(reloadPreview).mockClear();
+    vi.mocked(refreshCurrent).mockClear();
+    vi.mocked(imageTextRecognitionSupported).mockReturnValue(true);
+    let finish: ((value: { text: string; lines: []; masked: boolean }) => void) | undefined;
+    vi.mocked(recognizeImageText).mockImplementationOnce(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    const user = userEvent.setup();
+    const { getByTestId, rerender } = render(ActionInspector, {
+      props: { open: true, target: sample({ kind: 'image' }), onClose: () => {} },
+    });
+    await flush();
+    await user.click(getByTestId('entry-extract-text'));
+    await rerender({ open: false, target: sample({ kind: 'image' }), onClose: () => {} });
+    finish?.({ text: 'token [REDACTED]', lines: [], masked: true });
+    await flush();
+    expect(reloadPreview).toHaveBeenCalledWith('entry-id');
+    expect(refreshCurrent).toHaveBeenCalled();
+    vi.mocked(imageTextRecognitionSupported).mockReturnValue(false);
+  });
+
   it('extracts the text of an image into an editable result', async () => {
     vi.mocked(imageTextRecognitionSupported).mockReturnValue(true);
     vi.mocked(recognizeImageText).mockResolvedValue({

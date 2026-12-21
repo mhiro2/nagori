@@ -759,8 +759,31 @@ describe('Palette', () => {
     window.dispatchEvent(new Event('blur'));
     await tick();
     expect(resetPreview).toHaveBeenCalled();
+    // Hidden: the row still selected is not read again.
+    expect(vi.mocked(hydratePreview).mock.calls.length).toBe(asked);
+    window.dispatchEvent(new Event('focus'));
+    await tick();
     expect(vi.mocked(hydratePreview).mock.calls.length).toBeGreaterThan(asked);
     expect(vi.mocked(hydratePreview).mock.calls.at(-1)?.[0]).toBe('a');
+  });
+
+  it('reads no preview before the app window first shows', async () => {
+    const item = resultRow('a', 'alpha');
+    searchState.results = [item];
+    vi.mocked(currentSelection).mockReturnValue(item);
+    vi.mocked(isTauri).mockReturnValue(true);
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    try {
+      render(Palette);
+      await tick();
+      expect(hydratePreview).not.toHaveBeenCalled();
+      window.dispatchEvent(new Event('focus'));
+      await tick();
+      expect(vi.mocked(hydratePreview).mock.calls.at(-1)?.[0]).toBe('a');
+    } finally {
+      hasFocus.mockRestore();
+      vi.mocked(isTauri).mockReturnValue(false);
+    }
   });
 
   it('starts a new paste on reopen after the last showing ended with a paste', async () => {

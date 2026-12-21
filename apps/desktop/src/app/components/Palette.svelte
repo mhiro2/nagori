@@ -314,14 +314,20 @@
   // read as secret) re-reads the preview past its settled-state guard, so a
   // picture that is now masked stops showing.
   let lastPreviewKey: string | undefined;
-  // Bumped when the palette hides and its previews are forgotten, so the next
+  // Bumped when the palette shows after its previews were forgotten, so that
   // showing asks again for the row it opens on, even the same one.
   let previewShowing = $state(0);
+  // Whether the palette is on screen. While it is hidden no preview is read:
+  // a search answer landing then (a capture refreshing the list) would
+  // otherwise fetch a body only to keep it in memory. The app window starts
+  // hidden, so in the app reads begin with the first showing (its focus).
+  let previewActive = $state(!isTauri() || document.hasFocus());
   let lastPreviewSensitivity: { id: string | undefined; sensitivity: string | undefined } = {
     id: undefined,
     sensitivity: undefined,
   };
   $effect(() => {
+    if (!previewActive) return;
     const id = selected?.id;
     const query = searchState.query;
     const sensitivity = selected?.sensitivity;
@@ -1058,6 +1064,10 @@
   };
 
   const handleShown = (): void => {
+    if (!previewActive) {
+      previewActive = true;
+      previewShowing += 1;
+    }
     // The cursor starts back at the top, away from any range left from the
     // previous showing, so the next Shift+↑/↓ anchors afresh.
     endKeyboardRange();
@@ -1110,9 +1120,10 @@
     if (keepOpenState.kept) return;
     actionsOpen = false;
     actionsReturnFocus = null;
-    // No entry body stays in memory while the palette is hidden.
+    // No entry body stays in memory while the palette is hidden, and none
+    // is read until it shows again.
+    previewActive = false;
     resetPreview();
-    previewShowing += 1;
   };
   onMount(() => {
     window.addEventListener('focus', handleFocus);
