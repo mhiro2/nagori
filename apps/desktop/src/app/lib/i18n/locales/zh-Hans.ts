@@ -613,10 +613,12 @@ export const zhHans: Messages = {
       rowCount: '可见行数',
       rowCountHelp: '滚动前面板中显示的最大行数（3–20）。',
       palettePosition: '面板打开位置',
-      palettePositionHelp: '在指针附近时，最新条目会出现在鼠标下方；屏幕中央则每次都在同一位置。',
+      palettePositionHelp:
+        '在指针附近时，最新条目会出现在鼠标下方；屏幕中央则每次都在同一位置；上次移动到的位置会在该屏幕上你最后拖动到的地方打开。',
       palettePositionOptions: {
         center: '屏幕中央',
         pointer: '鼠标指针附近',
+        last: '上次移动到的位置',
       },
       paletteLayout: '面板布局',
       paletteLayoutCompactNote: '需要时向右展开',

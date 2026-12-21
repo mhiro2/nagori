@@ -614,10 +614,12 @@ export const zhHant: Messages = {
       rowCount: '可見列數',
       rowCountHelp: '捲動前面板顯示的最大列數（3–20）。',
       palettePosition: '面板開啟位置',
-      palettePositionHelp: '在指標附近時，最新項目會出現在滑鼠下方；螢幕中央則每次都在同一位置。',
+      palettePositionHelp:
+        '在指標附近時，最新項目會出現在滑鼠下方；螢幕中央則每次都在同一位置；上次移動到的位置會在該螢幕上你最後拖曳到的地方開啟。',
       palettePositionOptions: {
         center: '螢幕中央',
         pointer: '滑鼠指標附近',
+        last: '上次移動到的位置',
       },
       paletteLayout: '面板配置',
       paletteLayoutCompactNote: '需要時向右展開',

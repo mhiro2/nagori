@@ -641,10 +641,11 @@ export const ko: Messages = {
       rowCountHelp: '스크롤 전 팔레트에 표시할 최대 행 수(3–20).',
       palettePosition: '팔레트를 여는 위치',
       palettePositionHelp:
-        '포인터 근처에서는 가장 최근 항목이 마우스 아래에 옵니다. 화면 가운데는 매번 같은 곳에 열립니다.',
+        '포인터 근처에서는 가장 최근 항목이 마우스 아래에 옵니다. 화면 가운데는 매번 같은 곳에 열립니다. 마지막으로 옮긴 위치에서는 그 화면에서 마지막으로 끌어 놓은 곳에 열립니다.',
       palettePositionOptions: {
         center: '화면 가운데',
         pointer: '마우스 포인터 근처',
+        last: '마지막으로 옮긴 위치',
       },
       paletteLayout: '팔레트 레이아웃',
       paletteLayoutCompactNote: '필요할 때 오른쪽으로 넓어집니다',

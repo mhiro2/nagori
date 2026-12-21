@@ -441,7 +441,7 @@ export type RecentOrder = 'by_recency' | 'by_use_count';
 
 // Where the palette opens: centred on the monitor under the pointer, or with
 // the pointer over its first result row.
-export type PalettePosition = 'center' | 'pointer';
+export type PalettePosition = 'center' | 'pointer' | 'last';
 
 // `split`: list and preview side by side. `compact`: a narrow list that
 // widens to the right while the preview is open or rows are multi-selected.

@@ -669,10 +669,11 @@ export const fr: Messages = {
       rowCountHelp: 'Nombre maximum de lignes de résultats avant le défilement (3–20).',
       palettePosition: 'Où s’ouvre la palette',
       palettePositionHelp:
-        'Près du pointeur place l’élément le plus récent sous la souris ; le centre est toujours au même endroit.',
+        'Près du pointeur place l’élément le plus récent sous la souris ; le centre est toujours au même endroit ; la dernière position déplacée rouvre la palette là où vous l’avez glissée sur cet écran.',
       palettePositionOptions: {
         center: 'Centre de l’écran',
         pointer: 'Près du pointeur',
+        last: 'Dernière position déplacée',
       },
       paletteLayout: 'Disposition de la palette',
       paletteLayoutCompactNote: 'S’élargit vers la droite au besoin',

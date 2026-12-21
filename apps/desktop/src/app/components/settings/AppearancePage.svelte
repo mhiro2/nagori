@@ -179,6 +179,7 @@
       >
         <option value="center">{t.settings.display.palettePositionOptions.center}</option>
         <option value="pointer">{t.settings.display.palettePositionOptions.pointer}</option>
+        <option value="last">{t.settings.display.palettePositionOptions.last}</option>
       </select>
     {/snippet}
   </SettingsRow>

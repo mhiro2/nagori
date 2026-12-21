@@ -463,6 +463,13 @@ fn on_run_event(handle: &tauri::AppHandle, event: &tauri::RunEvent) {
         }
         tauri::RunEvent::WindowEvent {
             label,
+            event: tauri::WindowEvent::Moved(_),
+            ..
+        } if label == "main" => {
+            commands::note_palette_moved(handle);
+        }
+        tauri::RunEvent::WindowEvent {
+            label,
             event: tauri::WindowEvent::CloseRequested { api, .. },
             ..
         } if label == "settings" => {
