@@ -1247,3 +1247,40 @@ async fn a_passing_publish_check_lets_text_through() {
 
     assert_eq!(clipboard.writes(), vec!["kept".to_owned()]);
 }
+
+#[tokio::test]
+async fn copy_and_paste_survive_a_failed_use_count_update() {
+    // The use count is bumped after the clipboard write lands. If that update
+    // fails — here because the entry is deleted while the write is in flight —
+    // the copy already happened, so the call must still succeed and the paste
+    // that follows must still fire.
+    let (runtime, clipboard, paste) = runtime_with_fake_native();
+    enable_auto_paste(&runtime).await;
+    let id = runtime
+        .add_text("copied then deleted".to_owned())
+        .await
+        .expect("add entry");
+    clipboard.gate_publish();
+
+    let paster = {
+        let runtime = runtime.clone();
+        tokio::spawn(async move { runtime.paste_entry(id, None).await })
+    };
+    clipboard.publish_entered.notified().await;
+    runtime.delete_entry(id).await.expect("delete mid-publish");
+    clipboard.finish_publish();
+
+    paster
+        .await
+        .expect("join paste")
+        .expect("a failed use-count update must not fail the paste");
+    assert_eq!(
+        clipboard.current_text().as_deref(),
+        Some("copied then deleted")
+    );
+    assert_eq!(
+        paste.observed(),
+        vec![Some("copied then deleted".to_owned())],
+        "the keystroke must still fire after the copy landed",
+    );
+}
