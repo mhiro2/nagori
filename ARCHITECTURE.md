@@ -2974,8 +2974,11 @@ not duplicate runtime logic.
   per-app answer is (measured on 27.3) — so that step keeps its how-to, and
   the window, Settings' auto-paste row and *Advanced*'s capability list say
   "Allowed per app" (auto-paste in the apps set to *Always*, a copy in those
-  at *Ask First*) with *Change apps…*. An unknown answer ticks nothing past
-  opening. The
+  at *Ask First*) with *Change apps…*. That link opens the pane through the
+  same launch as the assisted grant (never once the window closed meanwhile);
+  when the pane cannot open, the grant stays limited and the window shows the
+  failure, a retry and the path to open it by hand. An unknown answer ticks
+  nothing past opening. The
   palette chip, the grant toast, the failure hints, the tray item ("Set Up
   Auto-Paste…") and the update note use the same purpose-first wording.
 - Permissions window (`routes/PermissionsRoute.svelte`, Rust in

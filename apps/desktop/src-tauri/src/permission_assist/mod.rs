@@ -554,9 +554,15 @@ impl PermissionAssist {
             inner.state.permission == PermissionView::Limited
         };
         if change_apps {
-            let opened = tauri::async_runtime::spawn_blocking(native::open_pane).await;
-            if !matches!(opened, Ok(Ok(()))) {
-                tracing::warn!("permission_assist_pane_failed");
+            // Launched like the assisted grant: not once the window closed
+            // while this waited, and a failure is shown, with the grant still
+            // limited, so the user can retry or open the pane by hand.
+            let Some(opened) = Self::open_pane_for(app, generation).await else {
+                return;
+            };
+            let mut inner = self.lock();
+            if inner.state.generation == generation && inner.state.change_apps_finished(opened) {
+                Self::publish(app, &mut inner);
             }
             return;
         }
@@ -568,21 +574,7 @@ impl PermissionAssist {
             inner.state.begin_opening();
             Self::publish(app, &mut inner);
         }
-        // Re-check right before opening: a close since the transition above
-        // must not bring System Settings up after the window is gone.
-        let app_for_open = app.clone();
-        let opened = tauri::async_runtime::spawn_blocking(move || {
-            // Held across the launch (a short fork and exec on a blocking
-            // thread; nothing waits for the main thread here), so a close
-            // cannot slip in between the check and the launch.
-            let assist = app_for_open.state::<Self>();
-            let inner = assist.lock();
-            if inner.state.generation != generation {
-                return Ok(());
-            }
-            native::open_pane()
-        })
-        .await;
+        let opened = Self::open_pane_for(app, generation).await;
         {
             let mut inner = self.lock();
             // Closed while the pane was opening: the session is gone, start
@@ -590,16 +582,10 @@ impl PermissionAssist {
             if inner.state.generation != generation {
                 return;
             }
-            match opened {
-                Ok(Ok(())) => inner.state.pane_opened(),
-                Ok(Err(err)) => {
-                    tracing::warn!(error = %err, "permission_assist_pane_failed");
-                    inner.state.pane_failed();
-                }
-                Err(err) => {
-                    tracing::warn!(error = %err, "permission_assist_pane_task_failed");
-                    inner.state.pane_failed();
-                }
+            if opened == Some(true) {
+                inner.state.pane_opened();
+            } else {
+                inner.state.pane_failed();
             }
             if inner.state.assist == AssistPhase::Assisting {
                 Self::spawn_watch(app, &mut inner, generation);
@@ -608,6 +594,45 @@ impl PermissionAssist {
             Self::publish(app, &mut inner);
         }
         self.sync_drag_source(app).await;
+    }
+
+    /// Open the Accessibility pane for session `generation` on a blocking
+    /// thread. `None` when the session ended before the launch (the window
+    /// closed while this waited), so System Settings never comes up after the
+    /// window is gone; otherwise whether the pane opened.
+    async fn open_pane_for(app: &AppHandle, generation: u64) -> Option<bool> {
+        let app_for_open = app.clone();
+        let opened = tauri::async_runtime::spawn_blocking(move || {
+            app_for_open
+                .state::<Self>()
+                .launch_pane(generation, native::open_pane)
+        })
+        .await;
+        match opened {
+            Ok(None) => None,
+            Ok(Some(Ok(()))) => Some(true),
+            Ok(Some(Err(err))) => {
+                tracing::warn!(error = %err, "permission_assist_pane_failed");
+                Some(false)
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "permission_assist_pane_task_failed");
+                Some(false)
+            }
+        }
+    }
+
+    /// Run `open` if session `generation` is still the current one, holding
+    /// the lock across it (a short fork and exec on a blocking thread;
+    /// nothing waits for the main thread here), so a close cannot slip in
+    /// between the check and the launch. `None` when the session had ended.
+    fn launch_pane(
+        &self,
+        generation: u64,
+        open: impl FnOnce() -> std::io::Result<()>,
+    ) -> Option<std::io::Result<()>> {
+        let inner = self.lock();
+        (inner.state.generation == generation).then(open)
     }
 
     /// Check once. With `resume` ("Check again"), a watch that timed out
@@ -1036,9 +1061,42 @@ enum DockStep {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use nagori_platform::{Capability, PermissionKind};
 
-    use super::assists_with;
+    use super::{PermissionAssist, assists_with};
+
+    #[test]
+    fn the_pane_is_not_launched_for_a_session_closed_while_it_waited() {
+        let assist = PermissionAssist::new();
+        let generation = {
+            let mut inner = assist.lock();
+            inner.state.start(super::AssistMode::Manage, false);
+            inner.state.generation
+        };
+        // The window closes while the launch waits for a blocking thread.
+        assist.lock().state.invalidate();
+        let launched = Cell::new(false);
+        let opened = assist.launch_pane(generation, || {
+            launched.set(true);
+            Ok(())
+        });
+        assert!(opened.is_none());
+        assert!(!launched.get());
+    }
+
+    #[test]
+    fn the_pane_is_launched_for_the_current_session_and_its_failure_returned() {
+        let assist = PermissionAssist::new();
+        let generation = {
+            let mut inner = assist.lock();
+            inner.state.start(super::AssistMode::Manage, false);
+            inner.state.generation
+        };
+        let opened = assist.launch_pane(generation, || Err(std::io::Error::other("no pane")));
+        assert!(matches!(opened, Some(Err(_))));
+    }
 
     #[test]
     fn only_the_macos_accessibility_grant_is_assisted() {

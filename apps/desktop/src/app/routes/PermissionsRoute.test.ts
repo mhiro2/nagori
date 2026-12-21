@@ -235,6 +235,32 @@ describe('PermissionsRoute', () => {
       expect(closePermissionsWindow).toHaveBeenCalledWith(1, 'done');
     });
 
+    it('keeps the grant limited and offers a retry when changing the apps cannot open System Settings', async () => {
+      const view = await mount(
+        snapshot({ grantFlow: 'protectionOverride', permission: 'limited', assist: 'paneFailed' }),
+      );
+      expect(view.getByText(t.limited, { selector: '.granted' })).toBeTruthy();
+      expect(view.getByTestId('limited-pane-failed').textContent).toContain(t.paneFailed);
+      expect(view.getByTestId('limited-pane-failed').textContent).toContain(
+        t.manualPath(t.panes.protectionOverride),
+      );
+      expect(view.queryByRole('button', { name: t.changeApps })).toBeNull();
+      await fireEvent.click(view.getByRole('button', { name: t.retry }));
+      expect(beginPermissionAssist).toHaveBeenCalledWith(1);
+      // Auto-paste still works in the chosen apps.
+      expect(view.getByRole('button', { name: t.done })).toBeTruthy();
+    });
+
+    it('closes while Change apps is still opening System Settings', async () => {
+      vi.mocked(beginPermissionAssist).mockImplementationOnce(() => new Promise(() => {}));
+      const view = await mount(
+        snapshot({ grantFlow: 'protectionOverride', permission: 'limited' }),
+      );
+      await fireEvent.click(view.getByRole('button', { name: t.changeApps }));
+      await fireEvent.keyDown(window, { key: 'Escape' });
+      expect(closePermissionsWindow).toHaveBeenCalledWith(1, 'close');
+    });
+
     it('ticks every step once the whole Mac is allowed', async () => {
       const view = await mount(
         snapshot({ grantFlow: 'protectionOverride', permission: 'granted' }),
