@@ -103,10 +103,11 @@ export const ko: Messages = {
     },
     clearHistory: {
       title: '기록을 지울까요?',
-      description: '고정하지 않은 항목이 모두 삭제됩니다. 고정한 항목은 유지됩니다.',
+      description: '고정하지 않은 항목이 모두 삭제됩니다.',
+      pinnedKept: '고정한 항목은 유지됩니다.',
       undoWarning: '이 작업은 되돌릴 수 없습니다.',
       cancel: '취소',
-      confirm: '지우기',
+      confirm: '기록 지우기',
       failed: '기록을 지우지 못했습니다.',
     },
     fileList: {
@@ -216,8 +217,8 @@ export const ko: Messages = {
         `IDN 호스트입니다. ASCII 표기: ${ascii}`,
       openHint: 'Enter로 열기',
       confirmTitle: '이 링크를 열까요?',
-      confirmDescription: ({ host }: { host: string }): string =>
-        `기본 브라우저에서 ${host}을(를) 엽니다.`,
+      confirmDescription: '기본 브라우저에서 링크를 엽니다.',
+      confirmHostLabel: '사이트',
       confirm: '열기',
       cancel: '취소',
       openFailed: 'URL을 열 수 없습니다.',
@@ -519,7 +520,7 @@ export const ko: Messages = {
       blockSensitiveCaptures: '민감한 정보는 절대 저장하지 않음',
       blockSensitiveCapturesHelp: '켜면 비공개 내용과 API 키를 기록에 남기지 않습니다.',
       storeFullUnblockBody:
-        '“API 키·개인 키 등”이 “그대로 저장”으로 설정되어 있어, 끄면 API 키 등이 평문으로 저장됩니다. DB는 암호화되지 않아 디스크와 백업에서 원문을 복원할 수 있습니다.',
+        '“API 키·개인 키 등”이 “그대로 저장”으로 설정되어 있어, 끄면 API 키 등이 복사한 그대로 평문으로 저장됩니다.',
       appDenylistPasswordManagers: '비밀번호 관리자 차단',
       appDenylistPasswordManagersHelp:
         '번들 프리셋(1Password, Bitwarden, KeePassXC, Apple Passwords)에서의 복사를 정확한 앱 식별자로 차단합니다. 프리셋 내용은 고정되어 편집할 수 없습니다. 비밀번호 관리자에서 클립보드로 붙여넣을 일이 없다면 켜둔 채로 두는 것을 권장합니다. macOS에서는 브라우저가 출처를 식별할 수 있으면 1Password, Bitwarden, LastPass Chrome 확장 프로그램에서의 복사도 차단합니다.',
@@ -551,7 +552,8 @@ export const ko: Messages = {
         "경고: '그대로 저장'을 선택하면 API 키, JWT, 개인 키와 같은 비밀이 로컬 SQLite DB에 평문으로 남습니다. DB는 암호화되어 있지 않으므로 홈 디렉터리에 접근할 수 있는 모든 주체(백업, 동기화 클라이언트, 악성코드 등)가 비밀을 복원할 수 있습니다. 위험을 충분히 이해하지 못했다면 '마스킹하여 저장'을 권장합니다.",
       storeFullConfirm: {
         title: '비밀을 평문으로 저장하시겠습니까?',
-        body: 'DB는 암호화되지 않으며, 데이터 디렉터리 백업을 포함해 디스크에서 원문을 복원할 수 있습니다.',
+        body: 'API 키·토큰·개인 키 등을 마스킹이나 암호화 없이 복사한 그대로 저장합니다.',
+        risk: 'DB는 암호화되지 않습니다. 디스크의 데이터나 데이터 디렉터리 백업에서 원문을 읽을 수 있습니다.',
         cancel: '취소',
         confirm: '평문으로 저장',
       },

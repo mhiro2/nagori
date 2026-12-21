@@ -1,7 +1,7 @@
 <script lang="ts">
   import { openUrlExternal } from '../lib/commands';
-  import { holdDialogFocus, trapTabFocus } from '../lib/dialogFocus';
   import { describeError } from '../lib/errors';
+  import ConfirmDialog from './ConfirmDialog.svelte';
 
   type UrlBody = {
     type: 'url';
@@ -12,7 +12,8 @@
 
   type Labels = {
     title: string;
-    description: (args: { host: string }) => string;
+    description: string;
+    hostLabel: string;
     cancel: string;
     confirm: string;
     openFailed: string;
@@ -29,22 +30,12 @@
 
   let openingUrl = $state(false);
   let openUrlError = $state<string | undefined>(undefined);
-  let dialogEl = $state<HTMLDivElement | undefined>(undefined);
 
-  // Move keyboard focus into the dialog on mount so screen readers
-  // announce the role and Escape can fire from a reachable element, then
-  // give focus back to whatever held it on close. Mirrors
-  // ClearHistoryConfirmDialog.svelte.
-  $effect(() => {
-    if (dialogEl) {
-      return holdDialogFocus(dialogEl);
-    }
-  });
+  // The backend's safe display form of the host, as the preview shows it.
+  const host = $derived(body.hostDisplay ?? body.domain ?? body.url);
 
   async function performOpenUrl(): Promise<void> {
-    // Park focus on the dialog before the buttons disable themselves; see
-    // ClearHistoryConfirmDialog.svelte.
-    dialogEl?.focus();
+    if (openingUrl) return;
     openingUrl = true;
     openUrlError = undefined;
     try {
@@ -74,135 +65,54 @@
   }
 </script>
 
-<!-- Confirm modal: host display lives in the description so the user can
-     compare it against the row above before the OS handler takes over.
-     The renderer-side scheme gate already hides the trigger for
-     non-allowlisted schemes, but the backend re-validates so this
-     dialog can never produce a forged invoke that bypasses the gate. -->
-<div
-  class="confirm-overlay"
-  role="dialog"
-  tabindex="-1"
-  aria-modal="true"
-  aria-labelledby="preview-url-confirm-title"
-  aria-describedby="preview-url-confirm-desc"
-  data-testid="preview-url-confirm"
-  bind:this={dialogEl}
-  onkeydown={(e) => {
-    // Every key stops here so none of them reach the palette's window
-    // listener behind the dialog: Enter on Cancel would otherwise paste the
-    // selected entry and ⌘⌫ / ⌘P would delete or pin it. Escape closing the
-    // dialog here also keeps App.svelte's global Escape handler from closing
-    // the whole palette. Native button activation still runs because only
-    // Enter-on-scaffold and Tab are cancelled.
-    e.stopPropagation();
-    if (e.key === 'Escape') {
-      if (!openingUrl) {
-        onClose();
-      }
-      return;
-    }
-    // Enter on the dialog scaffold itself (initial focus target)
-    // confirms — matches the "Enter to open" hint that triggered
-    // this dialog. When focus has Tab-moved to a button, let the
-    // browser's native button activation run so the Cancel path is
-    // honoured.
-    if (e.key === 'Enter' && !openingUrl && e.target === dialogEl) {
-      e.preventDefault();
-      void performOpenUrl();
-      return;
-    }
-    trapTabFocus(e, e.currentTarget);
-  }}
+<!-- Confirm modal: the host sits on its own line so the user can compare it
+     against the row above before the OS handler takes over. The
+     renderer-side scheme gate already hides the trigger for non-allowlisted
+     schemes, but the backend re-validates so this dialog can never produce a
+     forged invoke that bypasses the gate. Enter on the dialog opens the link,
+     matching the "Enter to open" hint that raised it. -->
+<ConfirmDialog
+  icon="external"
+  title={labels.title}
+  description={labels.description}
+  cancelLabel={labels.cancel}
+  confirmLabel={labels.confirm}
+  busy={openingUrl}
+  error={openUrlError}
+  enterConfirms
+  testid="preview-url-confirm"
+  confirmTestId="preview-url-confirm-open"
+  onConfirm={() => void performOpenUrl()}
+  onCancel={onClose}
 >
-  <div class="confirm-card">
-    <h3 id="preview-url-confirm-title">{labels.title}</h3>
-    <p id="preview-url-confirm-desc">
-      {labels.description({
-        host: body.hostDisplay ?? body.domain ?? body.url,
-      })}
-    </p>
-    {#if openUrlError}
-      <p class="error" role="alert">{openUrlError}</p>
-    {/if}
-    <div class="confirm-actions">
-      <button
-        type="button"
-        class="secondary"
-        data-testid="preview-url-confirm-cancel"
-        disabled={openingUrl}
-        onclick={onClose}
-      >
-        {labels.cancel}
-      </button>
-      <button
-        type="button"
-        class="primary"
-        data-testid="preview-url-confirm-open"
-        disabled={openingUrl}
-        onclick={performOpenUrl}
-      >
-        {labels.confirm}
-      </button>
-    </div>
-  </div>
-</div>
+  <p class="host-box">
+    <span class="host-label">{labels.hostLabel}</span>
+    <span class="host" data-testid="preview-url-confirm-host">{host}</span>
+  </p>
+</ConfirmDialog>
 
 <style>
-  .confirm-overlay {
-    position: fixed;
-    inset: 0;
+  .host-box {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(0, 0, 0, 0.55);
-    z-index: 50;
-  }
-  .confirm-card {
-    width: min(420px, 90vw);
-    padding: 1.25rem;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--dialog-border);
     border-radius: 8px;
-    background: var(--bg, #1a1a1a);
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
-    color: var(--fg, #f5f5f5);
-    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+    background: var(--settings-control-bg);
   }
-  .confirm-card h3 {
-    margin: 0 0 0.5rem;
-    font-size: 1rem;
+  .host-label {
+    color: var(--fg-secondary);
+    font-size: 12px;
   }
-  .confirm-card p {
-    margin: 0 0 0.75rem;
-    color: var(--fg-secondary, rgba(255, 255, 255, 0.72));
-    font-size: 0.875rem;
-    overflow-wrap: anywhere;
-  }
-  .confirm-card p.error {
-    color: var(--danger, #f87171);
-  }
-  .confirm-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.5rem;
-  }
-  .confirm-actions button {
-    padding: 0.35rem 0.85rem;
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
-    border-radius: 4px;
-    background: transparent;
-    color: var(--fg, #f5f5f5);
-    font: inherit;
-    font-size: 0.8125rem;
-    cursor: pointer;
-  }
-  .confirm-actions button.primary {
-    background: var(--syntax-link, #7ec8ff);
-    border-color: transparent;
-    color: var(--bg, #1a1a1a);
+  /* Wrap anywhere rather than truncate: the end of a host is the part that
+     tells a look-alike apart, so none of it may be cut off. */
+  .host {
+    font-size: 14px;
     font-weight: 600;
-  }
-  .confirm-actions button[disabled] {
-    opacity: 0.5;
-    cursor: progress;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    word-break: break-all;
   }
 </style>

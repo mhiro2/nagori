@@ -105,10 +105,11 @@ export const ja: Messages = {
     },
     clearHistory: {
       title: '履歴を消去しますか？',
-      description: 'ピン留めしていない項目をすべて削除します。ピン留めした項目は残ります。',
+      description: 'ピン留めしていない項目をすべて削除します。',
+      pinnedKept: 'ピン留めした項目は残ります。',
       undoWarning: 'この操作は元に戻せません。',
       cancel: 'キャンセル',
-      confirm: '消去',
+      confirm: '履歴を消去',
       failed: '履歴を消去できませんでした。',
     },
     fileList: {
@@ -219,8 +220,8 @@ export const ja: Messages = {
         `IDN ホスト名。ASCII 表記: ${ascii}`,
       openHint: 'Enter で開く',
       confirmTitle: 'このリンクを開きますか？',
-      confirmDescription: ({ host }: { host: string }): string =>
-        `既定のブラウザで ${host} を開きます。`,
+      confirmDescription: '既定のブラウザでリンクを開きます。',
+      confirmHostLabel: '接続先',
       confirm: '開く',
       cancel: 'キャンセル',
       openFailed: 'URL を開けませんでした。',
@@ -524,7 +525,7 @@ export const ja: Messages = {
       blockSensitiveCaptures: '機密情報を一切保存しない',
       blockSensitiveCapturesHelp: 'オンにすると、プライベートな内容や API キーを履歴に残しません。',
       storeFullUnblockBody:
-        '「API キー・秘密鍵など」が「そのまま保存」のため、オフにすると API キーなどが平文で保存されます。DB は暗号化されておらず、ディスクやバックアップから原文を取り出せる状態になります。',
+        '「API キー・秘密鍵など」が「そのまま保存」のため、オフにすると API キーなどがコピーしたまま平文で保存されます。',
       appDenylistPasswordManagers: 'パスワードマネージャをブロック',
       appDenylistPasswordManagersHelp:
         '同梱プリセット（1Password / Bitwarden / KeePassXC / Apple Passwords）からのコピーを正確なアプリ識別子で除外します。プリセットの内容は固定で編集できません。クリップボード経由でこれらから貼り付ける必要がない限り、有効のままにしておくことを推奨します。macOS では、1Password・Bitwarden・LastPass の Chrome 拡張からのコピーも、コピー元を識別できる場合に除外します。',
@@ -556,7 +557,8 @@ export const ja: Messages = {
         '警告: 「そのまま保存」を選ぶと、API キー・JWT・秘密鍵などのシークレットがローカル SQLite に平文で残ります。DB は暗号化されていないため、ホームディレクトリへの読み取りアクセス（バックアップ、同期クライアント、マルウェアなど）から復元される恐れがあります。リスクを理解できない限り「伏せ字で保存」を推奨します。',
       storeFullConfirm: {
         title: 'シークレットを平文で保存しますか？',
-        body: 'DB は暗号化されておらず、データディレクトリのバックアップを含めディスク上から原文を取り出せる状態になります。',
+        body: 'API キー・トークン・秘密鍵などを、マスクも暗号化もせずコピーしたまま保存します。',
+        risk: 'DB は暗号化されていません。ディスク上のデータやデータディレクトリのバックアップから原文を読み取れます。',
         cancel: 'キャンセル',
         confirm: '平文で保存する',
       },

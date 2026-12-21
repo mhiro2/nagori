@@ -110,11 +110,11 @@ export const de: Messages = {
     },
     clearHistory: {
       title: 'Verlauf löschen?',
-      description:
-        'Alle nicht angehefteten Einträge werden gelöscht. Angeheftete bleiben erhalten.',
+      description: 'Alle nicht angehefteten Einträge werden gelöscht.',
+      pinnedKept: 'Angeheftete Einträge bleiben erhalten.',
       undoWarning: 'Das lässt sich nicht rückgängig machen.',
       cancel: 'Abbrechen',
-      confirm: 'Löschen',
+      confirm: 'Verlauf löschen',
       failed: 'Der Verlauf konnte nicht gelöscht werden.',
     },
     fileList: {
@@ -232,8 +232,8 @@ export const de: Messages = {
         `IDN-Hostname. ASCII-Form: ${ascii}`,
       openHint: 'Mit Enter öffnen',
       confirmTitle: 'Diesen Link öffnen?',
-      confirmDescription: ({ host }: { host: string }): string =>
-        `Nagori öffnet ${host} im Standardbrowser.`,
+      confirmDescription: 'Der Link wird im Standardbrowser geöffnet.',
+      confirmHostLabel: 'Website',
       confirm: 'Öffnen',
       cancel: 'Abbrechen',
       openFailed: 'URL konnte nicht geöffnet werden.',
@@ -545,7 +545,7 @@ export const de: Messages = {
       blockSensitiveCapturesHelp:
         'Wenn aktiv, landen private Inhalte und API-Schlüssel nie im Verlauf.',
       storeFullUnblockBody:
-        'Da API-Schlüssel u. Ä. auf „Unverändert speichern“ stehen, werden Geheimnisse dann im Klartext gespeichert. Die Datenbank ist unverschlüsselt; sie sind von der Festplatte und aus Backups rekonstruierbar.',
+        'Da API-Schlüssel u. Ä. auf „Unverändert speichern“ stehen, werden sie nach dem Ausschalten so gespeichert, wie sie kopiert wurden.',
       appDenylistPasswordManagers: 'Passwortmanager blockieren',
       appDenylistPasswordManagersHelp:
         'Verwirft Erfassungen aus den mitgelieferten Passwortmanagern (1Password, Bitwarden, KeePassXC, Apple Passwords) anhand exakter App-Identifier. Die Preset-Einträge sind fest und nicht editierbar. Empfohlen — lass die Option an, sofern du nicht aktiv aus einem Passwortmanager über die Zwischenablage einfügen musst. Unter macOS werden auch Kopien aus den Chrome-Erweiterungen von 1Password, Bitwarden und LastPass verworfen, wenn der Browser sie als Quelle ausweist.',
@@ -577,7 +577,8 @@ export const de: Messages = {
         'Warnung: „Unverändert speichern“ behält API-Schlüssel, JWTs und private Schlüssel im lokalen SQLite-DB. Die Datenbank ist nicht im Ruhezustand verschlüsselt – jeder mit Lesezugriff auf Ihr Home-Verzeichnis (Backups, Sync-Clients, Schadsoftware) kann die Geheimnisse wiederherstellen. Wählen Sie „Maskiert speichern“, sofern Sie das Risiko nicht eingeschätzt haben.',
       storeFullConfirm: {
         title: 'Geheimnisse im Klartext speichern?',
-        body: 'Die Datenbank ist unverschlüsselt; rohe Geheimnisse sind von der Festplatte und aus jedem Backup mit dem Datenverzeichnis rekonstruierbar.',
+        body: 'API-Schlüssel, Tokens und private Schlüssel werden ohne Maskierung und Verschlüsselung so gespeichert, wie sie kopiert wurden.',
+        risk: 'Die Datenbank ist nicht verschlüsselt. Wer das Datenverzeichnis oder dessen Backups lesen kann, kann die Originalwerte wiederherstellen.',
         cancel: 'Abbrechen',
         confirm: 'Im Klartext speichern',
       },

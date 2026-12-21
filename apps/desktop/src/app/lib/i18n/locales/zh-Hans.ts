@@ -99,10 +99,11 @@ export const zhHans: Messages = {
     },
     clearHistory: {
       title: '要清除历史记录吗？',
-      description: '将删除所有未固定的项目，已固定的项目会保留。',
+      description: '将删除所有未固定的项目。',
+      pinnedKept: '已固定的项目会保留。',
       undoWarning: '此操作无法撤销。',
       cancel: '取消',
-      confirm: '清除',
+      confirm: '清除历史记录',
       failed: '无法清除历史记录。',
     },
     fileList: {
@@ -206,8 +207,8 @@ export const zhHans: Messages = {
         `IDN 主机。ASCII 形式：${ascii}`,
       openHint: '按 Enter 打开',
       confirmTitle: '要打开此链接吗？',
-      confirmDescription: ({ host }: { host: string }): string =>
-        `Nagori 将在默认浏览器中打开 ${host}。`,
+      confirmDescription: '将在默认浏览器中打开此链接。',
+      confirmHostLabel: '网站',
       confirm: '打开',
       cancel: '取消',
       openFailed: '无法打开该 URL。',
@@ -498,7 +499,7 @@ export const zhHans: Messages = {
       blockSensitiveCaptures: '绝不保存敏感信息',
       blockSensitiveCapturesHelp: '开启后，私密内容和 API 密钥都不会留在历史记录中。',
       storeFullUnblockBody:
-        '由于“API 密钥、私钥等”设为“原样保存”，关闭后 API 密钥等将以明文保存。数据库未加密，可从磁盘和备份中恢复原文。',
+        '由于“API 密钥、私钥等”设为“原样保存”，关闭后 API 密钥等将按复制时的原样以明文保存。',
       appDenylistPasswordManagers: '屏蔽密码管理器',
       appDenylistPasswordManagersHelp:
         '使用精确的应用标识符屏蔽内置预设(1Password、Bitwarden、KeePassXC、Apple Passwords)的复制。预设内容固定,无法编辑。除非你确实需要从密码管理器通过剪贴板粘贴,否则建议保持开启。在 macOS 上，如果浏览器能识别复制来源，也会屏蔽来自 1Password、Bitwarden 和 LastPass Chrome 扩展的复制。',
@@ -529,7 +530,8 @@ export const zhHans: Messages = {
         '警告：选择「原样保存」会把 API 密钥、JWT、私钥等机密以明文保存在本地 SQLite 数据库。数据库未加密，任何能读取主目录的进程（备份、同步客户端、恶意软件等）都可能恢复这些机密。如未充分理解相关风险，请使用「掩码保存」。',
       storeFullConfirm: {
         title: '确定要以明文保存机密吗？',
-        body: '数据库未加密，磁盘和包含数据目录的备份都将能还原原文。',
+        body: 'API 密钥、令牌和私钥等将不经遮盖或加密，按复制时的原样保存。',
+        risk: '数据库未加密。能读取数据目录或其备份的人都可以恢复原文。',
         cancel: '取消',
         confirm: '以明文保存',
       },
