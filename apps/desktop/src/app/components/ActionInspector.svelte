@@ -721,15 +721,17 @@
       quickRunningTimer = undefined;
       quickRunningVisible = true;
     }, QUICK_RUNNING_DELAY_MS);
+    const entryId = target.id;
     try {
-      const recognized = await recognizeImageText(target.id);
-      if (token !== runToken) return;
+      const recognized = await recognizeImageText(entryId);
       // The recognized text is stored with the entry, so a preview fetched
-      // (or cached) before it is stale: read it again. Its text read as
-      // private or secret, so the image is masked now: refresh the list too
-      // so the picture stops showing.
+      // (or cached) before it is stale: drop it, even when the menu was
+      // closed or moved to another row meanwhile. Its text read as private
+      // or secret, so the image is masked now: refresh the list too so the
+      // picture stops showing.
       if (recognized.masked) void refreshCurrent();
-      void reloadPreview(target.id);
+      void reloadPreview(entryId);
+      if (token !== runToken) return;
       if (recognized.text.trim() === '') {
         runError = t.actionMenu.noTextFound;
         lastResult = undefined;
@@ -778,9 +780,13 @@
     updateError = undefined;
     try {
       await updateEntryText(entryId, text);
-      if (token !== runToken) return;
+      // The stored body changed whether or not the editor is still open:
+      // closing it (or moving to another row) while the update was on its
+      // way must not leave the old body cached, or Enter would paste a body
+      // other than the one the preview showed.
       void reloadPreview(entryId);
       void refreshCurrent();
+      if (token !== runToken) return;
       // The editor stays live while the update is in flight: confirm only
       // the text that was saved, not one typed after it was sent.
       if (lastResult !== text) return;
@@ -828,9 +834,11 @@
     namingError = undefined;
     try {
       await setEntryLabel(entryId, name, aliases);
+      // The name (and the pin it brings) is saved even if the form was
+      // closed meanwhile: the list shows it either way.
+      void refreshCurrent();
       if (token !== runToken) return;
       naming = false;
-      void refreshCurrent();
     } catch (err) {
       if (token === runToken) namingError = describeError(err);
     } finally {
