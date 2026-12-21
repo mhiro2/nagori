@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
 
   import {
     alignPaletteToPointer,
@@ -93,8 +93,10 @@
     toggleMultiSelect,
   } from '../stores/searchMultiSelect.svelte';
   import {
+    clearPreviewCache,
     expandPreview,
     hydratePreview,
+    resetPreview,
     previewState,
     retryPreview,
   } from '../stores/searchPreview.svelte';
@@ -210,6 +212,7 @@
   // re-query is all it takes for them to leave the list. Any multi-selection
   // referred to rows that no longer exist.
   const afterClearHistory = (): void => {
+    clearPreviewCache();
     clearMultiSelect();
     void refreshCurrent();
   };
@@ -289,33 +292,30 @@
     else if (hadSelection) announce(t.status.selectionCleared);
   });
 
-  // The hydrate below is debounced, so for ~60ms after an arrow press
-  // `previewState` still holds the *previously* selected row's fetched body.
-  // Rendering it would flash another entry's content in the pane — most
-  // jarringly a clipboard item that literally contains the status-bar
-  // "⚠ Auto-paste off" warning text. Gate the preview-derived props on the
-  // store matching the live selection; until the fetch for the new row lands
-  // the pane falls back to that row's own list snippet (`item.preview`).
-  const previewMatchesSelection = $derived(previewState.entryId === selected?.id);
+  // Until the newly selected row's preview is shown, `previewState` may still
+  // hold the previously selected row's body. Rendering it would flash another
+  // entry's content in the pane — most jarringly a clipboard item that
+  // literally contains the status-bar "⚠ Auto-paste off" warning text. Gate
+  // the preview-derived props on the store matching the live selection; until
+  // the body for the new row lands the pane falls back to that row's own list
+  // snippet (`item.preview`), which is masked like the row itself.
+  const previewMatchesSelection = $derived(
+    previewState.entryId === selected?.id && previewState.sensitivity === selected?.sensitivity,
+  );
 
-  // Debounce so rapid arrow-key navigation across a long result list doesn't fire
-  // a `get_entry_preview` IPC per row. Only the row the user settles on
-  // crosses the bridge.
-  //
-  // Cleanup lives in `onDestroy`, not in the effect's return: the effect can
-  // re-run on unrelated reactive ticks (e.g. `currentSelection()` returning
-  // a fresh object with the same id), and tying the cleanup to the effect
-  // would clear the in-flight timer before bailing on the unchanged key —
-  // leaving no pending hydrate at all. With the effect-scoped cleanup
-  // moved out, an unchanged `(id, query)` is a no-op and the previously
-  // armed timer keeps running.
-  const PREVIEW_DEBOUNCE_MS = 60;
-  let previewDebounceTimer: ReturnType<typeof setTimeout> | undefined;
-  let lastPreviewKey: string | undefined;
+  // Ask for the selected row's preview on every selection change, held arrow
+  // keys included: the store answers from its cache at once and otherwise
+  // keeps at most two fetches in flight, the newest selection replacing any
+  // that was waiting, so the pane follows the cursor at the backend's pace
+  // without a fetch per row passed (see `stores/searchPreview`).
   // The selected entry's sensitivity as of the last hydrate. A refresh that
   // reports it changed for the same entry (an image masked because its text
   // read as secret) re-reads the preview past its settled-state guard, so a
   // picture that is now masked stops showing.
+  let lastPreviewKey: string | undefined;
+  // Bumped when the palette hides and its previews are forgotten, so the next
+  // showing asks again for the row it opens on, even the same one.
+  let previewShowing = $state(0);
   let lastPreviewSensitivity: { id: string | undefined; sensitivity: string | undefined } = {
     id: undefined,
     sensitivity: undefined,
@@ -324,7 +324,7 @@
     const id = selected?.id;
     const query = searchState.query;
     const sensitivity = selected?.sensitivity;
-    const key = `${id ?? ''}\0${query}\0${sensitivity ?? ''}`;
+    const key = `${previewShowing}\0${id ?? ''}\0${query}\0${sensitivity ?? ''}`;
     if (key === lastPreviewKey) return;
     lastPreviewKey = key;
     const force =
@@ -332,17 +332,15 @@
       lastPreviewSensitivity.id === id &&
       lastPreviewSensitivity.sensitivity !== sensitivity;
     lastPreviewSensitivity = { id, sensitivity };
-    if (previewDebounceTimer !== undefined) clearTimeout(previewDebounceTimer);
-    previewDebounceTimer = setTimeout(() => {
-      previewDebounceTimer = undefined;
-      void hydratePreview(id, query, { force });
-    }, PREVIEW_DEBOUNCE_MS);
+    void hydratePreview(id, query, { force, sensitivity });
   });
-  onDestroy(() => {
-    if (previewDebounceTimer !== undefined) {
-      clearTimeout(previewDebounceTimer);
-      previewDebounceTimer = undefined;
-    }
+  // Saved settings can change how bodies are shown or masked.
+  let lastPreviewRevision = settingsState.settings?.revision;
+  $effect(() => {
+    const revision = settingsState.settings?.revision;
+    if (revision === lastPreviewRevision) return;
+    lastPreviewRevision = revision;
+    clearPreviewCache();
   });
 
   const handleInput = (next: string): void => {
@@ -1099,6 +1097,9 @@
     if (keepOpenState.kept) return;
     actionsOpen = false;
     actionsReturnFocus = null;
+    // No entry body stays in memory while the palette is hidden.
+    resetPreview();
+    previewShowing += 1;
   };
   onMount(() => {
     window.addEventListener('focus', handleFocus);

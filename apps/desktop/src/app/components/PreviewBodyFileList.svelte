@@ -142,6 +142,10 @@
      directory prefix shared by every row. Hover reveals the full prefix
      when middle-elided. */
   .common-parent {
+    /* Text the user may select shows the text cursor over its whole box. */
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
     margin: 0;
     padding: 0.5rem 0.75rem 0.25rem;
     color: var(--muted, rgba(255, 255, 255, 0.55));
@@ -166,6 +170,10 @@
      middle elision (`~/Documents/…/Acme`) needs width measurement, so it is
      intentionally not attempted here. */
   .files li {
+    /* Text the user may select shows the text cursor over its whole box. */
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
     display: flex;
     align-items: center;
     gap: 0.45em;
@@ -200,6 +208,10 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
   .single-head {
+    /* Text the user may select shows the text cursor over its whole box. */
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
     display: flex;
     align-items: center;
     gap: 0.45em;

@@ -77,6 +77,10 @@
 
 <style>
   .body {
+    /* Text the user may select shows the text cursor over its whole box. */
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
     margin: 0;
     padding: 0.5rem;
     color: var(--fg, #f5f5f5);

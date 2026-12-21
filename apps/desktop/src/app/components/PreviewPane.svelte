@@ -655,6 +655,11 @@
 
 <style>
   .preview-pane {
+    /* Chrome (headings, notes, buttons) keeps the arrow and is not
+       selectable; only the bodies below opt back in. */
+    cursor: default;
+    user-select: none;
+    -webkit-user-select: none;
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
@@ -779,6 +784,10 @@
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
   }
   .swatch-value {
+    /* Text the user may select shows the text cursor over its whole box. */
+    cursor: text;
+    user-select: text;
+    -webkit-user-select: text;
     margin: 0;
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: 15px;
@@ -845,6 +854,7 @@
     margin: 0.35rem 0 0;
     white-space: pre-wrap;
     word-break: break-word;
+    cursor: text;
     user-select: text;
     -webkit-user-select: text;
   }

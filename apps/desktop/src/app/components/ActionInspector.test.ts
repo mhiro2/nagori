@@ -565,8 +565,11 @@ describe('ActionInspector', () => {
     await user.click(getByRole('button', { name: /^Copy$/ }));
     expect(copyTextFromPalette).toHaveBeenLastCalledWith('error: connection refused', undefined);
 
+    // The stored text changed, so the preview (and any cached copy) is read
+    // again, masked or not.
+    expect(reloadPreview).toHaveBeenCalledWith('entry-id');
+
     // An image with no text says so instead of showing an empty result.
-    expect(reloadPreview).not.toHaveBeenCalled();
 
     vi.mocked(recognizeImageText).mockResolvedValue({ text: '  ', lines: [], masked: false });
     await user.click(getByTestId('action-back'));

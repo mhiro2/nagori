@@ -49,9 +49,12 @@ vi.mock('../stores/capabilities.svelte', () => ({
 
 vi.mock('../stores/searchPreview.svelte', () => ({
   hydratePreview: vi.fn(async () => undefined),
+  clearPreviewCache: vi.fn(),
+  resetPreview: vi.fn(),
   expandPreview: vi.fn(async () => undefined),
   previewState: {
     entryId: undefined,
+    sensitivity: undefined,
     preview: undefined,
     loading: false,
     loadingVisible: false,
@@ -167,7 +170,7 @@ import {
   multiSelectState,
   toggleMultiSelect,
 } from '../stores/searchMultiSelect.svelte';
-import { previewState } from '../stores/searchPreview.svelte';
+import { hydratePreview, previewState, resetPreview } from '../stores/searchPreview.svelte';
 import {
   canSearchFullHistory,
   refreshCurrent,
@@ -275,6 +278,7 @@ beforeEach(() => {
   clearMultiSelect();
   clearFilters();
   previewState.entryId = undefined;
+  previewState.sensitivity = undefined;
   previewState.preview = undefined;
   previewState.loading = false;
   previewState.loadingVisible = false;
@@ -745,6 +749,20 @@ describe('Palette', () => {
     expect(queryByTestId('action-inspector')).toBeNull();
   });
 
+  it('forgets the previews when the palette hides and asks again on the next showing', async () => {
+    const item = resultRow('a', 'alpha');
+    searchState.results = [item];
+    vi.mocked(currentSelection).mockReturnValue(item);
+    render(Palette);
+    await tick();
+    const asked = vi.mocked(hydratePreview).mock.calls.length;
+    window.dispatchEvent(new Event('blur'));
+    await tick();
+    expect(resetPreview).toHaveBeenCalled();
+    expect(vi.mocked(hydratePreview).mock.calls.length).toBeGreaterThan(asked);
+    expect(vi.mocked(hydratePreview).mock.calls.at(-1)?.[0]).toBe('a');
+  });
+
   it('starts a new paste on reopen after the last showing ended with a paste', async () => {
     searchState.query = 'invoice';
     setDatePreset('today');
@@ -955,6 +973,7 @@ describe('Palette', () => {
     vi.mocked(currentSelection).mockReturnValue(item);
     searchState.results = [item];
     previewState.entryId = 'u1';
+    previewState.sensitivity = 'Public';
     previewState.preview = urlPreview('u1', 'https://example.com/');
     // Remap `open-preview` to ⌥E (its default is Cmd/Ctrl+E) so the test does
     // not depend on the host's primary modifier.
@@ -1387,6 +1406,7 @@ describe('Palette', () => {
     vi.mocked(currentSelection).mockReturnValue(item);
     searchState.results = [item];
     previewState.entryId = 'u1';
+    previewState.sensitivity = 'Public';
     previewState.preview = urlPreview('u1', 'https://example.com/');
     settingsState.settings = {
       paletteRowCount: 8,
@@ -1982,6 +2002,7 @@ describe('Palette', () => {
     searchState.results = [selected];
     vi.mocked(currentSelection).mockReturnValue(selected);
     previewState.entryId = 'sel';
+    previewState.sensitivity = 'Public';
     previewState.preview = textPreview('sel', 'FETCHED BODY');
 
     const { container } = render(Palette);
