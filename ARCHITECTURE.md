@@ -2929,6 +2929,29 @@ not duplicate runtime logic.
   *General* auto-paste row and the palette's grant toast, plus a one-shot
   `refreshPermissionsOnce` that Settings runs on focus. It holds no poller:
   the permissions window's watch runs in Rust.
+- Permissions window wording and steps. The window leads with what the
+  permission is for (auto-paste into the app in use) and that copying works
+  without it, and names System Settings' own list only inside the steps.
+  The steps come as a checklist chosen by the snapshot's `grantFlow`
+  (`nagori_platform::PasteGrantFlow`, decided in the platform layer, so the
+  page never checks OS versions): before macOS 27.3 *open the Accessibility
+  list → drag the icon in → turn the switch on*, with the drag banner and the
+  "without dragging" route; from 27.3 *open System & App Protection
+  Override → "+" → Choose App… → choose the apps to paste into*, without a
+  drag source (the backend offers one only on the older flow) and without
+  asking for the whole Mac. A step is ticked only from what needs no further
+  permission: System Settings opened (the assist opened it and watches its
+  window) and the grant read back: any grant ticks adding the app, but
+  choosing the targets ticks only for the whole Mac. A grant per app
+  (`limited`) may still have no app at *Always* — a newly added app starts at
+  *Ask First*, and `AXIsProcessTrusted()` is already true then while no
+  per-app answer is (measured on 27.3) — so that step keeps its how-to, and
+  the window, Settings' auto-paste row and *Advanced*'s capability list say
+  "Allowed per app" (auto-paste in the apps set to *Always*, a copy in those
+  at *Ask First*) with *Change apps…*. An unknown answer ticks nothing past
+  opening. The
+  palette chip, the grant toast, the failure hints, the tray item ("Set Up
+  Auto-Paste…") and the update note use the same purpose-first wording.
 - Permissions window (`routes/PermissionsRoute.svelte`, Rust in
   `src-tauri/src/permission_assist/`, native parts in
   `nagori-platform-macos::permission_assist`) — a small window, label
@@ -2936,8 +2959,7 @@ not duplicate runtime logic.
   step. macOS only (`assists_with`: auto-paste must need a permission, not
   a helper tool); elsewhere every way in is a no-op and no check or watch
   runs. It opens from *General*'s and *Advanced*'s "Allow…" (assist starts
-  at once), from the palette's chip (window only), from the tray's "Allow
-  Accessibility…" item — present only while auto-paste is on and the last
+  at once), from the palette's chip (window only), from the tray's "Set Up Auto-Paste…" item — present only while auto-paste is on and the last
   definite check (the window's own, or any `get_permissions` read) found
   the grant missing — and, as a welcome, on first launch:
   `surface_first_launch_setup` waits for the persisted settings, and when

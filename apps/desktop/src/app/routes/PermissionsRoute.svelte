@@ -64,12 +64,69 @@
   const generation = $derived(snapshot?.generation ?? 0);
   const welcome = $derived(snapshot?.mode === 'welcome');
   const granted = $derived(snapshot?.permission === 'granted');
+  // Allowed into the apps the user chose only: auto-paste works there, so the
+  // setup is done, but the user may still widen it.
+  const limited = $derived(snapshot?.permission === 'limited');
+  const usable = $derived(granted || limited);
+  const flow = $derived(snapshot?.grantFlow ?? 'none');
   // The icon drags while assisting, and still after the watch timed out;
-  // once System Settings is closed there is nothing to drop onto.
+  // once System Settings is closed there is nothing to drop onto. Only the
+  // list before macOS 27.3 takes a drag (the backend offers none otherwise).
   const dragPhase = $derived(
-    !granted && (snapshot?.assist === 'assisting' || snapshot?.assist === 'timedOut'),
+    !usable &&
+      flow === 'accessibilityList' &&
+      (snapshot?.assist === 'assisting' || snapshot?.assist === 'timedOut'),
   );
   const showBanner = $derived(dragPhase);
+
+  // The setup as a checklist. A step is ticked only from what the app can
+  // see without asking for more: System Settings opened (the assist opened it
+  // and watches its window), and the grant read back. Adding the app ticks
+  // once any grant reads back; choosing where it may paste only once the
+  // whole Mac is allowed, since a grant per app cannot tell "Always" apart
+  // from "Ask First".
+  type Step = { key: string; title: string; detail?: string | undefined; done: boolean };
+  const paneName = $derived(
+    flow === 'protectionOverride' ? t.panes.protectionOverride : t.panes.accessibilityList,
+  );
+  const steps = $derived.by((): Step[] => {
+    const s = snapshot;
+    if (!s || flow === 'none') return [];
+    const opened = usable || s.docked || s.assist === 'assisting' || s.assist === 'timedOut';
+    const open: Step = { key: 'open', title: t.steps.open(paneName), done: opened };
+    if (flow === 'protectionOverride') {
+      return [
+        open,
+        { key: 'add', title: t.steps.addApp, detail: t.steps.addAppDetail, done: usable },
+        {
+          key: 'targets',
+          title: t.steps.chooseApps,
+          detail: t.steps.chooseAppsDetail,
+          // A grant per app may still have no app set to "Always" (a newly
+          // added app starts at "Ask First"), and the OS does not say which:
+          // only the whole Mac completes this step, so its how-to stays.
+          done: granted,
+        },
+      ];
+    }
+    return [
+      open,
+      {
+        key: 'add',
+        title: t.steps.dragIntoList,
+        detail: t.steps.dragIntoListDetail,
+        done: usable,
+      },
+      { key: 'switch', title: t.steps.switchOn, done: usable },
+    ];
+  });
+  const currentStep = $derived(steps.findIndex((step) => !step.done));
+  // The current step spells out how; once System Settings is open, every step
+  // left does too, since the ones after it tick together with it (adding the
+  // app and choosing where it pastes cannot be seen apart).
+  const showsDetail = (index: number): boolean =>
+    index === currentStep || (currentStep > 0 && index > currentStep);
+  const showChecklist = $derived(steps.length > 0 && snapshot?.permission !== 'unavailable');
 
   // "Set it up without dragging": open from the start when no drag is on
   // offer, open once on its own after repeated rejected drops, and never
@@ -151,6 +208,8 @@
     void snapshot?.dragAvailable;
     void showBanner;
     void manualOpen;
+    void currentStep;
+    void snapshot?.permission;
     queueMicrotask(() => {
       sendIconRect();
       sendHeight();
@@ -230,12 +289,14 @@
         <div class="row" data-state={snapshot.permission}>
           <span class="tile"><Icon name="accessibility" size={16} /></span>
           <div class="text">
-            <span class="title">{t.accessibilityTitle}</span>
-            <span class="description">{t.accessibilityDescription}</span>
+            <span class="title">{t.autoPasteTitle}</span>
+            <span class="description">{t.autoPasteDescription}</span>
           </div>
           <div class="trailing" data-testid="permission-trailing">
             {#if granted}
               <span class="granted"><Icon name="check" size={13} />{t.granted}</span>
+            {:else if limited}
+              <span class="granted"><Icon name="check" size={13} />{t.limited}</span>
             {:else if snapshot.permission === 'checking'}
               <span class="muted">{t.checking}</span>
             {:else if snapshot.permission === 'unknown' && (snapshot.assist === 'assisting' || snapshot.assist === 'openingPane')}
@@ -267,11 +328,18 @@
               </button>
             {/if}
           </div>
-          {#if snapshot.assist === 'paneFailed'}
-            <p class="note">{t.paneFailed} <span class="path">{t.manualPath}</span></p>
-          {:else if snapshot.assist === 'paneClosed' && !granted}
+          {#if limited}
+            <p class="note" data-testid="limited-note">
+              {t.limitedNote}
+              <button type="button" class="link" disabled={busy} onclick={allow}>
+                {t.changeApps}
+              </button>
+            </p>
+          {:else if snapshot.assist === 'paneFailed'}
+            <p class="note">{t.paneFailed} <span class="path">{t.manualPath(paneName)}</span></p>
+          {:else if snapshot.assist === 'paneClosed' && !usable}
             <p class="note">{t.paneClosed}</p>
-          {:else if snapshot.assist === 'timedOut' && !granted}
+          {:else if snapshot.assist === 'timedOut' && !usable}
             <p class="note">
               {t.timedOut}
               <button type="button" class="link" disabled={busy} onclick={allow}>{t.reopen}</button>
@@ -281,8 +349,32 @@
             <details class="manual" open={manualOpen} ontoggle={onManualToggle}>
               <summary>{t.manualToggle}</summary>
               <p>{t.manualSteps}</p>
-              <p class="path">{t.manualPath}</p>
+              <p class="path">{t.manualPath(paneName)}</p>
             </details>
+          {/if}
+          {#if showChecklist}
+            <ol class="checklist" aria-label={t.checklistLabel} data-testid="grant-checklist">
+              {#each steps as step, i (step.key)}
+                <li
+                  class="step"
+                  class:done={step.done}
+                  class:current={i === currentStep}
+                  data-testid={`grant-step-${step.key}`}
+                  aria-current={i === currentStep ? 'step' : undefined}
+                >
+                  <span class="mark" aria-hidden="true">
+                    {#if step.done}<Icon name="check" size={11} />{:else}{i + 1}{/if}
+                  </span>
+                  <span class="step-text">
+                    <span class="step-title">{step.title}</span>
+                    {#if step.detail && showsDetail(i)}
+                      <span class="step-detail">{step.detail}</span>
+                    {/if}
+                    {#if step.done}<span class="visually-hidden">{t.stepDone}</span>{/if}
+                  </span>
+                </li>
+              {/each}
+            </ol>
           {/if}
         </div>
 
@@ -308,13 +400,13 @@
         {/if}
       </section>
 
-      {#if welcome && !granted}
+      {#if !usable && snapshot.permission !== 'unavailable'}
         <p class="footnote">{t.copyOnlyNote}</p>
       {/if}
 
-      {#if granted || welcome}
+      {#if usable || welcome}
         <footer class="foot">
-          {#if granted}
+          {#if usable}
             <button type="button" class="pill primary" onclick={() => void close('done')}>
               {t.done}
             </button>
@@ -326,7 +418,7 @@
         </footer>
       {/if}
 
-      <p class="visually-hidden" role="status">{granted ? t.granted : ''}</p>
+      <p class="visually-hidden" role="status">{granted ? t.granted : limited ? t.limited : ''}</p>
     {/if}
   </div>
 </main>
@@ -450,9 +542,63 @@
     gap: 0.4rem;
   }
   .note,
-  .manual {
+  .manual,
+  .checklist {
     grid-column: 2 / -1;
     margin: 0;
+  }
+  /* The setup steps: a number, or a check once the app has seen it done.
+     Only the current step shows its detail, so the window stays short. */
+  .checklist {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0;
+    list-style: none;
+  }
+  .step {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    color: var(--muted);
+    font-size: 0.8571rem;
+    line-height: 1.4;
+  }
+  .step.current {
+    color: var(--fg);
+  }
+  .mark {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 1.15rem;
+    height: 1.15rem;
+    margin-top: 0.05rem;
+    border: 1px solid var(--border, rgba(127, 127, 127, 0.4));
+    border-radius: 50%;
+    font-size: 0.7143rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .step.current .mark {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .step.done .mark {
+    border-color: var(--success);
+    background: var(--success);
+    color: var(--accent-fg, #fff);
+  }
+  .step-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+  .step.current .step-title {
+    font-weight: 600;
+  }
+  .step-detail {
+    color: var(--muted);
   }
   .path {
     color: var(--fg-secondary);

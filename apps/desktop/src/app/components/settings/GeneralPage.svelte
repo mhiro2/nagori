@@ -60,32 +60,38 @@
   const accessibilityUiState = $derived(
     resolvePermissionUiState(accessibility, settings.onboarding, capabilities?.platform),
   );
-  const permissionState = $derived.by((): 'ok' | 'missing' | 'toolMissing' | 'unknown' => {
-    if (!needsPermission && !needsTool) return 'ok';
-    if (settingsState.permissionsErrorMessage !== undefined) return 'unknown';
-    if (accessibility === undefined) return 'ok';
-    if (accessibility.state === 'granted') return 'ok';
-    // A probe that timed out (macOS or the `wtype` check) is "could not
-    // tell", not "missing".
-    if (accessibility.reasonCode === 'probe_timed_out') return 'unknown';
-    if (needsTool) return 'toolMissing';
-    if (
-      accessibilityUiState === 'NotRequested' ||
-      accessibilityUiState === 'PromptShownNotGranted' ||
-      accessibilityUiState === 'RevokedAfterGranted'
-    ) {
-      return 'missing';
-    }
-    return 'ok';
-  });
+  const permissionState = $derived.by(
+    (): 'ok' | 'limited' | 'missing' | 'toolMissing' | 'unknown' => {
+      if (!needsPermission && !needsTool) return 'ok';
+      if (settingsState.permissionsErrorMessage !== undefined) return 'unknown';
+      if (accessibility === undefined) return 'ok';
+      if (accessibility.state === 'granted') return 'ok';
+      // Allowed into the apps the user chose only: works there, copies elsewhere.
+      if (accessibility.state === 'limited') return 'limited';
+      // A probe that timed out (macOS or the `wtype` check) is "could not
+      // tell", not "missing".
+      if (accessibility.reasonCode === 'probe_timed_out') return 'unknown';
+      if (needsTool) return 'toolMissing';
+      if (
+        accessibilityUiState === 'NotRequested' ||
+        accessibilityUiState === 'PromptShownNotGranted' ||
+        accessibilityUiState === 'RevokedAfterGranted'
+      ) {
+        return 'missing';
+      }
+      return 'ok';
+    },
+  );
   const autoPasteDescription = $derived(
     permissionState === 'missing'
       ? t.settings.general.autoPastePermissionNeeded
-      : permissionState === 'toolMissing'
-        ? t.settings.general.autoPasteToolNeeded
-        : permissionState === 'unknown'
-          ? t.settings.general.autoPastePermissionUnknown
-          : t.settings.capture.autoPasteHelp,
+      : permissionState === 'limited'
+        ? t.settings.general.autoPasteLimited
+        : permissionState === 'toolMissing'
+          ? t.settings.general.autoPasteToolNeeded
+          : permissionState === 'unknown'
+            ? t.settings.general.autoPastePermissionUnknown
+            : t.settings.capture.autoPasteHelp,
   );
   const menuBarLabel = $derived(
     capabilities?.platform === 'macos'
@@ -118,6 +124,15 @@
           onclick={onGrantAccessibility}
         >
           {t.settings.general.autoPastePermissionGrant}
+        </button>
+      {:else if permissionState === 'limited'}
+        <button
+          type="button"
+          class="settings-button pill"
+          data-testid="auto-paste-change-apps"
+          onclick={onGrantAccessibility}
+        >
+          {t.settings.general.autoPasteChangeApps}
         </button>
       {:else if permissionState === 'unknown' || permissionState === 'toolMissing'}
         <button

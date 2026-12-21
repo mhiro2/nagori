@@ -253,10 +253,10 @@ export const es: Messages = {
       `Se pueden seleccionar hasta ${n.toLocaleString('es')} entradas a la vez`,
     selectionLeftOut: (n) => `${n.toLocaleString('es')} omitidas`,
     selectionCleared: 'Selección borrada',
-    autoPasteOff: 'Pegado automático desactivado — Accesibilidad no autorizada',
+    autoPasteOff: 'Pegado automático desactivado — sin permiso',
     autoPasteOffShort: '⚠ Pegado automático desactivado',
     autoPasteOffAria:
-      'Pegado automático desactivado: se requiere permiso de Accesibilidad. Configurar el pegado automático.',
+      'Pegado automático desactivado: permítelo en Ajustes del Sistema. Configurar el pegado automático.',
     pasteDiagnostics: {
       label: '⚠ Falló el pegado automático',
       toolFallback: 'la herramienta de pegado',
@@ -266,7 +266,7 @@ export const es: Messages = {
       },
       hint: {
         accessibilityMissing:
-          'Falló el pegado automático: se requiere permiso de Accesibilidad. Copiado — pega manualmente.',
+          'El pegado automático necesita permiso en Ajustes del Sistema. Copiado — pega manualmente.',
         toolMissing: ({ tool }) =>
           `Falló el pegado automático: ${tool} no está instalado. Copiado — instala ${tool} o pega manualmente.`,
         timeout:
@@ -448,9 +448,13 @@ export const es: Messages = {
     general: {
       recordingSection: 'Historial y pegado',
       startupSection: 'Inicio y visibilidad',
-      autoPastePermissionNeeded: 'Necesita el permiso de Accesibilidad.',
+      autoPastePermissionNeeded:
+        'Permítelo en Ajustes del Sistema para usarlo. Copiar funciona sin él.',
       autoPastePermissionGrant: 'Permitir…',
       autoPastePermissionUnknown: 'No se pudo comprobar el permiso.',
+      autoPasteLimited:
+        'El pegado automático funciona en las apps en “Siempre”. Las apps en “Preguntar primero” solo reciben una copia.',
+      autoPasteChangeApps: 'Cambiar apps…',
       autoPastePermissionRecheck: 'Volver a comprobar',
       autoPasteToolNeeded:
         'El pegado automático en Wayland usa la herramienta wtype. Instálala con tu gestor de paquetes.',
@@ -736,7 +740,7 @@ export const es: Messages = {
       installAndRestart: 'Instalar y reiniciar',
       installHelp: 'Descarga la actualización, comprueba su firma, reemplaza Nagori y lo reinicia.',
       installHelpMacos:
-        'macOS trata cada actualización como una app nueva, así que puede que tengas que volver a activar Accesibilidad para Nagori para que el pegado automático siga funcionando.',
+        'macOS trata cada actualización como una app nueva, así que quizá debas permitir de nuevo el pegado automático en Ajustes del Sistema para seguir usándolo.',
       downloading: 'Descargando actualización…',
       downloadingProgress: 'Descargando actualización… {percent} %',
       installingUpdate: 'Instalando la actualización: Nagori se reiniciará en breve.',
@@ -826,18 +830,39 @@ export const es: Messages = {
     titleManage: 'Pegado automático',
     later: 'Más tarde',
     done: 'Listo',
-    copyOnlyNote: 'Nagori sirve para copiar incluso sin este permiso.',
+    copyOnlyNote: 'Sin este permiso, Nagori copia el elemento y lo pegas con ⌘V.',
     bannerTitle: 'Arrastra el icono de arriba a la lista de Ajustes del Sistema',
     bannerNote: 'Si Nagori ya está ahí, activa su interruptor.',
     manualToggle: 'Configurar sin arrastrar',
     manualSteps:
       'Pulsa + bajo la lista de Ajustes del Sistema, elige Nagori en Aplicaciones y pulsa Abrir.',
-    manualPath: 'Ajustes del Sistema → Privacidad y seguridad → Accesibilidad',
-    accessibilityTitle: 'Accesibilidad',
-    accessibilityDescription: 'Pega el elemento elegido en la app que estabas usando.',
+    manualPath: (pane) => `Ajustes del Sistema → Privacidad y seguridad → ${pane}`,
+    panes: {
+      accessibilityList: 'Accesibilidad',
+      protectionOverride: 'Anulación de las protecciones del sistema y las apps',
+    },
+    autoPasteTitle: 'Pegado automático',
+    autoPasteDescription: 'Pega el elemento elegido directamente en la app que estás usando.',
+    checklistLabel: 'Pasos de configuración',
+    stepDone: 'Hecho',
+    steps: {
+      open: (pane) => `Abre “${pane}” en Ajustes del Sistema`,
+      addApp: 'Haz clic en + bajo la lista, elige “Seleccionar app…” y añade Nagori',
+      addAppDetail: 'Selecciona Nagori en Aplicaciones y haz clic en Abrir.',
+      chooseApps: 'Elige las apps donde pegar',
+      chooseAppsDetail:
+        'Usa “Seleccionar apps” y pon cada app en “Siempre”. Activa “Controlar todo el Mac y las apps” solo si lo quieres en todas. Las apps en “Preguntar primero” solo reciben una copia.',
+      dragIntoList: 'Arrastra el icono de arriba a la lista',
+      dragIntoListDetail: 'Si cuesta arrastrar, haz clic en + bajo la lista y elige Nagori.',
+      switchOn: 'Activa el interruptor de Nagori',
+    },
     allow: 'Permitir…',
     checking: 'Comprobando…',
     granted: 'Permitido',
+    limited: 'Permitido por app',
+    limitedNote:
+      'El pegado automático funciona en las apps en “Siempre”. Las apps en “Preguntar primero” solo reciben una copia.',
+    changeApps: 'Cambiar apps…',
     unknown: 'No se pudo comprobar',
     recheck: 'Volver a comprobar',
     retry: 'Reintentar',
@@ -857,6 +882,6 @@ export const es: Messages = {
     hotkeyRegisterFailedFallback: 'No se pudo registrar el atajo global configurado.',
     openSettings: 'Ajustes',
     dismiss: 'Cerrar',
-    accessibilityGrantedTitle: 'Accesibilidad concedida',
+    accessibilityGrantedTitle: 'El pegado automático está listo',
   },
 };

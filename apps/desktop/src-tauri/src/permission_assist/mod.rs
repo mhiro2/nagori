@@ -84,6 +84,9 @@ pub(crate) struct PermissionAssistSnapshot {
     pub platform: PlatformDto,
     pub permission: PermissionView,
     pub assist: AssistPhase,
+    /// How this OS grants auto-paste, so the page shows the steps that
+    /// apply without checking OS versions itself.
+    pub grant_flow: crate::dto::PasteGrantFlowDto,
     pub docked: bool,
     pub drag_available: bool,
     pub expand_manual: bool,
@@ -317,7 +320,13 @@ impl PermissionAssist {
                 None
             } else {
                 let ended = self.end_session_locked(app, &mut inner);
-                inner.state.start(mode, native::bundle_available());
+                // The drag into the list is the grant only before macOS 27.3;
+                // there the app is added with "+", so no drag is offered.
+                let drag_into_list = crate::dto::paste_grant_flow()
+                    == nagori_platform::PasteGrantFlow::AccessibilityList;
+                inner
+                    .state
+                    .start(mode, native::bundle_available() && drag_into_list);
                 let generation = inner.state.generation;
                 Self::spawn_watch(app, &mut inner, generation);
                 self.live_generation
@@ -407,6 +416,7 @@ impl PermissionAssist {
             platform,
             permission: state.permission,
             assist: state.assist,
+            grant_flow: crate::dto::paste_grant_flow().into(),
             docked: state.docked,
             drag_available: state.drag_available,
             expand_manual: state.expand_manual,

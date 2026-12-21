@@ -1,6 +1,6 @@
 use nagori_platform::{
-    Capability, PermissionKind, PermissionState, PermissionStatus, Platform, PlatformCapabilities,
-    SupportTier,
+    Capability, PasteGrantFlow, PermissionKind, PermissionState, PermissionStatus, Platform,
+    PlatformCapabilities, SupportTier,
 };
 use serde::Serialize;
 
@@ -34,6 +34,38 @@ pub enum PermissionStateDto {
     Denied,
     NotDetermined,
     Unsupported,
+}
+
+/// `nagori_platform::PasteGrantFlow` for the webview.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PasteGrantFlowDto {
+    None,
+    AccessibilityList,
+    ProtectionOverride,
+}
+
+impl From<PasteGrantFlow> for PasteGrantFlowDto {
+    fn from(value: PasteGrantFlow) -> Self {
+        match value {
+            PasteGrantFlow::None => Self::None,
+            PasteGrantFlow::AccessibilityList => Self::AccessibilityList,
+            PasteGrantFlow::ProtectionOverride => Self::ProtectionOverride,
+        }
+    }
+}
+
+/// How this host grants auto-paste, as the platform layer decides it.
+#[cfg_attr(not(target_os = "macos"), allow(clippy::missing_const_for_fn))]
+pub fn paste_grant_flow() -> PasteGrantFlow {
+    #[cfg(target_os = "macos")]
+    {
+        nagori_platform_macos::paste_grant::paste_grant_flow()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        PasteGrantFlow::None
+    }
 }
 
 impl From<PermissionState> for PermissionStateDto {

@@ -111,7 +111,7 @@ prompt, the filesystem outside the database, or the network.
 | `repaste_last` | internal | Re-synthesize the most recent paste. |
 | `open_url_external` | palette | Open a `Public` URL entry in the default browser (scheme allowlist + sensitivity gate). |
 | `preview_entry` | palette | Open OS-native Quick Look (macOS only, `Public` only); writes a temp preview file. |
-| `begin_permission_assist` | permissions | Check the grant without prompting; if missing, open System Settings on the Accessibility list, dock beside it and offer the app icon as a drag source until the grant lands (60 s watch). |
+| `begin_permission_assist` | permissions | Check the grant without prompting; if missing (or limited to chosen apps, to change them), open System Settings on the grant's list (Accessibility before macOS 27.3, System & App Protection Override from 27.3), dock beside it and, before 27.3, offer the app icon as a drag source until the grant lands (60 s watch). |
 | `recheck_permission` | permissions | One non-interactive check; resumes the watch after it timed out. |
 | `install_cli` | settings | Symlink the bundled CLI under `~/.local/bin` (Unix). |
 | `check_for_updates` | settings | Probe the update endpoint (network GET). |

@@ -1,3 +1,36 @@
+Auto-paste and its permission:
+
+- Auto-paste (⌘V into the app you were using) needs a permission in System
+  Settings. Without it Nagori still works: **Enter** copies the entry
+  and you paste it yourself.
+- On first launch, while auto-paste is on and the permission is
+  missing, a small welcome window appears (once; closing it is
+  remembered). Its **Allow…** opens System Settings, docks the window
+  beside it and shows the steps as a checklist. A step is ticked only
+  from what Nagori can see without further permissions: System Settings
+  opened, and the permission read back.
+- Before macOS 27.3 the list is **Privacy & Security → Accessibility**:
+  drag the Nagori icon from the window into the list, or turn its switch
+  on if Nagori is already there. If dragging does not work, **Set it up
+  without dragging** shows the manual route: click **+** below the list,
+  choose Nagori in Applications, and click **Open**.
+- On macOS 27.3 and later the list is **Privacy & Security → System & App
+  Protection Override**: click **+** → **Choose App…**, choose Nagori in
+  Applications, then pick the apps it may paste into with **Choose Apps**
+  (set each to **Always**), or turn on **Control Your Entire Mac and All
+  Apps**. Nagori checks the app in front before every paste: an app that
+  is not allowed, is set to **Ask First**, or cannot be identified gets a
+  copy only and a notice, so nothing is typed into an app you did not
+  allow. Settings and the window then say it is allowed per app —
+  auto-paste in the apps set to **Always**, a copy in those at **Ask
+  First** (a newly added app starts there) — with **Change apps…** to
+  reopen the list.
+- Later, the same window opens from **Settings → General → Auto-paste
+  → Allow…**, the palette's ⚠ chip, and the menu bar's **Set Up
+  Auto-Paste…** (shown only while auto-paste is on and the permission is
+  missing). Removing Nagori from the list is picked up the next time
+  Nagori checks.
+
 # Platforms
 
 Compatibility matrix, per-OS requirements, and troubleshooting for
@@ -95,8 +128,8 @@ update, verifies its signature, replaces the app, and restarts it;
 `deb` installs show "Download manually" instead, because the GitHub
 artefact has to be re-installed by hand. Because the macOS bundle is
 not codesigned with a Developer ID, macOS treats every update as a new
-app, so you may need to turn Accessibility on for Nagori again after
-updating to keep auto-paste working. The macOS `.app` /
+app, so you may need to allow auto-paste for Nagori again in System
+Settings after updating to keep it working. The macOS `.app` /
 `.dmg` are not codesigned (Gatekeeper warns on first launch) and the
 NSIS bundle is not Authenticode-signed (SmartScreen warns on first
 launch).

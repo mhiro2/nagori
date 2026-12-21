@@ -253,10 +253,10 @@ export const de: Messages = {
     selectionLimit: (n) => `Höchstens ${n.toLocaleString('de')} Einträge gleichzeitig auswählbar`,
     selectionLeftOut: (n) => `${n.toLocaleString('de')} ausgelassen`,
     selectionCleared: 'Auswahl aufgehoben',
-    autoPasteOff: 'Auto-Einfügen aus — Accessibility nicht erteilt',
+    autoPasteOff: 'Automatisches Einfügen aus — noch nicht erlaubt',
     autoPasteOffShort: '⚠ Auto-Einfügen aus',
     autoPasteOffAria:
-      'Auto-Einfügen aus: Bedienungshilfen-Berechtigung erforderlich. Auto-Einfügen einrichten.',
+      'Automatisches Einfügen aus: in den Systemeinstellungen erlauben. Automatisches Einfügen einrichten.',
     pasteDiagnostics: {
       label: '⚠ Auto-Einfügen fehlgeschlagen',
       toolFallback: 'das Einfüge-Tool',
@@ -266,7 +266,7 @@ export const de: Messages = {
       },
       hint: {
         accessibilityMissing:
-          'Auto-Einfügen fehlgeschlagen: Accessibility-Berechtigung erforderlich. Kopiert — manuell einfügen.',
+          'Automatisches Einfügen braucht eine Erlaubnis in den Systemeinstellungen. Kopiert — bitte manuell einfügen.',
         toolMissing: ({ tool }) =>
           `Auto-Einfügen fehlgeschlagen: ${tool} ist nicht installiert. Kopiert — ${tool} installieren oder manuell einfügen.`,
         timeout:
@@ -449,9 +449,13 @@ export const de: Messages = {
     general: {
       recordingSection: 'Verlauf und Einfügen',
       startupSection: 'Start und Anzeige',
-      autoPastePermissionNeeded: 'Benötigt die Bedienungshilfen-Berechtigung.',
+      autoPastePermissionNeeded:
+        'Zum Verwenden in den Systemeinstellungen erlauben. Kopieren funktioniert auch ohne.',
       autoPastePermissionGrant: 'Erlauben …',
       autoPastePermissionUnknown: 'Die Berechtigung konnte nicht geprüft werden.',
+      autoPasteLimited:
+        'Automatisches Einfügen funktioniert in Apps mit „Immer“. Apps mit „Erst fragen“ erhalten nur eine Kopie.',
+      autoPasteChangeApps: 'Apps ändern …',
       autoPastePermissionRecheck: 'Erneut prüfen',
       autoPasteToolNeeded:
         'Automatisches Einfügen unter Wayland nutzt das Hilfsprogramm wtype. Installiere es mit deinem Paketmanager.',
@@ -737,7 +741,7 @@ export const de: Messages = {
       installHelp:
         'Lädt das Update herunter, prüft seine Signatur, ersetzt Nagori und startet es neu.',
       installHelpMacos:
-        'macOS behandelt jedes Update als neue App. Damit automatisches Einfügen weiter funktioniert, musst du Nagori unter Bedienungshilfen eventuell erneut aktivieren.',
+        'macOS behandelt jedes Update als neue App. Um automatisches Einfügen weiter zu nutzen, müssen Sie es eventuell erneut in den Systemeinstellungen erlauben.',
       downloading: 'Update wird heruntergeladen …',
       downloadingProgress: 'Update wird heruntergeladen … {percent} %',
       installingUpdate: 'Update wird installiert – Nagori startet gleich neu.',
@@ -827,18 +831,41 @@ export const de: Messages = {
     titleManage: 'Automatisch einfügen',
     later: 'Später',
     done: 'Fertig',
-    copyOnlyNote: 'Kopieren funktioniert auch ohne diese Berechtigung.',
+    copyOnlyNote: 'Ohne Erlaubnis kopiert Nagori den Eintrag, und Sie fügen ihn mit ⌘V ein.',
     bannerTitle: 'Das Symbol oben in die Liste in den Systemeinstellungen ziehen',
     bannerNote: 'Ist Nagori schon dort, den Schalter einschalten.',
     manualToggle: 'Ohne Ziehen einrichten',
     manualSteps:
       'In den Systemeinstellungen unter der Liste auf + klicken, Nagori unter Programme wählen und auf Öffnen klicken.',
-    manualPath: 'Systemeinstellungen → Datenschutz & Sicherheit → Bedienungshilfen',
-    accessibilityTitle: 'Bedienungshilfen',
-    accessibilityDescription: 'Fügt das gewählte Element in die zuletzt benutzte App ein.',
+    manualPath: (pane) => `Systemeinstellungen → Datenschutz & Sicherheit → ${pane}`,
+    panes: {
+      accessibilityList: 'Bedienungshilfen',
+      protectionOverride: 'Umgehen von Schutzfunktionen für System und Apps',
+    },
+    autoPasteTitle: 'Automatisch einfügen',
+    autoPasteDescription:
+      'Fügt den gewählten Eintrag direkt in die App ein, die Sie gerade verwenden.',
+    checklistLabel: 'Einrichtungsschritte',
+    stepDone: 'Erledigt',
+    steps: {
+      open: (pane) => `„${pane}“ in den Systemeinstellungen öffnen`,
+      addApp: 'Unter der Liste auf + klicken, „App auswählen …“ wählen und Nagori hinzufügen',
+      addAppDetail: 'Nagori im Ordner „Programme“ auswählen und auf „Öffnen“ klicken.',
+      chooseApps: 'Apps zum Einfügen auswählen',
+      chooseAppsDetail:
+        'Apps hinzufügen und jeweils auf „Immer“ stellen. „Den gesamten Mac und alle Apps steuern“ nur einschalten, wenn es überall gelten soll. Apps mit „Erst fragen“ erhalten nur eine Kopie.',
+      dragIntoList: 'Das Symbol oben in die Liste ziehen',
+      dragIntoListDetail:
+        'Falls das Ziehen schwierig ist, unter der Liste auf + klicken und Nagori wählen.',
+      switchOn: 'Den Schalter für Nagori einschalten',
+    },
     allow: 'Erlauben …',
     checking: 'Wird geprüft …',
     granted: 'Erlaubt',
+    limited: 'Pro App erlaubt',
+    limitedNote:
+      'Automatisches Einfügen funktioniert in Apps mit „Immer“. Apps mit „Erst fragen“ erhalten nur eine Kopie.',
+    changeApps: 'Apps ändern …',
     unknown: 'Prüfung fehlgeschlagen',
     recheck: 'Erneut prüfen',
     retry: 'Erneut versuchen',
@@ -859,6 +886,6 @@ export const de: Messages = {
       'Registrierung des konfigurierten globalen Tastenkürzels fehlgeschlagen.',
     openSettings: 'Einstellungen',
     dismiss: 'Schließen',
-    accessibilityGrantedTitle: 'Accessibility erteilt',
+    accessibilityGrantedTitle: 'Automatisches Einfügen ist bereit',
   },
 };
