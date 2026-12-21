@@ -171,8 +171,11 @@
   const allow = (): Promise<void> => run(() => beginPermissionAssist(generation));
   // "Check again" after the watch timed out also resumes it.
   const recheck = (): Promise<void> => run(() => recheckPermission(generation, true));
+  // Closing never waits for another request: an "Allow…" or "Change apps…"
+  // still launching System Settings must not keep Done or Escape from
+  // closing, and the backend drops that launch once the session ends.
   const close = (reason: PermissionsCloseReason): Promise<void> =>
-    run(() => closePermissionsWindow(generation, reason));
+    closePermissionsWindow(generation, reason).catch(() => {});
 
   const shortcutLabel = $derived(
     snapshot?.paletteShortcut
@@ -332,9 +335,16 @@
             <p class="note" data-testid="limited-note">
               {t.limitedNote}
               <button type="button" class="link" disabled={busy} onclick={allow}>
-                {t.changeApps}
+                {snapshot.assist === 'paneFailed' ? t.retry : t.changeApps}
               </button>
             </p>
+            <!-- "Change apps…" could not open System Settings: the grant is
+                 still limited, so say so beside it with the way by hand. -->
+            {#if snapshot.assist === 'paneFailed'}
+              <p class="note" data-testid="limited-pane-failed">
+                {t.paneFailed} <span class="path">{t.manualPath(paneName)}</span>
+              </p>
+            {/if}
           {:else if snapshot.assist === 'paneFailed'}
             <p class="note">{t.paneFailed} <span class="path">{t.manualPath(paneName)}</span></p>
           {:else if snapshot.assist === 'paneClosed' && !usable}

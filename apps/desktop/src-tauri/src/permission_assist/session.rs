@@ -140,6 +140,12 @@ impl SessionState {
                 self.docked = false;
                 true
             }
+            // Widened to the whole Mac: a failed "Change apps…" no longer
+            // matters.
+            PermissionView::Granted if matches!(self.assist, AssistPhase::PaneFailed) => {
+                self.assist = AssistPhase::Idle;
+                false
+            }
             // Revoked after a grant: back to the plain "Allow…" state, without
             // reopening the OS on our own.
             PermissionView::Missing if was_granted => {
@@ -162,6 +168,22 @@ impl SessionState {
 
     pub(crate) const fn pane_failed(&mut self) {
         self.assist = AssistPhase::PaneFailed;
+    }
+
+    /// "Change apps…" on a grant for chosen apps opened System Settings, or
+    /// failed to. There is no grant to wait for, so nothing is watched: a
+    /// failure is shown beside the limited grant (which stays as it is) with
+    /// a retry, and a later success clears it. Returns `true` when the
+    /// snapshot changed.
+    pub(crate) fn change_apps_finished(&mut self, opened: bool) -> bool {
+        let next = if opened {
+            AssistPhase::Idle
+        } else {
+            AssistPhase::PaneFailed
+        };
+        let changed = self.assist != next;
+        self.assist = next;
+        changed
     }
 
     pub(crate) fn pane_closed(&mut self) {
@@ -297,6 +319,32 @@ mod tests {
         assert!(s.may_open_pane());
         // Widening it to the whole Mac is no second landing.
         assert!(!s.apply_check(PermissionView::Granted));
+    }
+
+    #[test]
+    fn changing_the_apps_of_a_limited_grant_shows_a_failure_and_clears_it_on_retry() {
+        let mut s = assisting();
+        s.apply_check(PermissionView::Limited);
+        assert!(s.may_open_pane());
+        assert!(s.change_apps_finished(false));
+        assert_eq!(s.assist, AssistPhase::PaneFailed);
+        assert_eq!(s.permission, PermissionView::Limited, "still limited");
+        assert!(s.may_open_pane(), "can be retried");
+        assert!(!s.wants_drag_source());
+        assert!(s.change_apps_finished(true));
+        assert_eq!(s.assist, AssistPhase::Idle);
+        assert!(!s.change_apps_finished(true), "nothing new");
+    }
+
+    #[test]
+    fn widening_a_limited_grant_drops_a_failed_change_of_apps() {
+        let mut s = assisting();
+        s.apply_check(PermissionView::Limited);
+        s.change_apps_finished(false);
+        s.apply_check(PermissionView::Limited);
+        assert_eq!(s.assist, AssistPhase::PaneFailed, "a repeat check keeps it");
+        s.apply_check(PermissionView::Granted);
+        assert_eq!(s.assist, AssistPhase::Idle);
     }
 
     #[test]
