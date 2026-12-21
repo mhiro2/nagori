@@ -6,9 +6,16 @@
 //! restoring it there would put the palette where the user is not looking.
 //! Each place is the window's top-left corner as an offset from the
 //! monitor's work-area origin (logical points on macOS / GTK, physical
-//! pixels on Windows — the space placement uses), so it survives the
-//! monitor being moved in the arrangement; the caller moves it back on
-//! screen when the work area or the palette's size changed since.
+//! pixels on Windows — the space placement uses); the caller moves it back
+//! on screen when the work area or the palette's size changed since.
+//!
+//! A monitor is keyed by its name plus its origin in the arrangement, so two
+//! displays of the same model keep separate places. The flip side is that
+//! moving a display in the arrangement changes its key: the palette opens
+//! there at whatever place is saved under the new key — none, so centred,
+//! unless another display of the same name was dragged at that origin before
+//! (swapping two identical displays swaps their places) — until it is dragged
+//! again.
 //!
 //! Stored as a small JSON file beside the database (its file name plus a
 //! suffix), so an isolated store (`NAGORI_DB_PATH`) keeps its own places.
@@ -30,7 +37,7 @@ const MAX_PLACES: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct SavedPlace {
-    /// The monitor's name (or, without one, its origin).
+    /// The monitor's key: its name and its origin in the arrangement.
     pub monitor: String,
     pub dx: f64,
     pub dy: f64,
