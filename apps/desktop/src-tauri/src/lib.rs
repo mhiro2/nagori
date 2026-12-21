@@ -67,6 +67,13 @@ const PALETTE_SHORTCUT_CHANGED_EVENT: &str = "nagori://palette_shortcut_changed"
 /// with `TAURI_EVENTS.navigate` in `lib/tauri.ts`.
 pub(crate) const NAVIGATE_EVENT: &str = "nagori://navigate";
 
+/// Sent to the palette webview whenever the native code hides its window.
+/// The webview's own `blur` cannot tell a hide from focus moving to another
+/// app, and a palette kept open ignores that blur, so this is how it learns
+/// to stop reading previews until it is shown again. No payload. Keep the
+/// literal in lockstep with `TAURI_EVENTS.paletteHidden` in `lib/tauri.ts`.
+pub(crate) const PALETTE_HIDDEN_EVENT: &str = "nagori://palette_hidden";
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[allow(clippy::too_many_lines)]
 // `generate_context!` embeds the (now per-command) ACL manifest and inlines a
@@ -458,7 +465,7 @@ fn on_run_event(handle: &tauri::AppHandle, event: &tauri::RunEvent) {
                 state.end_palette_session();
             }
             if let Some(window) = handle.get_webview_window("main") {
-                let _ = window.hide();
+                let _ = commands::hide_palette_window(&window);
             }
         }
         tauri::RunEvent::WindowEvent {
@@ -994,7 +1001,7 @@ pub(crate) fn toggle_main_palette(app: &tauri::AppHandle) {
         if let Some(state) = app.try_state::<AppState>() {
             state.end_palette_session();
         }
-        let _ = window.hide();
+        let _ = commands::hide_palette_window(&window);
     } else {
         show_main_palette(app);
     }
@@ -1172,6 +1179,7 @@ mod tests {
                 super::PALETTE_SHORTCUT_CHANGED_EVENT,
             ),
             ("settingsChanged", super::SETTINGS_CHANGED_EVENT),
+            ("paletteHidden", super::PALETTE_HIDDEN_EVENT),
             (
                 "permissionsChanged",
                 crate::permission_assist::PERMISSIONS_CHANGED_EVENT,

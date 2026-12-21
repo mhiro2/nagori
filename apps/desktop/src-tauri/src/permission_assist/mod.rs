@@ -357,7 +357,7 @@ impl PermissionAssist {
             if let Some(state) = app.try_state::<AppState>() {
                 state.end_palette_session();
             }
-            let _ = palette.hide();
+            let _ = crate::commands::hide_palette_window(&palette);
         }
         let app = app.clone();
         tauri::async_runtime::spawn(async move {

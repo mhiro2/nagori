@@ -121,6 +121,10 @@ export const TAURI_EVENTS = {
   // view instead of being silently overwritten by the next full-snapshot
   // autosave. Wire shape: `AppSettings` (`get_settings` payload).
   settingsChanged: 'nagori://settings_changed',
+  // The native code hid the palette window. Sent to the palette only, with no
+  // payload; unlike `blur`, it also fires for a palette kept open. Keep in
+  // lockstep with `PALETTE_HIDDEN_EVENT` in `src-tauri/src/lib.rs`.
+  paletteHidden: 'nagori://palette_hidden',
   // The permissions window saw the permission change; refresh our copy.
   permissionsChanged: 'nagori://permissions_changed',
   // Progress of a user-confirmed `install_update` run, sent to the settings

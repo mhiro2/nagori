@@ -2567,8 +2567,9 @@ not duplicate runtime logic.
   for a truncated body; dropped on an edit, an image's text recognition, a
   settings save or a history clear, and for a fetch started before any of
   them; everything — cache, body on screen, fetches on their way — is
-  forgotten when the palette hides unless it is kept open, and the next
-  showing fetches afresh), and otherwise keeps at most two fetches in
+  forgotten when the palette hides, and the next showing fetches afresh; a
+  palette kept open ignores its webview's `blur` and learns of a real hide
+  from the native `nagori://palette_hidden` notice), and otherwise keeps at most two fetches in
   flight, the newest selection replacing any that waits, so the pane follows
   the cursor at the backend's pace. An answer for a row the user has left
   only fills the cache; until the selected row's body is shown the pane

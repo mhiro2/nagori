@@ -54,7 +54,7 @@ pub async fn paste_entry(
     // of relying on the OS to guess.
     let app = window.app_handle().clone();
     if let Some(target) = app.get_webview_window("main") {
-        let _ = target.hide();
+        let _ = super::hide_palette_window(&target);
     }
     // Capture the restore result rather than discarding it: if re-focusing the
     // source window fails (no native handle, stale HWND, `SetForegroundWindow`
