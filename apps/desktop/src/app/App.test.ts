@@ -670,7 +670,7 @@ describe('App auto-paste toast rules', () => {
     settingsState.loaded = true;
     const { findByText } = render(App);
     settingsState.permissions = [grantedPermission];
-    await findByText('Accessibility granted');
+    await findByText('Auto-paste is ready');
   });
 
   it('does not flash the confirmation toast when already granted at mount', async () => {
@@ -679,7 +679,7 @@ describe('App auto-paste toast rules', () => {
     const { queryByText } = render(App);
     await Promise.resolve();
     await Promise.resolve();
-    expect(queryByText('Accessibility granted')).toBeNull();
+    expect(queryByText('Auto-paste is ready')).toBeNull();
   });
 
   it('does not flash the confirmation toast on cold start when the first fetch lands granted', async () => {
@@ -694,7 +694,7 @@ describe('App auto-paste toast rules', () => {
     settingsState.loaded = true;
     await Promise.resolve();
     await Promise.resolve();
-    expect(queryByText('Accessibility granted')).toBeNull();
+    expect(queryByText('Auto-paste is ready')).toBeNull();
   });
 
   it('does not flash the confirmation toast when only the first permission probe failed', async () => {
@@ -711,7 +711,7 @@ describe('App auto-paste toast rules', () => {
     settingsState.permissionsErrorMessage = undefined;
     await Promise.resolve();
     await Promise.resolve();
-    expect(queryByText('Accessibility granted')).toBeNull();
+    expect(queryByText('Auto-paste is ready')).toBeNull();
   });
 
   it('shows the auto-paste toast on a genuine paste failure after a passive revoke', async () => {

@@ -17,6 +17,8 @@
     label: string;
     capability: Capability;
     unchecked?: boolean;
+    // Allowed per app (macOS 27.3): works in the apps set to "Always".
+    limited?: boolean;
   };
 
   type Props = {
@@ -193,6 +195,14 @@
               >
                 {t.settings.general.autoPastePermissionRecheck}
               </button>
+            {:else if row.limited}
+              <button
+                type="button"
+                class="link capability-grant-link"
+                onclick={onGrantAccessibility}
+              >
+                {t.settings.general.autoPasteChangeApps}
+              </button>
             {:else if showGrantButton(row.capability)}
               <button
                 type="button"
@@ -208,9 +218,17 @@
         </div>
         <span
           class="capability-status"
-          data-status={row.unchecked ? 'unchecked' : row.capability.status}
+          data-status={row.unchecked
+            ? 'unchecked'
+            : row.limited
+              ? 'limited'
+              : row.capability.status}
         >
-          {row.unchecked ? t.permissionsWindow.unknown : capabilityStatusLabel(row.capability)}
+          {row.unchecked
+            ? t.permissionsWindow.unknown
+            : row.limited
+              ? t.permissionsWindow.limited
+              : capabilityStatusLabel(row.capability)}
         </span>
       </div>
     {/each}

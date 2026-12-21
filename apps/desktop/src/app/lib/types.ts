@@ -654,7 +654,14 @@ export type AiActionResult = {
 export type AssistMode = 'welcome' | 'manage';
 // What the OS reports, as the permissions window shows it. `unknown` is a
 // failed or timed-out check, never "not granted".
-export type AssistPermission = 'checking' | 'unknown' | 'missing' | 'granted' | 'unavailable';
+export type AssistPermission =
+  | 'checking'
+  | 'unknown'
+  | 'missing'
+  | 'granted'
+  // Allowed into the apps the user chose only (macOS 27.3).
+  | 'limited'
+  | 'unavailable';
 export type AssistPhase =
   | 'idle'
   | 'openingPane'
@@ -662,6 +669,11 @@ export type AssistPhase =
   | 'paneFailed'
   | 'paneClosed'
   | 'timedOut';
+
+// `accessibilityList`: before macOS 27.3, the app is dragged into the list
+// and switched on, for every app. `protectionOverride`: macOS 27.3 and later,
+// the app is added with "+" and allowed into chosen apps or the whole Mac.
+export type PasteGrantFlow = 'none' | 'accessibilityList' | 'protectionOverride';
 
 export type PermissionAssistSnapshot = {
   // A new session (each time the window is shown from hidden) bumps
@@ -672,6 +684,8 @@ export type PermissionAssistSnapshot = {
   platform: Platform;
   permission: AssistPermission;
   assist: AssistPhase;
+  // How this OS grants auto-paste (decided by the backend's platform layer).
+  grantFlow: PasteGrantFlow;
   docked: boolean;
   dragAvailable: boolean;
   expandManual: boolean;

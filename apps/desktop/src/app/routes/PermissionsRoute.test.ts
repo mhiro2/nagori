@@ -26,6 +26,7 @@ const snapshot = (over: Partial<PermissionAssistSnapshot> = {}): PermissionAssis
   platform: 'macos',
   permission: 'missing',
   assist: 'idle',
+  grantFlow: 'accessibilityList',
   docked: false,
   dragAvailable: true,
   expandManual: false,
@@ -47,6 +48,9 @@ const mount = async (initial: PermissionAssistSnapshot) => {
   await waitFor(() => expect(view.container.querySelector('.group')).toBeTruthy());
   return view;
 };
+
+const step = (view: Awaited<ReturnType<typeof mount>>, key: string) =>
+  view.getByTestId(`grant-step-${key}`);
 
 describe('PermissionsRoute', () => {
   beforeEach(() => {
@@ -174,5 +178,75 @@ describe('PermissionsRoute', () => {
     const view = await mount(snapshot({ permission: 'unknown' }));
     expect(view.getByText(t.unknown)).toBeTruthy();
     expect(view.queryByRole('button', { name: t.allow })).toBeNull();
+  });
+
+  describe('setup checklist', () => {
+    it('walks the list before macOS 27.3: open, drag in, switch on', async () => {
+      const view = await mount(snapshot());
+      const keys = [...view.getByTestId('grant-checklist').querySelectorAll('li')].map(
+        (li) => li.dataset.testid,
+      );
+      expect(keys).toEqual(['grant-step-open', 'grant-step-add', 'grant-step-switch']);
+      expect(step(view, 'open').textContent).toContain(t.steps.open(t.panes.accessibilityList));
+      expect(step(view, 'open').getAttribute('aria-current')).toBe('step');
+      // Before System Settings opens, only the first step says how.
+      expect(step(view, 'add').textContent).not.toContain(t.steps.dragIntoListDetail);
+      push(snapshot({ revision: 2, assist: 'assisting' }));
+      await waitFor(() => expect(step(view, 'open').classList.contains('done')).toBe(true));
+      expect(step(view, 'add').getAttribute('aria-current')).toBe('step');
+      expect(step(view, 'add').textContent).toContain(t.steps.dragIntoListDetail);
+    });
+
+    it('guides "+" and choosing apps on macOS 27.3, without a drag banner', async () => {
+      const view = await mount(snapshot({ grantFlow: 'protectionOverride', assist: 'assisting' }));
+      expect(view.queryByTestId('assist-banner')).toBeNull();
+      expect(step(view, 'open').textContent).toContain(t.steps.open(t.panes.protectionOverride));
+      expect(step(view, 'add').textContent).toContain(t.steps.addApp);
+      expect(step(view, 'add').textContent).toContain(t.steps.addAppDetail);
+      expect(step(view, 'targets').textContent).toContain(t.steps.chooseApps);
+      // Both steps left tick together, so both say how.
+      expect(step(view, 'targets').textContent).toContain(t.steps.chooseAppsDetail);
+    });
+
+    it('ticks nothing past opening while the answer is unknown', async () => {
+      const view = await mount(
+        snapshot({ grantFlow: 'protectionOverride', assist: 'assisting', permission: 'unknown' }),
+      );
+      expect(step(view, 'open').classList.contains('done')).toBe(true);
+      expect(step(view, 'add').classList.contains('done')).toBe(false);
+      expect(step(view, 'targets').classList.contains('done')).toBe(false);
+    });
+
+    it('keeps choosing apps open for a per-app grant, which may have no app set to Always', async () => {
+      const view = await mount(
+        snapshot({ grantFlow: 'protectionOverride', permission: 'limited' }),
+      );
+      expect(view.getByText(t.limited, { selector: '.granted' })).toBeTruthy();
+      expect(view.getByTestId('limited-note').textContent).toContain(t.limitedNote);
+      expect(step(view, 'open').classList.contains('done')).toBe(true);
+      expect(step(view, 'add').classList.contains('done')).toBe(true);
+      expect(step(view, 'targets').classList.contains('done')).toBe(false);
+      expect(step(view, 'targets').getAttribute('aria-current')).toBe('step');
+      expect(step(view, 'targets').textContent).toContain(t.steps.chooseAppsDetail);
+      expect(view.queryByText(t.copyOnlyNote)).toBeNull();
+      await fireEvent.click(view.getByRole('button', { name: t.changeApps }));
+      expect(beginPermissionAssist).toHaveBeenCalledWith(1);
+      await fireEvent.click(view.getByRole('button', { name: t.done }));
+      expect(closePermissionsWindow).toHaveBeenCalledWith(1, 'done');
+    });
+
+    it('ticks every step once the whole Mac is allowed', async () => {
+      const view = await mount(
+        snapshot({ grantFlow: 'protectionOverride', permission: 'granted' }),
+      );
+      for (const key of ['open', 'add', 'targets']) {
+        expect(step(view, key).classList.contains('done')).toBe(true);
+      }
+    });
+
+    it('tells that copying works without the permission until it is given', async () => {
+      const view = await mount(snapshot());
+      expect(view.getByText(t.copyOnlyNote)).toBeTruthy();
+    });
   });
 });

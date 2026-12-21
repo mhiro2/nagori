@@ -102,6 +102,15 @@ describe('GeneralPage', () => {
     expect(queryByTestId('auto-paste-permission')).toBeNull();
   });
 
+  it('says auto-paste works in the chosen apps only and offers to change them', async () => {
+    settingsState.permissions = [{ kind: 'accessibility', state: 'limited' }];
+    const { getByTestId, getByText, queryByTestId, onGrant } = renderPage();
+    expect(getByText(en.settings.general.autoPasteLimited)).toBeTruthy();
+    expect(queryByTestId('auto-paste-permission')).toBeNull();
+    await fireEvent.click(getByTestId('auto-paste-change-apps'));
+    expect(onGrant).toHaveBeenCalledOnce();
+  });
+
   it('does not nag about the permission while auto-paste is off', () => {
     settingsState.permissions = [{ kind: 'accessibility', state: 'denied' }];
     const { queryByTestId } = renderPage({ settings: settings({ autoPasteEnabled: false }) });

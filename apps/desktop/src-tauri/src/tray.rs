@@ -193,7 +193,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         MenuItem::with_id(app, ID_CLEAR_HISTORY, "Clear History", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, ID_QUIT, "Quit Nagori", true, None::<&str>)?;
     // Not in the menu until a check finds the grant missing.
-    let grant_item = MenuItem::with_id(app, ID_GRANT, "Allow Accessibility…", true, None::<&str>)?;
+    let grant_item = MenuItem::with_id(app, ID_GRANT, "Set Up Auto-Paste…", true, None::<&str>)?;
 
     // The separator sets the destructive "Clear History" + "Quit" group off
     // from the everyday Show Palette / Capture / Settings entries above.

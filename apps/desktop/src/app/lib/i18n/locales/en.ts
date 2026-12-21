@@ -573,6 +573,8 @@ export type Messages = {
       autoPastePermissionNeeded: string;
       autoPastePermissionGrant: string;
       autoPastePermissionUnknown: string;
+      autoPasteLimited: string;
+      autoPasteChangeApps: string;
       autoPastePermissionRecheck: string;
       // Linux: auto-paste waits on the `wtype` helper, not a permission.
       autoPasteToolNeeded: string;
@@ -930,12 +932,30 @@ export type Messages = {
     bannerNote: string;
     manualToggle: string;
     manualSteps: string;
-    manualPath: string;
-    accessibilityTitle: string;
-    accessibilityDescription: string;
+    manualPath: (pane: string) => string;
+    // System Settings' own names for the list, as the OS shows them in this
+    // language: before macOS 27.3, and from 27.3 on.
+    panes: { accessibilityList: string; protectionOverride: string };
+    autoPasteTitle: string;
+    autoPasteDescription: string;
+    checklistLabel: string;
+    stepDone: string;
+    steps: {
+      open: (pane: string) => string;
+      addApp: string;
+      addAppDetail: string;
+      chooseApps: string;
+      chooseAppsDetail: string;
+      dragIntoList: string;
+      dragIntoListDetail: string;
+      switchOn: string;
+    };
     allow: string;
     checking: string;
     granted: string;
+    limited: string;
+    limitedNote: string;
+    changeApps: string;
     unknown: string;
     recheck: string;
     retry: string;
@@ -1190,9 +1210,9 @@ export const en: Messages = {
     selectionLimit: (n) => `Up to ${n.toLocaleString('en')} entries can be selected at once`,
     selectionLeftOut: (n) => `${n.toLocaleString('en')} left out`,
     selectionCleared: 'Selection cleared',
-    autoPasteOff: 'Auto-paste off — Accessibility not granted',
+    autoPasteOff: 'Auto-paste off — not allowed yet',
     autoPasteOffShort: '⚠ Auto-paste off',
-    autoPasteOffAria: 'Auto-paste off: Accessibility permission required. Set up auto-paste.',
+    autoPasteOffAria: 'Auto-paste off: allow it in System Settings. Set up auto-paste.',
     pasteDiagnostics: {
       label: '⚠ Auto-paste failed',
       toolFallback: 'the paste tool',
@@ -1202,7 +1222,7 @@ export const en: Messages = {
       },
       hint: {
         accessibilityMissing:
-          'Auto-paste failed: Accessibility permission required. Copied — paste manually.',
+          'Auto-paste needs permission in System Settings. Copied — paste manually.',
         toolMissing: ({ tool }) =>
           `Auto-paste failed: ${tool} is not installed. Copied — install ${tool} or paste manually.`,
         timeout:
@@ -1382,9 +1402,12 @@ export const en: Messages = {
     general: {
       recordingSection: 'History and pasting',
       startupSection: 'Startup and visibility',
-      autoPastePermissionNeeded: 'Needs Accessibility permission.',
+      autoPastePermissionNeeded: 'Allow it in System Settings to use it. Copying works without it.',
       autoPastePermissionGrant: 'Allow…',
       autoPastePermissionUnknown: 'Couldn’t check the permission.',
+      autoPasteLimited:
+        'Auto-paste works in the apps set to “Always”. Apps set to “Ask First” get a copy only.',
+      autoPasteChangeApps: 'Change apps…',
       autoPastePermissionRecheck: 'Check again',
       autoPasteToolNeeded:
         'Auto-paste on Wayland uses the wtype helper. Install it with your package manager.',
@@ -1665,7 +1688,7 @@ export const en: Messages = {
       installAndRestart: 'Install and restart',
       installHelp: 'Downloads the update, checks its signature, replaces Nagori, and restarts it.',
       installHelpMacos:
-        'macOS treats each update as a new app, so you may need to turn on Accessibility for Nagori again to keep auto-paste working.',
+        'macOS treats each update as a new app, so you may need to allow auto-paste again in System Settings to keep using it.',
       downloading: 'Downloading update…',
       downloadingProgress: 'Downloading update… {percent}%',
       installingUpdate: 'Installing update — Nagori will restart shortly.',
@@ -1755,18 +1778,39 @@ export const en: Messages = {
     titleManage: 'Auto-paste',
     later: 'Later',
     done: 'Done',
-    copyOnlyNote: 'Nagori works for copying even without this.',
+    copyOnlyNote: 'Without it, Nagori copies the item and you paste with ⌘V.',
     bannerTitle: 'Drag the icon above into the list in System Settings',
     bannerNote: 'If Nagori is already there, turn its switch on.',
     manualToggle: 'Set it up without dragging',
     manualSteps:
       'Click + below the list in System Settings, choose Nagori in Applications, and click Open.',
-    manualPath: 'System Settings → Privacy & Security → Accessibility',
-    accessibilityTitle: 'Accessibility',
-    accessibilityDescription: 'Pastes the chosen item into the app you were using.',
+    manualPath: (pane) => `System Settings → Privacy & Security → ${pane}`,
+    panes: {
+      accessibilityList: 'Accessibility',
+      protectionOverride: 'System & App Protection Override',
+    },
+    autoPasteTitle: 'Auto-paste',
+    autoPasteDescription: 'Pastes the item you pick straight into the app you’re using.',
+    checklistLabel: 'Setup steps',
+    stepDone: 'Done',
+    steps: {
+      open: (pane) => `Open “${pane}” in System Settings`,
+      addApp: 'Click + below the list, choose “Choose App…”, and add Nagori',
+      addAppDetail: 'Pick Nagori in Applications and click Open.',
+      chooseApps: 'Choose the apps to paste into',
+      chooseAppsDetail:
+        'Use “Choose Apps” and set each app to “Always”. Turn on “Control Your Entire Mac and All Apps” only if you want it everywhere. Apps set to “Ask First” get a copy only.',
+      dragIntoList: 'Drag the icon above into the list',
+      dragIntoListDetail: 'If dragging is awkward, click + below the list and choose Nagori.',
+      switchOn: 'Turn on Nagori’s switch',
+    },
     allow: 'Allow…',
     checking: 'Checking…',
     granted: 'Allowed',
+    limited: 'Allowed per app',
+    limitedNote:
+      'Auto-paste works in the apps set to “Always”. Apps set to “Ask First” get a copy only.',
+    changeApps: 'Change apps…',
     unknown: 'Couldn’t check',
     recheck: 'Check again',
     retry: 'Try again',
@@ -1786,6 +1830,6 @@ export const en: Messages = {
     hotkeyRegisterFailedFallback: 'Failed to register the configured global hotkey.',
     openSettings: 'Settings',
     dismiss: 'Dismiss',
-    accessibilityGrantedTitle: 'Accessibility granted',
+    accessibilityGrantedTitle: 'Auto-paste is ready',
   },
 };

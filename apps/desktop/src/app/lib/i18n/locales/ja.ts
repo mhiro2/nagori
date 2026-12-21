@@ -239,9 +239,9 @@ export const ja: Messages = {
     selectionLimit: (n: number): string => `一度に選べるのは ${n.toLocaleString('ja')} 件までです`,
     selectionLeftOut: (n: number): string => `${n.toLocaleString('ja')} 件は対象外`,
     selectionCleared: '選択を解除しました',
-    autoPasteOff: '自動ペースト OFF — Accessibility 未許可',
+    autoPasteOff: '自動ペースト OFF — 未許可',
     autoPasteOffShort: '⚠ 自動ペースト OFF',
-    autoPasteOffAria: '自動ペースト OFF: アクセシビリティの許可が必要です。自動ペーストを設定。',
+    autoPasteOffAria: '自動ペースト OFF: システム設定での許可が必要です。自動ペーストを設定。',
     pasteDiagnostics: {
       label: '⚠ 自動ペースト失敗',
       toolFallback: 'ペーストツール',
@@ -251,7 +251,7 @@ export const ja: Messages = {
       },
       hint: {
         accessibilityMissing:
-          '自動ペースト失敗: Accessibility の許可が必要です。コピー済み — 手動で貼り付けてください。',
+          '自動ペーストできませんでした: システム設定での許可が必要です。コピー済み — 手動で貼り付けてください。',
         toolMissing: ({ tool }) =>
           `自動ペースト失敗: ${tool} が未インストールです。コピー済み — ${tool} を導入するか手動で貼り付けてください。`,
         timeout:
@@ -433,9 +433,13 @@ export const ja: Messages = {
     general: {
       recordingSection: '記録とペースト',
       startupSection: '起動と表示',
-      autoPastePermissionNeeded: 'アクセシビリティの許可が必要です。',
+      autoPastePermissionNeeded:
+        '使うには、システム設定で許可してください。許可しなくてもコピーで使えます。',
       autoPastePermissionGrant: '許可…',
       autoPastePermissionUnknown: '権限を確認できませんでした。',
+      autoPasteLimited:
+        '「常に許可」に設定したアプリで自動ペーストを利用できます。「最初に尋ねる」の場合はコピーのみ行います。',
+      autoPasteChangeApps: 'アプリを変更…',
       autoPastePermissionRecheck: '再確認',
       autoPasteToolNeeded:
         'Wayland での自動ペーストには wtype が必要です。パッケージマネージャでインストールしてください。',
@@ -713,7 +717,7 @@ export const ja: Messages = {
       installAndRestart: 'インストールして再起動',
       installHelp: 'アップデートをダウンロードして署名を確認し、Nagori を置き換えて再起動します。',
       installHelpMacos:
-        'macOS はアップデートごとに別のアプリとして扱うため、自動ペーストを使い続けるにはアクセシビリティの許可をもう一度オンにする必要がある場合があります。',
+        'macOS はアップデートごとに別のアプリとして扱うため、自動ペーストを使い続けるにはシステム設定でもう一度許可する必要がある場合があります。',
       downloading: 'アップデートをダウンロード中…',
       downloadingProgress: 'アップデートをダウンロード中… {percent}%',
       installingUpdate: 'アップデートをインストール中です。まもなく Nagori が再起動します。',
@@ -804,18 +808,39 @@ export const ja: Messages = {
     titleManage: '自動ペースト',
     later: 'あとで',
     done: '完了',
-    copyOnlyNote: '許可しなくてもコピーで使えます。',
+    copyOnlyNote: '許可しなくても、コピーして ⌘V で貼り付けられます。',
     bannerTitle: '上のアイコンをシステム設定の一覧にドラッグ',
     bannerNote: 'Nagori がすでにある場合は、スイッチをオンにしてください。',
     manualToggle: 'ドラッグせずに設定',
     manualSteps:
       'システム設定の一覧の下にある「＋」を押し、アプリケーションから Nagori を選んで「開く」を押します。',
-    manualPath: 'システム設定 → プライバシーとセキュリティ → アクセシビリティ',
-    accessibilityTitle: 'アクセシビリティ',
-    accessibilityDescription: '選んだ項目を、使用中のアプリに貼り付けます。',
+    manualPath: (pane) => `システム設定 → プライバシーとセキュリティ → ${pane}`,
+    panes: {
+      accessibilityList: 'アクセシビリティ',
+      protectionOverride: 'システムとアプリの保護の上書き',
+    },
+    autoPasteTitle: '自動ペースト',
+    autoPasteDescription: '選んだ項目を、使っているアプリにそのまま貼り付けます。',
+    checklistLabel: '設定の手順',
+    stepDone: '完了',
+    steps: {
+      open: (pane) => `システム設定の「${pane}」を開く`,
+      addApp: '一覧の下の「＋」→「アプリを選択…」で Nagori を追加',
+      addAppDetail: 'アプリケーションフォルダの Nagori を選び、「開く」を押します。',
+      chooseApps: '自動で貼り付けるアプリを選ぶ',
+      chooseAppsDetail:
+        '「アプリを選択」で使うアプリを「常に許可」にします。すべてのアプリで使う場合だけ「このMac全体とすべてのアプリを制御」をオンにします。「最初に尋ねる」にしたアプリには、コピーだけ行います。',
+      dragIntoList: '上のアイコンを一覧にドラッグ',
+      dragIntoListDetail: 'ドラッグしにくい場合は、一覧の下の「＋」から Nagori を選びます。',
+      switchOn: 'Nagori のスイッチをオンにする',
+    },
     allow: '許可…',
     checking: '確認中…',
     granted: '許可済み',
+    limited: 'アプリごとに許可',
+    limitedNote:
+      '「常に許可」に設定したアプリで自動ペーストを利用できます。「最初に尋ねる」の場合はコピーのみ行います。',
+    changeApps: 'アプリを変更…',
     unknown: '確認できませんでした',
     recheck: '再確認',
     retry: '再試行',
@@ -835,6 +860,6 @@ export const ja: Messages = {
     hotkeyRegisterFailedFallback: '設定されたグローバルホットキーの登録に失敗しました。',
     openSettings: '設定を開く',
     dismiss: '閉じる',
-    accessibilityGrantedTitle: 'Accessibility を許可しました',
+    accessibilityGrantedTitle: '自動ペーストを使えるようになりました',
   },
 };

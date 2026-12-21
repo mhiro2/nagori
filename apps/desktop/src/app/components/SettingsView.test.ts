@@ -29,6 +29,7 @@ import {
   passwordManagerPreset,
   updateSettings,
 } from '../lib/commands';
+import { en } from '../lib/i18n/locales/en';
 import { isTauri, subscribe } from '../lib/tauri';
 import type {
   AppDenyRule,
@@ -1954,6 +1955,16 @@ describe('SettingsView Advanced tab — capability table', () => {
     });
   });
 
+  it('shows a per-app grant as such, with a way to change the apps', async () => {
+    vi.mocked(getPermissions).mockResolvedValue([{ kind: 'accessibility', state: 'limited' }]);
+    const { container, getByRole } = await openAdvancedTab(macosCapabilities());
+    await waitFor(() => {
+      const autoPaste = readCapabilityTable(container).rows.find((r) => r.label === 'Auto-paste');
+      expect(autoPaste?.status).toBe(en.permissionsWindow.limited);
+    });
+    expect(getByRole('button', { name: en.settings.general.autoPasteChangeApps })).toBeTruthy();
+  });
+
   it('renders Windows capabilities — permissions UI Unsupported, updates Available', async () => {
     const { container } = await openAdvancedTab(windowsCapabilities());
     const table = readCapabilityTable(container);
@@ -2156,7 +2167,7 @@ describe('SettingsView update check', () => {
 
     await fireEvent.click(view.getByRole('button', { name: 'Check now' }));
     const install = await view.findByRole('button', { name: 'Install and restart' });
-    expect(view.getByText(/turn on Accessibility for Nagori again/)).toBeTruthy();
+    expect(view.getByText(/allow auto-paste again in System Settings/)).toBeTruthy();
 
     await fireEvent.click(install);
     expect(installUpdate).toHaveBeenCalledWith('9.9.9');

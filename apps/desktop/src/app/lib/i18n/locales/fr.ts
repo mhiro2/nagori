@@ -253,10 +253,10 @@ export const fr: Messages = {
     selectionLimit: (n) => `Jusqu’à ${n.toLocaleString('fr')} éléments sélectionnables à la fois`,
     selectionLeftOut: (n) => `${n.toLocaleString('fr')} exclus`,
     selectionCleared: 'Sélection effacée',
-    autoPasteOff: 'Collage automatique désactivé — Accessibilité non accordée',
+    autoPasteOff: 'Collage automatique désactivé — non autorisé',
     autoPasteOffShort: '⚠ Collage automatique désactivé',
     autoPasteOffAria:
-      'Collage automatique désactivé : autorisation Accessibilité requise. Configurer le collage automatique.',
+      'Collage automatique désactivé : autorisez-le dans Réglages Système. Configurer le collage automatique.',
     pasteDiagnostics: {
       label: '⚠ Échec du collage automatique',
       toolFallback: "l'outil de collage",
@@ -266,7 +266,7 @@ export const fr: Messages = {
       },
       hint: {
         accessibilityMissing:
-          'Échec du collage automatique : autorisation Accessibilité requise. Copié — collez manuellement.',
+          'Le collage automatique doit être autorisé dans Réglages Système. Copié — collez manuellement.',
         toolMissing: ({ tool }) =>
           `Échec du collage automatique : ${tool} n'est pas installé. Copié — installez ${tool} ou collez manuellement.`,
         timeout:
@@ -447,9 +447,13 @@ export const fr: Messages = {
     general: {
       recordingSection: 'Historique et collage',
       startupSection: 'Démarrage et affichage',
-      autoPastePermissionNeeded: 'Nécessite l’autorisation Accessibilité.',
+      autoPastePermissionNeeded:
+        'Autorisez-le dans Réglages Système pour l’utiliser. La copie fonctionne sans.',
       autoPastePermissionGrant: 'Autoriser…',
       autoPastePermissionUnknown: 'Impossible de vérifier l’autorisation.',
+      autoPasteLimited:
+        'Le collage automatique fonctionne dans les apps réglées sur « Toujours ». Celles réglées sur « Demander d’abord » reçoivent seulement une copie.',
+      autoPasteChangeApps: 'Modifier les apps…',
       autoPastePermissionRecheck: 'Vérifier à nouveau',
       autoPasteToolNeeded:
         'Le collage automatique sous Wayland utilise l’outil wtype. Installez-le avec votre gestionnaire de paquets.',
@@ -738,7 +742,7 @@ export const fr: Messages = {
       installHelp:
         'Télécharge la mise à jour, vérifie sa signature, remplace Nagori puis le redémarre.',
       installHelpMacos:
-        'macOS considère chaque mise à jour comme une nouvelle app : il faudra peut-être réactiver Accessibilité pour Nagori afin que le collage automatique continue de fonctionner.',
+        'macOS traite chaque mise à jour comme une nouvelle app : vous devrez peut-être autoriser à nouveau le collage automatique dans Réglages Système pour continuer à l’utiliser.',
       downloading: 'Téléchargement de la mise à jour…',
       downloadingProgress: 'Téléchargement de la mise à jour… {percent} %',
       installingUpdate: 'Installation de la mise à jour — Nagori va redémarrer.',
@@ -829,18 +833,40 @@ export const fr: Messages = {
     titleManage: 'Collage automatique',
     later: 'Plus tard',
     done: 'Terminé',
-    copyOnlyNote: 'Nagori fonctionne pour copier même sans cette autorisation.',
+    copyOnlyNote: 'Sans cette autorisation, Nagori copie l’élément et vous le collez avec ⌘V.',
     bannerTitle: 'Faites glisser l’icône ci-dessus dans la liste des Réglages Système',
     bannerNote: 'Si Nagori y figure déjà, activez son interrupteur.',
     manualToggle: 'Configurer sans faire glisser',
     manualSteps:
       'Cliquez sur + sous la liste des Réglages Système, choisissez Nagori dans Applications, puis cliquez sur Ouvrir.',
-    manualPath: 'Réglages Système → Confidentialité et sécurité → Accessibilité',
-    accessibilityTitle: 'Accessibilité',
-    accessibilityDescription: 'Colle l’élément choisi dans l’app que vous utilisiez.',
+    manualPath: (pane) => `Réglages Système → Confidentialité et sécurité → ${pane}`,
+    panes: {
+      accessibilityList: 'Accessibilité',
+      protectionOverride: 'Ignorer les protections du système et des apps',
+    },
+    autoPasteTitle: 'Collage automatique',
+    autoPasteDescription: 'Colle l’élément choisi directement dans l’app que vous utilisez.',
+    checklistLabel: 'Étapes de configuration',
+    stepDone: 'Terminé',
+    steps: {
+      open: (pane) => `Ouvrez « ${pane} » dans Réglages Système`,
+      addApp: 'Cliquez sur + sous la liste, choisissez « Choisir une app… » et ajoutez Nagori',
+      addAppDetail: 'Sélectionnez Nagori dans Applications et cliquez sur Ouvrir.',
+      chooseApps: 'Choisissez les apps où coller',
+      chooseAppsDetail:
+        'Utilisez « Choisir des apps » et réglez chaque app sur « Toujours ». N’activez « Contrôler l’ensemble de votre Mac et toutes les apps » que pour l’autoriser partout. Les apps réglées sur « Demander d’abord » reçoivent seulement une copie.',
+      dragIntoList: 'Faites glisser l’icône ci-dessus dans la liste',
+      dragIntoListDetail:
+        'Si le glisser est difficile, cliquez sur + sous la liste et choisissez Nagori.',
+      switchOn: 'Activez l’interrupteur de Nagori',
+    },
     allow: 'Autoriser…',
     checking: 'Vérification…',
     granted: 'Autorisé',
+    limited: 'Autorisé par app',
+    limitedNote:
+      'Le collage automatique fonctionne dans les apps réglées sur « Toujours ». Celles réglées sur « Demander d’abord » reçoivent seulement une copie.',
+    changeApps: 'Modifier les apps…',
     unknown: 'Vérification impossible',
     recheck: 'Vérifier à nouveau',
     retry: 'Réessayer',
@@ -860,6 +886,6 @@ export const fr: Messages = {
     hotkeyRegisterFailedFallback: 'Échec de l’enregistrement du raccourci global configuré.',
     openSettings: 'Paramètres',
     dismiss: 'Fermer',
-    accessibilityGrantedTitle: 'Accessibilité accordée',
+    accessibilityGrantedTitle: 'Le collage automatique est prêt',
   },
 };

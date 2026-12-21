@@ -802,6 +802,9 @@
     // failed or the probe timed out): show that and a re-check, not
     // "Needs permission".
     unchecked?: boolean;
+    // Allowed per app (macOS 27.3): auto-paste works in the apps set to
+    // "Always" only, which the OS does not let us count.
+    limited?: boolean;
   };
 
   // The backend capability matrix is static ("what the OS could do, given
@@ -849,6 +852,10 @@
         label: rows.autoPaste,
         capability: autoPaste,
         unchecked: autoPaste.status === 'requiresPermission' && accessibilityUnchecked,
+        limited:
+          autoPaste.status === 'requiresPermission' &&
+          !accessibilityUnchecked &&
+          accessibilityState()?.state === 'limited',
       },
       { key: 'globalHotkey', label: rows.globalHotkey, capability: capabilities.globalHotkey },
       { key: 'frontmostApp', label: rows.frontmostApp, capability: capabilities.frontmostApp },

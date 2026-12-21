@@ -410,7 +410,7 @@ describe('StatusBar accessibility indicator', () => {
     // indicator must not flash before `get_capabilities` resolves even
     // though the resolver would otherwise read `NotRequested`.
     const { queryByRole } = render(StatusBar, { props });
-    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+    expect(queryByRole('button', { name: /allow it in System Settings/ })).toBeNull();
   });
 
   it('shows the warning chip when Accessibility is not granted', () => {
@@ -418,7 +418,7 @@ describe('StatusBar accessibility indicator', () => {
     const { getByText, getByRole } = render(StatusBar, { props });
     expect(getByText(/Auto-paste off/)).toBeTruthy();
     // Accessible name carries the reason + action the short label omits.
-    expect(getByRole('button', { name: /Accessibility permission required/ })).toBeTruthy();
+    expect(getByRole('button', { name: /allow it in System Settings/ })).toBeTruthy();
   });
 
   it('shows the warning for a revoked-after-granted state', () => {
@@ -430,19 +430,19 @@ describe('StatusBar accessibility indicator', () => {
       },
     );
     const { getByRole } = render(StatusBar, { props });
-    expect(getByRole('button', { name: /Accessibility permission required/ })).toBeTruthy();
+    expect(getByRole('button', { name: /allow it in System Settings/ })).toBeTruthy();
   });
 
   it('hides the warning once Accessibility is granted', () => {
     seedAccessibility({ kind: 'accessibility', state: 'granted' });
     const { queryByRole } = render(StatusBar, { props });
-    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+    expect(queryByRole('button', { name: /allow it in System Settings/ })).toBeNull();
   });
 
   it('hides the warning on Unavailable platforms', () => {
     seedAccessibility({ kind: 'accessibility', state: 'unsupported' }, {}, 'linuxWayland');
     const { queryByRole } = render(StatusBar, { props });
-    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+    expect(queryByRole('button', { name: /allow it in System Settings/ })).toBeNull();
   });
 
   it('keeps the primary hint and actions available while permission is missing', () => {
@@ -457,7 +457,7 @@ describe('StatusBar accessibility indicator', () => {
     seedAccessibility({ kind: 'accessibility', state: 'notDetermined' });
     vi.mocked(openSettingsWindow).mockClear();
     const { getByRole } = render(StatusBar, { props });
-    await fireEvent.click(getByRole('button', { name: /Accessibility permission required/ }));
+    await fireEvent.click(getByRole('button', { name: /allow it in System Settings/ }));
     expect(openPermissionsWindow).toHaveBeenCalledWith(false);
     expect(openSettingsWindow).not.toHaveBeenCalled();
   });
@@ -466,26 +466,26 @@ describe('StatusBar accessibility indicator', () => {
     seedAccessibility({ kind: 'accessibility', state: 'notDetermined' });
     if (settingsState.settings) settingsState.settings.autoPasteEnabled = false;
     const { queryByRole } = render(StatusBar, { props });
-    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+    expect(queryByRole('button', { name: /allow it in System Settings/ })).toBeNull();
   });
 
   it('hides the warning when the permission read failed', () => {
     seedAccessibility({ kind: 'accessibility', state: 'notDetermined' });
     settingsState.permissionsErrorMessage = 'probe failed';
     const { queryByRole } = render(StatusBar, { props });
-    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+    expect(queryByRole('button', { name: /allow it in System Settings/ })).toBeNull();
   });
 
   it('hides the warning when the permission probe timed out', () => {
     seedAccessibility({ kind: 'accessibility', state: 'denied', reasonCode: 'probe_timed_out' });
     const { queryByRole } = render(StatusBar, { props });
-    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+    expect(queryByRole('button', { name: /allow it in System Settings/ })).toBeNull();
   });
 
   it('hides the warning on Windows before any permission record arrives', () => {
     seedAccessibility(undefined, {}, 'windows');
     const { queryByRole } = render(StatusBar, { props });
-    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+    expect(queryByRole('button', { name: /allow it in System Settings/ })).toBeNull();
   });
 
   it('hides the warning on Linux even when wtype is missing', () => {
@@ -495,19 +495,19 @@ describe('StatusBar accessibility indicator', () => {
       'linuxWayland',
     );
     const { queryByRole } = render(StatusBar, { props });
-    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+    expect(queryByRole('button', { name: /allow it in System Settings/ })).toBeNull();
   });
 
   it('waits for the permission record on macOS before warning', () => {
     seedAccessibility(undefined);
     const { queryByRole } = render(StatusBar, { props });
-    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+    expect(queryByRole('button', { name: /allow it in System Settings/ })).toBeNull();
   });
 
   it('hides the warning on Windows, which needs no grant', () => {
     seedAccessibility({ kind: 'accessibility', state: 'denied' }, {}, 'windows');
     const { queryByRole } = render(StatusBar, { props });
-    expect(queryByRole('button', { name: /Accessibility permission required/ })).toBeNull();
+    expect(queryByRole('button', { name: /allow it in System Settings/ })).toBeNull();
   });
 });
 
@@ -575,7 +575,7 @@ describe('StatusBar paste diagnostic', () => {
     recordPasteFailure({ reason: 'accessibilityMissing', message: 'grant required' });
     const { queryByTestId, getByRole } = render(StatusBar, { props });
     expect(queryByTestId('paste-diagnostic-chip')).toBeNull();
-    expect(getByRole('button', { name: /Accessibility permission required/ })).toBeTruthy();
+    expect(getByRole('button', { name: /allow it in System Settings/ })).toBeTruthy();
   });
 });
 

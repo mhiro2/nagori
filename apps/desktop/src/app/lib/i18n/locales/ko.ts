@@ -236,9 +236,9 @@ export const ko: Messages = {
     selectionLimit: (n) => `한 번에 최대 ${n.toLocaleString('ko')}개까지 선택할 수 있습니다`,
     selectionLeftOut: (n) => `${n.toLocaleString('ko')}개 제외`,
     selectionCleared: '선택 해제됨',
-    autoPasteOff: '자동 붙여넣기 꺼짐 — Accessibility 권한 없음',
+    autoPasteOff: '자동 붙여넣기 꺼짐 — 허용 안 됨',
     autoPasteOffShort: '⚠ 자동 붙여넣기 꺼짐',
-    autoPasteOffAria: '자동 붙여넣기 꺼짐: 손쉬운 사용 권한이 필요합니다. 자동 붙여넣기 설정.',
+    autoPasteOffAria: '자동 붙여넣기 꺼짐: 시스템 설정에서 허용하세요. 자동 붙여넣기 설정.',
     pasteDiagnostics: {
       label: '⚠ 자동 붙여넣기 실패',
       toolFallback: '붙여넣기 도구',
@@ -248,7 +248,7 @@ export const ko: Messages = {
       },
       hint: {
         accessibilityMissing:
-          '자동 붙여넣기 실패: Accessibility 권한이 필요합니다. 복사됨 — 수동으로 붙여넣으세요.',
+          '자동 붙여넣기에는 시스템 설정의 허용이 필요합니다. 복사됨 — 직접 붙여넣으세요.',
         toolMissing: ({ tool }) =>
           `자동 붙여넣기 실패: ${tool}이(가) 설치되어 있지 않습니다. 복사됨 — ${tool}을(를) 설치하거나 수동으로 붙여넣으세요.`,
         timeout:
@@ -429,9 +429,13 @@ export const ko: Messages = {
     general: {
       recordingSection: '기록 및 붙여넣기',
       startupSection: '시작 및 표시',
-      autoPastePermissionNeeded: '손쉬운 사용 권한이 필요합니다.',
+      autoPastePermissionNeeded:
+        '사용하려면 시스템 설정에서 허용하세요. 허용하지 않아도 복사는 됩니다.',
       autoPastePermissionGrant: '허용…',
       autoPastePermissionUnknown: '권한을 확인하지 못했습니다.',
+      autoPasteLimited:
+        "'항상'으로 설정한 앱에서 자동 붙여넣기를 사용할 수 있습니다. '먼저 물어보기'인 앱에는 복사만 합니다.",
+      autoPasteChangeApps: '앱 변경…',
       autoPastePermissionRecheck: '다시 확인',
       autoPasteToolNeeded:
         'Wayland에서 자동 붙여넣기에는 wtype이 필요합니다. 패키지 관리자로 설치하세요.',
@@ -708,7 +712,7 @@ export const ko: Messages = {
       installAndRestart: '설치 후 다시 시작',
       installHelp: '업데이트를 다운로드하고 서명을 확인한 뒤 Nagori를 교체하고 다시 시작합니다.',
       installHelpMacos:
-        'macOS는 업데이트마다 새 앱으로 취급하므로, 자동 붙여넣기를 계속 쓰려면 Nagori의 손쉬운 사용 권한을 다시 켜야 할 수 있습니다.',
+        'macOS는 업데이트할 때마다 새 앱으로 취급하므로, 자동 붙여넣기를 계속 쓰려면 시스템 설정에서 다시 허용해야 할 수 있습니다.',
       downloading: '업데이트 다운로드 중…',
       downloadingProgress: '업데이트 다운로드 중… {percent}%',
       installingUpdate: '업데이트를 설치하는 중입니다. 곧 Nagori가 다시 시작됩니다.',
@@ -798,18 +802,39 @@ export const ko: Messages = {
     titleManage: '자동 붙여넣기',
     later: '나중에',
     done: '완료',
-    copyOnlyNote: '이 권한 없이도 복사는 사용할 수 있습니다.',
+    copyOnlyNote: '허용하지 않아도 항목을 복사해 ⌘V로 붙여넣을 수 있습니다.',
     bannerTitle: '위의 아이콘을 시스템 설정의 목록으로 드래그',
     bannerNote: 'Nagori가 이미 있다면 스위치를 켜 주세요.',
     manualToggle: '드래그하지 않고 설정',
     manualSteps:
       '시스템 설정의 목록 아래에 있는 +를 누르고, 응용 프로그램에서 Nagori를 선택한 뒤 열기를 누릅니다.',
-    manualPath: '시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용',
-    accessibilityTitle: '손쉬운 사용',
-    accessibilityDescription: '선택한 항목을 사용 중이던 앱에 붙여넣습니다.',
+    manualPath: (pane) => `시스템 설정 → 개인정보 보호 및 보안 → ${pane}`,
+    panes: {
+      accessibilityList: '손쉬운 사용',
+      protectionOverride: '시스템 및 앱 보호 기능 오버라이드',
+    },
+    autoPasteTitle: '자동 붙여넣기',
+    autoPasteDescription: '선택한 항목을 지금 사용 중인 앱에 바로 붙여넣습니다.',
+    checklistLabel: '설정 단계',
+    stepDone: '완료',
+    steps: {
+      open: (pane) => `시스템 설정에서 '${pane}' 열기`,
+      addApp: "목록 아래 '+' → '앱 선택…'에서 Nagori 추가",
+      addAppDetail: "응용 프로그램에서 Nagori를 선택하고 '열기'를 클릭합니다.",
+      chooseApps: '붙여넣을 앱 선택',
+      chooseAppsDetail:
+        "'앱 선택'으로 사용할 앱을 '항상'으로 설정합니다. 모든 앱에서 쓰려는 경우에만 'Mac 전체 및 모든 앱 제어'를 켭니다. '먼저 물어보기'로 둔 앱에는 복사만 합니다.",
+      dragIntoList: '위의 아이콘을 목록으로 드래그',
+      dragIntoListDetail: "드래그가 어렵다면 목록 아래 '+'에서 Nagori를 선택합니다.",
+      switchOn: 'Nagori 스위치 켜기',
+    },
     allow: '허용…',
     checking: '확인 중…',
     granted: '허용됨',
+    limited: '앱별로 허용됨',
+    limitedNote:
+      "'항상'으로 설정한 앱에서 자동 붙여넣기를 사용할 수 있습니다. '먼저 물어보기'인 앱에는 복사만 합니다.",
+    changeApps: '앱 변경…',
     unknown: '확인하지 못했습니다',
     recheck: '다시 확인',
     retry: '다시 시도',
@@ -829,6 +854,6 @@ export const ko: Messages = {
     hotkeyRegisterFailedFallback: '설정된 글로벌 단축키 등록에 실패했습니다.',
     openSettings: '설정 열기',
     dismiss: '닫기',
-    accessibilityGrantedTitle: 'Accessibility 권한이 허용되었습니다',
+    accessibilityGrantedTitle: '자동 붙여넣기를 사용할 수 있습니다',
   },
 };
