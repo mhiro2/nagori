@@ -2,57 +2,7 @@ import { cleanup, render, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AiActionId, AiAvailability } from '../lib/types';
-
-type ReadyState = {
-  auto: boolean;
-  fail: boolean;
-  pending: Array<() => void>;
-  flushReady: () => void;
-};
-
-type AiEvents = {
-  aiStarted: string;
-  aiDelta: string;
-  aiReplace: string;
-  aiDone: string;
-  aiError: string;
-  aiCancelled: string;
-};
-
-// `vi.mock` is hoisted above module-level consts, so the shared mock state has
-// to be defined via `vi.hoisted` to be reachable from the factory.
-const { handlers, readyState, AI_EVENTS } = vi.hoisted(
-  (): {
-    handlers: Record<string, (payload: unknown) => void>;
-    readyState: ReadyState;
-    AI_EVENTS: AiEvents;
-  } => ({
-    // Captured `nagori://ai/*` handlers so tests can drive the streaming flow.
-    handlers: {},
-    // Listener-attach control. `auto` (default) fires each `onReady` synchronously
-    // like the real wrapper; a test can set `auto = false` to defer attach and
-    // drive the start gate manually via `flushReady()`, or set `fail = true` to
-    // simulate every `listen()` rejecting (fires `onError` instead).
-    readyState: {
-      auto: true,
-      fail: false,
-      pending: [] as (() => void)[],
-      flushReady(): void {
-        const callbacks = readyState.pending.splice(0);
-        for (const cb of callbacks) cb();
-      },
-    },
-    AI_EVENTS: {
-      aiStarted: 'nagori://ai/started',
-      aiDelta: 'nagori://ai/delta',
-      aiReplace: 'nagori://ai/replace',
-      aiDone: 'nagori://ai/done',
-      aiError: 'nagori://ai/error',
-      aiCancelled: 'nagori://ai/cancelled',
-    },
-  }),
-);
+import type { AiActionId, AiAvailability, AiStreamEvent } from '../lib/types';
 
 // The fill form refuses text past the fixed entry ceiling; tests shrink it so
 // they need no megabyte fixtures.
@@ -61,30 +11,6 @@ vi.mock('../lib/limits', () => limits);
 
 vi.mock('../lib/tauri', () => ({
   isTauri: vi.fn(() => true),
-  TAURI_EVENTS: AI_EVENTS,
-  subscribe: vi.fn(
-    (
-      event: string,
-      handler: (payload: unknown) => void,
-      onReady?: () => void,
-      onError?: () => void,
-    ) => {
-      handlers[event] = handler;
-      // Mirror the real wrapper: the listener attaches and signals readiness so
-      // the inspector's start gate opens. `fail` simulates a rejected attach
-      // (fires `onError`); otherwise `onReady` fires now, or is deferred when
-      // `auto` is off so a test can drive the gate manually.
-      if (readyState.fail) {
-        onError?.();
-      } else if (onReady) {
-        if (readyState.auto) onReady();
-        else readyState.pending.push(onReady);
-      }
-      return () => {
-        delete handlers[event];
-      };
-    },
-  ),
 }));
 
 vi.mock('../lib/commands', async () =>
@@ -184,10 +110,6 @@ const availability = (actionsAvailable: boolean): AiAvailability => ({
 
 beforeEach(() => {
   forgetActionResult();
-  for (const key of Object.keys(handlers)) delete handlers[key];
-  readyState.auto = true;
-  readyState.fail = false;
-  readyState.pending.length = 0;
   vi.mocked(isTauri).mockReturnValue(true);
   vi.mocked(getAiAvailability).mockResolvedValue(availability(true));
   vi.mocked(aiActionsSupported).mockReturnValue(true);
@@ -196,6 +118,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+// Deliver one message on the channel the latest `startAiAction` call opened,
+// as the backend does for a streaming run.
+const aiEvent = (event: AiStreamEvent): void => {
+  vi.mocked(startAiAction).mock.calls.at(-1)?.[2]?.(event);
+};
 
 // The backend starts streaming before `startAiAction` returns its id, so a
 // fast run can deliver its events — including its only terminal one — first.
@@ -365,69 +293,19 @@ describe('ActionInspector', () => {
     });
     await flush(); // let the availability probe resolve
     await user.click(getByTestId('ai-Summarize'));
-    expect(startAiAction).toHaveBeenCalledWith('Summarize', 'abc');
+    expect(startAiAction).toHaveBeenCalledWith('Summarize', 'abc', expect.any(Function));
     await flush(); // let startAiAction resolve so aiRequestId is set
 
-    handlers[AI_EVENTS.aiDelta]?.({ requestId: 'req-1', seq: 0, text: 'Hello ' });
-    handlers[AI_EVENTS.aiDone]?.({
-      requestId: 'req-1',
-      finalText: 'Hello world',
-      warnings: [],
+    aiEvent({ kind: 'delta', payload: { requestId: 'req-1', seq: 0, text: 'Hello ' } });
+    aiEvent({
+      kind: 'done',
+      payload: {
+        requestId: 'req-1',
+        finalText: 'Hello world',
+        warnings: [],
+      },
     });
     expect(await findByText('Hello world')).toBeTruthy();
-  });
-
-  it('waits for the request-scoped listeners to attach before starting a run', async () => {
-    // Defer listener attach so a click lands inside the window where the
-    // backend could emit a terminal event before we are listening. The run must
-    // not start until the listeners attach, then drive cleanly to done.
-    readyState.auto = false;
-    const user = userEvent.setup();
-    vi.mocked(startAiAction).mockResolvedValue('req-gate');
-
-    const { getByTestId, findByText } = render(ActionInspector, {
-      props: { open: true, target: sample({ id: 'gated' }), onClose: () => {} },
-    });
-    await flush(); // let the availability probe resolve
-
-    await user.click(getByTestId('ai-Summarize'));
-    await flush();
-    // Listeners have not attached yet, so the backend run is held back.
-    expect(startAiAction).not.toHaveBeenCalled();
-
-    // Attach the listeners: the gate opens and the run starts.
-    readyState.flushReady();
-    await flush();
-    expect(startAiAction).toHaveBeenCalledWith('Summarize', 'gated');
-    await flush(); // let startAiAction resolve so aiRequestId is set
-
-    handlers[AI_EVENTS.aiDone]?.({
-      requestId: 'req-gate',
-      finalText: 'gated result',
-      warnings: [],
-    });
-    expect(await findByText('gated result')).toBeTruthy();
-  });
-
-  it('fails closed without starting a run when listeners cannot attach', async () => {
-    // If `listen()` rejects the ready gate rejects, so the run must not start
-    // (a backend run whose terminal event can never reach us would strand the
-    // UI). Instead it surfaces an error and clears the running state.
-    readyState.fail = true;
-    const user = userEvent.setup();
-    vi.mocked(startAiAction).mockResolvedValue('req-never');
-
-    const { getByTestId, container } = render(ActionInspector, {
-      props: { open: true, target: sample({ id: 'no-listeners' }), onClose: () => {} },
-    });
-    await flush(); // let the availability probe resolve
-
-    await user.click(getByTestId('ai-Summarize'));
-    await flush();
-
-    // The backend run never starts, and the inline error alert is shown.
-    expect(startAiAction).not.toHaveBeenCalled();
-    expect(container.querySelector('[role="alert"]')).toBeTruthy();
   });
 
   it('starts a non-summarize AI action with its own id', async () => {
@@ -439,7 +317,7 @@ describe('ActionInspector', () => {
     });
     await flush(); // let the availability probe resolve
     await user.click(getByTestId('ai-Rewrite'));
-    expect(startAiAction).toHaveBeenCalledWith('Rewrite', 'xyz');
+    expect(startAiAction).toHaveBeenCalledWith('Rewrite', 'xyz', expect.any(Function));
   });
 
   it('disables the AI button with a reason when it is unavailable', async () => {
@@ -1161,11 +1039,14 @@ describe('ActionInspector', () => {
     await flush(); // let the availability probe resolve
     await user.click(getByTestId('ai-Summarize'));
 
-    handlers[AI_EVENTS.aiDelta]?.({ requestId: 'req-fast', seq: 0, text: 'Quick ' });
-    handlers[AI_EVENTS.aiDone]?.({
-      requestId: 'req-fast',
-      finalText: 'Quick answer',
-      warnings: [],
+    aiEvent({ kind: 'delta', payload: { requestId: 'req-fast', seq: 0, text: 'Quick ' } });
+    aiEvent({
+      kind: 'done',
+      payload: {
+        requestId: 'req-fast',
+        finalText: 'Quick answer',
+        warnings: [],
+      },
     });
     resolveStart('req-fast');
     await flush();
@@ -1185,10 +1066,13 @@ describe('ActionInspector', () => {
     await flush();
     await user.click(getByTestId('ai-Summarize'));
 
-    handlers[AI_EVENTS.aiError]?.({
-      requestId: 'req-err',
-      code: 'internal',
-      message: 'model failed',
+    aiEvent({
+      kind: 'error',
+      payload: {
+        requestId: 'req-err',
+        code: 'internal',
+        message: 'model failed',
+      },
     });
     resolveStart('req-err');
     await flush();
@@ -1207,14 +1091,17 @@ describe('ActionInspector', () => {
     await flush();
     await user.click(getByTestId('ai-Summarize'));
 
-    handlers[AI_EVENTS.aiDone]?.({ requestId: 'req-other', finalText: 'not mine', warnings: [] });
+    aiEvent({
+      kind: 'done',
+      payload: { requestId: 'req-other', finalText: 'not mine', warnings: [] },
+    });
     resolveStart('req-mine');
     await flush();
 
     expect(queryByText('not mine')).toBeNull();
     // Still waiting on its own run.
     expect(getByTestId('action-run').textContent).toContain('Generating');
-    handlers[AI_EVENTS.aiDone]?.({ requestId: 'req-mine', finalText: 'mine', warnings: [] });
+    aiEvent({ kind: 'done', payload: { requestId: 'req-mine', finalText: 'mine', warnings: [] } });
     await flush();
     expect(queryByText('mine')).toBeTruthy();
   });
@@ -1227,7 +1114,10 @@ describe('ActionInspector', () => {
     });
     await flush();
     await user.click(getByTestId('ai-Summarize'));
-    handlers[AI_EVENTS.aiDone]?.({ requestId: 'req-closed', finalText: 'too late', warnings: [] });
+    aiEvent({
+      kind: 'done',
+      payload: { requestId: 'req-closed', finalText: 'too late', warnings: [] },
+    });
 
     await rerender({ open: false, target: sample({ id: 'a' }), onClose: () => {} });
     resolveStart('req-closed');
@@ -1493,7 +1383,7 @@ describe('ActionInspector', () => {
     await flush();
     await user.keyboard('{Escape}');
     expect(cancelAiAction).toHaveBeenCalledWith('req-cancel');
-    handlers[AI_EVENTS.aiCancelled]?.({ requestId: 'req-cancel' });
+    aiEvent({ kind: 'cancelled', payload: { requestId: 'req-cancel' } });
     await flush();
     expect(getByTestId('action-inspector').dataset.view).toBe('menu');
     expect(document.activeElement).toBe(getByTestId('ai-Rewrite'));

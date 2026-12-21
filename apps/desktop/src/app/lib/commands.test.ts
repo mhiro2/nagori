@@ -4,6 +4,14 @@ vi.mock('./tauri', () => ({
   invoke: vi.fn(),
 }));
 
+// A stand-in for Tauri's IPC channel: it keeps the handler so a test can tell
+// which callback the command was handed.
+vi.mock('@tauri-apps/api/core', () => ({
+  Channel: class {
+    constructor(public onmessage: (message: unknown) => void) {}
+  },
+}));
+
 import * as commands from './commands';
 import { invoke } from './tauri';
 import type { AppSettings } from './types';
@@ -171,12 +179,6 @@ describe('command wrappers', () => {
       args: { action: 'SummarizeFirstSentence', entryId: 'e' },
     },
     {
-      name: 'startAiAction',
-      run: () => commands.startAiAction('Summarize', 'e'),
-      cmd: 'start_ai_action',
-      args: { action: 'Summarize', entryId: 'e' },
-    },
-    {
       name: 'cancelAiAction',
       run: () => commands.cancelAiAction('req-1'),
       cmd: 'cancel_ai_action',
@@ -336,5 +338,19 @@ describe('updateSettings module-level FIFO', () => {
 
     second.resolve();
     await expect(p2).resolves.toBeUndefined();
+  });
+});
+
+describe('startAiAction', () => {
+  it('streams the run on a channel of its own instead of app events', async () => {
+    vi.mocked(invoke).mockResolvedValue('req-1');
+    const onEvent = vi.fn();
+    await expect(commands.startAiAction('Summarize', 'e', onEvent)).resolves.toBe('req-1');
+    const [cmd, args] = vi.mocked(invoke).mock.calls.at(-1)!;
+    expect(cmd).toBe('start_ai_action');
+    expect(args).toMatchObject({ action: 'Summarize', entryId: 'e' });
+    const channel = (args as { onEvent: { onmessage: (message: unknown) => void } }).onEvent;
+    channel.onmessage({ kind: 'done', payload: { requestId: 'req-1' } });
+    expect(onEvent).toHaveBeenCalledWith({ kind: 'done', payload: { requestId: 'req-1' } });
   });
 });

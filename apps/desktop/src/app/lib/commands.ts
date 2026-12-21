@@ -8,6 +8,7 @@ import type {
   AiActionId,
   AiActionResult,
   AiAvailability,
+  AiStreamEvent,
   AppDenyRule,
   CombinedPreview,
   CombineSeparator,
@@ -208,10 +209,16 @@ export const recognizeImageText = (entryId: string): Promise<RecognizedText> =>
 export const runQuickAction = (action: QuickActionId, entryId: string): Promise<AiActionResult> =>
   invoke('run_quick_action', { action, entryId });
 
-// Starts a streaming AI action. Events arrive on the `nagori://ai/*` channel;
-// the resolved value is the request id, which `cancelAiAction` accepts.
-export const startAiAction = (action: AiActionId, entryId: string): Promise<string> =>
-  invoke('start_ai_action', { action, entryId });
+// Starts a streaming AI action. Its messages arrive on `onEvent` through a
+// channel only this call holds, so no other window can listen in; delivery may
+// begin before the returned promise resolves with the request id, which
+// `cancelAiAction` accepts.
+export const startAiAction = (
+  action: AiActionId,
+  entryId: string,
+  onEvent: (event: AiStreamEvent) => void,
+): Promise<string> =>
+  invoke('start_ai_action', { action, entryId, onEvent: new Channel<AiStreamEvent>(onEvent) });
 
 export const cancelAiAction = (requestId: string): Promise<void> =>
   invoke('cancel_ai_action', { requestId });

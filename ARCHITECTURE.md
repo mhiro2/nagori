@@ -2740,7 +2740,7 @@ not duplicate runtime logic.
   `ActionRunPanel.svelte` (a single `idle / running / result / error` work
   area that grows to fill the view). Streaming AI partials and the final
   result land in that one area, so the output never jumps position on
-  completion; the AI actions stream over the `nagori://ai/*` events, and a
+  completion; the AI actions stream over the run's own IPC channel, and a
   fast deterministic run skips the running indicator (shown only once it
   outlives ~120 ms). While the availability probe is in flight the AI
   buttons read *checking* and keep their place, so the list does not
@@ -3336,11 +3336,14 @@ absolute deadline — the polling-independent backstop for a stream that is
 returned but never polled or dropped. Reaping on each request's own deadline
 (rather than a flat TTL riding on the 30-minute maintenance cadence) reclaims a
 short request's permit promptly while leaving a long-but-legitimate one alone
-for its full budget. The desktop drives the engine in-process and re-emits events on
-the request-scoped `nagori://ai/*` Tauri channel (coalesced); it also waits for
-those listeners to attach before starting a run, so a fast terminal event can't
-fire before the renderer is listening and strand the inspector in the running
-state. The CLI's `nagori ai` streams in-process to stdout (`Ctrl-C` cancels).
+for its full budget. The desktop drives the engine in-process and streams each
+run's messages (coalesced deltas, then one terminal message) on a Tauri IPC
+`Channel` the `start_ai_action` call itself carries. Unlike an app event —
+which any webview listening without a target receives, even when sent to one
+label — a channel answers only that invoke, so the generated text never reaches
+the settings or permissions windows. The channel exists before the run starts,
+so even the fastest terminal message cannot be missed; one that arrives before
+the request id is held and replayed. The CLI's `nagori ai` streams in-process to stdout (`Ctrl-C` cancels).
 The IPC `RunAiAction` envelope carries the same `AiRequestOptions` (so a CLI
 `ai translate --from/--to` keeps its languages over the wire), drives the engine
 to completion, and returns a single `AiOutput`; `RunQuickAction` runs the
