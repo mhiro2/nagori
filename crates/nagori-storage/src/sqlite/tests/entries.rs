@@ -1601,3 +1601,44 @@ async fn get_entry_source_reads_the_source_app_and_sensitivity_of_a_live_entry()
     store.mark_deleted(id).await.unwrap();
     assert_eq!(store.get_entry_source(id).await.unwrap(), None);
 }
+
+#[tokio::test]
+async fn naming_an_entry_pins_it_and_clearing_the_name_keeps_the_pin() {
+    use nagori_core::EntryLabel;
+
+    let store = SqliteStore::open_memory().unwrap();
+    let id = insert_text(&store, "123-4567 Tokyo").await;
+    store
+        .set_label(id, Some(EntryLabel::new("shipping", &[]).unwrap()))
+        .await
+        .unwrap();
+    assert!(store.get(id).await.unwrap().unwrap().lifecycle.pinned);
+
+    store.set_label(id, None).await.unwrap();
+    assert!(store.get(id).await.unwrap().unwrap().lifecycle.pinned);
+    assert_eq!(store.get_label(id).await.unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_name_is_not_kept_when_pinning_the_entry_fails() {
+    use nagori_core::EntryLabel;
+
+    let store = SqliteStore::open_memory().unwrap();
+    let id = insert_text(&store, "123-4567 Tokyo").await;
+    store
+        .conn()
+        .unwrap()
+        .execute_batch(
+            "CREATE TEMP TRIGGER refuse_pin BEFORE UPDATE OF pinned ON entries
+             BEGIN SELECT RAISE(ABORT, 'pin refused'); END;",
+        )
+        .unwrap();
+
+    let err = store
+        .set_label(id, Some(EntryLabel::new("shipping", &[]).unwrap()))
+        .await
+        .expect_err("the pin fails, so naming fails");
+    assert!(err.to_string().contains("pin refused"), "{err}");
+    assert_eq!(store.get_label(id).await.unwrap(), None);
+    assert!(!store.get(id).await.unwrap().unwrap().lifecycle.pinned);
+}
