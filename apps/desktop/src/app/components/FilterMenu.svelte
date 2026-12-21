@@ -23,6 +23,13 @@
   import { DATE_PRESETS, datePresetLabel, kindLabel } from './filterLabels';
   import Icon from './Icon.svelte';
 
+  type Props = {
+    // The palette's compact layout: the panel tightens its spacing.
+    compact?: boolean;
+  };
+
+  const { compact = false }: Props = $props();
+
   const t = $derived(messages());
   const f = $derived(t.palette.filters);
   const count = $derived(activeFilterCount());
@@ -288,6 +295,7 @@
       bind:this={panelEl}
       id={panelId}
       class="panel"
+      class:compact
       role="dialog"
       aria-label={f.menuLabel}
       tabindex="-1"
@@ -332,7 +340,7 @@
             onclick={() => void showApps()}
           >
             <span class="source-label">{appLabel}</span>
-            <span class="chevron" aria-hidden="true">›</span>
+            <span class="chevron" aria-hidden="true"><Icon name="chevron" size={14} /></span>
           </button>
         </div>
         <div class="section">
@@ -352,7 +360,7 @@
             class="back"
             data-testid="filter-apps-back"
             aria-label={f.backToFilters}
-            onclick={() => void showFilters()}><span aria-hidden="true">‹</span></button
+            onclick={() => void showFilters()}><Icon name="back" size={15} /></button
           >
           <p class="heading">{f.sourceGroup}</p>
         </div>
@@ -378,7 +386,9 @@
               title={item.label}
               onclick={() => void pickApp(item.value)}
             >
-              <span class="indicator" class:on={item.selected} aria-hidden="true"></span>
+              <span class="indicator" aria-hidden="true"
+                >{#if item.selected}<Icon name="check" size={14} />{/if}</span
+              >
               <span class="app-label">{item.label}</span>
             </button>
           {/each}
@@ -437,6 +447,8 @@
     line-height: 14px;
     text-align: center;
   }
+  /* Drawn like the action inspector's menu: the palette's raised pane
+     surface and a hairline frame. */
   .panel {
     position: absolute;
     top: calc(100% + 0.6rem);
@@ -444,44 +456,92 @@
     z-index: 30;
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
-    width: 19rem;
-    max-width: calc(100vw - 2rem);
+    gap: 14px;
+    width: 300px;
+    max-width: calc(100vw - 24px);
     /* Never taller than the window below the search field: in a short
        window the panel scrolls instead of being cut off by the palette. */
     max-height: calc(100vh - 5.5rem);
     overflow-y: auto;
-    padding: 0.75rem;
-    /* Opaque: the panel overlays the result list. */
-    background: var(--bg-overlay, #1d1f23);
-    border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.24));
+    padding: 14px;
+    border: 1px solid var(--palette-frame-border);
     border-radius: 12px;
-    box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.4);
+    background: var(--palette-pane-bg);
+    color: var(--fg);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.32);
   }
   .section {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 7px;
+  }
+  /* The compact palette is short, so the sections sit closer together. */
+  .panel.compact {
+    gap: 10px;
+    padding: 12px;
+  }
+  .panel.compact .section {
+    gap: 5px;
+  }
+  .heading {
+    margin: 0;
+    color: var(--fg-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+  .options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .option {
+    min-height: 28px;
+    padding: 3px 11px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--fg);
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.35;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .option:hover {
+    border-color: var(--border-hover);
+    background: var(--palette-hover);
+  }
+  /* A condition in force: an accent tint and edge, quieter than a solid
+     accent fill but plainly apart from the outlined chips. */
+  .option[aria-pressed='true'] {
+    border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+    background: color-mix(in srgb, var(--accent-wash) 24%, transparent);
+    color: var(--fg);
   }
   .source-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 8px;
     width: 100%;
-    padding: 0.3rem 0.6rem;
-    border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.2));
+    min-height: 32px;
+    padding: 4px 10px 4px 12px;
+    border: 1px solid var(--border-strong);
     border-radius: 8px;
-    background: transparent;
-    color: var(--fg-secondary, rgba(255, 255, 255, 0.72));
+    background: var(--palette-field-bg);
+    color: var(--fg);
     font: inherit;
-    font-size: 0.8rem;
+    font-size: 13px;
     text-align: left;
     cursor: pointer;
   }
   .source-row.active {
-    border-color: var(--accent, #6c8dff);
-    color: var(--fg, #f5f5f5);
+    border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+    background: color-mix(in srgb, var(--accent-wash) 16%, var(--palette-field-bg));
+  }
+  .source-row:hover:not(:disabled) {
+    border-color: var(--border-hover);
   }
   .source-row:disabled {
     opacity: 0.5;
@@ -494,127 +554,111 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* The row opens the app list to its right. */
   .chevron {
+    display: inline-flex;
     flex: none;
-    color: var(--muted, rgba(255, 255, 255, 0.55));
+    color: var(--fg-secondary);
+    transform: rotate(-90deg);
   }
   .apps-head {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: 6px;
+    margin: -4px 0 -6px -4px;
+  }
+  .apps-head .heading {
+    color: var(--fg);
+    font-size: 13px;
   }
   .back {
-    width: 24px;
-    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
     padding: 0;
     border: none;
     border-radius: 6px;
     background: transparent;
-    color: var(--fg, #f5f5f5);
-    font: inherit;
-    font-size: 1.1rem;
-    line-height: 1;
+    color: var(--fg-secondary);
     cursor: pointer;
   }
-  .back:hover,
-  .app:hover,
-  .source-row:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--fg, #f5f5f5) 8%, transparent);
+  .back:hover {
+    background: var(--palette-hover);
+    color: var(--fg);
   }
   .app-search {
-    padding: 0.3rem 0.5rem;
-    border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.2));
-    border-radius: 6px;
-    background: transparent;
-    color: var(--fg, #f5f5f5);
+    min-height: 30px;
+    padding: 4px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    background: var(--palette-field-bg);
+    color: var(--fg);
     font: inherit;
-    font-size: 0.8rem;
+    font-size: 13px;
+  }
+  .app-search:focus {
+    border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+    outline: none;
   }
   .app-list {
     display: flex;
     flex-direction: column;
-    gap: 0.1rem;
+    gap: 1px;
+    margin: 0 -6px;
   }
   .app {
     display: flex;
     align-items: center;
-    gap: 0.45rem;
-    padding: 0.3rem 0.45rem;
+    gap: 6px;
+    min-height: 30px;
+    padding: 4px 8px 4px 6px;
     border: none;
     border-radius: 6px;
     background: transparent;
-    color: var(--fg-secondary, rgba(255, 255, 255, 0.72));
+    color: var(--fg);
     font: inherit;
-    font-size: 0.8rem;
+    font-size: 13px;
     text-align: left;
     cursor: pointer;
   }
+  .app:hover {
+    background: var(--palette-hover);
+  }
+  /* The focused app is the list's selection, painted like the palette's
+     selected result; the chosen app carries the check mark. */
+  .app:focus {
+    outline: none;
+    background: var(--palette-selected);
+  }
   .app[aria-pressed='true'] {
-    color: var(--fg, #f5f5f5);
+    font-weight: 500;
   }
   .indicator {
+    display: inline-flex;
     flex: none;
-    position: relative;
-    width: 0.8rem;
-    height: 0.8rem;
-    border: 1.5px solid var(--border-strong, rgba(255, 255, 255, 0.24));
-    border-radius: 50%;
-  }
-  .indicator.on {
-    border-color: var(--accent, #6c8dff);
-  }
-  .indicator.on::after {
-    content: '';
-    position: absolute;
-    inset: 0.15rem;
-    border-radius: 50%;
-    background: var(--accent, #6c8dff);
+    justify-content: center;
+    width: 16px;
+    color: var(--accent);
   }
   .no-matches {
     margin: 0;
-    padding: 0.3rem 0.45rem;
-    color: var(--muted, rgba(255, 255, 255, 0.55));
-    font-size: 0.8rem;
+    padding: 6px 8px;
+    color: var(--fg-secondary);
+    font-size: 13px;
+  }
+  @media (forced-colors: active) {
+    .app:focus,
+    .app-search:focus {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
   }
   .back:focus-visible,
-  .app:focus-visible,
   .source-row:focus-visible,
-  .app-search:focus-visible {
-    outline: 2px solid var(--accent, #6c8dff);
-    outline-offset: -2px;
-  }
-  .heading {
-    margin: 0;
-    color: var(--muted, rgba(255, 255, 255, 0.55));
-    font-size: 0.72rem;
-  }
-  .options {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-  }
-  .option {
-    padding: 0.2rem 0.65rem;
-    border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.2));
-    border-radius: 999px;
-    background: transparent;
-    color: var(--fg-secondary, rgba(255, 255, 255, 0.72));
-    font: inherit;
-    font-size: 0.78rem;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .option:hover {
-    color: var(--fg, #f5f5f5);
-    border-color: var(--border-hover, rgba(255, 255, 255, 0.32));
-  }
-  .option[aria-pressed='true'] {
-    color: var(--accent-fg, #14161a);
-    background: var(--accent, #6c8dff);
-    border-color: var(--accent, #6c8dff);
-  }
   .option:focus-visible {
-    outline: 2px solid var(--accent, #6c8dff);
+    outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
   }
 </style>

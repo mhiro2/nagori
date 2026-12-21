@@ -1148,7 +1148,7 @@
       >
         <Icon name="keep-open" size={18} />
       </button>
-      <FilterMenu />
+      <FilterMenu compact={compactLayout} />
       <button
         type="button"
         class="header-tool"

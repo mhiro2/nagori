@@ -40,7 +40,10 @@
     | 'warning'
     | 'external'
     | 'layers'
-    | 'rich-text';
+    | 'rich-text'
+    | 'clipboard'
+    | 'trash'
+    | 'check-circle';
 
   // Glyph for an entry's content kind, used where the entry has no picture of
   // its own to show (a result row's leading column, the paste picker's target).
@@ -193,6 +196,15 @@
   {:else if name === 'rich-text'}
     <path d="m5.5 16 5-11h1l5 11M7.6 11.5h6.8" />
     <path d="M5 20h14" />
+  {:else if name === 'clipboard'}
+    <rect x="8.5" y="3.5" width="7" height="4" rx="1" />
+    <path d="M15.5 5.5H17a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2h1.5" />
+  {:else if name === 'trash'}
+    <path d="M4.5 7h15M9.5 7V5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v2" />
+    <path d="M6.5 7l1 12a2 2 0 0 0 2 1.8h5a2 2 0 0 0 2-1.8l1-12M10 11v6M14 11v6" />
+  {:else if name === 'check-circle'}
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="m8.5 12.2 2.4 2.4 4.6-4.9" />
   {:else if name === 'external'}
     <path d="M14 4h6v6M20 4l-8.5 8.5" />
     <path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
