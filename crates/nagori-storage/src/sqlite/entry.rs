@@ -20,7 +20,7 @@ use super::maintenance::checkpoint_truncate_after_purge;
 use super::search::{
     FilterFragment, delete_search_rows, fetch_recent_entries, upsert_document_blocking,
 };
-use super::{MAX_READ_LIMIT, clamp_read_limit};
+use super::{MAX_BULK_DELETE, MAX_READ_LIMIT, clamp_read_limit};
 
 impl SqliteStore {
     pub async fn set_pinned(&self, id: EntryId, pinned: bool) -> Result<()> {
@@ -206,6 +206,121 @@ impl SqliteStore {
         })
         .await
     }
+
+    /// Delete several entries as one unit and return the ids that left the
+    /// history.
+    ///
+    /// Every id is deleted in a single `BEGIN IMMEDIATE` transaction, so a
+    /// storage failure part-way through rolls back the ones before it rather
+    /// than leaving a partial delete the caller reports as a failure. An id
+    /// with no row (swept by retention or a concurrent delete) is skipped: the
+    /// caller's "make this gone" intent already holds. `permanent` follows
+    /// `permanent_delete_on_delete`: it physically removes the rows, including
+    /// already tombstoned ones, where the default tombstones all but `Secret`
+    /// rows (see [`EntryRepository::mark_deleted`]).
+    pub async fn delete_entries(&self, ids: Vec<EntryId>, permanent: bool) -> Result<Vec<EntryId>> {
+        if ids.len() > MAX_BULK_DELETE {
+            return Err(AppError::InvalidInput(format!(
+                "cannot delete {} entries at once (limit {MAX_BULK_DELETE})",
+                ids.len()
+            )));
+        }
+        self.run_blocking(move |store| {
+            let now = format_time(OffsetDateTime::now_utc())?;
+            let mut conn = store.conn()?;
+            // IMMEDIATE for the same reason as `mark_deleted`: each id reads
+            // its sensitivity before writing.
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(storage_err)?;
+            let mut deleted = Vec::with_capacity(ids.len());
+            let mut purged = 0_usize;
+            for id in ids {
+                if deleted.contains(&id) {
+                    continue;
+                }
+                if permanent {
+                    let changed = tx
+                        .execute("DELETE FROM entries WHERE id = ?1", params![id.to_string()])
+                        .map_err(storage_err)?;
+                    if changed > 0 {
+                        purged += changed;
+                        deleted.push(id);
+                    }
+                } else if let DeleteOutcome::Deleted { purged: hard } =
+                    delete_live_in_tx(&tx, id, &now)?
+                {
+                    purged += usize::from(hard);
+                    deleted.push(id);
+                }
+            }
+            tx.commit().map_err(storage_err)?;
+            if purged > 0 {
+                checkpoint_truncate_after_purge(&conn, purged);
+            }
+            Ok(deleted)
+        })
+        .await
+    }
+}
+
+/// What one id in a delete did.
+enum DeleteOutcome {
+    /// The row left the history; `purged` says it was physically removed
+    /// rather than tombstoned.
+    Deleted { purged: bool },
+    /// No live row had the id.
+    Missing,
+}
+
+/// Delete one live row inside the caller's transaction.
+///
+/// A `Secret` row is purged immediately rather than tombstoned: a plain
+/// soft-delete would leave its cleartext body, representation blobs,
+/// embedding, thumbnail, and search/ngram index on disk until the next
+/// maintenance sweep — up to the 30-minute interval after the user explicitly
+/// deleted it. Public / Unknown / Private rows keep the cheap tombstone
+/// (reclaimed later by `purge_deleted`).
+fn delete_live_in_tx(
+    tx: &rusqlite::Transaction<'_>,
+    id: EntryId,
+    now: &str,
+) -> Result<DeleteOutcome> {
+    let id = id.to_string();
+    let sensitivity: Option<String> = tx
+        .query_row(
+            "SELECT sensitivity FROM entries WHERE id = ?1 AND deleted_at IS NULL",
+            params![id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(storage_err)?;
+    let Some(sensitivity) = sensitivity else {
+        return Ok(DeleteOutcome::Missing);
+    };
+    let purge_now =
+        parse_sensitivity_strict(&sensitivity).map_err(storage_err)? == Sensitivity::Secret;
+    let changed = if purge_now {
+        // Hard delete now; the FK `ON DELETE CASCADE` (plus
+        // `recursive_triggers` firing `search_documents_ad_fts`) drops the
+        // row's representations, blobs, embedding, thumbnail, and
+        // search/ngram index in one statement.
+        tx.execute("DELETE FROM entries WHERE id = ?1", params![id])
+            .map_err(storage_err)?
+    } else {
+        tx.execute(
+            "UPDATE entries SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
+            params![now, id],
+        )
+        .map_err(storage_err)?
+    };
+    if changed == 0 {
+        return Ok(DeleteOutcome::Missing);
+    }
+    if !purge_now {
+        delete_search_rows(tx, &id)?;
+    }
+    Ok(DeleteOutcome::Deleted { purged: purge_now })
 }
 
 #[async_trait]
@@ -305,54 +420,16 @@ impl EntryRepository for SqliteStore {
             let tx = conn
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(storage_err)?;
-            // Read the live row's classification before deleting: a `Secret`
-            // row is purged immediately rather than tombstoned. A plain
-            // soft-delete would leave its cleartext body, representation blobs,
-            // embedding, thumbnail, and search/ngram index on disk until the
-            // next maintenance sweep — up to the 30-minute interval after the
-            // user explicitly deleted it. Public / Unknown / Private rows keep
-            // the cheap tombstone (reclaimed later by `purge_deleted`).
-            let sensitivity: Option<String> = tx
-                .query_row(
-                    "SELECT sensitivity FROM entries WHERE id = ?1 AND deleted_at IS NULL",
-                    params![id.to_string()],
-                    |row| row.get(0),
-                )
-                .optional()
-                .map_err(storage_err)?;
-            let Some(sensitivity) = sensitivity else {
+            let outcome = delete_live_in_tx(&tx, id, &now)?;
+            let DeleteOutcome::Deleted { purged } = outcome else {
                 return Err(AppError::NotFound);
             };
-            let purge_now =
-                parse_sensitivity_strict(&sensitivity).map_err(storage_err)? == Sensitivity::Secret;
-            let changed = if purge_now {
-                // Hard delete now; the FK `ON DELETE CASCADE` (plus
-                // `recursive_triggers` firing `search_documents_ad_fts`) drops
-                // the row's representations, blobs, embedding, thumbnail, and
-                // search/ngram index in one statement.
-                tx.execute("DELETE FROM entries WHERE id = ?1", params![id.to_string()])
-                    .map_err(storage_err)?
-            } else {
-                tx.execute(
-                    "UPDATE entries SET deleted_at = ?1, updated_at = ?1 WHERE id = ?2 AND deleted_at IS NULL",
-                    params![now, id.to_string()],
-                )
-                .map_err(storage_err)?
-            };
-            if changed == 0 {
-                // Lost a race with a concurrent hard-delete between the
-                // sensitivity read and the write; treat it as already gone.
-                return Err(AppError::NotFound);
-            }
-            if !purge_now {
-                delete_search_rows(&tx, &id.to_string())?;
-            }
             tx.commit().map_err(storage_err)?;
-            if purge_now {
+            if purged {
                 // Scrub the pre-deletion cleartext from the WAL sidecar, the
                 // same contract every other hard-delete path follows;
                 // `secure_delete` only zeroes the freed pages in the main file.
-                checkpoint_truncate_after_purge(&conn, changed);
+                checkpoint_truncate_after_purge(&conn, 1);
             }
             Ok(())
         })
