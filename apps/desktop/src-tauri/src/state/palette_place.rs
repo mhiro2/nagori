@@ -13,9 +13,15 @@
 //! Stored as a small JSON file beside the database (its file name plus a
 //! suffix), so an isolated store (`NAGORI_DB_PATH`) keeps its own places.
 //! Read once at startup; a missing or unreadable file means no places yet.
+//!
+//! Writes go through one writer at a time: moves only mark the places dirty,
+//! a single scheduled writer saves the latest places once a burst settles and
+//! goes round again if more moves landed meanwhile, and quitting flushes
+//! whatever is still unsaved.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +40,13 @@ pub(crate) struct SavedPlace {
 pub(crate) struct PalettePlaces {
     file: Option<PathBuf>,
     places: Mutex<Vec<SavedPlace>>,
+    /// Bumped on every change to `places`, under its lock.
+    revision: AtomicU64,
+    /// The revision the file holds. Its lock is held for the whole write, so
+    /// two writers never share the temp file or land out of order.
+    saved: Mutex<u64>,
+    /// Whether a writer is scheduled or running.
+    writer_scheduled: AtomicBool,
 }
 
 impl PalettePlaces {
@@ -54,6 +67,7 @@ impl PalettePlaces {
         Self {
             file,
             places: Mutex::new(places),
+            ..Self::default()
         }
     }
 
@@ -89,30 +103,74 @@ impl PalettePlaces {
         places.retain(|place| place.monitor != monitor);
         places.insert(0, fresh);
         places.truncate(MAX_PLACES);
+        self.revision.fetch_add(1, Ordering::SeqCst);
         true
     }
 
-    /// Write the places to the file, replacing it whole. Blocking; errors are
-    /// logged and otherwise ignored (the places stay in memory).
-    pub(crate) fn save(&self) {
+    /// Whether a change has not reached the file yet.
+    fn is_dirty(&self) -> bool {
+        self.revision.load(Ordering::SeqCst) != *lock_saved(&self.saved)
+    }
+
+    /// Take the writer role. `false` when a writer is already scheduled; it
+    /// will pick up this change too.
+    pub(crate) fn claim_writer(&self) -> bool {
+        !self.writer_scheduled.swap(true, Ordering::SeqCst)
+    }
+
+    /// Give the writer role back after a save. Returns `true` when the writer
+    /// should go round again because a change landed after its snapshot;
+    /// `retry` false (the save failed) stops it until the next move.
+    pub(crate) fn finish_writer(&self, retry: bool) -> bool {
+        self.writer_scheduled.store(false, Ordering::SeqCst);
+        retry && self.is_dirty() && self.claim_writer()
+    }
+
+    /// Write the places to the file, replacing it whole, unless it already
+    /// holds the latest ones. Blocking; returns whether the file is current.
+    /// Errors are logged and otherwise ignored (the places stay in memory).
+    pub(crate) fn save_if_dirty(&self) -> bool {
         let Some(path) = &self.file else {
-            return;
+            return true;
         };
-        let encoded = serde_json::to_vec(&*self.lock());
+        let mut saved = lock_saved(&self.saved);
+        let (revision, encoded) = {
+            let places = self.lock();
+            (
+                self.revision.load(Ordering::SeqCst),
+                serde_json::to_vec(&*places),
+            )
+        };
+        if revision == *saved {
+            return true;
+        }
         let json = match encoded {
             Ok(json) => json,
             Err(err) => {
                 tracing::warn!(error = %err, "palette_place_encode_failed");
-                return;
+                return false;
             }
         };
         let mut tmp = path.as_os_str().to_owned();
         tmp.push(".tmp");
         let tmp = std::path::PathBuf::from(tmp);
-        if let Err(err) = std::fs::write(&tmp, json).and_then(|()| std::fs::rename(&tmp, path)) {
-            tracing::warn!(error = %err, "palette_place_save_failed");
+        match std::fs::write(&tmp, json).and_then(|()| std::fs::rename(&tmp, path)) {
+            Ok(()) => {
+                *saved = revision;
+                true
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "palette_place_save_failed");
+                false
+            }
         }
     }
+}
+
+fn lock_saved(saved: &Mutex<u64>) -> std::sync::MutexGuard<'_, u64> {
+    saved
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 #[cfg(test)]
@@ -149,7 +207,7 @@ mod tests {
         let file = dir.path().join("palette-place.json");
         let places = PalettePlaces::load(Some(file.clone()));
         places.remember("Studio Display", (120.0, -4.0));
-        places.save();
+        assert!(places.save_if_dirty());
         let reread = PalettePlaces::load(Some(file.clone()));
         assert_eq!(reread.offset_on("Studio Display"), Some((120.0, -4.0)));
         std::fs::write(&file, b"{not json").expect("write");
@@ -157,5 +215,71 @@ mod tests {
             PalettePlaces::load(Some(file)).offset_on("Studio Display"),
             None
         );
+    }
+
+    #[test]
+    fn saves_only_when_a_change_has_not_reached_the_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("palette-place.json");
+        let places = PalettePlaces::load(Some(file.clone()));
+        assert!(places.save_if_dirty());
+        assert!(!file.exists(), "nothing to write before any move");
+
+        places.remember("A", (1.0, 2.0));
+        assert!(places.save_if_dirty());
+        std::fs::remove_file(&file).expect("remove");
+        assert!(places.save_if_dirty());
+        assert!(!file.exists(), "an unchanged place is not written again");
+    }
+
+    #[test]
+    fn concurrent_saves_leave_the_latest_places_and_no_temp_file() {
+        // Writers that overlap (a slow disk outlasting the settle delay, or the
+        // quit flush meeting the background writer) must not share the temp
+        // file, and the last one to finish must hold the newest places.
+        let dir = tempfile::tempdir().expect("tempdir");
+        let file = dir.path().join("palette-place.json");
+        let places = std::sync::Arc::new(PalettePlaces::load(Some(file.clone())));
+        std::thread::scope(|scope| {
+            for i in 0..8_u8 {
+                let places = std::sync::Arc::clone(&places);
+                scope.spawn(move || {
+                    for step in 0..20_u8 {
+                        places.remember("A", (f64::from(i), f64::from(step)));
+                        assert!(places.save_if_dirty());
+                    }
+                });
+            }
+        });
+        let latest = places.offset_on("A");
+        assert!(places.save_if_dirty());
+        assert_eq!(
+            PalettePlaces::load(Some(file.clone())).offset_on("A"),
+            latest
+        );
+        let mut tmp = file.into_os_string();
+        tmp.push(".tmp");
+        assert!(!std::path::PathBuf::from(tmp).exists());
+    }
+
+    #[test]
+    fn the_writer_goes_round_again_for_a_move_made_during_its_save() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let places = PalettePlaces::load(Some(dir.path().join("p.json")));
+        places.remember("A", (1.0, 1.0));
+        assert!(places.claim_writer());
+        assert!(!places.claim_writer(), "one writer at a time");
+
+        // The writer snapshots and saves, then a move lands before it is done.
+        let _ = places.save_if_dirty();
+        places.remember("A", (2.0, 2.0));
+        assert!(
+            places.finish_writer(true),
+            "the later move still needs saving"
+        );
+        let _ = places.save_if_dirty();
+        assert!(!places.finish_writer(true), "nothing left to save");
+        assert!(places.claim_writer(), "the role is free again");
+        assert!(!places.finish_writer(false));
     }
 }

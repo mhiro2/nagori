@@ -467,9 +467,11 @@ fn saved_origin(
 /// palette opens at its last place, remember at once where it now is on the
 /// monitor it is on (so hiding it straight after the drag keeps the place),
 /// and write the places to disk once a burst of moves has settled.
+///
+/// One writer at a time: a move made while a save is still running (a slow
+/// disk can take longer than the settle delay) is left to that writer, which
+/// goes round again for it instead of a second writer racing the first.
 pub(crate) fn note_palette_moved(app: &AppHandle) {
-    static WRITE_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    use std::sync::atomic::Ordering;
     let (Some(state), Some(window)) = (app.try_state::<AppState>(), app.get_webview_window("main"))
     else {
         return;
@@ -488,22 +490,34 @@ pub(crate) fn note_palette_moved(app: &AppHandle) {
     if !state
         .palette_places
         .remember(&monitor_key(&monitor), (frame.x - area.x, frame.y - area.y))
-        || WRITE_PENDING.swap(true, Ordering::SeqCst)
+        || !state.palette_places.claim_writer()
     {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-        WRITE_PENDING.store(false, Ordering::SeqCst);
-        let _ = tokio::task::spawn_blocking(move || {
-            if let Some(state) = app.try_state::<AppState>() {
-                state.palette_places.save();
+        loop {
+            tokio::time::sleep(PALETTE_PLACE_SETTLE).await;
+            let writer = app.clone();
+            let saved = tokio::task::spawn_blocking(move || {
+                writer
+                    .try_state::<AppState>()
+                    .is_none_or(|state| state.palette_places.save_if_dirty())
+            })
+            .await
+            .unwrap_or(false);
+            let Some(state) = app.try_state::<AppState>() else {
+                return;
+            };
+            if !state.palette_places.finish_writer(saved) {
+                return;
             }
-        })
-        .await;
+        }
     });
 }
+
+/// How long the palette's place must stay put before it is written to disk.
+const PALETTE_PLACE_SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// Where the pointer lands before the palette has measured itself: the middle
 /// of the first row's text with no pin header or filter row above it — the
