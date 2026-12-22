@@ -3,13 +3,36 @@ use std::path::PathBuf;
 use anyhow::{Context as _, Result};
 use nagori_core::{AppError, SettingsRepository};
 use nagori_daemon::{CliIpcConfig, DaemonConfig, default_socket_path};
-use nagori_ipc::{IpcRequest, IpcResponse};
+use nagori_ipc::{CaptureState, HealthStatus, IpcRequest, IpcResponse};
 use nagori_storage::SqliteStore;
 
-use super::{Executor, expect_ack};
-use crate::output::{print_ack, print_json_record, print_status};
+use super::{Executor, expect_ack, ipc_error_to_anyhow};
+use crate::output::{print_ack, print_health, print_status};
 use crate::{DaemonRunArgs, OutputFormat, default_db_path};
 
+/// A reachable instance that reports a problem. An error so the exit code can
+/// carry the verdict; the details are already on stdout by then.
+#[derive(Debug)]
+pub struct NotHealthy {
+    pub status: HealthStatus,
+    capture: CaptureState,
+}
+
+impl std::fmt::Display for NotHealthy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "the running instance is {} (capture: {})",
+            self.status.as_str(),
+            self.capture.as_str(),
+        )
+    }
+}
+
+impl std::error::Error for NotHealthy {}
+
+/// Exits 0 for an instance at work, a freshly started or paused one included,
+/// and with [`NotHealthy`] otherwise.
 pub async fn status(executor: &Executor, format: OutputFormat) -> Result<()> {
     match executor {
         Executor::Local(ctx) => {
@@ -19,22 +42,20 @@ pub async fn status(executor: &Executor, format: OutputFormat) -> Result<()> {
         }
         Executor::Ipc(ctx) => {
             let resp = ctx.client.send(IpcRequest::Health).await?;
-            let IpcResponse::Health(health) = resp else {
-                anyhow::bail!("unexpected ipc response");
+            let health = match resp {
+                IpcResponse::Health(health) => health,
+                IpcResponse::Error(err) => return Err(ipc_error_to_anyhow(&err)),
+                _ => anyhow::bail!("unexpected ipc response"),
             };
-            if format.is_json() {
-                print_json_record(
-                    &serde_json::json!({
-                        "source": "daemon",
-                        "ok": health.ok,
-                        "version": health.version,
-                    }),
-                    format,
-                )?;
-            } else {
-                println!("ok\t{}", health.version);
+            print_health(&health, format)?;
+            match health.status() {
+                HealthStatus::Ok => Ok(()),
+                status => Err(NotHealthy {
+                    status,
+                    capture: health.capture.state,
+                }
+                .into()),
             }
-            Ok(())
         }
     }
 }

@@ -8,7 +8,7 @@ use anyhow::{Context, Result, anyhow};
 use clap::{Args, Parser, Subcommand};
 use nagori_core::{AiActionId, AppError, MAX_RETENTION_DAYS, QuickActionId};
 use nagori_daemon::default_socket_path;
-use nagori_ipc::{IpcClient, IpcRequest, IpcResponse, IpcServerConfig};
+use nagori_ipc::{HealthStatus, IpcClient, IpcRequest, IpcResponse, IpcServerConfig};
 use nagori_storage::resolve_db_path;
 
 mod commands;
@@ -567,6 +567,13 @@ fn is_ipc_transport_error(err: &anyhow::Error) -> bool {
 }
 
 fn exit_code_for(err: &anyhow::Error) -> u8 {
+    if let Some(unhealthy) = err.downcast_ref::<commands::daemon::NotHealthy>() {
+        return match unhealthy.status {
+            HealthStatus::Ok => 0,
+            HealthStatus::Degraded => 3,
+            HealthStatus::Unhealthy => 9,
+        };
+    }
     if let Some(app) = err.downcast_ref::<AppError>() {
         return match app {
             AppError::NotFound => 4,
@@ -727,6 +734,67 @@ mod tests {
             capture: nagori_ipc::CaptureHealthReport::default(),
             ipc: nagori_ipc::IpcHealthReport::default(),
         })
+    }
+
+    /// Run `daemon status` against an owner answering with `response`.
+    #[cfg(unix)]
+    async fn daemon_status_against(response: IpcResponse) -> Result<()> {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (socket, _owner) = spawn_stub_owner(dir.path(), move |_request| {
+            let response = response.clone();
+            async move { response }
+        });
+        let cli = Cli::try_parse_from(["nagori", "daemon", "status"]).expect("should parse");
+        run_over_ipc(cli, &socket).await
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn daemon_status_exits_by_what_the_owner_reports() {
+        use nagori_ipc::{CaptureHealthReport, CaptureState};
+
+        for (state, maintenance_degraded, expected) in [
+            // Startup scripts poll this command: a fresh instance passes.
+            (CaptureState::Starting, false, 0),
+            (CaptureState::Running, false, 0),
+            (CaptureState::Paused, false, 0),
+            (CaptureState::Held, false, 3),
+            (CaptureState::Failing, false, 3),
+            (CaptureState::Running, true, 3),
+            (CaptureState::Stalled, false, 9),
+            (CaptureState::Stalled, true, 9),
+        ] {
+            let IpcResponse::Health(mut health) = stub_health(Path::new("")) else {
+                unreachable!("the stub is a health response");
+            };
+            health.capture = CaptureHealthReport {
+                state,
+                degraded: state.is_degraded(),
+                ..CaptureHealthReport::default()
+            };
+            health.maintenance.degraded = maintenance_degraded;
+            health.ok = !health.capture.degraded && !maintenance_degraded;
+
+            let code = match daemon_status_against(IpcResponse::Health(health)).await {
+                Ok(()) => 0,
+                Err(err) => exit_code_for(&err),
+            };
+            assert_eq!(code, expected, "{state:?}, {maintenance_degraded}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn daemon_status_keeps_the_reason_the_owner_refused() {
+        let err = daemon_status_against(IpcResponse::Error(err_with_code("storage_error")))
+            .await
+            .expect_err("the owner answered with an error");
+        assert_eq!(exit_code_for(&err), 8);
+        let rendered = format!("{err:#}");
+        assert!(
+            rendered.contains("test message for storage_error"),
+            "{rendered}"
+        );
     }
 
     #[cfg(unix)]
