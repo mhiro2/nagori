@@ -339,9 +339,10 @@ so a script can branch on it without parsing:
 | `degraded`  | `3`       | Capture is `held` or `failing`, or retention keeps failing         |
 | `unhealthy` | `9`       | Capture is `stalled`                                              |
 
-An instance that cannot be reached, or answers with an error, exits with the
-code of that error. `nagori doctor` reports the same states but always exits
-`0` once it has a report to print.
+An instance that answers with an error exits with the code of that error, and
+so does one that cannot be reached through `--ipc`; `--auto-ipc` reads the
+local DB when nothing answers. `nagori doctor` reports the same states but
+always exits `0` once it has a report to print.
 
 ## Exit codes
 

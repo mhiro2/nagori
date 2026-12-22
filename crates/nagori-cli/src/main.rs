@@ -276,6 +276,9 @@ async fn dispatch(cli: Cli) -> Result<()> {
             }
             Err(err) => Err(err),
         };
+        if let Some(err) = refused_status(&cli.command, &probe) {
+            return Err(err);
+        }
         // A reachable endpoint may still belong to an instance holding a
         // different store than the `NAGORI_DB_PATH` one this read targets
         // (every instance shares the default endpoint); read that store
@@ -312,8 +315,8 @@ async fn dispatch(cli: Cli) -> Result<()> {
                 "ipc_fallback_to_local_db reason=owner_holds_another_store mode=local-fallback"
             );
         } else {
-            // The endpoint either had no readable token or failed the health
-            // probe. Reads fall back to opening the SQLite file directly —
+            // The endpoint had no readable token, failed the health probe, or
+            // refused it. Reads fall back to opening the SQLite file directly —
             // safe against a concurrent owner, but any cache invalidation
             // we'd normally trigger via IPC isn't delivered. Surface the
             // fallback at warn! (stderr) so a user debugging stale results
@@ -546,6 +549,31 @@ const fn can_fall_back_to_local_read(cmd: &Command) -> bool {
                 command: DaemonCommand::Status,
             })
     )
+}
+
+/// The error to end `daemon status` with when something serves the endpoint
+/// but refused the health probe, or is not run by this user.
+///
+/// The other reads ask about the history, which the local store answers just
+/// as well. This one asks about the daemon, so reading the store instead would
+/// report success for a daemon that turned the question down.
+fn refused_status(
+    cmd: &Command,
+    probe: &nagori_core::Result<IpcResponse>,
+) -> Option<anyhow::Error> {
+    if !matches!(
+        cmd,
+        Command::Daemon(DaemonArgs {
+            command: DaemonCommand::Status,
+        })
+    ) {
+        return None;
+    }
+    match probe {
+        Ok(IpcResponse::Error(err)) => Some(ipc_error_to_anyhow(err)),
+        Err(AppError::Permission(reason)) => Some(AppError::Permission(reason.clone()).into()),
+        _ => None,
+    }
 }
 
 /// Whether a `run_over_ipc` failure means the endpoint became unreachable —
@@ -798,6 +826,23 @@ mod tests {
             rendered.contains("test message for storage_error"),
             "{rendered}"
         );
+    }
+
+    #[test]
+    fn only_status_ends_with_a_refused_probe() {
+        let status = Cli::try_parse_from(["nagori", "daemon", "status"]).expect("should parse");
+        let list = Cli::try_parse_from(["nagori", "list"]).expect("should parse");
+        let version = Ok(IpcResponse::Error(err_with_code(
+            "unsupported_protocol_version",
+        )));
+        let stranger = Err(AppError::Permission("another user's socket".into()));
+        for (probe, code) in [(&version, 7), (&stranger, 6)] {
+            let err = refused_status(&status.command, probe).expect("status has no other answer");
+            assert_eq!(exit_code_for(&err), code);
+            assert!(refused_status(&list.command, probe).is_none());
+        }
+        let unreachable = Err(AppError::Platform("nobody listens".into()));
+        assert!(refused_status(&status.command, &unreachable).is_none());
     }
 
     /// The error `clear --all` ends with against an endpoint that answers each
