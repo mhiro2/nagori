@@ -100,6 +100,14 @@ impl UrlContent {
         if !has_http_scheme {
             return None;
         }
+        // The WHATWG parser silently drops tabs and newlines and percent-encodes
+        // spaces, so a note like "https://example.com/a\nremember this" would
+        // parse as one URL with the note glued onto its path. A URL copied
+        // as such never carries unescaped whitespace, so any left after the
+        // outer trim means this is prose that merely starts with a link.
+        if trimmed.chars().any(char::is_whitespace) {
+            return None;
+        }
         let parsed = Url::parse(trimmed).ok()?;
         // `Url::parse` already lower-cases the scheme and host per WHATWG, so
         // we only need to strip a trailing slash for dedupe parity. Lower-
