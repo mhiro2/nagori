@@ -297,9 +297,12 @@ impl NagoriRuntime {
                 if shutdown.is_cancelled() {
                     return;
                 }
-                let outcome = self
+                let Some(outcome) = self
                     .recognize_for_index(recognizer, item.entry_id, &item.content_hash, &classifier)
-                    .await;
+                    .await
+                else {
+                    return;
+                };
                 if !self
                     .record_indexed_text(settings, &policy_hash, item, outcome)
                     .await
@@ -357,13 +360,16 @@ impl NagoriRuntime {
         }
     }
 
+    /// Read one image for the index. `None` when the store could not hand the
+    /// image over: that says nothing about the image, and a recorded failure is
+    /// never retried, so the pass stops and the next one asks again.
     async fn recognize_for_index(
         &self,
         recognizer: &dyn TextRecognizer,
         id: EntryId,
         content_hash: &str,
         classifier: &SensitivityClassifier,
-    ) -> TextRecognitionOutcome {
+    ) -> Option<TextRecognitionOutcome> {
         let bytes = match self
             .store
             .readable_image_payload(id, content_hash.to_owned())
@@ -372,26 +378,30 @@ impl NagoriRuntime {
             Ok(Some(bytes)) => bytes,
             // Masked, changed or gone since it was listed: recording is
             // refused for the same reasons, so nothing is stored.
-            Ok(None) => return TextRecognitionOutcome::Failed,
+            Ok(None) => return Some(TextRecognitionOutcome::Failed),
             Err(err) => {
                 tracing::warn!(error = %err, "image_text_payload_failed");
-                return TextRecognitionOutcome::Failed;
+                return None;
             }
         };
-        match tokio::time::timeout(RECOGNITION_TIMEOUT, recognizer.recognize(bytes.into())).await {
-            Ok(Ok(read)) => {
-                let (text, raise_to) = shape_recognized_text(read, classifier);
-                TextRecognitionOutcome::Recognized { text, raise_to }
-            }
-            Ok(Err(err)) => {
-                tracing::debug!(error = %err, "image_text_unreadable");
-                TextRecognitionOutcome::Failed
-            }
-            Err(_) => {
-                tracing::warn!("image_text_recognition_timed_out");
-                TextRecognitionOutcome::Failed
-            }
-        }
+        let outcome =
+            match tokio::time::timeout(RECOGNITION_TIMEOUT, recognizer.recognize(bytes.into()))
+                .await
+            {
+                Ok(Ok(read)) => {
+                    let (text, raise_to) = shape_recognized_text(read, classifier);
+                    TextRecognitionOutcome::Recognized { text, raise_to }
+                }
+                Ok(Err(err)) => {
+                    tracing::debug!(error = %err, "image_text_unreadable");
+                    TextRecognitionOutcome::Failed
+                }
+                Err(_) => {
+                    tracing::warn!("image_text_recognition_timed_out");
+                    TextRecognitionOutcome::Failed
+                }
+            };
+        Some(outcome)
     }
 }
 
