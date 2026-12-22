@@ -549,6 +549,9 @@ pub(crate) fn perform_exit_cleanup(handle: &tauri::AppHandle) {
     let Some(state) = handle.try_state::<AppState>() else {
         return;
     };
+    // A drag made just before quitting may still be waiting out the settle
+    // delay; write it now so the next launch opens where the user left it.
+    state.palette_places.save_if_dirty();
     let runtime = state.runtime.clone();
     tauri::async_runtime::block_on(async move {
         state
