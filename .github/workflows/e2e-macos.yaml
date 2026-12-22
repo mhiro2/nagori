@@ -9,6 +9,7 @@ on:
       - "crates/**"
       - "apps/desktop/src-tauri/**"
       - "scripts/e2e-macos.sh"
+      - "scripts/e2e-macos-fail-closed.sh"
       - ".github/workflows/e2e-macos.yaml"
   push:
     branches:
@@ -48,8 +49,16 @@ jobs:
         with:
           key: e2e-macos
       - name: Build nagori CLI (release)
+        id: build
         run: cargo build --release -p nagori-cli
       - name: Run clipboard E2E
         run: ./scripts/e2e-macos.sh
+        env:
+          NAGORI_E2E_BIN: ${{ github.workspace }}/target/release/nagori
+      # The run above switches the fail-closed password-field protection off.
+      # This one keeps it on, and reports on its own even if the other failed.
+      - name: Run fail-closed capture E2E
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: ./scripts/e2e-macos-fail-closed.sh
         env:
           NAGORI_E2E_BIN: ${{ github.workspace }}/target/release/nagori
