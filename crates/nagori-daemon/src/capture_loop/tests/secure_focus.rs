@@ -81,10 +81,10 @@ async fn capture_once_skips_when_frontmost_focus_is_secure() {
     use nagori_platform::{FrontmostApp, WindowBehavior};
 
     #[derive(Default)]
-    struct SecureFocus;
+    struct PasswordFocused;
 
     #[async_trait]
-    impl WindowBehavior for SecureFocus {
+    impl WindowBehavior for PasswordFocused {
         async fn frontmost_app(&self) -> Result<Option<FrontmostApp>> {
             Ok(Some(FrontmostApp {
                 source: SourceApp {
@@ -101,8 +101,8 @@ async fn capture_once_skips_when_frontmost_focus_is_secure() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
-            Ok(true)
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
+            Ok(SecureFocus::Element(true))
         }
     }
 
@@ -114,7 +114,7 @@ async fn capture_once_skips_when_frontmost_focus_is_secure() {
         store.clone(),
         AppSettings::default(),
     )
-    .with_window(Arc::new(SecureFocus));
+    .with_window(Arc::new(PasswordFocused));
 
     clipboard
         .write_text("hunter2")
@@ -161,7 +161,7 @@ async fn capture_once_proceeds_when_secure_check_errors() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
             Err(AppError::Platform("AX call failed".to_owned()))
         }
     }
@@ -405,7 +405,7 @@ async fn sustained_secure_ax_errors_flip_to_fail_closed() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
             Err(AppError::Platform("AX wedged".to_owned()))
         }
     }
@@ -474,7 +474,7 @@ async fn fail_closed_bypass_keeps_capturing_through_sustained_ax_errors() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
             Err(AppError::Platform("AX wedged".to_owned()))
         }
     }
@@ -537,7 +537,7 @@ async fn fail_closed_bypass_still_honors_bundle_override() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
             Err(AppError::Platform("AX wedged".to_owned()))
         }
     }
@@ -589,12 +589,12 @@ async fn secure_ax_failure_counter_resets_on_success() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
             let n = self.calls.fetch_add(1, Ordering::Relaxed);
             if n == 0 {
                 Err(AppError::Platform("AX briefly down".to_owned()))
             } else {
-                Ok(false)
+                Ok(SecureFocus::Element(false))
             }
         }
     }
@@ -650,8 +650,8 @@ async fn secure_focus_bundle_override_forces_skip_even_when_ax_says_clear() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
-            Ok(false)
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
+            Ok(SecureFocus::Element(false))
         }
     }
 
@@ -702,11 +702,11 @@ async fn fail_closed_recovers_clip_copied_during_ax_outage() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
             if self.blind.load(Ordering::Relaxed) {
                 Err(AppError::Platform("AX wedged".to_owned()))
             } else {
-                Ok(false)
+                Ok(SecureFocus::Element(false))
             }
         }
     }
@@ -795,8 +795,8 @@ async fn genuine_secure_field_clip_not_recovered_after_focus_leaves() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
-            Ok(self.secure.load(Ordering::Relaxed))
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
+            Ok(SecureFocus::Element(self.secure.load(Ordering::Relaxed)))
         }
     }
 
@@ -860,8 +860,8 @@ async fn genuine_secure_field_clip_not_recovered_by_wake_gap_resync() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
-            Ok(self.secure.load(Ordering::Relaxed))
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
+            Ok(SecureFocus::Element(self.secure.load(Ordering::Relaxed)))
         }
     }
 
@@ -956,10 +956,10 @@ async fn genuine_secure_skip_clears_armed_force_content_check() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
             match self.phase.load(Ordering::Relaxed) {
-                1 => Ok(true),
-                0 => Ok(false),
+                1 => Ok(SecureFocus::Element(true)),
+                0 => Ok(SecureFocus::Element(false)),
                 _ => Err(AppError::Platform("AX wedged".to_owned())),
             }
         }
@@ -1056,11 +1056,11 @@ async fn fail_closed_recovery_preserves_source_for_denylist() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
             if self.blind.load(Ordering::Relaxed) {
                 Err(AppError::Platform("AX wedged".to_owned()))
             } else {
-                Ok(false)
+                Ok(SecureFocus::Element(false))
             }
         }
     }
@@ -1145,7 +1145,7 @@ async fn fail_closed_skip_audit_is_coalesced_per_clip() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
             Err(AppError::Platform("AX wedged".to_owned()))
         }
     }
@@ -1280,11 +1280,11 @@ async fn fail_closed_recovery_survives_empty_snapshot_midwrite() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
             if self.blind.load(Ordering::Relaxed) {
                 Err(AppError::Platform("AX wedged".to_owned()))
             } else {
-                Ok(false)
+                Ok(SecureFocus::Element(false))
             }
         }
     }
@@ -1412,11 +1412,11 @@ async fn stale_recovery_cleared_when_wake_gap_follows_a_decided_clip() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
             if self.blind.load(Ordering::Relaxed) {
                 Err(AppError::Platform("AX wedged".to_owned()))
             } else {
-                Ok(false)
+                Ok(SecureFocus::Element(false))
             }
         }
     }
@@ -1566,11 +1566,11 @@ async fn stale_recovery_cleared_even_when_wake_gap_tick_returns_early() {
         async fn hide_palette(&self) -> Result<()> {
             Ok(())
         }
-        async fn frontmost_focused_is_secure(&self) -> Result<bool> {
+        async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
             if self.blind.load(Ordering::Relaxed) {
                 Err(AppError::Platform("AX wedged".to_owned()))
             } else {
-                Ok(false)
+                Ok(SecureFocus::Element(false))
             }
         }
     }
@@ -1869,4 +1869,126 @@ fn an_origin_name_applies_only_to_the_app_it_was_found_in() {
         with_origin_name(Some(app("com.apple.Notes", "Notes")), None),
         Some(app("com.apple.Notes", "Notes"))
     );
+}
+
+/// A window whose secure-focus answer the test sets.
+struct ScriptedFocus(Arc<std::sync::Mutex<SecureFocus>>);
+
+#[async_trait::async_trait]
+impl WindowBehavior for ScriptedFocus {
+    async fn frontmost_app(&self) -> Result<Option<nagori_platform::FrontmostApp>> {
+        Ok(None)
+    }
+    async fn show_palette(&self) -> Result<()> {
+        Ok(())
+    }
+    async fn hide_palette(&self) -> Result<()> {
+        Ok(())
+    }
+    async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
+        Ok(*self.0.lock().unwrap())
+    }
+}
+
+/// A loop past its baseline tick, driven by copies made under a given answer.
+struct FocusHarness {
+    clipboard: Arc<MemoryClipboard>,
+    focus: Arc<std::sync::Mutex<SecureFocus>>,
+    loop_: CaptureLoop<Arc<MemoryClipboard>, SqliteStore, SqliteStore>,
+}
+
+impl FocusHarness {
+    fn new() -> Self {
+        let clipboard = Arc::new(MemoryClipboard::new());
+        let store = SqliteStore::open_memory().expect("memory store");
+        let focus = Arc::new(std::sync::Mutex::new(SecureFocus::Element(false)));
+        let mut loop_ = CaptureLoop::new(
+            clipboard.clone(),
+            store.clone(),
+            store,
+            AppSettings::default(),
+        )
+        .with_window(Arc::new(ScriptedFocus(focus.clone())));
+        loop_.dedup.pristine = false;
+        Self {
+            clipboard,
+            focus,
+            loop_,
+        }
+    }
+
+    /// One poll tick under `focus`; whether it stored an entry.
+    async fn tick(&mut self, focus: SecureFocus) -> bool {
+        *self.focus.lock().unwrap() = focus;
+        self.loop_.capture_once().await.unwrap().is_some()
+    }
+
+    async fn copy(&mut self, text: &str, focus: SecureFocus) -> bool {
+        self.clipboard.write_text(text).await.unwrap();
+        self.tick(focus).await
+    }
+}
+
+const NOT_ALLOWED: SecureFocus = SecureFocus::NotAllowed {
+    secure_input: false,
+};
+const NOT_ALLOWED_SECURE: SecureFocus = SecureFocus::NotAllowed { secure_input: true };
+const FAILED: SecureFocus = SecureFocus::Failed {
+    secure_input: false,
+};
+const FAILED_SECURE: SecureFocus = SecureFocus::Failed { secure_input: true };
+
+#[tokio::test]
+async fn every_copy_in_an_app_ax_may_not_read_is_captured() {
+    let mut harness = FocusHarness::new();
+    for n in 0..SECURE_FOCUS_FAIL_CLOSED_THRESHOLD * 2 {
+        assert!(harness.copy(&format!("copy {n}"), NOT_ALLOWED).await, "{n}");
+    }
+}
+
+#[tokio::test]
+async fn secure_input_drops_a_copy_for_good_where_ax_has_no_answer() {
+    for secure in [NOT_ALLOWED_SECURE, FAILED_SECURE] {
+        // From the first copy on, not only once a failure streak built up.
+        let mut harness = FocusHarness::new();
+        assert!(!harness.copy("hunter2", secure).await, "{secure:?}");
+        for after in [NOT_ALLOWED, SecureFocus::Element(false)] {
+            assert!(!harness.tick(after).await, "{secure:?} then {after:?}");
+        }
+        assert!(harness.copy("ordinary", NOT_ALLOWED).await, "{secure:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_clip_held_for_an_ax_outage_is_not_released_by_an_app_ax_may_not_read() {
+    let mut harness = FocusHarness::new();
+    for n in 1..SECURE_FOCUS_FAIL_CLOSED_THRESHOLD {
+        assert!(harness.copy(&format!("copy {n}"), FAILED).await);
+    }
+    assert!(!harness.copy("held", FAILED).await);
+    for _ in 0..3 {
+        assert!(!harness.tick(NOT_ALLOWED).await);
+    }
+    assert!(harness.tick(SecureFocus::Element(false)).await);
+
+    // Only the held clip waits; a new one in that app is captured.
+    for _ in 0..SECURE_FOCUS_FAIL_CLOSED_THRESHOLD {
+        harness.copy("held again", FAILED).await;
+        harness.tick(FAILED).await;
+    }
+    assert!(harness.copy("new", NOT_ALLOWED).await);
+}
+
+#[tokio::test]
+async fn only_an_ax_answer_ends_a_failure_streak() {
+    let mut harness = FocusHarness::new();
+    for n in 1..SECURE_FOCUS_FAIL_CLOSED_THRESHOLD {
+        harness.copy(&format!("copy {n}"), FAILED).await;
+    }
+    harness.copy("elsewhere", NOT_ALLOWED).await;
+    harness.copy("password", FAILED_SECURE).await;
+    assert!(!harness.copy("still blind", FAILED).await);
+
+    assert!(harness.copy("answered", SecureFocus::Element(false)).await);
+    assert!(harness.copy("one hiccup", FAILED).await);
 }

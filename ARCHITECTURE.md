@@ -222,7 +222,9 @@ ClipboardReader.current_sequence_with_max()
                                             existing entry → anchor + drop
                                             without reading the body)
   → frontmost_app() snapshot               (before reading the body)
-  → frontmost_focused_is_secure()          (AX kAXSecureTextField guard;
+  → frontmost_focused_is_secure()          (AX kAXSecureTextField guard, or
+                                            secure keyboard input for an app
+                                            AX may not read;
                                             true → audit + drop without
                                             touching the body)
   → ClipboardReader.current_snapshot_with_max()
@@ -510,7 +512,23 @@ Notes (`crates/nagori-daemon/src/capture_loop.rs`,
   password input stays out of history even after focus leaves the field.
   The skipped sequence is remembered too: its body was never hashed, so a
   later sleep/wake resync (which distrusts the sequence and re-reads the
-  body) keeps the same clip decided instead of capturing it. A
+  body) keeps the same clip decided instead of capturing it.
+  AX can only answer for an app the grant covers, so the macOS adapter asks
+  about the grant first (never prompting). Without it — no grant at all, or on
+  27.3 an app outside a per-app grant — the answer comes from
+  `IsSecureEventInputEnabled()`, which needs no permission and which system
+  password fields and browsers turn on while a password field has focus: on
+  means secure, off means not. That is the normal state for such an app, so
+  it is decided from the first copy on and never counts as an AX failure. AX
+  is not queried there at all, because a query the user has not allowed makes
+  macOS show its own permission warning. An answer from secure input neither
+  ends a streak of AX failures nor releases a clip held back by one: that takes
+  an AX answer. Two limits: a password field in an
+  app that uses neither AX nor secure input goes unnoticed, as it did before,
+  and secure input is session-wide, so while an app holds it for another
+  reason (Terminal's *Secure Keyboard Entry*) copies in an app AX may not read
+  are skipped as `secure_field`. The rest of this paragraph is about an app AX
+  *may* read. A
   single AX error fails open (treated as "not secure") so a transient FFI
   hiccup doesn't stall capture. Sustained errors past
   `SECURE_FOCUS_FAIL_CLOSED_THRESHOLD` mean visibility is *lost*, not that
@@ -526,8 +544,9 @@ Notes (`crates/nagori-daemon/src/capture_loop.rs`,
   `SensitivityClassifier` secret detector and password-manager bundle
   denylist still run as the second line of defence. The macOS impl
   bounds the per-element AX trip via `AXUIElementSetMessagingTimeout`
-  so an unresponsive focused process can't stall the polling tick.
-  Test harnesses that can't grant Accessibility programmatically can
+  so an unresponsive focused process can't stall the polling tick; a failed
+  query with secure input on is a positively secure result too.
+  Test harnesses on hosts where AX may not answer can
   set `NAGORI_DISABLE_SECURE_FOCUS_FAIL_CLOSED=1` (the parser accepts
   `1`/`true`/`yes`/`on`, case-insensitive) to keep the loop failing open
   through sustained AX errors; the bundle-override list still applies.

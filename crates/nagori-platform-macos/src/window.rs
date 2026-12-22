@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use core_foundation::base::{CFRelease, CFType, TCFType};
 use core_foundation::string::CFString;
 use nagori_core::{Result, SourceApp};
-use nagori_platform::{FrontmostApp, RestoreTarget, SingleFlightGate, WindowBehavior};
+use nagori_platform::{FrontmostApp, RestoreTarget, SecureFocus, SingleFlightGate, WindowBehavior};
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
 use objc2_foundation::NSString;
 
@@ -194,16 +194,10 @@ impl WindowBehavior for MacosWindowBehavior {
         outcome.map_err(nagori_core::AppError::Platform)
     }
 
-    async fn frontmost_focused_is_secure(&self) -> Result<bool> {
+    async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
         // The AX round-trip can stall on a misbehaving frontmost process,
         // and the call is synchronous, so route through the blocking pool
-        // for the same reason `frontmost_app` does. The blocking helper
-        // returns `None` when the AX query itself failed (permission
-        // revoked, opaque element, transient FFI error). We surface that
-        // as `Err` so the capture loop's `consecutive_secure_ax_failures`
-        // counter increments and the fail-closed threshold can fire —
-        // before this fix, AX errors silently coerced to `Ok(false)` and
-        // the counter never advanced.
+        // for the same reason `frontmost_app` does.
         //
         // Bounded by [`WINDOW_OP_TIMEOUT`] like the other two window ops.
         // `frontmost_focused_is_secure_sync` already asks AX to bound each
@@ -221,21 +215,14 @@ impl WindowBehavior for MacosWindowBehavior {
         // an `Err` — the same "AX is blind" signal a timeout gives — so the
         // fail-closed threshold keeps advancing while the wedge persists
         // rather than silently reading as "not a secure field".
-        let outcome = self
-            .secure_focus_gate
+        self.secure_focus_gate
             .run(
                 "frontmost_focused_is_secure",
                 WINDOW_OP_TIMEOUT,
                 frontmost_focused_is_secure_sync,
             )
             .await
-            .map_err(|err| nagori_core::AppError::Platform(err.to_string()))?;
-        outcome.ok_or_else(|| {
-            nagori_core::AppError::Platform(
-                "AX query for focused-element role failed; treat as unknown for fail-closed"
-                    .to_owned(),
-            )
-        })
+            .map_err(|err| nagori_core::AppError::Platform(err.to_string()))
     }
 }
 
@@ -392,24 +379,66 @@ pub(crate) fn frontmost_process() -> Option<FrontmostProcess> {
     })
 }
 
+/// Whether a password is being typed, as far as macOS lets us know.
+fn frontmost_focused_is_secure_sync() -> SecureFocus {
+    secure_focus(
+        crate::paste_grant::may_query_app(frontmost_bundle_id().as_deref()),
+        ax_focused_is_secure,
+        secure_input_enabled,
+    )
+}
+
+/// The rule behind [`frontmost_focused_is_secure_sync`], over the OS's answers.
+///
+/// Without the grant for the app in front, a missing AX answer is the normal
+/// state and lasts, so it says nothing about the focused field: treating it as
+/// a fault would stop recording history in every app the user did not allow.
+/// Secure keyboard input stands in there. It needs no permission, and the
+/// system password fields and the browsers turn it on while a password field
+/// has focus. AX is not even asked, since asking makes macOS show its own
+/// permission warning.
+///
+/// With the grant, AX stays authoritative: an app may hold secure input for
+/// other reasons, as Terminal's *Secure Keyboard Entry* does.
+fn secure_focus(
+    may_query: bool,
+    ax: impl FnOnce() -> Option<bool>,
+    secure_input: impl FnOnce() -> bool,
+) -> SecureFocus {
+    if !may_query {
+        return SecureFocus::NotAllowed {
+            secure_input: secure_input(),
+        };
+    }
+    ax().map_or_else(
+        || SecureFocus::Failed {
+            secure_input: secure_input(),
+        },
+        SecureFocus::Element,
+    )
+}
+
+/// Whether any process has secure keyboard input on.
+///
+/// Deliberately not narrowed to the process holding it: the window server's
+/// `kCGSSessionSecureInputPID` was seen naming another process than the one
+/// that had turned it on.
+fn secure_input_enabled() -> bool {
+    #[link(name = "Carbon", kind = "framework")]
+    unsafe extern "C" {
+        fn IsSecureEventInputEnabled() -> u8;
+    }
+    // SAFETY: takes no arguments and only reads the session's state. The header
+    // marks the API "not thread safe"; the one caller is the secure-focus
+    // probe, whose gate lets a single call run at a time.
+    unsafe { IsSecureEventInputEnabled() != 0 }
+}
+
 /// Walk the system-wide Accessibility tree to learn whether the frontmost
-/// app's focused element is a secure text field.
-///
-/// Tri-state semantics:
-///   * `Some(true)`  — AX confirmed the focused element is `AXSecureTextField`.
-///   * `Some(false)` — AX answered cleanly and the element is not secure.
-///   * `None`        — the AX query itself failed (missing Accessibility
-///     permission, system-wide handle null, focused-element fetch
-///     errored, role/subrole copy returned null). Callers must treat this
-///     as "unknown", not "definitely not secure", so the capture loop can
-///     fail closed after a sustained run of failures.
-///
-/// Earlier versions returned plain `bool` and collapsed every AX failure
-/// into `false`, which meant the `consecutive_secure_ax_failures` counter
-/// in the capture loop never advanced past zero — and therefore never
-/// crossed the fail-closed threshold even with Accessibility permission
-/// fully revoked.
-fn frontmost_focused_is_secure_sync() -> Option<bool> {
+/// app's focused element is a secure text field. `None` when the query itself
+/// failed (system-wide handle null, focused-element fetch errored,
+/// role/subrole copy failed).
+fn ax_focused_is_secure() -> Option<bool> {
     // Both the role and subrole forms of the constant resolve to the
     // same string ("AXSecureTextField"); checking each separately
     // covers apps that surface only one and keeps us forward-
@@ -435,10 +464,10 @@ fn frontmost_focused_is_secure_sync() -> Option<bool> {
         // default timeout.
         let _ = ax_ffi::AXUIElementSetMessagingTimeout(systemwide, 0.25);
 
-        // `AXFocusedUIElement` is the AX-permission gate: if Accessibility
-        // is not granted, this fetch fails, and we want that to surface as
-        // an `Err` from the trait method so the capture-loop counter
-        // ticks. Returning `Some(false)` here would silently fail-open.
+        // The grant was checked before, so a failure here is a fault (or the
+        // grant just went away), and we want that to surface as
+        // `SecureFocus::Failed` so the capture-loop counter ticks. Returning
+        // `Some(false)` here would silently fail-open.
         let Some(focused) = copy_element_attribute(systemwide, "AXFocusedUIElement") else {
             CFRelease(systemwide.cast());
             return None;
@@ -594,5 +623,49 @@ mod ax_ffi {
             element: AXUIElementRef,
             timeout_in_seconds: f32,
         ) -> AXError;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn without_the_grant_secure_input_decides_and_ax_is_not_asked() {
+        for secure_input in [true, false] {
+            let answer = secure_focus(false, || panic!("AX must not be asked"), || secure_input);
+            assert_eq!(answer, SecureFocus::NotAllowed { secure_input });
+        }
+    }
+
+    #[test]
+    fn with_the_grant_an_ax_answer_wins_over_secure_input() {
+        for ax in [true, false] {
+            for secure_input in [true, false] {
+                assert_eq!(
+                    secure_focus(true, || Some(ax), || secure_input),
+                    SecureFocus::Element(ax),
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_failed_ax_query_is_reported_as_a_failure() {
+        for secure_input in [true, false] {
+            assert_eq!(
+                secure_focus(true, || None, || secure_input),
+                SecureFocus::Failed { secure_input },
+            );
+        }
+    }
+
+    /// The probe runs on the blocking pool, and some `HIToolbox` calls abort the
+    /// process off the main thread. The answer depends on the host.
+    #[test]
+    fn secure_input_can_be_read_off_the_main_thread() {
+        std::thread::spawn(secure_input_enabled)
+            .join()
+            .expect("the call returns");
     }
 }

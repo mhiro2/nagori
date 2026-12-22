@@ -83,12 +83,13 @@ wait_for() {
 }
 
 step "start daemon"
-# A freshly built `target/release/nagori` does not have Accessibility
-# permission, so the AX-based "frontmost focus is a secure text field"
-# probe fails every tick. After three consecutive failures the capture
-# loop flips to fail-closed and silently drops user-issued pbcopy events,
-# breaking every test below the first one. Opt out for the harness; the
-# bundle-id override list still fires.
+# The daemon inherits whatever Accessibility grant this shell's host has. With
+# one, the "frontmost focus is a secure text field" probe asks AX, and on a
+# runner where AX does not answer, three consecutive failures flip the capture
+# loop to fail-closed: it then drops user-issued pbcopy events, breaking every
+# test below the first one. Opt out for the harness; the bundle-id override
+# list still fires. (Without a grant the probe reads the secure keyboard input
+# state and does not fail.)
 NAGORI_DISABLE_SECURE_FOCUS_FAIL_CLOSED=1 "${BIN}" \
   --ipc "${SOCKET}" \
   --db "${DB}" \

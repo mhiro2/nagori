@@ -39,6 +39,12 @@ mod imp {
             options: core_foundation::dictionary::CFDictionaryRef,
         ) -> bool;
         static kAXTrustedCheckOptionPrompt: CFStringRef;
+        fn AXIsProcessTrusted() -> bool;
+    }
+
+    pub(super) fn trusted() -> bool {
+        // SAFETY: takes no arguments and only reads the grant.
+        unsafe { AXIsProcessTrusted() }
     }
 
     pub(super) struct TargetKeys {
@@ -135,6 +141,36 @@ pub fn trusted_for_app(bundle_id: &str) -> Option<bool> {
     None
 }
 
+/// Whether this process may query the app `bundle_id` through the
+/// Accessibility API, asked without prompting. The query itself is not a
+/// harmless way to find out: one the user has not allowed makes macOS show its
+/// own permission warning.
+#[cfg(target_os = "macos")]
+pub(crate) fn may_query_app(bundle_id: Option<&str>) -> bool {
+    may_query(
+        trusted_for_all_apps(),
+        bundle_id,
+        trusted_for_app,
+        imp::trusted,
+    )
+}
+
+/// [`may_query_app`] over the OS's answers: `any_app` is
+/// `AXIsProcessTrusted`, the only one there is before macOS 27.3.
+#[cfg(target_os = "macos")]
+fn may_query(
+    all_apps: Option<bool>,
+    bundle_id: Option<&str>,
+    app: impl FnOnce(&str) -> Option<bool>,
+    any_app: impl FnOnce() -> bool,
+) -> bool {
+    match all_apps {
+        Some(true) => true,
+        Some(false) => bundle_id.and_then(app) == Some(true),
+        None => any_app(),
+    }
+}
+
 /// Where the paste keystroke has to be posted for the target to receive it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PasteRoute {
@@ -218,5 +254,21 @@ mod tests {
             assert!(route_for(Some(false), EDITOR, |_| answer).is_err());
         }
         assert!(route_for(Some(false), None, |_| Some(true)).is_err());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_app_may_be_queried_only_when_the_grant_covers_it() {
+        // Before 27.3 there is one answer for every app.
+        for trusted in [true, false] {
+            assert_eq!(may_query(None, EDITOR, |_| None, || trusted), trusted);
+        }
+        assert!(may_query(Some(true), None, |_| None, || true));
+        // `AXIsProcessTrusted` is true as soon as one app is allowed, so it
+        // must not stand in for the per-app answer.
+        assert!(may_query(Some(false), EDITOR, |_| Some(true), || true));
+        assert!(!may_query(Some(false), EDITOR, |_| Some(false), || true));
+        assert!(!may_query(Some(false), EDITOR, |_| None, || true));
+        assert!(!may_query(Some(false), None, |_| Some(true), || true));
     }
 }
