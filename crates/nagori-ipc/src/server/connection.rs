@@ -115,7 +115,7 @@ pub(super) async fn handle_connection<S, F, Fut>(
         Err(_) => Err("IPC request timed out".to_owned()),
     };
     let response = match line {
-        Ok(line) => match serde_json::from_slice::<IpcEnvelope>(&line) {
+        Ok(line) => match parse_envelope(&line) {
             Ok(envelope) => {
                 if token.verify(&envelope.token) {
                     // Run the handler under a server-side deadline and watch
@@ -136,11 +136,7 @@ pub(super) async fn handle_connection<S, F, Fut>(
                     })
                 }
             }
-            Err(err) => IpcResponse::Error(crate::IpcError {
-                code: "invalid_request".to_owned(),
-                message: err.to_string(),
-                recoverable: true,
-            }),
+            Err(err) => IpcResponse::Error(err),
         },
         Err(err) => IpcResponse::Error(crate::IpcError {
             code: "invalid_request".to_owned(),
@@ -197,6 +193,41 @@ pub(super) async fn handle_connection<S, F, Fut>(
             );
         }
     }
+}
+
+/// Parse a request line, looking at the protocol version before the rest.
+///
+/// An incompatible client's request may well be one this build has no variant
+/// for. Parsing the whole envelope first would report that as malformed JSON
+/// and hide the real reason.
+fn parse_envelope(line: &[u8]) -> Result<IpcEnvelope, crate::IpcError> {
+    #[derive(serde::Deserialize)]
+    struct VersionOnly {
+        version: Option<serde_json::Value>,
+    }
+
+    let invalid = |err: serde_json::Error| crate::IpcError {
+        code: "invalid_request".to_owned(),
+        message: err.to_string(),
+        recoverable: true,
+    };
+    let ours = crate::IPC_PROTOCOL_VERSION;
+    let VersionOnly { version } = serde_json::from_slice(line).map_err(invalid)?;
+    if version != Some(ours.into()) {
+        // Only a number is worth repeating; anything else is not a version.
+        let theirs = version
+            .filter(serde_json::Value::is_number)
+            .map_or_else(|| "none".to_owned(), |version| version.to_string());
+        return Err(crate::IpcError {
+            code: "unsupported_protocol_version".to_owned(),
+            message: format!(
+                "the running Nagori speaks IPC protocol version {ours}, the request \
+                 names {theirs}; update whichever of the two is older"
+            ),
+            recoverable: false,
+        });
+    }
+    serde_json::from_slice(line).map_err(invalid)
 }
 
 /// Drive `handler` to completion while bounding it two ways:

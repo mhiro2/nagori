@@ -11,12 +11,11 @@ use time::OffsetDateTime;
 
 /// Wire-protocol version stamped onto every outgoing [`IpcEnvelope`].
 ///
-/// Reserved ahead of the v0.1.0 wire freeze so the envelope can evolve
-/// without an ambiguous "version 0" (the `#[serde(default)]` value a
-/// pre-versioning client serialises). The server tolerates any value today —
-/// it does not gate on it — but a future breaking change can branch on this
-/// to distinguish a current client from a pre-version one (`0`) instead of
-/// guessing from the payload shape. Bump only on a wire-incompatible change.
+/// The server looks at it before anything else in the envelope and refuses
+/// every other value, a missing one included, so a client from an incompatible
+/// release is told so instead of getting whatever its payload happens to parse
+/// as. Bump only on a wire-incompatible change; an added field that defaults
+/// is not one.
 pub const IPC_PROTOCOL_VERSION: u32 = 1;
 
 /// Wire-level envelope wrapping every IPC request with the per-launch auth token.
@@ -29,11 +28,7 @@ pub const IPC_PROTOCOL_VERSION: u32 = 1;
 /// layer) keeps tests, traces, and any future transports honest.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct IpcEnvelope {
-    /// Wire-protocol version (see [`IPC_PROTOCOL_VERSION`]). `#[serde(default)]`
-    /// so a pre-versioning client (which omits the field) deserialises as `0`
-    /// rather than failing the parse — the field is additive and the server
-    /// does not currently reject on it.
-    #[serde(default)]
+    /// Wire-protocol version (see [`IPC_PROTOCOL_VERSION`]).
     pub version: u32,
     pub token: String,
     pub request: IpcRequest,
@@ -1051,20 +1046,8 @@ mod tests {
         );
     }
 
-    /// The envelope's reserved `version` field must be additive: a
-    /// pre-versioning client (which omits it) deserialises as `0` rather than
-    /// failing the parse, and a current client stamps [`IPC_PROTOCOL_VERSION`].
-    /// This pins the backward-compatibility contract so the field can't later
-    /// be made mandatory without a deliberate wire break.
     #[test]
-    fn envelope_version_is_additive_and_defaults_to_zero() {
-        // A legacy envelope with no `version` key still parses, defaulting to 0.
-        let legacy = r#"{"token":"abcd","request":"Health"}"#;
-        let parsed: IpcEnvelope =
-            serde_json::from_str(legacy).expect("a pre-versioning envelope must still parse");
-        assert_eq!(parsed.version, 0);
-
-        // A current envelope carries the stamped version and round-trips.
+    fn envelope_carries_its_version_and_round_trips() {
         let envelope = IpcEnvelope {
             version: IPC_PROTOCOL_VERSION,
             token: "abcd".to_owned(),
