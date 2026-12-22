@@ -17,6 +17,8 @@ tracing.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
+# `elcapitan` gates `CGEvent::post_to_pid`.
+core-graphics = { version = "0.25", features = ["elcapitan"] }
 enigo = "0.6"
 image.workspace = true
 block2 = "0.6"

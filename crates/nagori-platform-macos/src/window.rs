@@ -370,9 +370,26 @@ fn activate_app_sync(bundle_id: &str) -> std::result::Result<(), String> {
 /// Bundle id of the workspace's current frontmost app, if any. A lean read used
 /// to verify a focus restore actually moved the frontmost to the target.
 pub(crate) fn frontmost_bundle_id() -> Option<String> {
-    let workspace = NSWorkspace::sharedWorkspace();
-    let app = workspace.frontmostApplication()?;
-    app.bundleIdentifier().map(|s| s.to_string())
+    frontmost_process()?.bundle_id
+}
+
+/// The frontmost app's bundle id and process, read from one
+/// `NSRunningApplication` so the two always describe the same process.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FrontmostProcess {
+    pub bundle_id: Option<String>,
+    /// `None` when the OS has no process for the app (`AppKit` answers -1,
+    /// e.g. once it has quit).
+    pub pid: Option<i32>,
+}
+
+pub(crate) fn frontmost_process() -> Option<FrontmostProcess> {
+    let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
+    let pid = app.processIdentifier();
+    Some(FrontmostProcess {
+        bundle_id: app.bundleIdentifier().map(|s| s.to_string()),
+        pid: (pid > 0).then_some(pid),
+    })
 }
 
 /// Walk the system-wide Accessibility tree to learn whether the frontmost

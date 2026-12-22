@@ -1362,7 +1362,7 @@ the bare `redact_text` or the AI crate's `Redactor`.
 Implementations:
 
 - **macOS** (`nagori-platform-macos`) — fully wired. `NSPasteboard`
-  polling, `CGEventPost` for paste, `AXIsProcessTrusted` for
+  polling, `CGEventPost` / `CGEventPostToPid` for paste, `AXIsProcessTrusted` for
   Accessibility, frontmost-app metadata via the running-application
   list, and `open(1)` shelling for the `x-apple.systempreferences:`
   deep link.
@@ -1524,6 +1524,19 @@ covers the app the grant was checked for), whether that app is allowed (`AXIsPro
 bundle id, never prompting); a target that is not allowed, set to *Ask First*,
 or cannot be identified is refused with `PasteFailureReason::TargetNotAllowed`
 before any key is sent, leaving the copy on the clipboard for a manual ⌘V.
+
+The grant also decides where the keys are posted (`paste_grant::PasteRoute`).
+With a grant for the whole Mac, and before 27.3, enigo posts ⌘V to the
+system-wide event stream (`CGEventPost` at the HID tap). Under a grant limited
+to chosen apps the window server drops every event posted there, even with an
+allowed app in front (measured on 27.3; the unified log shows it as
+`EventQuarantine: reject a post at the HID tap`), so ⌘V goes to the target's
+process with `CGEventPostToPid`. The pid is read together with the bundle id in
+the last frontmost check, so it is the process that was checked; without one
+the paste is refused, never retried on the event stream. Neither call reports
+delivery: a successful paste, in `PasteResult` and in the logs, means *posted*
+(`paste_keystroke_posted route=…`), and nothing resends the keys, which would
+paste twice wherever the first ones did arrive.
 
 `PermissionChecker::check(&ctx)` returns the live state for every
 kind. The context carries

@@ -149,7 +149,10 @@ maintenance or **Purge deleted entries now** reclaims them.
 
 `copy` writes to the system clipboard. `paste` additionally synthesises
 the platform paste shortcut into the frontmost app — Cmd+V on macOS
-(via `CGEventPost`) or Ctrl+V on Windows (via `SendInput`).
+(via `CGEventPost`, or `CGEventPostToPid` when macOS 27.3 or later allows
+Nagori for chosen apps only) or Ctrl+V on Windows (via `SendInput`).
+Success means the shortcut was sent; the OS does not report whether the
+app received it.
 
 ### `nagori clear (--all | --older-than-days N)`
 

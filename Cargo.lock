@@ -2804,6 +2804,7 @@ dependencies = [
  "async-trait",
  "block2",
  "core-foundation 0.10.1",
+ "core-graphics",
  "dirs 7.0.0",
  "enigo",
  "image",

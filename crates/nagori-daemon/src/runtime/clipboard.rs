@@ -424,7 +424,8 @@ impl ClipboardLease {
         // palette drives synthesis through here after its own copy step, and
         // ARCHITECTURE §17's grep recipes need a success signal too.
         // `result_code` collapses to a static label, so the event never
-        // carries clipboard content.
+        // carries clipboard content. `ok` means the keystroke was posted; the
+        // OS does not report whether the target received it.
         let started = Instant::now();
         let result = self.paste_frontmost_inner(publish, target, precheck).await;
         tracing::debug!(
