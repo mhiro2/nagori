@@ -174,6 +174,47 @@ async fn recent_candidate_recovers_bounded_preview_when_search_document_is_missi
 }
 
 #[tokio::test]
+async fn recent_candidate_never_recovers_a_secret_preview_from_the_raw_body() {
+    // A `StoreFull` secret keeps its raw body next to a redacted preview; the
+    // bounded fallback for a missing search document must not read the body.
+    use nagori_core::{SearchCandidateProvider, Sensitivity};
+    use tokio_util::sync::CancellationToken;
+
+    let store = SqliteStore::open_memory().unwrap();
+    let mut secret = EntryFactory::from_text("sk-live-very-secret-token");
+    secret.sensitivity = Sensitivity::Secret;
+    secret.search.preview = "sk-live-[redacted]".to_owned();
+    let id = store.insert(secret).await.unwrap();
+    store
+        .conn()
+        .unwrap()
+        .execute(
+            "DELETE FROM search_documents WHERE entry_id = ?1",
+            rusqlite::params![id.to_string()],
+        )
+        .unwrap();
+
+    let candidates = store
+        .recent_entries(
+            &SearchFilters::default(),
+            RecentOrder::ByRecency,
+            SearchCandidateBudget::new(10, 64 * 1024),
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    let candidate = candidates
+        .iter()
+        .find(|candidate| candidate.entry_id == id)
+        .expect("the secret row stays listed");
+    assert!(
+        !candidate.preview.contains("very-secret-token"),
+        "raw secret recovered into the preview: {:?}",
+        candidate.preview
+    );
+}
+
+#[tokio::test]
 async fn candidate_collection_honours_byte_budget_across_thousands_of_rows() {
     use nagori_core::SearchCandidateProvider;
     use tokio_util::sync::CancellationToken;

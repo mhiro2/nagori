@@ -45,27 +45,28 @@ pub(crate) fn row_to_entry(row: &Row<'_>) -> rusqlite::Result<ClipboardEntry> {
         content_hash: hash,
         representation_set_hash,
     };
+    let sensitivity = parse_sensitivity_strict(&row.get::<_, String>("sensitivity")?)?;
+    let preview = optional_text_column(row, "preview")?.unwrap_or_else(|| {
+        rebuild_from_body(&content, sensitivity, |text| {
+            nagori_core::make_preview(text, nagori_core::PREVIEW_MAX_CHARS)
+        })
+    });
+    let normalized_text = optional_text_column(row, "normalized_text")?
+        .unwrap_or_else(|| rebuild_from_body(&content, sensitivity, normalize_text));
     let search = SearchDocument {
         entry_id: id,
-        title: row.get("title").unwrap_or(None),
-        preview: row.get("preview").unwrap_or_else(|_| {
-            nagori_core::make_preview(
-                content.plain_text().unwrap_or_default(),
-                nagori_core::PREVIEW_MAX_CHARS,
-            )
-        }),
-        normalized_text: row
-            .get("normalized_text")
-            .unwrap_or_else(|_| normalize_text(content.plain_text().unwrap_or_default())),
+        title: optional_text_column(row, "title")?,
+        preview,
+        normalized_text,
         tokens: Vec::new(),
-        language: row.get("language").unwrap_or(None),
+        language: optional_text_column(row, "language")?,
     };
     Ok(ClipboardEntry {
         id,
         content,
         metadata,
         search,
-        sensitivity: parse_sensitivity_strict(&row.get::<_, String>("sensitivity")?)?,
+        sensitivity,
         lifecycle: EntryLifecycle {
             pinned: row.get::<_, i64>("pinned")? != 0,
             archived: row.get::<_, i64>("archived")? != 0,
@@ -77,6 +78,38 @@ pub(crate) fn row_to_entry(row: &Row<'_>) -> rusqlite::Result<ClipboardEntry> {
         // through the DB never repopulates it.
         pending_representations: Vec::new(),
     })
+}
+
+/// Read a nullable text column that a projection may omit.
+///
+/// A column the query never selected, or a NULL from the `search_documents`
+/// LEFT JOIN when the row has no document yet, reads as `None` so the caller
+/// can rebuild it. Any other failure (a value of the wrong type, a decode
+/// error) is a damaged row and surfaces as an error instead of being papered
+/// over with a value rebuilt from the body.
+fn optional_text_column(row: &Row<'_>, column: &str) -> rusqlite::Result<Option<String>> {
+    match row.get::<_, Option<String>>(column) {
+        Ok(value) => Ok(value),
+        Err(rusqlite::Error::InvalidColumnName(_)) => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+/// Rebuild a missing search column from the body, unless the row is
+/// `Secret` or `Blocked`.
+///
+/// A `Secret` row kept under `StoreFull` holds the raw body while its stored
+/// preview is the redacted form, so deriving the column from the body would
+/// undo that redaction. Those rows get an empty value instead.
+fn rebuild_from_body(
+    content: &ClipboardContent,
+    sensitivity: Sensitivity,
+    rebuild: impl FnOnce(&str) -> String,
+) -> String {
+    if matches!(sensitivity, Sensitivity::Secret | Sensitivity::Blocked) {
+        return String::new();
+    }
+    rebuild(content.plain_text().unwrap_or_default())
 }
 
 /// Search-path projection of a candidate row into the fields ranking reads.
