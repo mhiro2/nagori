@@ -174,7 +174,10 @@ history would otherwise block the command for minutes) and that instance
 reclaims the rows in the background, so an open palette reflects the clear
 immediately. Without one, the command opens the store itself and there is no
 process left afterwards to run a deferred reclaim, so it hard-deletes inline
-and takes as long as that needs. `--older-than-days` is a direct hard delete on
+and takes as long as that needs; entries deleted earlier but not yet purged go
+with it and are part of the reported count. Neither path looks at when an entry
+was copied, so one stamped in the future by a clock that was later set back is
+deleted too. `--older-than-days` is a direct hard delete on
 both paths — the same operation retention performs, with its row count bounded
 by the window. Neither prompts; the confirmation lives on the GUI surfaces.
 

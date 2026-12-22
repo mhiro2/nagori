@@ -12,11 +12,15 @@ pub async fn run(executor: &Executor, args: &ClearArgs, format: OutputFormat) ->
         // Store first, args second — the pre-split dispatcher's precedence.
         Executor::Local(ctx) => {
             let store = ctx.open_store().await?;
-            let cutoff = match clear_request_from_args(args)? {
-                ClearRequest::All => OffsetDateTime::now_utc(),
-                ClearRequest::OlderThanDays { days } => days.cutoff(OffsetDateTime::now_utc()),
+            let deleted = match clear_request_from_args(args)? {
+                // No process is left afterwards to purge tombstones, so the
+                // rows go now rather than the way a running instance does it.
+                ClearRequest::All => store.purge_history().await?,
+                ClearRequest::OlderThanDays { days } => {
+                    let cutoff = days.cutoff(OffsetDateTime::now_utc());
+                    store.clear_older_than(cutoff).await?
+                }
             };
-            let deleted = store.clear_older_than(cutoff).await?;
             print_clear_result(deleted, format)?;
         }
         Executor::Ipc(ctx) => {
