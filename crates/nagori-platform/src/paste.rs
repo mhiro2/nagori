@@ -6,6 +6,9 @@ use crate::RestoreTarget;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PasteResult {
+    /// The paste keystroke was posted. Not that it arrived: the OS calls that
+    /// post keys report neither delivery nor what the target app did with
+    /// them.
     pub pasted: bool,
     pub message: Option<String>,
 }
