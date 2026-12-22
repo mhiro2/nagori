@@ -280,7 +280,7 @@ impl ClipboardLease {
         let write_started_at = SystemTime::now();
         self.guarded(move |_, _| write.publish()).await?;
         let publish = self.record_publish(write_started_at)?;
-        self.runtime.record_reuse(id).await?;
+        self.runtime.record_reuse(id).await;
         Ok(publish)
     }
 
@@ -301,7 +301,7 @@ impl ClipboardLease {
         let write_started_at = SystemTime::now();
         self.guarded(move |_, _| write.publish()).await?;
         let publish = self.record_publish(write_started_at)?;
-        self.runtime.record_reuse(id).await?;
+        self.runtime.record_reuse(id).await;
         Ok(publish)
     }
 
@@ -342,7 +342,7 @@ impl ClipboardLease {
         self.guarded(move |_, _| write.publish()).await?;
         let publish = self.record_publish(write_started_at)?;
         let id = self.runtime.insert_prepared(entry).await?;
-        self.runtime.record_reuse(id).await?;
+        self.runtime.record_reuse(id).await;
         Ok((publish, id))
     }
 
@@ -710,11 +710,18 @@ impl NagoriRuntime {
     /// The ranker scores by `metadata.use_count` (see nagori-search), so
     /// bumping it changes which results win — drop cached hits before *and*
     /// after the increment.
-    async fn record_reuse(&self, id: EntryId) -> Result<()> {
+    ///
+    /// Runs after the clipboard write has landed, so a failure here only costs
+    /// the ranking signal: it is logged and swallowed rather than turning a
+    /// copy that succeeded into an error, which would also stop the paste that
+    /// follows it. The entry being deleted meanwhile is the common cause. The
+    /// log line carries the error only, never the entry's content.
+    async fn record_reuse(&self, id: EntryId) {
         self.invalidate_search_cache();
-        self.store.increment_use_count(id).await?;
+        if let Err(err) = self.store.increment_use_count(id).await {
+            tracing::warn!(error = %err, "use_count_update_failed");
+        }
         self.invalidate_search_cache();
-        Ok(())
     }
 
     /// Whether the OS clipboard still holds this process's most recent write.
