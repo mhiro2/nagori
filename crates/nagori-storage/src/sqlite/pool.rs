@@ -1,9 +1,10 @@
 use std::{
     ops::{Deref, DerefMut},
     sync::{Condvar, Mutex, PoisonError},
+    time::{Duration, Instant},
 };
 
-use nagori_core::Result;
+use nagori_core::{AppError, Result};
 use rusqlite::Connection;
 
 use super::convert::lock_err;
@@ -21,6 +22,101 @@ use super::convert::lock_err;
 /// per-process file-descriptor cost bounded.
 pub(crate) const POOL_CAPACITY: usize = 4;
 
+/// How long one storage call may wait for its turn before it fails with a
+/// [`WaitTimeout`].
+///
+/// Longer than `busy_timeout` (5 s, see `configure_connection`): a connection
+/// stuck behind the writer lock gives up and comes back within that time, so a
+/// shorter limit would fail calls that were about to be served. Short enough
+/// that two calls in a row waiting it out (14 s) still end before the IPC
+/// client's 15 s request deadline, so the caller sees this error rather than a
+/// silent timeout. It bounds the wait only, never the query that follows.
+pub(crate) const WAIT_LIMIT: Duration = Duration::from_secs(7);
+
+/// A wait worth a warning even though it was served in the end.
+const SLOW_WAIT: Duration = Duration::from_secs(1);
+
+/// What a storage call was waiting for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WaitReason {
+    /// Every pooled connection was in use.
+    Connections,
+    /// Searches already held every slot reserved for them.
+    SearchSlots,
+}
+
+impl WaitReason {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Connections => "connections_in_use",
+            Self::SearchSlots => "search_slots_in_use",
+        }
+    }
+}
+
+/// A storage call gave up waiting for its turn; nothing was read or written.
+///
+/// Kept in the error's source chain, apart from `SQLite`'s own busy error: that
+/// one means another connection held the database lock, this one that no
+/// connection was free to even ask.
+#[derive(Debug)]
+struct WaitTimeout {
+    reason: WaitReason,
+    waited: Duration,
+}
+
+impl std::fmt::Display for WaitTimeout {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "timed out after {:.1}s waiting for a database connection ({})",
+            self.waited.as_secs_f64(),
+            self.reason.as_str(),
+        )
+    }
+}
+
+impl std::error::Error for WaitTimeout {}
+
+/// Log a wait that hit the limit and build its error.
+pub(crate) fn wait_timed_out(reason: WaitReason, waited: Duration) -> AppError {
+    tracing::warn!(
+        reason = reason.as_str(),
+        waited_ms = waited.as_millis(),
+        "db_wait_timed_out"
+    );
+    let timeout = WaitTimeout { reason, waited };
+    AppError::storage_with(timeout.to_string(), timeout)
+}
+
+/// Log a wait that was served late.
+pub(crate) fn note_wait(reason: WaitReason, waited: Duration) {
+    if waited >= SLOW_WAIT {
+        tracing::warn!(
+            reason = reason.as_str(),
+            waited_ms = waited.as_millis(),
+            "db_wait_slow"
+        );
+    }
+}
+
+/// Whether `err` is a storage call that gave up waiting for a database
+/// connection.
+///
+/// Like [`is_busy`](super::is_busy) it is transient and left nothing half
+/// done, so a background pass may try the same work again.
+#[must_use]
+pub fn is_wait_timeout(err: &AppError) -> bool {
+    let AppError::Storage {
+        source: Some(source),
+        ..
+    } = err
+    else {
+        return false;
+    };
+    source.is::<WaitTimeout>()
+}
+
 /// Bounded pool of `SQLite` connections.
 ///
 /// `slots` holds whichever connections are currently idle. Acquirers pop the
@@ -31,16 +127,41 @@ pub(crate) const POOL_CAPACITY: usize = 4;
 /// separate database.
 pub(crate) struct ConnPool {
     pub(crate) slots: Mutex<Vec<Connection>>,
-    pub(crate) available: Condvar,
+    available: Condvar,
+    /// [`WAIT_LIMIT`], except in tests that wait it out.
+    pub(crate) wait_limit: Duration,
 }
 
 impl ConnPool {
-    pub(crate) fn acquire(&self) -> Result<PooledConn<'_>> {
-        let mut slots = self.slots.lock().map_err(|err| lock_err(&err))?;
-        while slots.is_empty() {
-            slots = self.available.wait(slots).map_err(|err| lock_err(&err))?;
+    pub(crate) const fn new(connections: Vec<Connection>) -> Self {
+        Self {
+            slots: Mutex::new(connections),
+            available: Condvar::new(),
+            wait_limit: WAIT_LIMIT,
         }
-        let conn = slots.pop().expect("non-empty after wait");
+    }
+
+    pub(crate) fn acquire(&self) -> Result<PooledConn<'_>> {
+        self.acquire_within(self.wait_limit)
+    }
+
+    /// Check a connection out, waiting at most `limit` for one.
+    pub(crate) fn acquire_within(&self, limit: Duration) -> Result<PooledConn<'_>> {
+        let started = Instant::now();
+        let slots = self.slots.lock().map_err(|err| lock_err(&err))?;
+        let (mut slots, _) = self
+            .available
+            .wait_timeout_while(slots, limit, |slots| slots.is_empty())
+            .map_err(|err| lock_err(&err))?;
+        // Decided by the slot, not by the clock: a connection that came back
+        // right at the limit is used.
+        let conn = slots.pop();
+        drop(slots);
+        let waited = started.elapsed();
+        let Some(conn) = conn else {
+            return Err(wait_timed_out(WaitReason::Connections, waited));
+        };
+        note_wait(WaitReason::Connections, waited);
         Ok(PooledConn {
             conn: Some(conn),
             pool: self,
@@ -101,10 +222,7 @@ mod tests {
         let slots = (0..capacity)
             .map(|_| Connection::open_in_memory().expect("open in-memory conn"))
             .collect();
-        ConnPool {
-            slots: Mutex::new(slots),
-            available: Condvar::new(),
-        }
+        ConnPool::new(slots)
     }
 
     #[test]
@@ -170,6 +288,39 @@ mod tests {
         acquired_rx
             .recv_timeout(Duration::from_secs(5))
             .expect("releasing a connection must wake the parked waiter");
+    }
+
+    #[test]
+    fn acquire_gives_up_at_the_limit_and_serves_again_after_a_release() {
+        let pool = pool_of(1);
+        let limit = Duration::from_millis(50);
+        let held = pool.acquire().unwrap();
+
+        let started = Instant::now();
+        let Err(err) = pool.acquire_within(limit) else {
+            panic!("no connection was free");
+        };
+        assert!(started.elapsed() >= limit, "it must wait before failing");
+        assert!(is_wait_timeout(&err));
+        assert!(
+            !super::super::is_busy(&err),
+            "not to be mistaken for a held database lock",
+        );
+
+        drop(held);
+        pool.acquire_within(limit)
+            .expect("a released connection serves the next caller");
+    }
+
+    #[test]
+    fn a_busy_database_is_not_a_wait_timeout() {
+        let busy = rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY),
+            None,
+        );
+        let err = super::super::convert::storage_err(busy);
+        assert!(super::super::is_busy(&err));
+        assert!(!is_wait_timeout(&err));
     }
 
     #[test]

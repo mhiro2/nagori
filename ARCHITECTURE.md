@@ -721,6 +721,16 @@ journal mode, and `synchronous = NORMAL`. The `SqliteStore` exposes both
 the repository trait impls and a `SearchCandidateProvider` for
 `SearchService`.
 
+A call that finds every connection in use waits at most 7 s, then fails with a
+storage error that `is_wait_timeout` tells apart from SQLite's own busy error;
+nothing has been read or written at that point, and a capture that hits it is
+retried on the next tick. The limit is longer than the 5 s `busy_timeout`, so a
+connection stuck behind the writer lock comes back first, and two such waits in
+a row still end before the IPC client's 15 s deadline. It bounds the wait, not
+the query. A search spends one limit across its admission slot and its
+connection. The log records `db_wait_timed_out`, and `db_wait_slow` for a wait
+of a second or more that was served, with the reason and duration only.
+
 **Schema versioning:** `PRAGMA user_version` plus a static
 `MIGRATIONS: &[(i64, &str)]` table inside `nagori-storage`. Migrations
 are forward-only; downgrades are not supported.

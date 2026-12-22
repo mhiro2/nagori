@@ -14,10 +14,7 @@ mod settings;
 mod source;
 mod thumbnail;
 
-use std::{
-    path::Path,
-    sync::{Arc, Condvar, Mutex},
-};
+use std::{path::Path, sync::Arc, time::Instant};
 
 use nagori_core::{AppError, Result};
 use rusqlite::Connection;
@@ -27,12 +24,13 @@ use tokio_util::sync::CancellationToken;
 pub use convert::is_busy;
 pub use ocr::{PendingTextRecognition, TextRecognitionOutcome};
 pub use permissions::ensure_private_directory;
+pub use pool::is_wait_timeout;
 #[cfg(feature = "semantic-index")]
 pub use semantic::{PendingEmbedding, SemanticIndexCounts};
 
 use convert::storage_err;
 use permissions::{harden_db_file_permissions, pre_create_db_file_private};
-use pool::{ConnPool, POOL_CAPACITY, PooledConn};
+use pool::{ConnPool, POOL_CAPACITY, PooledConn, WaitReason, note_wait, wait_timed_out};
 use schema::run_migrations;
 
 /// Concurrent search fan-outs may each hold up to three pooled connections
@@ -89,10 +87,7 @@ impl SqliteStore {
             slots.push(conn);
         }
         Ok(Self {
-            pool: Arc::new(ConnPool {
-                slots: Mutex::new(slots),
-                available: Condvar::new(),
-            }),
+            pool: Arc::new(ConnPool::new(slots)),
             search_admission: Arc::new(Semaphore::new(SEARCH_ADMISSION_PERMITS)),
         })
     }
@@ -109,10 +104,7 @@ impl SqliteStore {
         configure_connection(&conn)?;
         run_migrations(&mut conn)?;
         Ok(Self {
-            pool: Arc::new(ConnPool {
-                slots: Mutex::new(vec![conn]),
-                available: Condvar::new(),
-            }),
+            pool: Arc::new(ConnPool::new(vec![conn])),
             search_admission: Arc::new(Semaphore::new(SEARCH_ADMISSION_PERMITS)),
         })
     }
@@ -176,12 +168,15 @@ impl SqliteStore {
         F: FnOnce(&Connection) -> Result<T> + Send + 'static,
         T: Send + 'static,
     {
-        let permit = self
-            .search_admission
-            .clone()
-            .acquire_owned()
+        // One limit covers both waits below, so a search queued behind others
+        // fails no later than any other storage call.
+        let limit = self.pool.wait_limit;
+        let started = Instant::now();
+        let permit = tokio::time::timeout(limit, self.search_admission.clone().acquire_owned())
             .await
+            .map_err(|_| wait_timed_out(WaitReason::SearchSlots, started.elapsed()))?
             .map_err(|_| AppError::storage("search admission semaphore closed".to_owned()))?;
+        note_wait(WaitReason::SearchSlots, started.elapsed());
 
         let store = self.clone();
         let cancel = cancel.clone();
@@ -191,7 +186,9 @@ impl SqliteStore {
             // admission permit is released only after the pooled connection has
             // been returned.
             let _permit = permit;
-            let mut conn = store.conn()?;
+            let mut conn = store
+                .pool
+                .acquire_within(limit.saturating_sub(started.elapsed()))?;
             // Removed before `conn` returns to the pool (and before `_permit`
             // releases), even if `f` panics — see [`ProgressGuard`]. The
             // guard holds the connection's unique borrow, so `f` reaches the
