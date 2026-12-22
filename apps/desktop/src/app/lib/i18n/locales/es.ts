@@ -852,6 +852,9 @@ export const es: Messages = {
       chooseApps: 'Elige las apps donde pegar',
       chooseAppsDetail:
         'Usa “Seleccionar apps” y pon cada app en “Siempre”. Activa “Controlar todo el Mac y las apps” solo si lo quieres en todas. Las apps en “Preguntar primero” solo reciben una copia.',
+      checkPerApp: 'Revisa cada app donde pegar',
+      checkPerAppDetail:
+        'Nagori no distingue “Siempre” de “Preguntar primero”. Si las apps donde pegas están en “Siempre”, no hace falta nada más. No necesitas activar “Controlar todo el Mac y las apps”.',
       dragIntoList: 'Arrastra el icono de arriba a la lista',
       dragIntoListDetail: 'Si cuesta arrastrar, haz clic en + bajo la lista y elige Nagori.',
       switchOn: 'Activa el interruptor de Nagori',

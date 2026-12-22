@@ -794,6 +794,9 @@ export const zhHans: Messages = {
       chooseApps: '选择要粘贴到的应用',
       chooseAppsDetail:
         '用“选取App”添加应用，并设为“始终”。只有想在所有应用中使用时才打开“控制整台Mac和所有App”。设为“先请求许可”的应用只会收到复制。',
+      checkPerApp: '逐一确认要粘贴到的应用',
+      checkPerAppDetail:
+        'Nagori 无法区分“始终”和“先请求许可”。要粘贴到的应用若设为“始终”，就无需其他设置，也不必打开“控制整台Mac和所有App”。',
       dragIntoList: '将上方图标拖到列表中',
       dragIntoListDetail: '如果不便拖动，请点按列表下方的“+”并选择 Nagori。',
       switchOn: '打开 Nagori 的开关',

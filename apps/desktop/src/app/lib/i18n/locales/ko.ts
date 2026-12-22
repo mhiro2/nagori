@@ -824,6 +824,9 @@ export const ko: Messages = {
       chooseApps: '붙여넣을 앱 선택',
       chooseAppsDetail:
         "'앱 선택'으로 사용할 앱을 '항상'으로 설정합니다. 모든 앱에서 쓰려는 경우에만 'Mac 전체 및 모든 앱 제어'를 켭니다. '먼저 물어보기'로 둔 앱에는 복사만 합니다.",
+      checkPerApp: '붙여넣을 앱마다 확인',
+      checkPerAppDetail:
+        "Nagori는 '항상'과 '먼저 물어보기'를 구분할 수 없습니다. 붙여넣을 앱이 '항상'이면 더 설정할 필요가 없으며, 'Mac 전체 및 모든 앱 제어'를 켜지 않아도 됩니다.",
       dragIntoList: '위의 아이콘을 목록으로 드래그',
       dragIntoListDetail: "드래그가 어렵다면 목록 아래 '+'에서 Nagori를 선택합니다.",
       switchOn: 'Nagori 스위치 켜기',

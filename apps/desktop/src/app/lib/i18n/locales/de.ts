@@ -854,6 +854,9 @@ export const de: Messages = {
       chooseApps: 'Apps zum Einfügen auswählen',
       chooseAppsDetail:
         'Apps hinzufügen und jeweils auf „Immer“ stellen. „Den gesamten Mac und alle Apps steuern“ nur einschalten, wenn es überall gelten soll. Apps mit „Erst fragen“ erhalten nur eine Kopie.',
+      checkPerApp: 'Jede App prüfen, in die eingefügt wird',
+      checkPerAppDetail:
+        'Nagori kann „Immer“ und „Erst fragen“ nicht unterscheiden. Stehen die Apps zum Einfügen auf „Immer“, ist nichts weiter nötig. „Den gesamten Mac und alle Apps steuern“ muss dafür nicht eingeschaltet sein.',
       dragIntoList: 'Das Symbol oben in die Liste ziehen',
       dragIntoListDetail:
         'Falls das Ziehen schwierig ist, unter der Liste auf + klicken und Nagori wählen.',

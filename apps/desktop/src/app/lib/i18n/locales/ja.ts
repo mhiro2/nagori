@@ -830,6 +830,9 @@ export const ja: Messages = {
       chooseApps: '自動で貼り付けるアプリを選ぶ',
       chooseAppsDetail:
         '「アプリを選択」で使うアプリを「常に許可」にします。すべてのアプリで使う場合だけ「このMac全体とすべてのアプリを制御」をオンにします。「最初に尋ねる」にしたアプリには、コピーだけ行います。',
+      checkPerApp: '貼り付けるアプリごとに確認',
+      checkPerAppDetail:
+        'Nagori からは「常に許可」と「最初に尋ねる」を区別できません。貼り付けるアプリが「常に許可」なら、これ以上の設定は不要です。「このMac全体とすべてのアプリを制御」をオンにする必要はありません。',
       dragIntoList: '上のアイコンを一覧にドラッグ',
       dragIntoListDetail: 'ドラッグしにくい場合は、一覧の下の「＋」から Nagori を選びます。',
       switchOn: 'Nagori のスイッチをオンにする',

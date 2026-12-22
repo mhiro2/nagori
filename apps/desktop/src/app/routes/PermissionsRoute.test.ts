@@ -217,7 +217,10 @@ describe('PermissionsRoute', () => {
       expect(step(view, 'targets').classList.contains('done')).toBe(false);
     });
 
-    it('keeps choosing apps open for a per-app grant, which may have no app set to Always', async () => {
+    it('asks a per-app grant to check its apps, without pressing for the whole Mac', async () => {
+      // A per-app grant may have every app the user pastes into at "Always"
+      // (done) or none (a new app starts at "Ask First"); the OS does not say
+      // which. The last step is neither ticked nor left as the next to do.
       const view = await mount(
         snapshot({ grantFlow: 'protectionOverride', permission: 'limited' }),
       );
@@ -226,8 +229,11 @@ describe('PermissionsRoute', () => {
       expect(step(view, 'open').classList.contains('done')).toBe(true);
       expect(step(view, 'add').classList.contains('done')).toBe(true);
       expect(step(view, 'targets').classList.contains('done')).toBe(false);
-      expect(step(view, 'targets').getAttribute('aria-current')).toBe('step');
-      expect(step(view, 'targets').textContent).toContain(t.steps.chooseAppsDetail);
+      expect(step(view, 'targets').classList.contains('per-app')).toBe(true);
+      expect(step(view, 'targets').getAttribute('aria-current')).toBeNull();
+      expect(step(view, 'targets').textContent).toContain(t.steps.checkPerApp);
+      expect(step(view, 'targets').textContent).toContain(t.steps.checkPerAppDetail);
+      expect(step(view, 'targets').textContent).not.toContain(t.steps.chooseApps);
       expect(view.queryByText(t.copyOnlyNote)).toBeNull();
       await fireEvent.click(view.getByRole('button', { name: t.changeApps }));
       expect(beginPermissionAssist).toHaveBeenCalledWith(1);

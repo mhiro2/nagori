@@ -946,6 +946,8 @@ export type Messages = {
       addAppDetail: string;
       chooseApps: string;
       chooseAppsDetail: string;
+      checkPerApp: string;
+      checkPerAppDetail: string;
       dragIntoList: string;
       dragIntoListDetail: string;
       switchOn: string;
@@ -1800,6 +1802,9 @@ export const en: Messages = {
       chooseApps: 'Choose the apps to paste into',
       chooseAppsDetail:
         'Use “Choose Apps” and set each app to “Always”. Turn on “Control Your Entire Mac and All Apps” only if you want it everywhere. Apps set to “Ask First” get a copy only.',
+      checkPerApp: 'Check each app you paste into',
+      checkPerAppDetail:
+        'Nagori can’t tell “Always” from “Ask First”. If the apps you paste into are set to “Always”, nothing more is needed — you don’t have to turn on “Control Your Entire Mac and All Apps”.',
       dragIntoList: 'Drag the icon above into the list',
       dragIntoListDetail: 'If dragging is awkward, click + below the list and choose Nagori.',
       switchOn: 'Turn on Nagori’s switch',
