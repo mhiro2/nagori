@@ -14,7 +14,7 @@ use nagori_core::{
 use nagori_platform::{
     CLIPBOARD_OP_TIMEOUT, CapturedSnapshot, ClipboardExclusionKind, ClipboardReader,
     ClipboardWriter, PreparedClipboardWrite, SNAPSHOT_CAPTURE_MAX_RETRIES, SelfWriteTracker,
-    SelfWriteTracking, SingleFlightGate, clipboard_blocking, clipboard_write_blocking,
+    SelfWriteTracking, SharedReadGate, SingleFlightGate, clipboard_write_blocking,
     conceals_copy_back, decode_rgba_with_pixel_cap, has_publishable_representation,
     lock_clipboard_for_write, lock_clipboard_recovering, platform_err,
 };
@@ -63,6 +63,9 @@ pub struct WindowsClipboard {
     /// app that never calls `CloseClipboard` leaks one blocking thread rather
     /// than one per capture tick (see `nagori_platform::SingleFlightGate`).
     read_gate: SingleFlightGate,
+    /// Caps the sequence-number reads a call that never returns can leave
+    /// behind. Shared by the capture poll and the check before a paste.
+    sequence_gate: SharedReadGate,
 }
 
 impl WindowsClipboard {
@@ -73,6 +76,7 @@ impl WindowsClipboard {
             )),
             self_write: SelfWriteTracker::default(),
             read_gate: SingleFlightGate::new(),
+            sequence_gate: SharedReadGate::new(),
         })
     }
 }
@@ -128,15 +132,16 @@ impl ClipboardReader for WindowsClipboard {
     async fn current_sequence(&self) -> Result<ClipboardSequence> {
         // `GetClipboardSequenceNumber` is documented thread-safe and does
         // not need `OpenClipboard`. We still route through the blocking
-        // pool for consistency with `current_snapshot`, but deliberately not
-        // through `read_gate`: this poll takes no mutex, and keeping it
+        // pool for consistency with `current_snapshot`, but through a gate
+        // other than `read_gate`: this poll takes no mutex, and keeping it
         // flowing is what lets change detection continue through a hung body
         // read.
-        clipboard_blocking("current_sequence", || {
-            ClipboardSequence::native(i64::from(native_sequence_number()))
-        })
-        .await
-        .map_err(|err| AppError::Platform(err.to_string()))
+        self.sequence_gate
+            .run("current_sequence", CLIPBOARD_OP_TIMEOUT, || {
+                ClipboardSequence::native(i64::from(native_sequence_number()))
+            })
+            .await
+            .map_err(|err| AppError::Platform(err.to_string()))
     }
 
     async fn current_snapshot_with_max(&self, budget: ReadBudget) -> Result<CapturedSnapshot> {

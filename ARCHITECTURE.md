@@ -1854,9 +1854,13 @@ the pair one serialised operation:
   fail-closed threshold advancing. They hold separate gates because the capture
   loop joins them concurrently. Gates are for polled paths only: focus restore
   before a synthesised paste runs once per user action, so refusing it would
-  only abort a paste the user asked for. The cheap sequence-only poll also
-  bypasses its gate (it takes no mutex) so change detection keeps running
-  through a hung body read.
+  only abort a paste the user asked for. The cheap sequence-only read takes no
+  mutex and stays off the snapshot gate, so change detection keeps running
+  through a hung body read. It has a `SharedReadGate` instead, because the
+  capture poll and the check before a paste both make it: at most four of those
+  reads occupy a thread at once, a call that finds no room waits within its
+  deadline rather than being refused, and each caller gets a value read after
+  its own request.
 - Immediately before the keystroke the lease re-reads the OS clipboard sequence
   and confirms it is still this process's own write
   (`ClipboardReader::current_sequence` + `matches_self_write`). That catches the

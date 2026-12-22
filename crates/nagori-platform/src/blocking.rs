@@ -9,8 +9,7 @@
 //! and the UI toast that surfaces the result.
 //!
 //! [`run_blocking_with_timeout`] bounds each call so the async caller always
-//! gets a result back within the window. It mirrors the macOS clipboard
-//! adapter's `clipboard_blocking` and the Linux paste adapter's
+//! gets a result back within the window. It mirrors the Linux paste adapter's
 //! `WTYPE_TIMEOUT`, generalised so the window / clipboard adapters on all
 //! three hosts share one implementation.
 //!
@@ -43,7 +42,8 @@
 //! [`SingleFlightGate`] caps that at one per gate: while a previous closure is
 //! still running, a new call is refused with [`BlockingError::Busy`] instead of
 //! being spawned, and the caller degrades (the capture loop counts it as a
-//! failed tick and backs off).
+//! failed tick and backs off). A probe with callers besides the capture loop
+//! uses [`SharedReadGate`] instead, which queues them rather than refusing.
 //!
 //! Every timeout-bounded call the capture loop reaches on a *tick* needs a
 //! gate, not just the clipboard read: the macOS window adapter's frontmost-app
@@ -56,6 +56,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+
+use tokio::sync::Semaphore;
 
 /// Upper bound on a single blocking clipboard *read* operation.
 ///
@@ -77,23 +79,6 @@ use std::time::Duration;
 /// working through a hung body read.
 pub const CLIPBOARD_OP_TIMEOUT: Duration = Duration::from_secs(3);
 
-/// Run a blocking clipboard *read* on the blocking pool, bounded by
-/// [`CLIPBOARD_OP_TIMEOUT`].
-///
-/// Drop-in replacement for `tokio::task::spawn_blocking` at the adapters'
-/// call sites: the returned future still resolves to `Result<T, _>` so the
-/// existing `.await.map_err(..)` tail is unchanged, but a wedged OS call now
-/// resolves to [`BlockingError::Timeout`] instead of hanging forever. A late
-/// read result is simply discarded, so the leaked-thread caveat above
-/// applies harmlessly here.
-pub async fn clipboard_blocking<F, T>(op: &'static str, f: F) -> Result<T, BlockingError>
-where
-    F: FnOnce() -> T + Send + 'static,
-    T: Send + 'static,
-{
-    run_blocking_with_timeout(op, CLIPBOARD_OP_TIMEOUT, f).await
-}
-
 /// Single-flight admission for one timeout-bounded blocking OS call.
 ///
 /// One gate per logical call site — a clipboard adapter's snapshot read, the
@@ -111,10 +96,9 @@ where
 ///
 /// The in-flight flag is released by a drop guard inside the closure, so it
 /// clears whether the closure returns normally, late, or by panicking. The
-/// cheap sequence-only poll (`current_sequence`) is deliberately *not* routed
-/// through a gate: it does not take the adapter mutex, and keeping it flowing
-/// is what lets steady-state change detection continue through a hung body
-/// read.
+/// cheap sequence-only poll (`current_sequence`) has a [`SharedReadGate`] of
+/// its own: it does not take the adapter mutex, and keeping it flowing is what
+/// lets steady-state change detection continue through a hung body read.
 #[derive(Debug, Clone, Default)]
 pub struct SingleFlightGate {
     in_flight: Arc<AtomicBool>,
@@ -177,6 +161,67 @@ impl SingleFlightGate {
     }
 }
 
+/// Reads of one kind that may be on the blocking pool at once. Above what the
+/// callers — the capture tick and the checks around one paste — need together,
+/// so none of them waits while the OS answers.
+const SHARED_READS: usize = 4;
+
+/// Admission for a cheap OS read several callers make independently: the
+/// clipboard's change number, polled by the capture loop and read again right
+/// before a paste.
+///
+/// Like [`SingleFlightGate`] it bounds the threads a wedged OS call can leak,
+/// at [`SHARED_READS`]. Unlike it, a call that finds no room waits for some
+/// within its deadline, so two callers that merely overlap never refuse each
+/// other. Every admitted call runs its own closure after it was asked to, so
+/// nobody is handed a value read before their request.
+#[derive(Debug, Clone)]
+pub struct SharedReadGate {
+    slots: Arc<Semaphore>,
+}
+
+impl Default for SharedReadGate {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SharedReadGate {
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            slots: Arc::new(Semaphore::new(SHARED_READS)),
+        }
+    }
+
+    /// Run a blocking OS read, with `limit` covering the wait for a slot and
+    /// the read together.
+    pub async fn run<F, T>(
+        &self,
+        op: &'static str,
+        limit: Duration,
+        f: F,
+    ) -> Result<T, BlockingError>
+    where
+        F: FnOnce() -> T + Send + 'static,
+        T: Send + 'static,
+    {
+        let started = tokio::time::Instant::now();
+        let slot = tokio::time::timeout(limit, Arc::clone(&self.slots).acquire_owned()).await;
+        let Ok(Ok(slot)) = slot else {
+            tracing::warn!(op, "blocking_op_found_no_free_slot");
+            return Err(BlockingError::Busy { op });
+        };
+        // Held by the closure, not this future: a read that outlives its
+        // deadline still occupies a thread.
+        run_blocking_with_timeout(op, limit.saturating_sub(started.elapsed()), move || {
+            let _slot = slot;
+            f()
+        })
+        .await
+    }
+}
+
 /// Run a *side-effecting* clipboard write on the blocking pool, awaited to
 /// completion — deliberately **without** [`CLIPBOARD_OP_TIMEOUT`].
 ///
@@ -188,7 +233,7 @@ impl SingleFlightGate {
 /// completion, so the caller either learns the clipboard truly holds the
 /// intended content or blocks until a wedged clipboard recovers. This mirrors
 /// the synthetic-paste contract of [`run_blocking_with_timeout`]'s module
-/// docs. Reads keep [`clipboard_blocking`] because a late read result is
+/// docs. Reads keep a deadline because a late read result is
 /// simply discarded.
 pub async fn clipboard_write_blocking<F, T>(op: &'static str, f: F) -> Result<T, BlockingError>
 where
@@ -320,8 +365,9 @@ pub enum BlockingError {
         /// Stable op label for logs / messages.
         op: &'static str,
     },
-    /// Refused before spawning: an earlier read on the same
-    /// [`SingleFlightGate`] timed out and its OS call has still not returned.
+    /// Refused before spawning: earlier reads on the same
+    /// [`SingleFlightGate`] or [`SharedReadGate`] timed out and their OS calls
+    /// have still not returned.
     /// The caller treats this like a failed tick; the read is retried once the
     /// wedged call unwinds and the gate clears.
     Busy {
@@ -515,6 +561,75 @@ mod tests {
                 .expect("idle gate admits every read");
             assert_eq!(value, expected);
             assert!(!gate.is_busy());
+        }
+    }
+
+    #[tokio::test]
+    async fn shared_gate_bounds_wedged_reads_and_recovers() {
+        let gate = SharedReadGate::new();
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let rx = Arc::new(std::sync::Mutex::new(rx));
+        let started = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let read = |limit| {
+            let (started, rx) = (Arc::clone(&started), Arc::clone(&rx));
+            gate.run("wedged", limit, move || {
+                started.fetch_add(1, Ordering::SeqCst);
+                let _ = rx.lock().unwrap().recv();
+            })
+        };
+        // The capture loop comes back tick after tick while the OS is stuck.
+        for _ in 0..SHARED_READS {
+            let err = read(Duration::from_millis(50)).await.unwrap_err();
+            assert!(matches!(err, BlockingError::Timeout { .. }), "{err}");
+        }
+        for _ in 0..3 {
+            let err = read(Duration::from_millis(50)).await.unwrap_err();
+            assert!(matches!(err, BlockingError::Busy { .. }), "{err}");
+        }
+        assert_eq!(started.load(Ordering::SeqCst), SHARED_READS);
+
+        drop(tx);
+        let value = gate.run("after", Duration::from_secs(5), || 9_u8).await;
+        assert_eq!(value.expect("the OS answers again"), 9);
+    }
+
+    #[tokio::test]
+    async fn shared_gate_queues_overlapping_reads_and_reads_after_the_request() {
+        let gate = SharedReadGate::new();
+        let limit = Duration::from_secs(10);
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let rx = Arc::new(std::sync::Mutex::new(rx));
+        let clipboard = Arc::new(std::sync::atomic::AtomicUsize::new(1));
+        let slow: Vec<_> = (0..SHARED_READS)
+            .map(|_| {
+                let (gate, rx) = (gate.clone(), Arc::clone(&rx));
+                tokio::spawn(async move {
+                    gate.run("slow", limit, move || {
+                        let _ = rx.lock().unwrap().recv();
+                    })
+                    .await
+                })
+            })
+            .collect();
+        while gate.slots.available_permits() > 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+
+        // Another app copies before the check before the paste is asked for.
+        clipboard.store(2, Ordering::SeqCst);
+        let check = tokio::spawn({
+            let (gate, clipboard) = (gate.clone(), Arc::clone(&clipboard));
+            async move {
+                gate.run("check", limit, move || clipboard.load(Ordering::SeqCst))
+                    .await
+            }
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!check.is_finished(), "a full gate makes it wait");
+        drop(tx);
+        assert_eq!(check.await.unwrap().expect("queued, not refused"), 2);
+        for read in slow {
+            read.await.unwrap().expect("the slow reads finish");
         }
     }
 
