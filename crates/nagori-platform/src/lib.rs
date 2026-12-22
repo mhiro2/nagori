@@ -30,4 +30,4 @@ pub use permissions::{
     PermissionStatus,
 };
 pub use preview::{PreviewController, PreviewItem, UnsupportedPreviewController};
-pub use window::{FrontmostApp, RestoreTarget, WindowBehavior};
+pub use window::{FrontmostApp, RestoreTarget, SecureFocus, WindowBehavior};

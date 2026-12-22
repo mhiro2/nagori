@@ -10,7 +10,9 @@ use nagori_core::{
     json_escaped_len,
 };
 use nagori_ipc::CaptureEventCategory;
-use nagori_platform::{CapturedSnapshot, ClipboardExclusionKind, ClipboardReader, WindowBehavior};
+use nagori_platform::{
+    CapturedSnapshot, ClipboardExclusionKind, ClipboardReader, SecureFocus, WindowBehavior,
+};
 use time::OffsetDateTime;
 use tokio::sync::watch;
 use tracing::{info, warn};
@@ -149,9 +151,10 @@ impl CaptureErrorKind {
 /// permission grant. A sustained run of failures, however, means we've
 /// genuinely lost visibility into whether the user is typing into a
 /// password field, and the safer default is to refuse to capture rather
-/// than silently letting password keystrokes through. 3 picks up
-/// "permission revoked" / "AX subsystem stuck" without triggering on a
-/// single hiccup.
+/// than silently letting password keystrokes through. 3 picks up "AX
+/// subsystem stuck" without triggering on a single hiccup. A missing
+/// Accessibility grant is not a failure: the macOS adapter then answers from
+/// the system's secure keyboard input state instead.
 const SECURE_FOCUS_FAIL_CLOSED_THRESHOLD: u32 = 3;
 
 /// Bundle identifiers of system password / authentication UIs.
@@ -644,7 +647,8 @@ enum Admission {
 /// skipped clip can be recovered once visibility returns:
 ///
 /// * `Secure` — we positively know the focus is a secure field (AX reported
-///   `AXSecureTextField`) or the frontmost is a system password UI on the
+///   `AXSecureTextField`, or it had no answer and secure keyboard input is on)
+///   or the frontmost is a system password UI on the
 ///   bundle-override list. The clip is deliberately kept out of history even
 ///   after focus leaves the field, so the caller anchors `last_sequence` and
 ///   never reconsiders it. This is the password-protection contract.
@@ -779,10 +783,9 @@ pub struct CaptureLoop<R, E, A> {
     /// When `false`, sustained AX errors no longer flip the loop to
     /// fail-closed: the loop keeps treating an AX-errored tick as
     /// "unknown → not secure" indefinitely. Production runs leave this
-    /// `true` (the default) so that a revoked Accessibility grant or a
-    /// wedged AX subsystem can't silently let password keystrokes through
-    /// history. Test harnesses where Accessibility can't be granted
-    /// programmatically (notably `scripts/e2e-macos.sh` running against a
+    /// `true` (the default) so that a wedged AX subsystem can't silently let
+    /// password keystrokes through history. Test harnesses on hosts where AX
+    /// may not answer (notably `scripts/e2e-macos.sh` running against a
     /// freshly built binary) flip it off so the rest of the capture
     /// pipeline can be exercised end-to-end. The bundle-id override list
     /// still fires regardless: those system password UIs are positively
@@ -1176,7 +1179,10 @@ where
     /// forces secure regardless of the AX result, so we don't depend on AX
     /// accurately reporting on windows whose entire purpose is to defeat
     /// keyloggers.
-    async fn resolve_secure_focus(&mut self) -> (Option<nagori_core::SourceApp>, SecureOutcome) {
+    async fn resolve_secure_focus(
+        &mut self,
+        sequence: &ClipboardSequence,
+    ) -> (Option<nagori_core::SourceApp>, SecureOutcome) {
         let Some(window) = &self.window else {
             return (None, SecureOutcome::Open);
         };
@@ -1187,47 +1193,65 @@ where
             .as_ref()
             .and_then(|src| src.bundle_id.as_deref())
             .is_some_and(|bid| SECURE_FOCUS_BUNDLE_OVERRIDES.contains(&bid));
-        let outcome = match secure_res {
-            Ok(value) => {
-                self.consecutive_secure_ax_failures = 0;
-                if value || bundle_override {
-                    SecureOutcome::Secure
-                } else {
-                    SecureOutcome::Open
-                }
-            }
-            Err(err) => {
+        // A timed-out probe is a failure like any other.
+        let focus = secure_res.unwrap_or(SecureFocus::Failed {
+            secure_input: false,
+        });
+        match focus {
+            SecureFocus::Element(_) => self.consecutive_secure_ax_failures = 0,
+            SecureFocus::Failed { .. } => {
                 self.consecutive_secure_ax_failures =
                     self.consecutive_secure_ax_failures.saturating_add(1);
-                if bundle_override {
-                    // A frontmost on the override list is a *positively
-                    // identified* system password UI, so honour it as a
-                    // genuine secure skip even while AX is blind — its secret
-                    // must never be recovered later.
-                    warn!(
-                        error = %err,
-                        consecutive_failures = self.consecutive_secure_ax_failures,
-                        bundle_override,
-                        "secure_focus_fail_closed",
-                    );
-                    SecureOutcome::Secure
-                } else if self.secure_focus_fail_closed_enabled
-                    && self.consecutive_secure_ax_failures >= SECURE_FOCUS_FAIL_CLOSED_THRESHOLD
-                {
-                    // Sustained AX outage: skip while blind, but recoverable —
-                    // we can't tell this clip is actually secret. The warn +
-                    // audit are emitted once per skipped clip in
-                    // `skip_for_secure_focus`, not here: this branch runs every
-                    // tick while blind (the recovery path arms
-                    // `force_content_check`, which bypasses the cheap dedup), so
-                    // logging here would flood at the poll cadence.
-                    SecureOutcome::VisibilityLost
-                } else {
-                    SecureOutcome::Open
-                }
             }
+            // AX was not asked, so its failure streak neither grows nor ends.
+            SecureFocus::NotAllowed { .. } => {}
+        }
+        let outcome = match focus {
+            // The frontmost on the override list is a *positively identified*
+            // system password UI, so honour it as a genuine secure skip even
+            // while AX is blind — its secret must never be recovered later.
+            _ if bundle_override => SecureOutcome::Secure,
+            SecureFocus::Element(true)
+            | SecureFocus::NotAllowed { secure_input: true }
+            | SecureFocus::Failed { secure_input: true } => SecureOutcome::Secure,
+            // A clip held back because AX failed waits for AX to answer.
+            // Moving to an app AX may not be asked about is no such answer.
+            SecureFocus::NotAllowed {
+                secure_input: false,
+            } if self.is_held_for_visibility(sequence) => SecureOutcome::VisibilityLost,
+            // Sustained AX outage: skip while blind, but recoverable — we
+            // can't tell this clip is actually secret. The warn + audit are
+            // emitted once per skipped clip in `skip_for_secure_focus`, not
+            // here: this branch runs every tick while blind (the recovery path
+            // arms `force_content_check`, which bypasses the cheap dedup), so
+            // logging here would flood at the poll cadence.
+            SecureFocus::Failed {
+                secure_input: false,
+            } if self.secure_focus_fail_closed_enabled
+                && self.consecutive_secure_ax_failures >= SECURE_FOCUS_FAIL_CLOSED_THRESHOLD =>
+            {
+                SecureOutcome::VisibilityLost
+            }
+            // Not a password field, or nothing that says it might be one.
+            SecureFocus::Element(false)
+            | SecureFocus::NotAllowed {
+                secure_input: false,
+            }
+            | SecureFocus::Failed {
+                secure_input: false,
+            } => SecureOutcome::Open,
         };
         (source, outcome)
+    }
+
+    /// Whether the clip at `sequence` was skipped while AX was failing and
+    /// still waits to be re-examined — see [`SecureRecovery`].
+    fn is_held_for_visibility(&self, sequence: &ClipboardSequence) -> bool {
+        self.dedup.force_content_check
+            && self
+                .secure_recovery
+                .as_ref()
+                .is_some_and(|held| &held.sequence == sequence)
     }
 
     /// Apply a [`SecureOutcome`] to the dedup state, returning `true` when the
@@ -1733,7 +1757,7 @@ where
             self.seed_baseline().await?;
             return Ok(None);
         }
-        let (frontmost_source, secure_outcome) = self.resolve_secure_focus().await;
+        let (frontmost_source, secure_outcome) = self.resolve_secure_focus(&sequence).await;
         if self
             .skip_for_secure_focus(secure_outcome, &sequence, frontmost_source.as_ref())
             .await

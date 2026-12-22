@@ -348,6 +348,28 @@ Windows clipboard history and the Windows cloud clipboard therefore do not
 keep an item nagori itself treats as sensitive. Other items are copied back
 unmarked.
 
+## Password fields (macOS, always on)
+
+When nagori notices a new copy, it first checks whether a password field has
+focus. If so, the copy is not recorded, also not after you leave the field; the
+skip is audited as `capture_skipped` (`secure_field`). The check runs at the
+next clipboard poll, so a field you have already left by then is not seen.
+
+- In an app nagori may control, it asks that app whether the focused field is a
+  password field. If the app keeps failing to answer, copies are held back from
+  the third failure on until one does.
+- In any other app — no permission given, or on macOS 27.3 and later an app you
+  did not allow — it checks whether the system's secure keyboard input is on.
+  macOS password fields and the browsers turn it on while a password field has
+  focus. This needs no permission, so history works the same with or without
+  it, and nagori does not query the app itself.
+
+Secure keyboard input is one switch for the whole session. An app can hold it
+for longer than a password entry, such as Terminal with **Secure Keyboard
+Entry** on; until it lets go, copies in apps nagori may not control are not
+recorded. Allow the app for nagori to have its fields checked directly. A
+password field that is announced neither way cannot be recognised.
+
 ## What was copied before nagori started
 
 Whatever is on the clipboard when nagori starts was copied while it was not

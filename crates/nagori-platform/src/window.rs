@@ -37,6 +37,21 @@ pub struct RestoreTarget {
     pub snapshot_pid: Option<u32>,
 }
 
+/// What the adapter could learn about whether a password is being typed — see
+/// [`WindowBehavior::frontmost_focused_is_secure`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecureFocus {
+    /// The focused element answered: `true` for a secure text field.
+    Element(bool),
+    /// The user has not allowed querying the frontmost app, so it was not
+    /// asked. That is a lasting, normal state and says nothing about whether
+    /// such queries work. `secure_input` is the system's secure keyboard input
+    /// state, which password fields turn on.
+    NotAllowed { secure_input: bool },
+    /// The query is allowed but failed.
+    Failed { secure_input: bool },
+}
+
 #[async_trait]
 pub trait WindowBehavior: Send + Sync {
     async fn frontmost_app(&self) -> Result<Option<FrontmostApp>>;
@@ -71,7 +86,8 @@ pub trait WindowBehavior: Send + Sync {
     /// **Capability: macOS-only in the current implementation.** macOS
     /// exposes the answer through the Accessibility API's
     /// `kAXSecureTextField` role, and the macOS adapter overrides this
-    /// default with a real probe. Windows has UI Automation
+    /// default with a real probe, backed by the system's secure keyboard
+    /// input state where the probe has no answer. Windows has UI Automation
     /// (`IUIAutomation::GetFocusedElement` + `IsPasswordProperty`) that
     /// could in principle answer the same question, but the current
     /// Win32-based `WindowsWindowBehavior` does not consume it; until
@@ -89,11 +105,12 @@ pub trait WindowBehavior: Send + Sync {
     /// `Ok(None)` from `frontmost_app()`, so Linux relies solely on the
     /// content-level guards.
     ///
-    /// Returning `Ok(false)` rather than `Err(Unsupported)` is
+    /// An `Err` (the probe timed out) counts as [`SecureFocus::Failed`]
+    /// without secure input. Defaulting to `Element(false)` rather than one is
     /// intentional: the capture loop's "fail-closed when AX errors
     /// persist" path is macOS-specific and a platform that never had AX
     /// should not trip it.
-    async fn frontmost_focused_is_secure(&self) -> Result<bool> {
-        Ok(false)
+    async fn frontmost_focused_is_secure(&self) -> Result<SecureFocus> {
+        Ok(SecureFocus::Element(false))
     }
 }
