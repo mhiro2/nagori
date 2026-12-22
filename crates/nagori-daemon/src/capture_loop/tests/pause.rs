@@ -474,3 +474,22 @@ async fn unhashable_resume_baseline_does_not_mask_a_recopy_of_earlier_content() 
         "a post-resume re-copy of earlier content must not be masked by a stale hash",
     );
 }
+
+#[tokio::test]
+async fn a_pause_shows_in_the_health_and_ends_with_it() {
+    use nagori_ipc::CaptureState;
+
+    let health = CaptureHealth::new();
+    let store = SqliteStore::open_memory().expect("memory store");
+    let mut loop_ = loop_for(Arc::new(MemoryClipboard::new()), store, paused())
+        .with_capture_health(health.clone());
+
+    loop_.poll().await;
+    let report = health.report();
+    assert_eq!(report.state, CaptureState::Paused);
+    assert!(!report.degraded);
+
+    loop_.update_settings(AppSettings::default());
+    loop_.poll().await;
+    assert_eq!(health.report().state, CaptureState::Running);
+}

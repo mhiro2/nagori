@@ -1992,3 +1992,45 @@ async fn only_an_ax_answer_ends_a_failure_streak() {
     assert!(harness.copy("answered", SecureFocus::Element(false)).await);
     assert!(harness.copy("one hiccup", FAILED).await);
 }
+
+#[tokio::test]
+async fn a_copy_held_for_an_ax_outage_shows_in_the_health_until_it_is_decided() {
+    use nagori_ipc::CaptureState;
+
+    let health = CaptureHealth::new();
+    let mut harness = FocusHarness::new();
+    harness.loop_ = harness.loop_.with_capture_health(health.clone());
+    let mut poll = async |copy: Option<&str>, focus: SecureFocus| {
+        if let Some(text) = copy {
+            harness.clipboard.write_text(text).await.unwrap();
+        }
+        *harness.focus.lock().unwrap() = focus;
+        harness.loop_.poll().await;
+        let interval = Duration::from_millis(500);
+        assert_eq!(
+            harness.loop_.plan_sleep(interval),
+            interval,
+            "neither a hold nor an exclusion slows the loop down",
+        );
+        health.report()
+    };
+
+    // Excluded on purpose, and nothing new to look at: business as usual.
+    let report = poll(Some("hunter2"), NOT_ALLOWED_SECURE).await;
+    assert_eq!(report.state, CaptureState::Running);
+    assert_eq!(poll(None, FAILED).await.state, CaptureState::Running);
+
+    for n in 0..SECURE_FOCUS_FAIL_CLOSED_THRESHOLD {
+        poll(Some(&format!("copy {n}")), FAILED).await;
+    }
+    for _ in 0..=BACKOFF_AFTER_CONSECUTIVE_FAILURES {
+        let report = poll(None, FAILED).await;
+        assert_eq!(report.state, CaptureState::Held);
+        assert_eq!(report.consecutive_failures, 0);
+        assert!(report.last_error.is_none());
+    }
+
+    let report = poll(None, SecureFocus::Element(false)).await;
+    assert_eq!(report.state, CaptureState::Running);
+    assert!(report.held_since.is_none());
+}

@@ -309,8 +309,13 @@ fn spawn_capture_supervisor(
     app: tauri::AppHandle,
 ) -> tauri::async_runtime::JoinHandle<()> {
     let mut gate_shutdown = shutdown.clone();
-    tauri::async_runtime::spawn(async move {
+    let health = runtime.capture_health();
+    let stopped = health.clone();
+    let supervised = async move {
         if !settings_loaded_or_shutdown(&mut settings_gate, &mut gate_shutdown).await {
+            if !gate_shutdown.is_cancelled() {
+                stopped.record_stopped("the settings could not be loaded");
+            }
             return;
         }
         supervise_worker(
@@ -380,6 +385,12 @@ fn spawn_capture_supervisor(
             },
         )
         .await;
+    };
+    tauri::async_runtime::spawn(async move {
+        tokio::select! {
+            () = supervised => {}
+            () = health.watch() => {}
+        }
     })
 }
 

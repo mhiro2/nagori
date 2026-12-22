@@ -208,8 +208,9 @@ fn spawn_capture_supervisor(
     let secure_focus_fail_closed = config.secure_focus_fail_closed;
     let grace = config.ipc.shutdown_grace;
     let store = runtime.store().clone();
+    let health = runtime.capture_health();
     tokio::spawn(async move {
-        supervise_worker(
+        let supervised = supervise_worker(
             "capture",
             WorkerRestart::OnExit,
             shutdown,
@@ -251,8 +252,11 @@ fn spawn_capture_supervisor(
                     }
                 })
             },
-        )
-        .await;
+        );
+        tokio::select! {
+            () = supervised => {}
+            () = health.watch() => {}
+        }
     })
 }
 
