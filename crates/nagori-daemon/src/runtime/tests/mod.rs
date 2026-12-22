@@ -3,6 +3,7 @@
 //! submodules hold only tests.
 
 mod ai;
+mod app_permissions;
 mod clipboard;
 mod clipboard_lease;
 mod ipc;
