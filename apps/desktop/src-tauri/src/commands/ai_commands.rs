@@ -3,7 +3,8 @@
 
 use futures::StreamExt;
 use nagori_core::{AiActionId, AiEvent, AiRequestOptions, AppError, QuickActionId, RequestId};
-use tauri::{AppHandle, Emitter, State};
+use tauri::State;
+use tauri::ipc::Channel;
 
 use crate::dto::{AiActionResultDto, AiAvailabilityDto, EntryDto, SemanticIndexStatusDto};
 use crate::error::{CommandError, CommandResult};
@@ -47,41 +48,43 @@ pub fn rebuild_semantic_index(state: State<'_, AppState>) {
     state.runtime.rebuild_semantic_index();
 }
 
-/// Streaming AI lifecycle events, each request-scoped by `requestId`. Keep the
-/// literals in lockstep with the `ai*` entries of `TAURI_EVENTS` in
-/// `lib/tauri.ts`.
-pub(crate) const AI_STARTED_EVENT: &str = "nagori://ai/started";
-pub(crate) const AI_DELTA_EVENT: &str = "nagori://ai/delta";
-pub(crate) const AI_REPLACE_EVENT: &str = "nagori://ai/replace";
-pub(crate) const AI_DONE_EVENT: &str = "nagori://ai/done";
-pub(crate) const AI_CANCELLED_EVENT: &str = "nagori://ai/cancelled";
-pub(crate) const AI_ERROR_EVENT: &str = "nagori://ai/error";
+/// Kinds of the messages a streaming AI run sends on its channel, each
+/// `{ kind, payload }` with a request-scoped `payload.requestId`. Keep the
+/// literals in lockstep with `AiStreamEvent` in `lib/commands.ts`.
+pub(crate) const AI_DELTA: &str = "delta";
+pub(crate) const AI_REPLACE: &str = "replace";
+pub(crate) const AI_DONE: &str = "done";
+pub(crate) const AI_CANCELLED: &str = "cancelled";
+pub(crate) const AI_ERROR: &str = "error";
 
-/// Starts a streaming AI action. Returns the request id immediately; events
-/// arrive on the `nagori://ai/*` channel, and the run can be cancelled with
+/// Starts a streaming AI action. Returns the request id immediately; the run's
+/// messages arrive on `on_event`, and the run can be cancelled with
 /// [`cancel_ai_action`].
+///
+/// The messages carry the generated text, so they travel on the caller's own
+/// IPC channel rather than as app events: an event, even one sent to a single
+/// label, reaches any webview listening without a target (the settings and
+/// permissions windows included), while a channel answers only the invoke
+/// that created it.
 #[tauri::command]
 pub async fn start_ai_action(
-    app: AppHandle,
     state: State<'_, AppState>,
     action: AiActionId,
     entry_id: String,
+    on_event: Channel<serde_json::Value>,
 ) -> CommandResult<String> {
     let id = parse_entry_id(&entry_id)?;
     let run = state
         .runtime
         .start_ai_action(id, action, AiRequestOptions::default())
         .await?;
-    let request_id = run.request_id;
-    let request_id_str = request_id.to_string();
-    let _ = app.emit(
-        AI_STARTED_EVENT,
-        serde_json::json!({ "requestId": request_id_str }),
-    );
-    let app_for_task = app.clone();
+    let request_id_str = run.request_id.to_string();
+    let emit = move |kind: &str, payload: serde_json::Value| {
+        let _ = on_event.send(serde_json::json!({ "kind": kind, "payload": payload }));
+    };
     let id_for_task = request_id_str.clone();
     tauri::async_runtime::spawn(async move {
-        drive_ai_stream(app_for_task, id_for_task, run.events).await;
+        drive_ai_stream(emit, id_for_task, run.events).await;
     });
     Ok(request_id_str)
 }
@@ -102,17 +105,21 @@ const AI_DELTA_FLUSH_CHARS: usize = 64;
 /// Maximum time a delta is held before flushing, so slow streams still feel live.
 const AI_DELTA_FLUSH_MS: u64 = 50;
 
-/// Drives one AI event stream, coalescing deltas and re-emitting every event on
-/// the `nagori://ai/*` channel for the renderer. Dropping the stream (on a
-/// terminal event) releases the runtime's request guard, which cancels the run.
-async fn drive_ai_stream(app: AppHandle, request_id: String, mut events: nagori_ai::AiEventStream) {
+/// Drives one AI event stream, coalescing deltas and handing every event to
+/// `emit` as a `(kind, payload)` message for the caller's channel. Dropping the stream (on a terminal
+/// event) releases the runtime's request guard, which cancels the run.
+async fn drive_ai_stream(
+    emit: impl Fn(&str, serde_json::Value) + Send + Sync,
+    request_id: String,
+    mut events: nagori_ai::AiEventStream,
+) {
     let mut pending = String::new();
     let mut pending_seq: Option<u64> = None;
 
-    let flush = |app: &AppHandle, seq: Option<u64>, text: &str| {
+    let flush = |seq: Option<u64>, text: &str| {
         if let Some(seq) = seq {
-            let _ = app.emit(
-                AI_DELTA_EVENT,
+            emit(
+                AI_DELTA,
                 serde_json::json!({ "requestId": request_id, "seq": seq, "text": text }),
             );
         }
@@ -127,7 +134,7 @@ async fn drive_ai_stream(app: AppHandle, request_id: String, mut events: nagori_
             let timer = std::time::Duration::from_millis(AI_DELTA_FLUSH_MS);
             let Ok(item) = tokio::time::timeout(timer, events.next()).await else {
                 // Timer elapsed: flush the buffered delta and keep reading.
-                flush(&app, pending_seq.take(), &pending);
+                flush(pending_seq.take(), &pending);
                 pending.clear();
                 continue;
             };
@@ -146,7 +153,7 @@ async fn drive_ai_stream(app: AppHandle, request_id: String, mut events: nagori_
                     .next_back()
                     .is_some_and(|ch| matches!(ch, '\n' | '。' | '.' | '!' | '?' | '！' | '？'));
                 if pending.chars().count() >= AI_DELTA_FLUSH_CHARS || boundary {
-                    flush(&app, pending_seq.take(), &pending);
+                    flush(pending_seq.take(), &pending);
                     pending.clear();
                 }
             }
@@ -154,8 +161,8 @@ async fn drive_ai_stream(app: AppHandle, request_id: String, mut events: nagori_
                 // A snapshot reset supersedes any buffered append.
                 pending.clear();
                 pending_seq = None;
-                let _ = app.emit(
-                    AI_REPLACE_EVENT,
+                emit(
+                    AI_REPLACE,
                     serde_json::json!({ "requestId": request_id, "seq": seq, "text": text }),
                 );
             }
@@ -165,11 +172,11 @@ async fn drive_ai_stream(app: AppHandle, request_id: String, mut events: nagori_
                 warnings,
             })) => {
                 if !pending.is_empty() {
-                    flush(&app, pending_seq.take(), &pending);
+                    flush(pending_seq.take(), &pending);
                     pending.clear();
                 }
-                let _ = app.emit(
-                    AI_DONE_EVENT,
+                emit(
+                    AI_DONE,
                     serde_json::json!({
                         "requestId": request_id,
                         "finalText": final_text,
@@ -180,15 +187,12 @@ async fn drive_ai_stream(app: AppHandle, request_id: String, mut events: nagori_
                 break;
             }
             Some(Ok(AiEvent::Cancelled)) => {
-                let _ = app.emit(
-                    AI_CANCELLED_EVENT,
-                    serde_json::json!({ "requestId": request_id }),
-                );
+                emit(AI_CANCELLED, serde_json::json!({ "requestId": request_id }));
                 break;
             }
             Some(Err(err)) => {
-                let _ = app.emit(
-                    AI_ERROR_EVENT,
+                emit(
+                    AI_ERROR,
                     serde_json::json!({
                         "requestId": request_id,
                         "code": err.code,
@@ -216,4 +220,49 @@ pub async fn save_ai_result(state: State<'_, AppState>, text: String) -> Command
         .await?
         .ok_or(AppError::NotFound)?;
     Ok(super::entry_commands::entry_dto_for_default_output(&state.runtime, entry).await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use futures::StreamExt;
+    use nagori_core::AiEvent;
+
+    use super::{AI_DELTA, AI_DONE, drive_ai_stream};
+
+    #[tokio::test]
+    async fn every_stream_event_goes_through_the_requester_sink() {
+        // `start_ai_action` binds the sink to the caller's channel; nothing on
+        // the stream may bypass it with a broadcast.
+        let events = futures::stream::iter(vec![
+            Ok(AiEvent::Delta {
+                seq: 0,
+                text: "draft.".to_owned(),
+            }),
+            Ok(AiEvent::Done {
+                final_text: "draft.".to_owned(),
+                created_entry: None,
+                warnings: Vec::new(),
+            }),
+        ])
+        .boxed();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let sink = {
+            let seen = Arc::clone(&seen);
+            move |event: &str, payload: serde_json::Value| {
+                seen.lock().unwrap().push((event.to_owned(), payload));
+            }
+        };
+
+        drive_ai_stream(sink, "req".to_owned(), events).await;
+
+        let seen = seen.lock().unwrap();
+        let names: Vec<&str> = seen.iter().map(|(event, _)| event.as_str()).collect();
+        assert_eq!(names, vec![AI_DELTA, AI_DONE]);
+        assert!(
+            seen.iter()
+                .all(|(_, payload)| payload["requestId"] == "req")
+        );
+    }
 }

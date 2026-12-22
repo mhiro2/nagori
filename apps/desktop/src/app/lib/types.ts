@@ -114,9 +114,8 @@ export type AiAvailability = {
   actions: AiActionAvailability[];
 };
 
-// Payloads for the `nagori://ai/*` streaming events emitted while a model-backed
-// action runs.
-export type AiStartedEvent = { requestId: string };
+// Payloads of the messages a model-backed action streams on its channel (see
+// `startAiAction`).
 export type AiDeltaEvent = { requestId: string; seq: number; text: string };
 export type AiReplaceEvent = { requestId: string; seq: number; text: string };
 export type AiDoneEvent = {
@@ -132,6 +131,16 @@ export type AiErrorEvent = {
   remediation?: string | null;
 };
 export type AiCancelledEvent = { requestId: string };
+// One streamed message, tagged with its kind. A run streams `delta` (appended
+// text) and/or `replace` (full-snapshot reset) and ends with exactly one of
+// `done`, `cancelled` or `error`. Keep the kinds in lockstep with the `AI_*`
+// constants in `src-tauri/src/commands/ai_commands.rs`.
+export type AiStreamEvent =
+  | { kind: 'delta'; payload: AiDeltaEvent }
+  | { kind: 'replace'; payload: AiReplaceEvent }
+  | { kind: 'done'; payload: AiDoneEvent }
+  | { kind: 'error'; payload: AiErrorEvent }
+  | { kind: 'cancelled'; payload: AiCancelledEvent };
 
 export type SearchResultDto = {
   id: string;

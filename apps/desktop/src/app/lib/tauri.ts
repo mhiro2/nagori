@@ -123,17 +123,6 @@ export const TAURI_EVENTS = {
   settingsChanged: 'nagori://settings_changed',
   // The permissions window saw the permission change; refresh our copy.
   permissionsChanged: 'nagori://permissions_changed',
-  // Streaming AI action lifecycle, all request-scoped by `requestId`. A run
-  // begins with `aiStarted`, streams `aiDelta` (appended text) and/or
-  // `aiReplace` (full-snapshot reset), and ends with exactly one of `aiDone`,
-  // `aiCancelled`, or `aiError`. Receivers discard events whose `requestId`
-  // does not match the run they are rendering.
-  aiStarted: 'nagori://ai/started',
-  aiDelta: 'nagori://ai/delta',
-  aiReplace: 'nagori://ai/replace',
-  aiDone: 'nagori://ai/done',
-  aiError: 'nagori://ai/error',
-  aiCancelled: 'nagori://ai/cancelled',
   // Progress of a user-confirmed `install_update` run, sent to the settings
   // webview. Payload: `{ phase: 'downloading', downloaded: number, total:
   // number | null } | { phase: 'installing' }`. Keep in lockstep with

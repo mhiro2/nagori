@@ -59,7 +59,7 @@ deleted; nothing leaves the machine.
 | `get_entry_label` | palette | An entry's user-given name and aliases, for the name editor. |
 | `get_editable_entry_text` | palette | Full body of a `Public` / `Unknown` text entry for the inspector's editor; refused for masked and non-text entries. |
 | `run_quick_action` | palette | Deterministic text transform; returns text, persists nothing. |
-| `start_ai_action` | palette | Streams on-device model output via events; persists nothing (`save_ai_result` promotes it). |
+| `start_ai_action` | palette | Streams on-device model output on the caller's own IPC channel, so no other window receives it; persists nothing (`save_ai_result` promotes it). |
 | `cancel_ai_action` | palette | Cancels an in-flight streaming run. |
 
 ## Write

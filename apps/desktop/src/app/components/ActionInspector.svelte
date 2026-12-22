@@ -19,7 +19,7 @@
   import { messages } from '../lib/i18n/index.svelte';
   import { isImeComposing, menuStepChord } from '../lib/keybindings';
   import { MAX_TEXT_ENTRY_SIZE_BYTES } from '../lib/limits';
-  import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
+  import { isTauri } from '../lib/tauri';
   import {
     MAX_TEMPLATE_FIELDS,
     filledByteLength,
@@ -29,10 +29,7 @@
   } from '../lib/templateFields';
   import type {
     AiAvailability,
-    AiDeltaEvent,
-    AiDoneEvent,
-    AiErrorEvent,
-    AiReplaceEvent,
+    AiStreamEvent,
     ContentKind,
     DirectAction,
     EntryLabel,
@@ -53,15 +50,6 @@
   import EntryThumbnail from './EntryThumbnail.svelte';
   import Icon, { type IconName } from './Icon.svelte';
   import TemplateFillForm from './TemplateFillForm.svelte';
-
-  // One `nagori://ai/*` event, tagged with its channel so a held event can be
-  // replayed through the same handler as a live one.
-  type AiStreamEvent =
-    | { kind: 'delta'; payload: AiDeltaEvent }
-    | { kind: 'replace'; payload: AiReplaceEvent }
-    | { kind: 'done'; payload: AiDoneEvent }
-    | { kind: 'error'; payload: AiErrorEvent }
-    | { kind: 'cancelled'; payload: { requestId: string } };
 
   type Props = {
     target: SearchResultDto | undefined;
@@ -175,8 +163,8 @@
   let quickRunningVisible = $state(false);
   let quickRunningTimer: ReturnType<typeof setTimeout> | undefined;
 
-  // Streaming AI state. `aiRequestId` scopes the `nagori://ai/*` events we
-  // accept; `aiText` is the request-local display buffer.
+  // Streaming AI state. `aiRequestId` scopes the channel messages we accept;
+  // `aiText` is the request-local display buffer.
   let availability = $state<AiAvailability | undefined>(undefined);
   // True while the availability probe for this open is in flight, so the AI
   // buttons read "checking" rather than "unavailable" until it answers.
@@ -198,24 +186,12 @@
   let runToken = 0;
   let cancelRequested = false;
   // The backend starts streaming before `startAiAction` returns the request
-  // id, so a fast run can emit its deltas — and even its only terminal
-  // `done` / `error` — before we know which id is ours. While a start is in
-  // flight every `nagori://ai/*` event is held here and replayed once the id
+  // id, so a fast run can deliver its deltas — and even its only terminal
+  // `done` / `error` — on its channel before we know which id is ours. While a
+  // start is in flight every message is held here and replayed once the id
   // arrives; dropping them instead would strand the UI in the running state.
   let aiStarting = false;
   let earlyAiEvents: AiStreamEvent[] = [];
-  // Resolves once the request-scoped `nagori://ai/*` listeners have actually
-  // attached on the backend (Tauri's `listen()` is async, so `subscribe()`
-  // returning does not mean we are listening yet). `runAiAction` awaits this
-  // before starting a run so a fast `done`/`error` can't be emitted in the gap
-  // between subscribe and attach — which would drop the terminal event and
-  // strand the UI in the running state. Reset to a fresh pending promise each
-  // time the inspector (re)subscribes; resolved by default while unsubscribed.
-  // `aiListenersAttached` is the synchronous fast-path: once true, a run skips
-  // the await entirely, so the common open-then-click case adds no latency and
-  // the gate only ever delays a click that lands inside the attach window.
-  let aiListenersReady: Promise<void> = Promise.resolve();
-  let aiListenersAttached = true;
 
   type FlashTimer = ReturnType<typeof setTimeout> | undefined;
   let copyFlashTimer: FlashTimer = undefined;
@@ -517,21 +493,11 @@
     doneFlash = false;
     cancelRequested = false;
     try {
-      // Don't start the backend run until the request-scoped listeners have
-      // attached; otherwise a fast `done`/`error` could fire before we are
-      // listening and the UI would hang in the running state. The fast-path
-      // boolean keeps the common open-then-click case synchronous; only a click
-      // that lands inside the attach window pays the await. Bail if a close /
-      // re-target / newer run superseded us while we waited; if the gate rejects
-      // (a listener failed to attach), the `catch` below surfaces the error
-      // instead of starting a run whose terminal event could never arrive.
-      if (!aiListenersAttached) {
-        await aiListenersReady;
-        if (token !== runToken) return;
-      }
       aiStarting = true;
       earlyAiEvents = [];
-      const id = await startAiAction(action, target.id);
+      // The run's messages come on a channel created with this call, so none
+      // can be missed between starting the run and listening for it.
+      const id = await startAiAction(action, target.id, routeAiEvent);
       // Superseded while the backend was spinning up (the inspector was closed
       // or re-targeted before the id arrived): cancel the orphaned backend run
       // so it doesn't stream into a now-stale request, and don't adopt its id.
@@ -1350,10 +1316,9 @@
   });
 
   // `aiRequestId` is the id returned by `startAiAction` — authoritative and
-  // scoped to *this* run, so we never adopt a stray `started` from another
-  // run/window. `runAiAction` waits on `aiListenersReady` before starting, so
-  // even the fastest terminal event lands after every listener has attached;
-  // one that lands before the id itself is held in `earlyAiEvents`.
+  // scoped to *this* run, so a message from an earlier run's channel that
+  // arrives late is never adopted. One that lands before the id itself is held
+  // in `earlyAiEvents`.
   const isActiveRequest = (id: string): boolean => aiRequestId !== undefined && id === aiRequestId;
 
   const applyAiEvent = (event: AiStreamEvent): void => {
@@ -1403,82 +1368,6 @@
       earlyAiEvents.push(event);
     }
   };
-
-  // Subscribe to the request-scoped streaming events while the inspector is
-  // open. Events whose `requestId` does not match the active run are discarded.
-  $effect(() => {
-    if (!open || !isTauri()) return;
-    // Arm the ready gate: resolve once every subscription's underlying
-    // `listen()` has attached so a run started afterward can't miss an event,
-    // or reject if any attach fails so a run fails closed instead of starting
-    // with a missing listener (which would never deliver its terminal event and
-    // strand the UI).
-    let attached = 0;
-    // Assigned synchronously by the Promise executor below before any use.
-    let resolveReady!: () => void;
-    let rejectReady!: (reason: unknown) => void;
-    aiListenersAttached = false;
-    aiListenersReady = new Promise<void>((resolve, reject) => {
-      resolveReady = resolve;
-      rejectReady = reject;
-    });
-    // Keep a rejected gate from surfacing as an unhandled rejection when no run
-    // is awaiting it; a run that *does* await sees the rejection on its own.
-    aiListenersReady.catch(() => {});
-    const SUBSCRIPTION_COUNT = 5;
-    const markAttached = (): void => {
-      attached += 1;
-      if (attached === SUBSCRIPTION_COUNT) {
-        aiListenersAttached = true;
-        resolveReady();
-      }
-    };
-    const markFailed = (): void => {
-      rejectReady(new Error('ai event listener failed to attach'));
-    };
-    const unsubscribers = [
-      subscribe<AiDeltaEvent>(
-        TAURI_EVENTS.aiDelta,
-        (payload) => routeAiEvent({ kind: 'delta', payload }),
-        markAttached,
-        markFailed,
-      ),
-      subscribe<AiReplaceEvent>(
-        TAURI_EVENTS.aiReplace,
-        (payload) => routeAiEvent({ kind: 'replace', payload }),
-        markAttached,
-        markFailed,
-      ),
-      subscribe<AiDoneEvent>(
-        TAURI_EVENTS.aiDone,
-        (payload) => routeAiEvent({ kind: 'done', payload }),
-        markAttached,
-        markFailed,
-      ),
-      subscribe<AiErrorEvent>(
-        TAURI_EVENTS.aiError,
-        (payload) => routeAiEvent({ kind: 'error', payload }),
-        markAttached,
-        markFailed,
-      ),
-      subscribe<{ requestId: string }>(
-        TAURI_EVENTS.aiCancelled,
-        (payload) => routeAiEvent({ kind: 'cancelled', payload }),
-        markAttached,
-        markFailed,
-      ),
-    ];
-    return () => {
-      // Unblock any run still awaiting this gate — it bails on its `runToken`
-      // check, since closing/re-targeting bumps the token via `resetRun` — then
-      // drop back to the resolved default so the next open re-arms a fresh
-      // pending gate.
-      resolveReady();
-      aiListenersAttached = true;
-      aiListenersReady = Promise.resolve();
-      for (const unsub of unsubscribers) unsub();
-    };
-  });
 
   // Focus follows the view: the first runnable action when the menu shows,
   // the work view itself when it takes over (unless a form inside it has

@@ -1149,10 +1149,6 @@ mod tests {
         // either side compiles fine and silently drops the event. Compare the
         // whole table in both directions so a new frontend subscription
         // without an emitter (or vice versa) fails too.
-        use crate::commands::ai_commands::{
-            AI_CANCELLED_EVENT, AI_DELTA_EVENT, AI_DONE_EVENT, AI_ERROR_EVENT, AI_REPLACE_EVENT,
-            AI_STARTED_EVENT,
-        };
         use crate::commands::updater::UPDATE_PROGRESS_EVENT;
         use crate::hotkey::{HOTKEY_REGISTER_FAILED_EVENT, HOTKEY_REGISTER_RESOLVED_EVENT};
 
@@ -1177,12 +1173,6 @@ mod tests {
                 "permissionsChanged",
                 crate::permission_assist::PERMISSIONS_CHANGED_EVENT,
             ),
-            ("aiStarted", AI_STARTED_EVENT),
-            ("aiDelta", AI_DELTA_EVENT),
-            ("aiReplace", AI_REPLACE_EVENT),
-            ("aiDone", AI_DONE_EVENT),
-            ("aiError", AI_ERROR_EVENT),
-            ("aiCancelled", AI_CANCELLED_EVENT),
             ("updateProgress", UPDATE_PROGRESS_EVENT),
         ]
         .into_iter()
