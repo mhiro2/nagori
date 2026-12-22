@@ -360,6 +360,6 @@ and `9` carry the verdict of
 | 4    | Not found          | `NotFound`                                           |
 | 5    | Policy violation   | `Policy`                                             |
 | 6    | Permission denied  | `Permission`                                         |
-| 7    | Unsupported        | `Unsupported` (e.g. unsupported `SearchMode`)        |
+| 7    | Unsupported        | `Unsupported` (e.g. unsupported `SearchMode`, or a running instance that speaks another IPC protocol version) |
 | 8    | Internal error     | `Storage`, `Search`, `Platform`, `Ai`, `Configuration`, or any unclassified error |
 | 9    | Unhealthy          | — (`daemon status` only)                             |

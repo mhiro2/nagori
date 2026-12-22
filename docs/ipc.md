@@ -85,11 +85,16 @@ plain string (`"Health"`), and a payload variant nests under the variant name
 
 The request line is wrapped in an envelope alongside the auth token:
 `{"version": <u32>, "token": "<hex>", "request": <request>}`. `version` is the
-wire-protocol version (currently `1`) and is **optional**: a client that omits
-it is treated as version `0`, so the hand-rolled examples below still work. The
-daemon does not reject on it today — it is reserved so a future
-wire-incompatible change can branch on the value rather than guess from the
-payload shape.
+wire-protocol version, currently `1`, and is **required**. The server reads it
+before anything else in the envelope and answers `unsupported_protocol_version`
+to a missing or different one — before the token check, and even if it does not
+know the request — without running a handler. The version changes only with a
+wire-incompatible change; a new field that has a default is not one.
+
+Before sending the envelope, the CLI checks on macOS and Linux that the process
+behind the socket runs as the same user, and otherwise fails with exit code `6`
+without sending anything. Another client should do the same: the envelope
+carries the token.
 
 ## Request kinds
 
@@ -168,7 +173,9 @@ ARCHITECTURE.md "Optimistic concurrency on settings writes".
 { "AiOutput": { /* AiOutputDto */ } }
 { "Cleared":  { "deleted": 12 } }
 { "Doctor":       { /* DoctorReport */ } }
-{ "Health":       { "ok": true, "version": "0.0.0", "db_path": "/…/nagori.sqlite" } }
+{ "Health":       { "ok": true, "version": "0.0.0", "db_path": "/…/nagori.sqlite",
+                    "capture": { "state": "running", "last_tick_at": "…", /* … */ },
+                    "maintenance": { /* … */ }, "ipc": { /* … */ } } }
 { "Capabilities": { /* PlatformCapabilities */ } }
 "Ack"
 { "Error":    { "code": "not_found", "message": "...", "recoverable": false } }
@@ -178,7 +185,10 @@ ARCHITECTURE.md "Optimistic concurrency on settings writes".
 holds (empty if the host did not report one, or if the path is not valid
 Unicode). The CLI compares it with
 the store a write targets before routing the write to the default
-endpoint, and refuses the write when they differ.
+endpoint, and refuses the write when they differ. `Health.version` is the
+version of the app, not of the protocol. `Health.ok` is `false` while
+`capture.degraded` or `maintenance.degraded` is set; the values of
+`capture.state` are listed under [`nagori doctor`](./cli.md#nagori-doctor).
 
 ## Error codes
 
@@ -195,12 +205,14 @@ endpoint, and refuses the write when they differ.
 | `unsupported`        | Feature not available on this platform                                                           |
 | `configuration_error`| Runtime built with a missing critical adapter — a build defect, not a user-recoverable failure   |
 | `unauthorized`       | Envelope's `token` field did not match the daemon's `nagori.token`                               |
+| `unsupported_protocol_version` | Envelope's `version` is missing or not the one the server speaks; nothing was run      |
 | `invalid_request`    | Transport-level rejection: timed-out read, request exceeded `MAX_IPC_BYTES`, or unparseable JSON |
 | `response_too_large` | Handler produced a response exceeding `MAX_IPC_BYTES` after serialisation                        |
 | `deadline_exceeded`  | Handler ran past the server-side handler deadline (a wedged handler backstop) and was force-released |
 
 `recoverable=false` is set for `not_found`, `policy_error`,
-`configuration_error`, `unauthorized`, `response_too_large`, and
+`configuration_error`, `unauthorized`, `unsupported_protocol_version`,
+`response_too_large`, and
 `deadline_exceeded`; everything else is treated as transient by the CLI.
 
 When `cli_ipc_enabled` is switched off, the daemon drains the active IPC
@@ -234,13 +246,13 @@ macOS / Linux:
 
 ```
 $ nc -U ~/Library/Application\ Support/nagori/nagori.sock
-{"token":"<hex>","request":"Health"}
-{"Health":{"ok":true,"version":"0.0.0","db_path":"/…/nagori.sqlite"}}
+{"version":1,"token":"<hex>","request":"Health"}
+{"Health":{"ok":true,"version":"0.0.0","db_path":"/…/nagori.sqlite", ... }}
 ```
 
 ```
 $ nc -U ~/Library/Application\ Support/nagori/nagori.sock
-{"token":"<hex>","request":{"ListRecent":{"limit":3,"include_sensitive":false}}}
+{"version":1,"token":"<hex>","request":{"ListRecent":{"limit":3,"include_sensitive":false}}}
 {"Entries":[ ... ]}
 ```
 
