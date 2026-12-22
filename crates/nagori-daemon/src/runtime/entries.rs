@@ -419,6 +419,20 @@ impl NagoriRuntime {
         Ok(())
     }
 
+    /// Delete several entries in one transaction and return the ids that left
+    /// the history. Ids with no live row are skipped; any other failure rolls
+    /// back the whole batch. See [`SqliteStore::delete_entries`].
+    pub async fn delete_entries(&self, ids: Vec<EntryId>) -> Result<Vec<EntryId>> {
+        let settings = self.store.get_settings().await?;
+        self.invalidate_search_cache();
+        let deleted = self
+            .store
+            .delete_entries(ids, settings.permanent_delete_on_delete)
+            .await?;
+        self.invalidate_search_cache();
+        Ok(deleted)
+    }
+
     pub async fn hard_delete_entry(&self, id: EntryId) -> Result<()> {
         self.invalidate_search_cache();
         self.store.hard_delete_entry(id).await?;

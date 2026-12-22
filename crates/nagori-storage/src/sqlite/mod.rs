@@ -341,6 +341,12 @@ const MMAP_SIZE: i64 = 0;
 
 pub(super) const MAX_READ_LIMIT: usize = 200;
 
+/// Most ids one [`SqliteStore::delete_entries`] call accepts.
+///
+/// Well above what the palette can select (a result page plus the pins), and small enough
+/// that one transaction never holds the write lock for long.
+pub const MAX_BULK_DELETE: usize = 1_000;
+
 pub(super) fn clamp_read_limit(limit: usize) -> usize {
     limit.clamp(1, MAX_READ_LIMIT)
 }

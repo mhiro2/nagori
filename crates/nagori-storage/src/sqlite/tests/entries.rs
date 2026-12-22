@@ -1237,6 +1237,78 @@ async fn mark_deleted_purges_a_secret_row_immediately() {
     );
 }
 
+#[tokio::test]
+async fn delete_entries_rolls_back_every_row_when_a_later_one_fails() {
+    // A failure on the second id must not leave the first one deleted: the
+    // caller reports the whole call as failed, so a partial commit would lose
+    // a row the user still sees as selected.
+    let store = SqliteStore::open_memory().unwrap();
+    let first = insert_text(&store, "bulk delete first").await;
+    let second = insert_text(&store, "bulk delete second").await;
+    {
+        let conn = store.conn().unwrap();
+        conn.execute_batch(&format!(
+            "CREATE TRIGGER fail_second_delete BEFORE UPDATE ON entries
+             WHEN OLD.id = '{second}'
+             BEGIN SELECT RAISE(ABORT, 'injected failure'); END;"
+        ))
+        .unwrap();
+    }
+
+    let result = store.delete_entries(vec![first, second], false).await;
+    assert!(result.is_err(), "the injected failure must surface");
+    assert!(
+        store.get(first).await.unwrap().is_some(),
+        "the first row must survive a failure on a later one"
+    );
+    assert!(store.get(second).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn delete_entries_skips_missing_ids_and_purges_secrets() {
+    let store = SqliteStore::open_memory().unwrap();
+    let public = insert_text(&store, "bulk public row").await;
+    let mut secret = EntryFactory::from_text("sk-live-bulk-secret");
+    secret.sensitivity = Sensitivity::Secret;
+    let secret = store.insert(secret).await.unwrap();
+    let missing = nagori_core::EntryId::new();
+
+    let deleted = store
+        .delete_entries(vec![public, missing, secret, public], false)
+        .await
+        .unwrap();
+    assert_eq!(deleted, vec![public, secret]);
+    assert!(store.get(public).await.unwrap().is_none());
+    assert_eq!(count_total(&store), 1, "only the public tombstone remains");
+}
+
+#[tokio::test]
+async fn delete_entries_permanent_removes_rows_outright() {
+    let store = SqliteStore::open_memory().unwrap();
+    let first = insert_text(&store, "bulk permanent first").await;
+    let second = insert_text(&store, "bulk permanent second").await;
+    store.mark_deleted(second).await.unwrap();
+
+    let deleted = store
+        .delete_entries(vec![first, second], true)
+        .await
+        .unwrap();
+    assert_eq!(deleted, vec![first, second]);
+    assert_eq!(count_total(&store), 0);
+}
+
+#[tokio::test]
+async fn delete_entries_rejects_requests_over_the_limit() {
+    let store = SqliteStore::open_memory().unwrap();
+    let kept = insert_text(&store, "bulk over limit").await;
+    let mut ids = vec![kept];
+    ids.extend((0..crate::MAX_BULK_DELETE).map(|_| nagori_core::EntryId::new()));
+
+    let err = store.delete_entries(ids, false).await.unwrap_err();
+    assert!(matches!(err, nagori_core::AppError::InvalidInput(_)));
+    assert!(store.get(kept).await.unwrap().is_some());
+}
+
 /// Retention hard-deletes must leave nothing recoverable in the WAL
 /// sidecar. `secure_delete` zeroes the freed pages in the main file, but
 /// the pre-deletion content also lives in the historical WAL frames

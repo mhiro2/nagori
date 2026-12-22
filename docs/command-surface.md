@@ -92,7 +92,7 @@ Deletes history data.
 | Command | Window | Notes |
 | --- | --- | --- |
 | `delete_entry` | palette | Soft-delete one entry (`Secret` is hard-deleted; see [privacy.md](privacy.md)). |
-| `delete_entries` | palette | Bulk soft-delete. |
+| `delete_entries` | palette | Delete the selected entries in one transaction: all or none. Soft-delete like `delete_entry` (`Secret` hard-deleted at once; every row hard-deleted with *Delete entries permanently*); ids already gone are skipped, at most 1,000 ids per call. |
 | `purge_deleted_entries` | settings | Hard-delete already soft-deleted rows now. |
 | `clear_history` | palette | Hide every non-pinned entry now, reclaim in the background. Behind a confirmation dialog; the tray item routes to the same dialog. |
 

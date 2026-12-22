@@ -281,31 +281,35 @@ pub async fn delete_entry(state: State<'_, AppState>, id: String) -> CommandResu
 /// so users can select rows with Shift/Cmd-click and discard them in one
 /// sweep instead of issuing N round-trips.
 ///
-/// Per-id `NotFound` is swallowed (the entry was concurrently swept by
-/// retention or another delete path — the user's intent of "make this
-/// gone" is already satisfied) so a single stale id can't abort the
-/// whole batch and leave the earlier deletes committed without telling
-/// the frontend. Other failures propagate and the frontend reconciles
-/// against `list_recent` after the call.
+/// Every id is parsed and the count checked before anything is deleted, and
+/// the delete itself is one transaction: a malformed id or a storage failure
+/// leaves every selected row in place instead of committing the ones before
+/// it. Ids already gone (swept by retention or another delete) are skipped —
+/// the user's intent of "make this gone" is already satisfied. Plaintext
+/// Quick Look temp files are removed only after the delete commits. Returns
+/// the number of rows that left the history; the frontend reconciles against
+/// `list_recent` after the call.
 #[tauri::command]
 pub async fn delete_entries(state: State<'_, AppState>, ids: Vec<String>) -> CommandResult<usize> {
-    let mut purged = 0_usize;
-    for id in ids {
-        let entry_id = parse_entry_id(&id)?;
-        match state.runtime.delete_entry(entry_id).await {
-            Ok(()) => {
-                state.clear_last_pasted_if(entry_id);
-                remove_preview_temp_files_for(entry_id);
-                purged += 1;
-            }
-            Err(AppError::NotFound) => {
-                state.clear_last_pasted_if(entry_id);
-                remove_preview_temp_files_for(entry_id);
-            }
-            Err(err) => return Err(err.into()),
-        }
+    let entry_ids = parse_bulk_entry_ids(&ids)?;
+    let deleted = state.runtime.delete_entries(entry_ids.clone()).await?;
+    for entry_id in entry_ids {
+        state.clear_last_pasted_if(entry_id);
+        remove_preview_temp_files_for(entry_id);
     }
-    Ok(purged)
+    Ok(deleted.len())
+}
+
+/// Parse a bulk-delete request in full before any row is touched.
+fn parse_bulk_entry_ids(ids: &[String]) -> Result<Vec<nagori_core::EntryId>, CommandError> {
+    if ids.len() > nagori_storage::MAX_BULK_DELETE {
+        return Err(CommandError::invalid_input(format!(
+            "cannot delete {} entries at once (limit {})",
+            ids.len(),
+            nagori_storage::MAX_BULK_DELETE
+        )));
+    }
+    ids.iter().map(|id| parse_entry_id(id)).collect()
 }
 
 /// Physically purge rows that were previously hidden by per-entry delete.
@@ -416,7 +420,19 @@ mod tests {
     use nagori_daemon::NagoriRuntime;
     use nagori_storage::SqliteStore;
 
-    use super::entry_dto_for_default_output;
+    use super::{entry_dto_for_default_output, parse_bulk_entry_ids};
+
+    #[test]
+    fn bulk_delete_ids_are_validated_before_any_delete() {
+        let valid = nagori_core::EntryId::new().to_string();
+        let err = parse_bulk_entry_ids(&[valid.clone(), "not-a-uuid".to_owned()])
+            .expect_err("a malformed id rejects the whole request");
+        assert_eq!(err.code, "invalid_input");
+
+        let too_many = vec![valid; nagori_storage::MAX_BULK_DELETE + 1];
+        let err = parse_bulk_entry_ids(&too_many).expect_err("over the limit");
+        assert_eq!(err.code, "invalid_input");
+    }
 
     #[tokio::test]
     async fn default_output_dto_carries_the_body_only_for_safe_sensitivities() {
