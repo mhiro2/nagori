@@ -287,7 +287,9 @@ rejected at parse time so neither loop can be spun into a busy loop.
 (default `32`). `0` would deadlock every connection, and a count past the
 ceiling reaches the accept loop's semaphore, which refuses to be built that
 large — so both ends are rejected at parse time rather than at startup.
-`nagori health` reports the count in effect.
+`nagori --ipc <endpoint> doctor` reports the count in effect as
+`max_connections` in its `ipc` row (JSON: `ipc.max_concurrent_connections`);
+see [`nagori doctor`](#nagori-doctor).
 
 ### `nagori daemon stop`
 
