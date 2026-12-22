@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 vi.mock('../lib/tauri', async () => {
   const { tauriMock } = await import('../test-helpers/moduleMocks');
@@ -139,11 +139,13 @@ import {
   fitPaletteHeight,
   fitPaletteWidth,
   openSettingsWindow,
+  previewEntriesCombined,
 } from '../lib/commands';
 import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
 import type { EntryPreviewDto, PlatformCapabilities, SearchResultDto } from '../lib/types';
 import { capabilitiesState, quickLookAvailable } from '../stores/capabilities.svelte';
 import { captureSkippedState, recordCaptureSkip } from '../stores/captureSkipped.svelte';
+import { combinedPreviewState, resetCombinedPreview } from '../stores/combine.svelte';
 import { keepOpenState, releaseKeepOpen, setKeepOpen } from '../stores/paletteKeepOpen.svelte';
 import {
   isPaletteSessionCurrent,
@@ -1590,6 +1592,125 @@ describe('Palette', () => {
     afterEach(() => {
       releaseKeepOpen();
       vi.mocked(isTauri).mockReturnValue(false);
+    });
+
+    it('stops reading previews when hidden natively', async () => {
+      // A palette kept open ignores `blur`, so only the native hide notice tells
+      // it the window left the screen (the shortcut or the tray closing it).
+      let fireHidden: (() => void) | undefined;
+      vi.mocked(subscribe).mockImplementation(((name: string, handler: () => void) => {
+        if (name === 'nagori://palette_hidden') fireHidden = handler;
+        return () => undefined;
+      }) as unknown as typeof subscribe);
+      onTestFinished(() => {
+        vi.mocked(subscribe).mockImplementation(() => () => undefined);
+      });
+      const item = resultRow('a', 'alpha');
+      searchState.results = [item];
+      vi.mocked(currentSelection).mockReturnValue(item);
+      render(Palette);
+      await setKeepOpen(true);
+      await tick();
+      expect(fireHidden).toBeTruthy();
+      window.dispatchEvent(new Event('blur'));
+      await tick();
+      expect(resetPreview).not.toHaveBeenCalled();
+
+      fireHidden?.();
+      await tick();
+      expect(resetPreview).toHaveBeenCalled();
+      const asked = vi.mocked(hydratePreview).mock.calls.length;
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() =>
+        expect(vi.mocked(hydratePreview).mock.calls.length).toBeGreaterThan(asked),
+      );
+      expect(vi.mocked(hydratePreview).mock.calls.at(-1)?.[0]).toBe('a');
+    });
+
+    it('does not resume previews when hidden while a focus is still being answered', async () => {
+      let fireHidden: (() => void) | undefined;
+      vi.mocked(subscribe).mockImplementation(((name: string, handler: () => void) => {
+        if (name === 'nagori://palette_hidden') fireHidden = handler;
+        return () => undefined;
+      }) as unknown as typeof subscribe);
+      onTestFinished(() => {
+        vi.mocked(subscribe).mockImplementation(() => () => undefined);
+      });
+      vi.mocked(isTauri).mockReturnValue(true);
+      vi.mocked(currentPaletteSession).mockResolvedValue(7);
+      const item = resultRow('a', 'alpha');
+      searchState.results = [item];
+      vi.mocked(currentSelection).mockReturnValue(item);
+      render(Palette);
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(resumePendingQuery).toHaveBeenCalled());
+      await setKeepOpen(true);
+      fireHidden?.();
+      await tick();
+
+      // Focus comes back, and the shortcut hides the palette again before the
+      // backend says which showing is open.
+      let answer: ((session: number) => void) | undefined;
+      vi.mocked(currentPaletteSession).mockReturnValueOnce(
+        new Promise<number>((resolve) => {
+          answer = resolve;
+        }),
+      );
+      const asked = vi.mocked(hydratePreview).mock.calls.length;
+      window.dispatchEvent(new Event('focus'));
+      await tick();
+      fireHidden?.();
+      answer?.(7);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await tick();
+      expect(vi.mocked(hydratePreview).mock.calls.length).toBe(asked);
+    });
+
+    it('drops the combined preview when hidden natively and joins again on showing', async () => {
+      let fireHidden: (() => void) | undefined;
+      vi.mocked(subscribe).mockImplementation(((name: string, handler: () => void) => {
+        if (name === 'nagori://palette_hidden') fireHidden = handler;
+        return () => undefined;
+      }) as unknown as typeof subscribe);
+      onTestFinished(() => {
+        vi.mocked(subscribe).mockImplementation(() => () => undefined);
+        vi.mocked(previewEntriesCombined).mockReset();
+        resetCombinedPreview();
+      });
+      vi.mocked(isTauri).mockReturnValue(true);
+      vi.mocked(currentPaletteSession).mockResolvedValue(7);
+      let answer: ((preview: { text: string }) => void) | undefined;
+      vi.mocked(previewEntriesCombined).mockReturnValue(
+        new Promise((resolve) => {
+          answer = resolve as typeof answer;
+        }),
+      );
+      searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
+      render(Palette);
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(resumePendingQuery).toHaveBeenCalled());
+      await setKeepOpen(true);
+      toggleMultiSelect('a');
+      toggleMultiSelect('b');
+      await tick();
+      expect(previewEntriesCombined).toHaveBeenCalledTimes(1);
+
+      fireHidden?.();
+      await tick();
+      // The answer to the join asked before hiding arrives late: dropped.
+      answer?.({ text: 'alpha\nbravo' });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(combinedPreviewState.preview).toBeUndefined();
+      // A list refresh while hidden asks for nothing.
+      searchState.results = [...searchState.results];
+      await tick();
+      expect(previewEntriesCombined).toHaveBeenCalledTimes(1);
+
+      vi.mocked(previewEntriesCombined).mockResolvedValue({
+        text: 'alpha\nbravo',
+      } as Awaited<ReturnType<typeof previewEntriesCombined>>);
+      window.dispatchEvent(new Event('focus'));
+      await vi.waitFor(() => expect(previewEntriesCombined).toHaveBeenCalledTimes(2));
     });
 
     it('toggles from the search row and with ⌘⇧P, showing its state', async () => {

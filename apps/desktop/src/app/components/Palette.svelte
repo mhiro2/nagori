@@ -240,6 +240,8 @@
   // message a bulk action left about the old selection are dropped.
   // A refreshed list (an edited body, a capture landing) asks again even for
   // the same selection, since a selected entry's text may have changed.
+  // Like the single preview, nothing is joined while the palette is hidden:
+  // hiding drops the join, and showing again asks for it afresh.
   let previewedResults = searchState.results;
   $effect(() => {
     const ids = selectedIds;
@@ -247,6 +249,7 @@
     void combineState.reversed;
     void combineState.separator;
     void settingsState.settings?.revision;
+    if (!previewActive) return;
     if (ids.length === 0) {
       resetCombinedPreview();
       clearBulkActionError();
@@ -1049,7 +1052,15 @@
     void returnToKeptShowing();
   };
   const returnToKeptShowing = async (): Promise<void> => {
-    if (await returnedToKeptShowing()) {
+    const hides = nativeHides;
+    const returned = await returnedToKeptShowing();
+    // Hidden again while the backend answered: this focus is over, and
+    // resuming would read previews into a window no longer on screen.
+    if (hides !== nativeHides) return;
+    if (returned) {
+      // Shown again after a native hide that left the showing open: read the
+      // selected row's preview again.
+      resumePreviews();
       // The shortcut from another app focuses the window, not a control.
       if (document.activeElement === document.body) searchBox?.focus();
       return;
@@ -1063,11 +1074,13 @@
     handleShown();
   };
 
+  const resumePreviews = (): void => {
+    if (previewActive) return;
+    previewActive = true;
+    previewShowing += 1;
+  };
   const handleShown = (): void => {
-    if (!previewActive) {
-      previewActive = true;
-      previewShowing += 1;
-    }
+    resumePreviews();
     // The cursor starts back at the top, away from any range left from the
     // previous showing, so the next Shift+↑/↓ anchors afresh.
     endKeyboardRange();
@@ -1120,11 +1133,28 @@
     if (keepOpenState.kept) return;
     actionsOpen = false;
     actionsReturnFocus = null;
-    // No entry body stays in memory while the palette is hidden, and none
-    // is read until it shows again.
+    stopPreviews();
+  };
+  // No entry body stays in memory while the palette is hidden, and none is
+  // read until it shows again.
+  const stopPreviews = (): void => {
     previewActive = false;
     resetPreview();
+    resetCombinedPreview();
   };
+  // The window was really hidden — the shortcut, the tray, Settings opening
+  // over it. A palette kept open ignores `blur` (the user may only have
+  // clicked into another app), so this native notice is what stops its
+  // previews; the rest of the showing is left for the next focus to sort out.
+  // Counts native hides, so a focus still waiting on the backend can tell the
+  // window was hidden meanwhile.
+  let nativeHides = 0;
+  onMount(() =>
+    subscribe(TAURI_EVENTS.paletteHidden, () => {
+      nativeHides += 1;
+      stopPreviews();
+    }),
+  );
   onMount(() => {
     window.addEventListener('focus', handleFocus);
     window.addEventListener('blur', handleHidden);

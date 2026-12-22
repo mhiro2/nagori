@@ -755,10 +755,17 @@ pub fn fit_palette_width(window: WebviewWindow, width: f64, recenter: bool) -> C
 
 pub(super) fn hide_main_palette(app: &AppHandle) -> CommandResult<()> {
     if let Some(target) = app.get_webview_window("main") {
-        target
-            .hide()
-            .map_err(|err| CommandError::internal(err.to_string()))?;
+        hide_palette_window(&target).map_err(|err| CommandError::internal(err.to_string()))?;
     }
+    Ok(())
+}
+
+/// Hide the palette window and tell its webview it is no longer on screen
+/// ([`crate::PALETTE_HIDDEN_EVENT`]). Every native hide of the palette goes
+/// through here.
+pub(crate) fn hide_palette_window(window: &WebviewWindow) -> tauri::Result<()> {
+    window.hide()?;
+    let _ = window.emit_to(window.label(), crate::PALETTE_HIDDEN_EVENT, ());
     Ok(())
 }
 
@@ -863,7 +870,7 @@ pub(crate) fn show_settings_window(
         if let Some(state) = app.try_state::<AppState>() {
             state.end_palette_session();
         }
-        let _ = palette.hide();
+        let _ = hide_palette_window(&palette);
     }
     Ok(())
 }
