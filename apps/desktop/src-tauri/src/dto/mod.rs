@@ -4,6 +4,7 @@ use nagori_core::{
     RepresentationRole, RepresentationSummary, SearchFilters, SearchMode, SearchResult,
     SemanticIndexState, SemanticIndexStatus, Sensitivity, safe_preview_for_dto, safe_preview_str,
 };
+use nagori_daemon::SearchCursor;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
@@ -400,6 +401,43 @@ pub struct SearchResponseDto {
     /// the UI surfaces. `total - (search + summary)` is the DTO-shaping
     /// overhead, kept implicit rather than as a fourth field.
     pub total_elapsed_ms: u64,
+}
+
+/// Where the next page of a search starts; opaque to the frontend.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchCursorDto {
+    pub session: u64,
+    pub offset: usize,
+}
+
+impl From<SearchCursor> for SearchCursorDto {
+    fn from(value: SearchCursor) -> Self {
+        Self {
+            session: value.session,
+            offset: value.offset,
+        }
+    }
+}
+
+impl From<SearchCursorDto> for SearchCursor {
+    fn from(value: SearchCursorDto) -> Self {
+        Self {
+            session: value.session,
+            offset: value.offset,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchPageDto {
+    pub results: Vec<SearchResultDto>,
+    /// `None` once there is no further page.
+    pub next: Option<SearchCursorDto>,
+    /// More entries match than could be ordered, so the last page is not the
+    /// end of the matches.
+    pub truncated: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

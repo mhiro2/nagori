@@ -184,7 +184,8 @@ impl NagoriRuntime {
             .await
     }
 
-    /// Forget the search session, if any: the palette closed.
+    /// Forget the search session, if any: the palette closed or searches for
+    /// something else.
     pub fn close_search_session(&self) {
         self.search_sessions.close();
     }

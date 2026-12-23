@@ -1006,8 +1006,8 @@ next page rather than being lost. `search_rest` starts the session,
 so a failed page can be retried, and entries deleted meanwhile are made up
 for), and `search_rows` re-reads rows already on screen. Nothing holds a
 database transaction between pages. A newer continuation replaces the session,
-hiding the palette drops it, and a cursor into a session that is gone fails
-with `NotFound`.
+a new palette search or hiding the palette drops it, and a cursor into a session
+that is gone fails with `NotFound`.
 
 **Actions follow the pressed row.** A paste, copy, pin or delete settles any
 pending search before it reads the selection. When the list on screen already

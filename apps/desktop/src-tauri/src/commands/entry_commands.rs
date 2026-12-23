@@ -4,15 +4,16 @@
 use std::time::{Duration, Instant};
 
 use nagori_core::{
-    AppError, ClipboardEntry, ContentKind, EntryLabel, EntryRepository, SearchQuery,
+    AppError, ClipboardEntry, ContentKind, EntryLabel, EntryRepository, SearchQuery, SearchResult,
     build_file_summary, is_text_safe_for_default_output,
 };
-use nagori_daemon::NagoriRuntime;
+use nagori_daemon::{NagoriRuntime, SearchPage};
 use nagori_search::normalize_text;
 use tauri::State;
 
 use crate::dto::{
-    EntryDto, EntryLabelDto, FileSummaryDto, SearchRequestDto, SearchResponseDto, SearchResultDto,
+    EntryDto, EntryLabelDto, FileSummaryDto, SearchCursorDto, SearchPageDto, SearchRequestDto,
+    SearchResponseDto, SearchResultDto,
 };
 use crate::error::{CommandError, CommandResult};
 use crate::state::AppState;
@@ -26,7 +27,9 @@ const MAX_COMMAND_LIMIT: usize = 200;
 /// Run a palette search. A request carrying a `request_id` registers as the
 /// in-flight search, so `cancel_search` can abort it once a newer keystroke
 /// queues behind it; dropping the search future interrupts the `SQLite` work
-/// it is waiting on.
+/// it is waiting on. Such a search replaces the list on screen, so the order
+/// kept for reading further pages of that list goes with it. One without an id
+/// only reads the first page of the listed search again and leaves it.
 #[tauri::command]
 pub async fn search_clipboard(
     state: State<'_, AppState>,
@@ -35,12 +38,80 @@ pub async fn search_clipboard(
     let Some(request_id) = request.request_id else {
         return run_search(&state, request).await;
     };
+    state.runtime.close_search_session();
     let registration = state.inflight_search.register(request_id);
     tokio::select! {
         biased;
         () = registration.token().cancelled() => Err(CommandError::cancelled()),
         response = run_search(&state, request) => response,
     }
+}
+
+/// Continue a search past the rows the palette already lists (`listed`), up to
+/// `count` of them. The page's `next` cursor leads to the one after it through
+/// [`search_next`].
+#[tauri::command]
+pub async fn search_rest(
+    state: State<'_, AppState>,
+    request: SearchRequestDto,
+    listed: Vec<String>,
+    count: usize,
+) -> CommandResult<SearchPageDto> {
+    let listed = parse_entry_ids(&listed)?;
+    let page = state
+        .runtime
+        .search_rest(search_query(request), &listed, page_size(count))
+        .await?;
+    page_dto(&state, page).await
+}
+
+/// The page of the current search session that starts at `cursor`. Fails with
+/// `not_found` once that session was replaced or the palette closed.
+#[tauri::command]
+pub async fn search_next(
+    state: State<'_, AppState>,
+    cursor: SearchCursorDto,
+    count: usize,
+) -> CommandResult<SearchPageDto> {
+    let page = state
+        .runtime
+        .search_next(cursor.into(), page_size(count))
+        .await?;
+    page_dto(&state, page).await
+}
+
+/// The rows of `ids` as they are now, for a list already showing `request`.
+/// Entries that are gone or no longer pass its filters are left out.
+#[tauri::command]
+pub async fn refresh_search_rows(
+    state: State<'_, AppState>,
+    request: SearchRequestDto,
+    ids: Vec<String>,
+) -> CommandResult<Vec<SearchResultDto>> {
+    if ids.len() > MAX_COMMAND_LIMIT {
+        return Err(CommandError::invalid_input(format!(
+            "cannot refresh {} rows at once (limit {MAX_COMMAND_LIMIT})",
+            ids.len(),
+        )));
+    }
+    let ids = parse_entry_ids(&ids)?;
+    let rows = state
+        .runtime
+        .search_rows(&search_query(request), &ids)
+        .await?;
+    result_rows(&state, rows).await
+}
+
+fn page_size(count: usize) -> usize {
+    count.clamp(1, MAX_COMMAND_LIMIT)
+}
+
+async fn page_dto(state: &AppState, page: SearchPage) -> CommandResult<SearchPageDto> {
+    Ok(SearchPageDto {
+        results: result_rows(state, page.results).await?,
+        next: page.next.map(Into::into),
+        truncated: page.truncated,
+    })
 }
 
 /// Abort the palette search tagged `request_id`, including one whose
@@ -52,10 +123,7 @@ pub fn cancel_search(state: State<'_, AppState>, request_id: u64) {
     state.inflight_search.cancel(request_id);
 }
 
-async fn run_search(
-    state: &AppState,
-    request: SearchRequestDto,
-) -> CommandResult<SearchResponseDto> {
+fn search_query(request: SearchRequestDto) -> SearchQuery {
     let limit = request
         .limit
         .unwrap_or(DEFAULT_SEARCH_LIMIT)
@@ -68,52 +136,21 @@ async fn run_search(
         query.filters = filters.into();
     }
     query.pinned_section = request.pinned_section;
+    query
+}
 
+async fn run_search(
+    state: &AppState,
+    request: SearchRequestDto,
+) -> CommandResult<SearchResponseDto> {
+    let query = search_query(request);
     let started = Instant::now();
     let results = state.runtime.search(query).await?;
     let search_elapsed = started.elapsed();
     let total_candidates = results.len();
-    let ids: Vec<_> = results.iter().map(|r| r.entry_id).collect();
-
-    // Hydrate both projections the result rows need (representation summaries
-    // and basename-first file summaries) under one timer. They read different
-    // tables, so they run side by side on separate pooled connections, and the
-    // file lookup only covers `FileList` rows — a page without any skips it.
-    // `list_file_path_sets` gates on the canonical row sensitivity and only
-    // returns `FileList` paths, so the home-folding builder below never sees a
-    // sensitive path.
     let summary_started = Instant::now();
-    let store = state.runtime.store();
-    let file_ids: Vec<_> = results
-        .iter()
-        .filter(|r| r.content_kind == ContentKind::FileList)
-        .map(|r| r.entry_id)
-        .collect();
-    let (summaries, file_path_sets) = tokio::try_join!(
-        store.list_representation_summaries(&ids),
-        store.list_file_path_sets(&file_ids),
-    )?;
+    let results = result_rows(state, results).await?;
     let summary_elapsed = summary_started.elapsed();
-
-    // The current user's home directory folds to `~` in location labels. Pure
-    // display shortening (resolved once for the whole batch), never a privacy
-    // boundary — the gate above already kept sensitive paths out entirely.
-    let home = dirs::home_dir().map(|path| path.to_string_lossy().into_owned());
-
-    let dto_results: Vec<SearchResultDto> = results
-        .into_iter()
-        .map(|result| {
-            let entry_id = result.entry_id;
-            let reps = summaries.get(&entry_id).map_or(&[][..], Vec::as_slice);
-            let file_summary = file_path_sets
-                .get(&entry_id)
-                .and_then(|paths| build_file_summary(paths, home.as_deref()))
-                .map(FileSummaryDto::from);
-            SearchResultDto::from(result)
-                .with_representation_summaries(reps)
-                .with_file_summary(file_summary)
-        })
-        .collect();
 
     let search_elapsed_ms = millis_u64(search_elapsed);
     let summary_elapsed_ms = millis_u64(summary_elapsed);
@@ -129,12 +166,58 @@ async fn run_search(
     );
 
     Ok(SearchResponseDto {
-        results: dto_results,
+        results,
         total_candidates,
         search_elapsed_ms,
         summary_elapsed_ms,
         total_elapsed_ms,
     })
+}
+
+/// Shape search results into the rows the palette shows.
+async fn result_rows(
+    state: &AppState,
+    results: Vec<SearchResult>,
+) -> CommandResult<Vec<SearchResultDto>> {
+    let ids: Vec<_> = results.iter().map(|r| r.entry_id).collect();
+
+    // Hydrate both projections the result rows need (representation summaries
+    // and basename-first file summaries). They read different tables, so they
+    // run side by side on separate pooled connections, and the file lookup only
+    // covers `FileList` rows — a page without any skips it.
+    // `list_file_path_sets` gates on the canonical row sensitivity and only
+    // returns `FileList` paths, so the home-folding builder below never sees a
+    // sensitive path.
+    let store = state.runtime.store();
+    let file_ids: Vec<_> = results
+        .iter()
+        .filter(|r| r.content_kind == ContentKind::FileList)
+        .map(|r| r.entry_id)
+        .collect();
+    let (summaries, file_path_sets) = tokio::try_join!(
+        store.list_representation_summaries(&ids),
+        store.list_file_path_sets(&file_ids),
+    )?;
+
+    // The current user's home directory folds to `~` in location labels. Pure
+    // display shortening (resolved once for the whole batch), never a privacy
+    // boundary — the gate above already kept sensitive paths out entirely.
+    let home = dirs::home_dir().map(|path| path.to_string_lossy().into_owned());
+
+    Ok(results
+        .into_iter()
+        .map(|result| {
+            let entry_id = result.entry_id;
+            let reps = summaries.get(&entry_id).map_or(&[][..], Vec::as_slice);
+            let file_summary = file_path_sets
+                .get(&entry_id)
+                .and_then(|paths| build_file_summary(paths, home.as_deref()))
+                .map(FileSummaryDto::from);
+            SearchResultDto::from(result)
+                .with_representation_summaries(reps)
+                .with_file_summary(file_summary)
+        })
+        .collect())
 }
 
 /// Saturating conversion of a `Duration` to whole milliseconds, so a wildly
@@ -309,6 +392,10 @@ fn parse_bulk_entry_ids(ids: &[String]) -> Result<Vec<nagori_core::EntryId>, Com
             nagori_storage::MAX_BULK_DELETE
         )));
     }
+    parse_entry_ids(ids)
+}
+
+fn parse_entry_ids(ids: &[String]) -> Result<Vec<nagori_core::EntryId>, CommandError> {
     ids.iter().map(|id| parse_entry_id(id)).collect()
 }
 

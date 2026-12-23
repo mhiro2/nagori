@@ -34,6 +34,9 @@ fn main() {
         tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
             "search_clipboard",
             "cancel_search",
+            "search_rest",
+            "search_next",
+            "refresh_search_rows",
             "list_recent_entries",
             "list_source_apps",
             "list_pinned_entries",
