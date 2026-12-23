@@ -6,6 +6,7 @@ mod audit;
 mod entries;
 mod maintenance;
 mod permissions;
+mod pool_wait;
 mod representations;
 mod schema;
 mod search;

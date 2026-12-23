@@ -106,9 +106,10 @@ impl NagoriRuntime {
     /// It runs *after* the daemon is already serving, so startup is never
     /// blocked; CJK recall for not-yet-rebuilt rows is briefly incomplete and
     /// self-heals as batches land. A batch refused because the database was
-    /// busy is tried again a few times, waiting longer each time (see
-    /// [`ngram_rebuild_busy_backoff`]); any other failure, or an interrupted
-    /// pass, leaves the rows stale for the next daemon start to retry.
+    /// busy, or because no connection came free in time, is tried again a few
+    /// times, waiting longer each time (see [`ngram_rebuild_busy_backoff`]);
+    /// any other failure, or an interrupted pass, leaves the rows stale for the
+    /// next daemon start to retry.
     pub async fn run_ngram_rebuild(self, mut shutdown: ShutdownHandle) {
         // Yield the single SQLite writer lock between batches so concurrent
         // captures aren't starved by the backfill.
@@ -139,7 +140,9 @@ impl NagoriRuntime {
                     BATCH_PAUSE
                 }
                 Err(err) => {
-                    let backoff = nagori_storage::is_busy(&err)
+                    let transient =
+                        nagori_storage::is_busy(&err) || nagori_storage::is_wait_timeout(&err);
+                    let backoff = transient
                         .then(|| ngram_rebuild_busy_backoff(busy_in_row))
                         .flatten();
                     let Some(backoff) = backoff else {

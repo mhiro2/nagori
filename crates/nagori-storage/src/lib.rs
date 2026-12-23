@@ -9,7 +9,7 @@ mod sqlite;
 pub use process_lock::{ProcessLock, resolve_db_path, store_lock_dir};
 pub use sqlite::{
     MAX_BULK_DELETE, PendingTextRecognition, SqliteStore, TextRecognitionOutcome,
-    ensure_private_directory, is_busy,
+    ensure_private_directory, is_busy, is_wait_timeout,
 };
 #[cfg(feature = "semantic-index")]
 pub use sqlite::{PendingEmbedding, SemanticIndexCounts};
