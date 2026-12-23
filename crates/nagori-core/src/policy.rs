@@ -5,6 +5,7 @@ use regex::{Regex, RegexBuilder};
 use crate::{
     AppError, AppSettings, ClipboardContent, ClipboardEntry, ContentHash, PREVIEW_MAX_CHARS,
     RepresentationDataRef, Result, Sensitivity, SensitivityReason, SourceApp,
+    factory::primary_only_set_hash,
     limits::MAX_ENTRY_SIZE_BYTES,
     make_preview, normalize_text,
     settings::{AppDenyRule, MAX_USER_REGEX_COUNT, SecretHandling, SourceAppIdKind},
@@ -377,7 +378,7 @@ impl SensitivityClassifier {
     ///
     /// For the same reason, both persisting policies drop
     /// `pending_representations` and realign `representation_set_hash` to the
-    /// (possibly redacted) primary content hash. The capture pipeline collects
+    /// (possibly redacted) primary body alone. The capture pipeline collects
     /// the source's HTML / RTF / plain alternatives there verbatim, so a
     /// `classify` that flagged the entry Secret because of a markup
     /// alternative would otherwise leave the raw secret in a side
@@ -391,6 +392,7 @@ impl SensitivityClassifier {
         if !matches!(entry.sensitivity, Sensitivity::Secret) {
             return SecretAction::Persist;
         }
+        let secret_in_markup_only = self.secret_in_markup_only(entry);
         match handling {
             SecretHandling::Block => {
                 // Leave the entry untouched; the caller discards it.
@@ -486,8 +488,25 @@ impl SensitivityClassifier {
         // (now possibly redacted) primary so storage falls back to its
         // primary-only insert path and no alternative can leak the secret.
         entry.pending_representations.clear();
-        entry.metadata.representation_set_hash = Some(entry.metadata.content_hash.clone());
+        entry.metadata.representation_set_hash = Some(if secret_in_markup_only {
+            // The body reads as harmless text. Were it one entry with a copy
+            // of just that text, the copy would turn secret with it.
+            entry.metadata.content_hash.clone()
+        } else {
+            primary_only_set_hash(&entry.content, &entry.metadata.content_hash)
+        });
         SecretAction::Persist
+    }
+
+    /// Whether redaction finds nothing in the body of an entry that also
+    /// carries markup, so what made it secret is in the markup.
+    fn secret_in_markup_only(&self, entry: &ClipboardEntry) -> bool {
+        let body = entry.plain_text().unwrap_or_default();
+        entry
+            .pending_representations
+            .iter()
+            .any(|rep| rep.mime_type != "text/plain")
+            && self.redact(body) == body
     }
 }
 

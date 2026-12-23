@@ -425,8 +425,34 @@ fn apply_secret_handling_store_redacted_scrubs_alternative_representations() {
     // to its primary-only insert path), not the stale raw-rep hash.
     assert_eq!(
         entry.metadata.representation_set_hash.as_ref(),
-        Some(&entry.metadata.content_hash),
-        "representation_set_hash must realign to the redacted primary content hash",
+        Some(&crate::factory::plain_text_set_hash(
+            entry.plain_text().unwrap()
+        )),
+        "representation_set_hash must realign to the redacted primary body",
+    );
+}
+
+#[test]
+fn a_secret_only_in_markup_stays_apart_from_its_harmless_text() {
+    use crate::{RepresentationDataRef, RepresentationRole, StoredClipboardRepresentation};
+
+    let classifier = SensitivityClassifier::try_new(AppSettings::default()).unwrap();
+    let mut entry = EntryFactory::from_text("setup steps");
+    entry.sensitivity = Sensitivity::Secret;
+    entry.pending_representations = vec![StoredClipboardRepresentation {
+        role: RepresentationRole::Primary,
+        mime_type: "text/html".to_owned(),
+        ordinal: 0,
+        data: RepresentationDataRef::InlineText(
+            "<p data-t='ghp_abcdefghijklmnopqrstuvwxyz123456'>setup steps</p>".to_owned(),
+        ),
+    }];
+    classifier.apply_secret_handling(&mut entry, SecretHandling::StoreRedacted);
+    assert_ne!(
+        entry.metadata.representation_set_hash,
+        EntryFactory::from_text("setup steps")
+            .metadata
+            .representation_set_hash,
     );
 }
 
@@ -607,7 +633,7 @@ fn apply_secret_handling_store_full_also_drops_alternatives() {
     assert!(entry.pending_representations.is_empty());
     assert_eq!(
         entry.metadata.representation_set_hash.as_ref(),
-        Some(&entry.metadata.content_hash),
+        Some(&crate::factory::plain_text_set_hash(secret)),
     );
 }
 

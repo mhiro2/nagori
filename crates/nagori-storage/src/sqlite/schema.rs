@@ -1,11 +1,21 @@
 use nagori_core::{AppError, Result};
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use super::convert::storage_err;
+use super::plain_text_merge::unify_plain_text;
+
+/// What a migration does to reach its version.
+#[derive(Clone, Copy)]
+pub(crate) enum Migration {
+    Sql(&'static str),
+    /// For data only Rust can rewrite. Runs in the migration's transaction and
+    /// must not commit it.
+    Code(fn(&Transaction<'_>) -> Result<()>),
+}
 
 /// Ordered list of schema migrations.
 ///
-/// Each entry is `(target_version, sql)`. `target_version` must be strictly
+/// Each entry is `(target_version, migration)`. `target_version` must be strictly
 /// greater than the previous entry's, contiguous, and monotonic. Once the
 /// project ships, future schema changes must append a new migration rather
 /// than editing the existing entry — partial application is gated on
@@ -20,19 +30,20 @@ use super::convert::storage_err;
 /// and fails loud at startup rather than silently running the new
 /// code against an old shape. Operators are expected to delete the
 /// local DB and let it be recreated on next launch.
-pub(crate) const MIGRATIONS: &[(i64, &str)] = &[
-    (100, SCHEMA_V1),
-    (101, ADD_NGRAM_INDEX_VERSION),
-    (102, ADD_SETTINGS_REVISION),
-    (103, DROP_REDUNDANT_NGRAM_GRAM_INDEX),
-    (104, SCOPE_FTS_UPDATE_TRIGGER),
-    (105, ADD_SEMANTIC_POLICY_TRACKING),
-    (106, ENABLE_FTS_SECURE_DELETE),
-    (107, ADD_ENTRY_LABELS),
-    (108, ADD_ENTRY_TEXT_RECOGNITION),
-    (109, ADD_SEARCH_TRIGRAM),
-    (110, NORMALIZE_TIMESTAMP_WIDTH),
-    (111, RAISE_UNCHANGED_PALETTE_ROW_COUNT),
+pub(crate) const MIGRATIONS: &[(i64, Migration)] = &[
+    (100, Migration::Sql(SCHEMA_V1)),
+    (101, Migration::Sql(ADD_NGRAM_INDEX_VERSION)),
+    (102, Migration::Sql(ADD_SETTINGS_REVISION)),
+    (103, Migration::Sql(DROP_REDUNDANT_NGRAM_GRAM_INDEX)),
+    (104, Migration::Sql(SCOPE_FTS_UPDATE_TRIGGER)),
+    (105, Migration::Sql(ADD_SEMANTIC_POLICY_TRACKING)),
+    (106, Migration::Sql(ENABLE_FTS_SECURE_DELETE)),
+    (107, Migration::Sql(ADD_ENTRY_LABELS)),
+    (108, Migration::Sql(ADD_ENTRY_TEXT_RECOGNITION)),
+    (109, Migration::Sql(ADD_SEARCH_TRIGRAM)),
+    (110, Migration::Sql(NORMALIZE_TIMESTAMP_WIDTH)),
+    (111, Migration::Sql(RAISE_UNCHANGED_PALETTE_ROW_COUNT)),
+    (112, Migration::Code(unify_plain_text)),
 ];
 
 /// Highest schema version supported by this binary. [`apply_migrations`]
@@ -42,7 +53,7 @@ pub(crate) const MIGRATIONS: &[(i64, &str)] = &[
 #[cfg(test)]
 pub(crate) const SCHEMA_VERSION: i64 = const_max_version(MIGRATIONS);
 
-const fn const_max_version(list: &[(i64, &str)]) -> i64 {
+const fn const_max_version(list: &[(i64, Migration)]) -> i64 {
     let mut idx = 0;
     let mut max = 0;
     while idx < list.len() {
@@ -61,7 +72,10 @@ pub(crate) fn run_migrations(conn: &mut Connection) -> Result<()> {
 /// Migration driver behind [`run_migrations`], taking the migration list
 /// as an argument so tests can run the real apply/stamp/commit sequence
 /// against a list containing a deliberately failing step.
-pub(crate) fn apply_migrations(conn: &mut Connection, migrations: &[(i64, &str)]) -> Result<()> {
+pub(crate) fn apply_migrations(
+    conn: &mut Connection,
+    migrations: &[(i64, Migration)],
+) -> Result<()> {
     let schema_version = const_max_version(migrations);
     let current: i64 = conn
         .query_row("SELECT user_version FROM pragma_user_version", [], |row| {
@@ -92,7 +106,7 @@ pub(crate) fn apply_migrations(conn: &mut Connection, migrations: &[(i64, &str)]
         current
     };
     let mut applied_any = false;
-    for (version, sql) in migrations {
+    for (version, migration) in migrations {
         if *version <= current {
             continue;
         }
@@ -143,6 +157,15 @@ pub(crate) fn apply_migrations(conn: &mut Connection, migrations: &[(i64, &str)]
         // explicit `tx.commit` below. `PRAGMA user_version = ?` must be
         // a literal (it can't be bound), and `version` comes from the
         // hard-coded `MIGRATIONS` table, so inlining is safe.
+        // A migration in code runs first, in the same transaction, and its
+        // error returns before the version is stamped.
+        let sql = match migration {
+            Migration::Sql(sql) => sql,
+            Migration::Code(run) => {
+                run(&tx)?;
+                ""
+            }
+        };
         let stamped = format!("{sql}\nPRAGMA user_version = {version};");
         tx.execute_batch(&stamped).map_err(storage_err)?;
         tx.commit().map_err(storage_err)?;
@@ -173,8 +196,8 @@ pub(crate) fn apply_migrations(conn: &mut Connection, migrations: &[(i64, &str)]
 /// to different values and therefore land in different rows, so the
 /// later copy can't silently overwrite the earlier row's alternatives.
 /// Entries built without a `pending_representations` set (CLI `add_text`,
-/// synthesised rows) fall back to `content_hash` for this column at
-/// insert time so identical-primary inserts still collide.
+/// synthesised rows) carry the hash of their primary body alone
+/// (`factory::primary_only_set_hash`), the same a capture of that text has.
 ///
 /// `search_fts` is an external-content FTS5 over `search_documents`,
 /// with sync triggers below. The previous shape stored `entry_id` as an
