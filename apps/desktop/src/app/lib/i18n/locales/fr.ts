@@ -66,6 +66,7 @@ export const fr: Messages = {
       showing: (count: number): string =>
         `Affichage des ${count.toLocaleString('fr')} premières entrées.`,
       showMore: 'Afficher plus',
+      loadFailed: "Impossible de charger d'autres entrées.",
       reached: (count: number): string =>
         `Affichage des ${count.toLocaleString('fr')} premières entrées. Affinez la recherche ou utilisez des filtres pour atteindre les entrées plus anciennes.`,
       allShown: (count: number): string => `Affichage des ${count.toLocaleString('fr')} entrées.`,

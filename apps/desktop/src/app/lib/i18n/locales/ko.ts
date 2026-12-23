@@ -60,6 +60,7 @@ export const ko: Messages = {
       showing: (count: number): string =>
         `상위 ${count.toLocaleString('ko')}개 항목을 표시 중입니다.`,
       showMore: '더 보기',
+      loadFailed: '항목을 더 불러오지 못했습니다.',
       reached: (count: number): string =>
         `상위 ${count.toLocaleString('ko')}개 항목까지 표시합니다. 이전 항목은 검색어나 필터로 범위를 좁혀 찾으세요.`,
       allShown: (count: number): string =>

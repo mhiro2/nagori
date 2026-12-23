@@ -38,7 +38,8 @@ vi.mock('@tauri-apps/api/event', () => ({
 // the tests can assert the re-query without driving a real search.
 vi.mock('./stores/searchQuery.svelte', () => ({
   cancelPendingQuery: vi.fn(),
-  refreshCurrent: vi.fn(async () => undefined),
+  runQuery: vi.fn(async () => undefined),
+  searchState: { query: '' },
 }));
 
 import App from './App.svelte';
@@ -55,7 +56,7 @@ import { dismissHotkeyFailure, hotkeyFailureState } from './stores/hotkeyFailure
 import { keepOpenState, releaseKeepOpen, setKeepOpen } from './stores/paletteKeepOpen.svelte';
 import { isPaletteSessionCurrent, paletteSessionToken } from './stores/paletteSession.svelte';
 import { clearPasteDiagnostics, pasteDiagnosticsState } from './stores/pasteDiagnostics.svelte';
-import { refreshCurrent } from './stores/searchQuery.svelte';
+import { runQuery } from './stores/searchQuery.svelte';
 import { settingsState } from './stores/settings.svelte';
 import { showPalette, showSettings, viewState } from './stores/view.svelte';
 
@@ -779,7 +780,7 @@ describe('App settings_changed propagation', () => {
     render(App);
     fire(settingsSnapshot({ recentOrder: 'by_use_count' }));
     await waitFor(() => {
-      expect(refreshCurrent).toHaveBeenCalled();
+      expect(runQuery).toHaveBeenCalled();
     });
   });
 
@@ -792,7 +793,7 @@ describe('App settings_changed propagation', () => {
     render(App);
     fire(settingsSnapshot({ recentOrder: 'by_recency' }));
     await waitFor(() => {
-      expect(refreshCurrent).toHaveBeenCalled();
+      expect(runQuery).toHaveBeenCalled();
     });
   });
 
@@ -806,6 +807,6 @@ describe('App settings_changed propagation', () => {
     await waitFor(() => {
       expect(settingsState.settings?.paletteRowCount).toBe(16);
     });
-    expect(refreshCurrent).not.toHaveBeenCalled();
+    expect(runQuery).not.toHaveBeenCalled();
   });
 });

@@ -324,9 +324,9 @@ describe('typing right before the palette hides', () => {
     expect(searchState.results.at(0)?.id).toBe('a-again');
   });
 
-  it('resuming with results already matching the box does not search again', async () => {
+  it('resuming the recent listing, current as it is, does not search again', async () => {
     searchReturning('hit');
-    await runQuery('same');
+    await runQuery('');
     vi.mocked(searchClipboard).mockClear();
 
     await resumePendingQuery();
@@ -445,15 +445,13 @@ describe('showing the palette again', () => {
     expect(currentSelection()?.id).toBe('b');
   });
 
-  it('resuming moves the cursor to the first row', async () => {
+  it.each(['', 'same'])('resuming %j moves the cursor to the first row', async (query) => {
     searchReturningIds('a', 'b', 'c');
-    await runQuery('same');
+    await runQuery(query);
     selectByIndex(2);
-    vi.mocked(searchClipboard).mockClear();
 
     await resumePendingQuery();
 
-    expect(searchClipboard).not.toHaveBeenCalled();
     expect(searchState.selectedIndex).toBe(0);
   });
 

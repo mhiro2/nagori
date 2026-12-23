@@ -2439,8 +2439,9 @@ not duplicate runtime logic.
   the preview pane body, so list and preview stay in lockstep. Only the
   rows near the viewport are in the DOM (`lib/listWindow`): every row is
   `ROW_HEIGHT_PX` tall, so the scroll offset alone says which rows those are,
-  and the rest are margins of the right height. The cost of a search, a cursor
-  move or a refresh therefore does not grow with the number of loaded rows.
+  and the rest are margins of the right height. What a search, a cursor
+  move or a refresh renders therefore does not grow with the number of loaded
+  rows.
   Two rows stay rendered wherever the list is scrolled to: the selected one,
   which `aria-activedescendant` names and DOM focus may be on, and the first
   history row, which carries the heading below the pins. `aria-posinset` /
@@ -2610,23 +2611,36 @@ not duplicate runtime logic.
   capture refresh superseding it; moving the cursor before it lands drops the
   flag, so Enter acts on the row the user picked. Every hide closes the action inspector,
   cancelling its run, so nothing from the dismissed session comes back.
-- Result paging (`stores/searchQuery`, `ResultList.svelte`). Each
-  search asks for 50 rows; when a page fills, a footer below the listbox
-  (outside it, so the listbox only owns options) says how many entries are
-  shown and offers *Show more*, which re-runs the same query with the limit
-  grown by 50. The backend has no offset, so paging re-runs the search with
-  a bigger limit; that also widens the candidate pool (`limit` ×
-  oversample), so the re-ranked list is not strictly the old one with rows
-  appended, and the cursor follows the highlighted entry by id like any
-  same-query refresh. The expanded limit is scoped to the query + filter set
-  of the list on screen — same-scope refreshes (a capture, a pin toggle, a
-  delete) keep it, a new query or filter change drops it, and *Show more* is
-  ignored while a replacement search is pending. The page count lives in a
-  live region that stays mounted once the list was paged, so a short last
-  page still announces *Showing all N entries*; when that removes a focused
-  *Show more*, focus moves to the first newly loaded row (found by id, since
-  the re-rank may place it above the old end). At the 200-row cap the footer drops the
-  button and suggests narrowing with the query or filters.
+- Result paging (`stores/searchPages`, `ResultList.svelte`). A search asks for
+  50 rows. Once the user nears the end of the list, by scrolling or with the
+  cursor, the next 100 are read through `search_rest` / `search_next` and added
+  below, until every match is listed; a list nobody reads through costs one
+  page. Down on the last row waits for the next rows instead of wrapping while
+  there are more. The footer below the listbox (outside it, so the listbox only
+  owns options) says how many entries are shown and offers *Show more* as well;
+  when a page fails the list stays, the footer says so, and only that button
+  (or Down on the last row) asks again. If too many entries match to order them
+  all, the end of the list suggests narrowing the search instead of claiming
+  that everything is shown. The count lives in a live region that stays mounted
+  once the list was paged; when the last page removes a focused *Show more*,
+  focus moves to the first newly loaded row. An answer for a list that has been
+  replaced is dropped, and a continuation the backend let go of is started
+  again behind the rows already listed.
+- Keeping a list current (`stores/searchPages`). The unpaged recent listing is
+  simply searched again on every change. Any other list keeps its order until
+  the next search, so nothing jumps while the user reads on, and picks changes
+  up by re-reading its rows by id (`refresh_search_rows`): a row shows the
+  entry's current text, pin, name and sensitivity, and leaves when the entry is
+  gone or no longer passes the filters. An edit that no longer matches the query
+  keeps its row until the next search. A change that names its entry re-reads
+  that entry only; one that does not (a mutation over IPC) marks every listed
+  row: those in view, selected or multi-selected are re-read first, the others
+  right after, so no deleted text waits to be scrolled to. An action reads its
+  rows again before it acts if they are still marked, and is refused when that
+  fails; the status bar then shows the error. A paged recent listing also reads its
+  first page again, so new copies appear on top, and starts afresh when more
+  than a page arrived at once. Changing the query, a filter or the order,
+  clearing the history, or reopening the palette is a new search.
 - Full-history search (`stores/searchQuery`, `SearchEmptyState.svelte`,
   `ResultList.svelte`). When the fast Auto search for a non-empty query
   returns nothing, the empty state says the quick search found nothing and
@@ -2636,9 +2650,9 @@ not duplicate runtime logic.
   the same search in a footer (*Not in this list?*), so an old identifier
   or URL fragment stays reachable while recent look-alikes fill the list;
   the search box takes focus first, because the footer unmounts once the
-  wider results land. The choice is scoped like the expanded limit:
-  same-scope refreshes keep the wider search, a new query or filter change
-  returns to Auto. The status bar marks results that came from it, and an
+  wider results land. The choice is scoped to the query and filters:
+  refreshes keep the wider search, a new query or filter change returns to
+  Auto. The status bar marks results that came from it, and an
   empty full-history result says no entry contains the text instead of
   offering the search again.
 - `PreviewPane.svelte` — hydrates full preview lazily through

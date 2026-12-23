@@ -81,6 +81,8 @@ export type Messages = {
     resultLimit: {
       showing: CountFormatter;
       showMore: string;
+      loadFailed: string;
+      // Too many entries match to list them all.
       reached: CountFormatter;
       // The last page came back short: every match is on screen.
       allShown: CountFormatter;
@@ -1045,6 +1047,7 @@ export const en: Messages = {
     resultLimit: {
       showing: (count) => `Showing the top ${count.toLocaleString('en')} entries.`,
       showMore: 'Show more',
+      loadFailed: "More entries couldn't be loaded.",
       reached: (count) =>
         `Showing the top ${count.toLocaleString('en')} entries. Refine the search or use filters to reach older entries.`,
       allShown: (count) => `Showing all ${count.toLocaleString('en')} entries.`,

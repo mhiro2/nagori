@@ -61,6 +61,7 @@ export const ja: Messages = {
     resultLimit: {
       showing: (count: number): string => `上位 ${count.toLocaleString('ja')} 件を表示しています。`,
       showMore: 'さらに表示',
+      loadFailed: '続きを読み込めませんでした。',
       reached: (count: number): string =>
         `上位 ${count.toLocaleString('ja')} 件まで表示しています。古い項目は検索語やフィルタで絞り込んでください。`,
       allShown: (count: number): string =>

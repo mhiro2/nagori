@@ -5,6 +5,7 @@
 
 import type { SearchResultDto } from '../lib/types';
 import { clearFormatNotice } from './formatNotice';
+import { canLoadMoreResults, loadMoreResults } from './searchPages.svelte';
 import {
   expandPinnedSection,
   releaseCursorToTop,
@@ -21,7 +22,14 @@ const moveCursor = (index: number): void => {
 
 export const selectNext = (): void => {
   if (searchState.results.length === 0) return;
-  moveCursor((searchState.selectedIndex + 1) % searchState.results.length);
+  const next = searchState.selectedIndex + 1;
+  if (next === searchState.results.length && canLoadMoreResults()) {
+    // Not the end of the list yet: wait for the next rows instead of wrapping
+    // around to the top.
+    void loadMoreResults();
+    return;
+  }
+  moveCursor(next % searchState.results.length);
 };
 
 // Moving up from the newest history row unfolds the pin section above it and

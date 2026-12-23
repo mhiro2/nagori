@@ -64,25 +64,28 @@ vi.mock('../stores/searchPreview.svelte', () => ({
   },
 }));
 
-vi.mock('../stores/searchQuery.svelte', () => ({
+vi.mock('../stores/searchPages.svelte', () => ({
+  canLoadMoreResults: vi.fn(() => false),
+  loadMoreResults: vi.fn(async () => undefined),
+  noteVisibleRows: vi.fn(),
   refreshCurrent: vi.fn(async () => undefined),
+  resultLimitReached: vi.fn(() => false),
+}));
+
+vi.mock('../stores/searchQuery.svelte', () => ({
   refreshRecent: vi.fn(async () => undefined),
   scheduleQuery: vi.fn(),
   runQuery: vi.fn(async () => undefined),
   resumePendingQuery: vi.fn(async () => undefined),
   searchesSettled: vi.fn(async () => undefined),
   cancelPendingQuery: vi.fn(),
-  canLoadMoreResults: vi.fn(() => false),
-  resultLimitReached: vi.fn(() => false),
-  resultsPaged: vi.fn(() => false),
-  loadMoreResults: vi.fn(async () => undefined),
   canSearchFullHistory: vi.fn(() => false),
   searchFullHistory: vi.fn(async () => undefined),
   togglePinnedSection: vi.fn(),
   pinnedSectionHeld: vi.fn(() => false),
   showAllPins: vi.fn(() => false),
   visiblePinnedCount: vi.fn(() => 0),
-  MAX_RESULT_LIMIT: 200,
+  MAX_LISTED_PINS: 200,
   searchState: {
     query: '',
     appliedQuery: '',
@@ -172,10 +175,10 @@ import {
   multiSelectState,
   toggleMultiSelect,
 } from '../stores/searchMultiSelect.svelte';
+import { refreshCurrent } from '../stores/searchPages.svelte';
 import { hydratePreview, previewState, resetPreview } from '../stores/searchPreview.svelte';
 import {
   canSearchFullHistory,
-  refreshCurrent,
   resumePendingQuery,
   runQuery,
   searchesSettled,
@@ -376,7 +379,7 @@ describe('Palette', () => {
     setDatePreset('today');
     const { getByRole } = render(Palette);
     await fireEvent.click(getByRole('button', { name: 'Try again' }));
-    expect(refreshCurrent).toHaveBeenCalledOnce();
+    expect(runQuery).toHaveBeenCalledExactlyOnceWith('keep this');
     expect(filterState.datePreset).toBe('today');
     expect(searchState.query).toBe('keep this');
   });
@@ -871,7 +874,7 @@ describe('Palette', () => {
   });
 
   it('refreshes the active query when capture stores a new entry', () => {
-    let handler: ((payload: { entryId: string }) => void) | undefined;
+    let handler: ((payload: { entryId?: string }) => void) | undefined;
     vi.mocked(subscribe).mockImplementation((event, next) => {
       if (event === TAURI_EVENTS.clipboardChanged) {
         handler = next;
@@ -881,8 +884,11 @@ describe('Palette', () => {
 
     render(Palette);
     handler?.({ entryId: 'entry-id' });
+    expect(refreshCurrent).toHaveBeenLastCalledWith(['entry-id']);
 
-    expect(refreshCurrent).toHaveBeenCalled();
+    // A change made over IPC does not say which entry it was.
+    handler?.({});
+    expect(refreshCurrent).toHaveBeenLastCalledWith(undefined);
   });
 
   it('clears a capture-skip notice when a new capture stores an entry', () => {

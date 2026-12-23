@@ -32,7 +32,7 @@
     recordPasteFailure,
   } from './stores/pasteDiagnostics.svelte';
   import { closePasteFormatPicker } from './stores/pasteFormatPicker.svelte';
-  import { cancelPendingQuery, refreshCurrent } from './stores/searchQuery.svelte';
+  import { cancelPendingQuery, runQuery, searchState } from './stores/searchQuery.svelte';
   import {
     accessibilityState,
     applySettingsSnapshot,
@@ -240,7 +240,7 @@
       // `settingsState`) still means the order changed under any results
       // already on screen — re-issue the query rather than skip.
       if (previousRecentOrder !== next.recentOrder) {
-        void refreshCurrent();
+        void runQuery(searchState.query);
       }
     });
 

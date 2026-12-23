@@ -218,7 +218,7 @@ describe('ResultList', () => {
   });
 
   it('offers to load more rows when the page filled up', async () => {
-    const items = [sample({ id: 'a' }), sample({ id: 'b' })];
+    const items = rows(50);
     const onLoadMore = vi.fn();
     const { getByRole, getByText } = render(ResultList, {
       props: {
@@ -230,7 +230,9 @@ describe('ResultList', () => {
         onLoadMore,
       },
     });
-    expect(getByText('Showing the top 2 entries.')).toBeTruthy();
+    expect(getByText('Showing the top 50 entries.')).toBeTruthy();
+    // A list the user has not moved through costs no further page.
+    expect(onLoadMore).not.toHaveBeenCalled();
     // The footer sits outside the listbox so the listbox only owns options.
     const button = getByRole('button', { name: 'Show more' });
     expect(within(getByRole('listbox')).queryByRole('button', { name: 'Show more' })).toBeNull();
@@ -512,6 +514,55 @@ describe('ResultList pin section', () => {
     expect(toggle.getAttribute('title')).toContain('Clear the selection');
     const describedBy = toggle.getAttribute('aria-describedby') ?? '';
     expect(document.getElementById(describedBy)?.textContent).toContain('Clear the selection');
+  });
+
+  it('asks for more rows near the end, by scrolling or with the cursor', async () => {
+    const onLoadMore = vi.fn();
+    const base = { onSelect: () => {}, onConfirm: () => {}, canLoadMore: true, onLoadMore };
+    const { container, rerender } = render(ResultList, {
+      props: { ...base, items: rows(100), selectedIndex: 0 },
+    });
+    await scrollTo(container, 50);
+    expect(onLoadMore).not.toHaveBeenCalled();
+    await scrollTo(container, 90);
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+
+    await scrollTo(container, 0);
+    await rerender({ ...base, items: rows(100), selectedIndex: 95 });
+    expect(onLoadMore).toHaveBeenCalledTimes(2);
+
+    // After a failure only the button asks again.
+    await rerender({ ...base, items: rows(100), selectedIndex: 96, loadFailed: true });
+    expect(onLoadMore).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("More entries couldn't be loaded.");
+  });
+
+  it('does not read on for a new query because the previous list was scrolled', async () => {
+    const onLoadMore = vi.fn();
+    const base = { onSelect: () => {}, onConfirm: () => {}, selectedIndex: 0, onLoadMore };
+    const { container, rerender } = render(ResultList, {
+      props: { ...base, items: rows(200), appliedQuery: 'one' },
+    });
+    await scrollTo(container, 190);
+    await rerender({ ...base, items: rows(50), appliedQuery: 'two', canLoadMore: true });
+    expect(onLoadMore).not.toHaveBeenCalled();
+  });
+
+  it('reports the rows close to view', async () => {
+    const onVisibleRows = vi.fn();
+    const { container } = render(ResultList, {
+      props: {
+        items: rows(1000),
+        selectedIndex: 0,
+        onSelect: () => {},
+        onConfirm: () => {},
+        onVisibleRows,
+      },
+    });
+    await scrollTo(container, 500);
+    const [first, end] = onVisibleRows.mock.lastCall as [number, number];
+    expect(first).toBeLessThan(500);
+    expect(end).toBeGreaterThan(500);
   });
 
   describe('with thousands of rows', () => {

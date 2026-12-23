@@ -388,6 +388,17 @@ export type SearchResponse = {
   totalElapsedMs: number;
 };
 
+// Where the next page of a search starts. Opaque: handed back as received.
+export type SearchCursor = { session: number; offset: number };
+
+export type SearchPage = {
+  results: SearchResultDto[];
+  next: SearchCursor | null;
+  // More entries match than the backend could order, so the last page is not
+  // the end of the matches.
+  truncated: boolean;
+};
+
 // Mirrors `SourceAppIdKind` (snake_case via serde) in `nagori-core`.
 // Identifies which platform-specific identifier an `AppDenyRule` carries
 // so the daemon can match exact bundle IDs / exe basenames instead of

@@ -57,6 +57,7 @@ export const zhHans: Messages = {
     resultLimit: {
       showing: (count: number): string => `正在显示前 ${count.toLocaleString('zh-Hans')} 条。`,
       showMore: '显示更多',
+      loadFailed: '无法加载更多条目。',
       reached: (count: number): string =>
         `最多显示前 ${count.toLocaleString('zh-Hans')} 条。如需查找更早的条目，请调整搜索词或使用筛选。`,
       allShown: (count: number): string => `已显示全部 ${count.toLocaleString('zh-Hans')} 条。`,
