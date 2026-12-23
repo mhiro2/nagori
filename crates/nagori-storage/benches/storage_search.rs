@@ -18,6 +18,8 @@
 //! * `NAGORI_BENCH_ITERS=N` — timed samples per query (default 200).
 //! * `NAGORI_BENCH_SIZES=10000,100000` — override corpus sizes.
 //! * `NAGORI_BENCH_DATASETS=text,url` — restrict to named datasets.
+//! * `NAGORI_BENCH_SKIP_REINDEX=1` — leave out the ngram rebuild timing, which
+//!   dominates a large run that only compares search latency.
 //! * `NAGORI_BENCH_LIMITS=50,200` — result limits to time each query at
 //!   (default 50, the palette's first page; 200 is the cap it can page up to).
 
@@ -25,10 +27,14 @@ use std::io::Write;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use nagori_core::{EntryFactory, EntryRepository, SearchMode, SearchQuery};
+use nagori_core::{
+    ClipboardContent, ClipboardEntry, EntryFactory, EntryRepository, ImageContent, SearchMode,
+    SearchQuery, Sensitivity,
+};
 use nagori_search::normalize_text;
 use nagori_storage::SqliteStore;
 use rusqlite::Connection;
+use time::OffsetDateTime;
 use tokio::runtime::{Builder, Runtime};
 
 /// How the runner classifies a query so it can attach the acceptance target
@@ -54,10 +60,10 @@ struct QueryCase {
 
 struct Dataset {
     name: &'static str,
-    /// Generates entry `idx`'s body. Content kind is inferred by
-    /// `EntryFactory::from_text` (URL / code detection), so the generators
-    /// shape the corpus mix.
-    make: fn(usize) -> String,
+    /// Generates entry `idx`. The text generators leave the content kind to
+    /// `EntryFactory::from_text` (URL / code detection), so they shape the
+    /// corpus mix.
+    make: fn(usize) -> ClipboardEntry,
     queries: &'static [QueryCase],
 }
 
@@ -124,6 +130,59 @@ fn gen_long(idx: usize) -> String {
     };
     let body = "lorem ipsum dolor sit amet consectetur ".repeat(28);
     format!("doc-{idx:08} {salt} {body}")
+}
+
+/// Rows per cycle of the [`gen_mixed`] corpus.
+const MIXED_CYCLE: usize = 100;
+
+/// A history like the one a Japanese-speaking developer builds up: short
+/// messages, code, URLs, long logs, screenshots, a few pins and a few masked
+/// rows, copied over the past year. The mix is a pure function of `idx`, so
+/// every run measures the same corpus.
+fn gen_mixed(idx: usize) -> ClipboardEntry {
+    let mut entry = match idx % MIXED_CYCLE {
+        0..=44 => EntryFactory::from_text(gen_cjk(idx)),
+        45..=59 => EntryFactory::from_text(gen_code(idx)),
+        60..=74 => EntryFactory::from_text(gen_url(idx)),
+        75..=84 => EntryFactory::from_text(format!(
+            "障害報告 {idx}\n{}",
+            "サーバーの応答が遅延し、再試行の後に復旧した。".repeat(120)
+        )),
+        85..=94 => gen_image(idx),
+        _ => EntryFactory::from_text(gen_text(idx)),
+    };
+    // Five minutes apart, newest last, so a 100k corpus still spans less than
+    // a year and only the newest rows earn the ranker's recency bonus.
+    let age = time::Duration::days(365) - time::Duration::minutes(5) * i32::try_from(idx).unwrap();
+    let created_at = OffsetDateTime::now_utc() - age;
+    entry.metadata.created_at = created_at;
+    entry.metadata.updated_at = created_at;
+    entry.lifecycle.pinned = idx.is_multiple_of(997);
+    if idx % MIXED_CYCLE == 7 {
+        entry.sensitivity = Sensitivity::Secret;
+        "[REDACTED]".clone_into(&mut entry.search.preview);
+        "[redacted]".clone_into(&mut entry.search.normalized_text);
+    }
+    entry
+}
+
+/// A screenshot-shaped row: distinct bytes so no two dedupe, and small enough
+/// that a 100k corpus stays practical. Search never reads the payload.
+fn gen_image(idx: usize) -> ClipboardEntry {
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    bytes.extend_from_slice(&idx.to_le_bytes());
+    bytes.resize(2048, 0);
+    EntryFactory::from_content(
+        ClipboardContent::Image(ImageContent {
+            width: Some(1920),
+            height: Some(1080),
+            byte_count: bytes.len(),
+            mime_type: Some("image/png".to_owned()),
+            pending_bytes: Some(bytes.into()),
+        }),
+        None,
+        None,
+    )
 }
 
 fn gen_ascii_prefix_dense(idx: usize) -> String {
@@ -338,36 +397,94 @@ const Q_ASCII_PREFIX_DENSE: &[QueryCase] = &[
     },
 ];
 
+const Q_MIXED: &[QueryCase] = &[
+    QueryCase {
+        name: "empty/recent",
+        raw: "",
+        mode: SearchMode::Auto,
+        kind: QueryKind::Empty,
+    },
+    QueryCase {
+        // Every Japanese message row: the widest candidate set.
+        name: "jp-many",
+        raw: "日本語テキスト",
+        mode: SearchMode::Auto,
+        kind: QueryKind::Normal,
+    },
+    QueryCase {
+        name: "jp-sparse",
+        raw: "検索エンジン",
+        mode: SearchMode::Auto,
+        kind: QueryKind::Normal,
+    },
+    QueryCase {
+        name: "jp-long-body",
+        raw: "復旧した",
+        mode: SearchMode::Auto,
+        kind: QueryKind::Normal,
+    },
+    QueryCase {
+        name: "jp-one-char",
+        raw: "日",
+        mode: SearchMode::Auto,
+        kind: QueryKind::Probe,
+    },
+    QueryCase {
+        // Only the oldest row holds it.
+        name: "jp-oldest",
+        raw: "巒",
+        mode: SearchMode::Auto,
+        kind: QueryKind::Probe,
+    },
+    QueryCase {
+        name: "no-match",
+        raw: "該当しない語句",
+        mode: SearchMode::Auto,
+        kind: QueryKind::Normal,
+    },
+    QueryCase {
+        name: "full-history",
+        raw: "日本語テキスト",
+        mode: SearchMode::Exact,
+        kind: QueryKind::Probe,
+    },
+];
+
 const DATASETS: &[Dataset] = &[
     Dataset {
         name: "text",
-        make: gen_text,
+        make: |idx| EntryFactory::from_text(gen_text(idx)),
         queries: Q_TEXT,
     },
     Dataset {
         name: "url",
-        make: gen_url,
+        make: |idx| EntryFactory::from_text(gen_url(idx)),
         queries: Q_URL,
     },
     Dataset {
         name: "cjk",
-        make: gen_cjk,
+        make: |idx| EntryFactory::from_text(gen_cjk(idx)),
         queries: Q_CJK,
     },
     Dataset {
         name: "code",
-        make: gen_code,
+        make: |idx| EntryFactory::from_text(gen_code(idx)),
         queries: Q_CODE,
     },
     Dataset {
         name: "long",
-        make: gen_long,
+        make: |idx| EntryFactory::from_text(gen_long(idx)),
         queries: Q_LONG,
     },
     Dataset {
         name: "ascii-prefix-dense",
-        make: gen_ascii_prefix_dense,
+        make: |idx| EntryFactory::from_text(gen_ascii_prefix_dense(idx)),
         queries: Q_ASCII_PREFIX_DENSE,
+    },
+    Dataset {
+        name: "mixed",
+        make: gen_mixed,
+        queries: Q_MIXED,
     },
 ];
 
@@ -376,8 +493,7 @@ const DATASETS: &[Dataset] = &[
 fn populate(store: &SqliteStore, dataset: &Dataset, n: usize, rt: &Runtime) {
     rt.block_on(async {
         for idx in 0..n {
-            let text = (dataset.make)(idx);
-            let entry = EntryFactory::from_text(&text);
+            let entry = (dataset.make)(idx);
             store.insert(entry).await.expect("insert");
             if (idx + 1).is_multiple_of(20_000) {
                 eprintln!("    populated {}/{n}", idx + 1);
@@ -617,6 +733,8 @@ fn main() {
         .expect("tokio runtime");
 
     let full = std::env::var("NAGORI_BENCH_FULL").is_ok_and(|v| v == "1" || v == "true");
+    let skip_reindex =
+        std::env::var("NAGORI_BENCH_SKIP_REINDEX").is_ok_and(|v| v == "1" || v == "true");
     let iters: usize = std::env::var("NAGORI_BENCH_ITERS")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -664,6 +782,9 @@ fn main() {
             mib(bytes),
         );
 
+        if skip_reindex {
+            continue;
+        }
         // Free the populate pool before reopening so the rebuild reopen owns the
         // file. Measured last because it mutates the index.
         drop(store);
