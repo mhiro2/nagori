@@ -514,6 +514,77 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn only_the_current_protocol_version_reaches_the_handler() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("version.sock");
+        let token = test_token();
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = calls.clone();
+        let server = spawn_handler(path.clone(), token.clone(), move |_request| {
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            async { IpcResponse::Ack }
+        })
+        .await;
+        let answer = async |line: String| {
+            let mut stream = tokio::net::UnixStream::connect(&path).await.unwrap();
+            stream.write_all(line.as_bytes()).await.unwrap();
+            stream.write_all(b"\n").await.unwrap();
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer).await.unwrap();
+            match serde_json::from_str(&answer).unwrap() {
+                IpcResponse::Error(err) => err.code,
+                other => format!("{other:?}"),
+            }
+        };
+        let token = token.as_str();
+
+        for version in [
+            "",
+            r#""version":null,"#,
+            r#""version":0,"#,
+            r#""version":2,"#,
+            r#""version":"1","#,
+        ] {
+            // Neither an unknown request nor a wrong token hides the reason.
+            for (token, request) in [
+                (token, r#""Health""#),
+                (token, r#"{"FromTheFuture":{"id":1}}"#),
+                ("wrong", r#""Health""#),
+            ] {
+                assert_eq!(
+                    answer(format!(
+                        r#"{{{version}"token":"{token}","request":{request}}}"#
+                    ))
+                    .await,
+                    "unsupported_protocol_version",
+                    "{version} {request}",
+                );
+            }
+        }
+        // The current version keeps its other checks.
+        for (line, code) in [
+            (r#"{"version":1,"#.to_owned(), "invalid_request"),
+            (
+                format!(r#"{{"version":1,"token":"{token}","request":"FromTheFuture"}}"#),
+                "invalid_request",
+            ),
+            (
+                r#"{"version":1,"token":"wrong","request":"Health"}"#.to_owned(),
+                "unauthorized",
+            ),
+        ] {
+            assert_eq!(answer(line.clone()).await, code, "{line}");
+        }
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+        let current = format!(r#"{{"version":1,"token":"{token}","request":"Health"}}"#);
+        assert_eq!(answer(current).await, "Ack");
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn round_trip_search_request_passes_query_and_limit() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("search.sock");

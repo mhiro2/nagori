@@ -207,7 +207,9 @@ pub(crate) fn ipc_error_to_anyhow(err: &nagori_ipc::IpcError) -> anyhow::Error {
         "invalid_input" => AppError::InvalidInput(err.message.clone()),
         "policy_error" => AppError::Policy(err.message.clone()),
         "permission_error" => AppError::Permission(err.message.clone()),
-        "unsupported" => AppError::Unsupported(err.message.clone()),
+        "unsupported" | "unsupported_protocol_version" => {
+            AppError::Unsupported(err.message.clone())
+        }
         "storage_error" => AppError::storage(err.message.clone()),
         "search_error" => AppError::search(err.message.clone()),
         "platform_error" => AppError::Platform(err.message.clone()),

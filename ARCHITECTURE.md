@@ -1930,9 +1930,9 @@ reserved hundreds of megabytes only to fail the same limit at the end).
 **Transport.** Newline-delimited JSON over a per-platform stream
 transport: Unix-domain sockets on macOS / Linux, Win32 named pipes on
 Windows. The client writes one `IpcEnvelope { version, token, request:
-IpcRequest }` line and reads one `IpcResponse` line. `version` is an
-optional (`#[serde(default)]`) reserved wire-protocol version (currently
-`1`); the daemon tolerates any value. Defaults:
+IpcRequest }` line and reads one `IpcResponse` line. `version` is the
+wire-protocol version (currently `1`); the daemon refuses a request that
+names another one, or none, before it looks at the rest. Defaults:
 
 - **Unix.** Socket at
   `~/Library/Application Support/nagori/nagori.sock` (macOS) or the
@@ -2027,6 +2027,15 @@ becomes `dev.sock-<8 hex>.token` and `\\.\pipe\nagori-dev` becomes
 tail collides (e.g. `\\.\pipe\a:b` and `\\.\pipe\a?b`, both reducing to
 `a_b`) would race for the same token file. The server rejects envelopes
 whose token does not match via constant-time comparison.
+
+Two checks come before the token. On Unix the client compares the peer's
+effective uid (`SO_PEERCRED` / `getpeereid`) with its own and sends nothing to
+a socket another user serves, since the envelope would hand over the token. The
+server reads the envelope's `version` on its own first and refuses anything but
+`IPC_PROTOCOL_VERSION` with `unsupported_protocol_version`, so a client from an
+incompatible release learns that instead of a parse error about a request this
+build does not know. There is no negotiation and no older format to fall back
+to. An added field that has a default does not change the version.
 
 `cli_ipc_enabled` is enforced live, not only at daemon startup. The
 daemon supervises the IPC server from the settings watch channel: enabling

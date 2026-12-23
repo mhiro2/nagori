@@ -4,7 +4,7 @@ use std::{
     process::ExitCode,
 };
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 use nagori_core::{AiActionId, AppError, MAX_RETENTION_DAYS, QuickActionId};
 use nagori_daemon::default_socket_path;
@@ -276,6 +276,9 @@ async fn dispatch(cli: Cli) -> Result<()> {
             }
             Err(err) => Err(err),
         };
+        if let Some(err) = refused_status(&cli.command, &probe) {
+            return Err(err);
+        }
         // A reachable endpoint may still belong to an instance holding a
         // different store than the `NAGORI_DB_PATH` one this read targets
         // (every instance shares the default endpoint); read that store
@@ -312,8 +315,8 @@ async fn dispatch(cli: Cli) -> Result<()> {
                 "ipc_fallback_to_local_db reason=owner_holds_another_store mode=local-fallback"
             );
         } else {
-            // The endpoint either had no readable token or failed the health
-            // probe. Reads fall back to opening the SQLite file directly —
+            // The endpoint had no readable token, failed the health probe, or
+            // refused it. Reads fall back to opening the SQLite file directly —
             // safe against a concurrent owner, but any cache invalidation
             // we'd normally trigger via IPC isn't delivered. Surface the
             // fallback at warn! (stderr) so a user debugging stale results
@@ -368,15 +371,16 @@ const OWNER_UNREACHABLE_HINT: &str = "a running nagori owns the store but its IP
      `nagori daemon run`, or quit the running instance to write to the DB directly.";
 
 async fn connect_to_store_owner(socket_path: &Path, db_path: &Path) -> Result<Executor> {
-    let probe = async {
-        let context = IpcContext::connect(socket_path)?;
-        match context.client.send(IpcRequest::Health).await? {
-            IpcResponse::Health(health) => Ok((context, health)),
-            IpcResponse::Error(err) => Err(ipc_error_to_anyhow(&err)),
-            _ => Err(anyhow!("unexpected ipc response to the health probe")),
-        }
+    let context = IpcContext::connect(socket_path).context(OWNER_UNREACHABLE_HINT)?;
+    let health = match context.client.send(IpcRequest::Health).await {
+        Ok(IpcResponse::Health(health)) => health,
+        Ok(IpcResponse::Error(err)) => return Err(ipc_error_to_anyhow(&err)),
+        Ok(_) => anyhow::bail!("unexpected ipc response to the health probe"),
+        // Reached, but not run by this user: starting or enabling a server
+        // would not help.
+        Err(err @ AppError::Permission(_)) => return Err(err.into()),
+        Err(err) => return Err(err).context(OWNER_UNREACHABLE_HINT),
     };
-    let (context, health) = probe.await.context(OWNER_UNREACHABLE_HINT)?;
     let target = resolve_db_path(db_path);
     if health.db_path.is_empty() {
         anyhow::bail!(
@@ -547,6 +551,31 @@ const fn can_fall_back_to_local_read(cmd: &Command) -> bool {
     )
 }
 
+/// The error to end `daemon status` with when something serves the endpoint
+/// but refused the health probe, or is not run by this user.
+///
+/// The other reads ask about the history, which the local store answers just
+/// as well. This one asks about the daemon, so reading the store instead would
+/// report success for a daemon that turned the question down.
+fn refused_status(
+    cmd: &Command,
+    probe: &nagori_core::Result<IpcResponse>,
+) -> Option<anyhow::Error> {
+    if !matches!(
+        cmd,
+        Command::Daemon(DaemonArgs {
+            command: DaemonCommand::Status,
+        })
+    ) {
+        return None;
+    }
+    match probe {
+        Ok(IpcResponse::Error(err)) => Some(ipc_error_to_anyhow(err)),
+        Err(AppError::Permission(reason)) => Some(AppError::Permission(reason.clone()).into()),
+        _ => None,
+    }
+}
+
 /// Whether a `run_over_ipc` failure means the endpoint became unreachable —
 /// the owner exited in the probe→connect window, or the socket/token vanished
 /// — as opposed to a logical error the daemon returned (`NotFound`, `Policy`, …).
@@ -670,6 +699,8 @@ fn resolve_default_db_path(
 
 #[cfg(test)]
 mod tests {
+    use anyhow::anyhow;
+
     use super::*;
 
     #[test]
@@ -795,6 +826,90 @@ mod tests {
             rendered.contains("test message for storage_error"),
             "{rendered}"
         );
+    }
+
+    #[test]
+    fn only_status_ends_with_a_refused_probe() {
+        let status = Cli::try_parse_from(["nagori", "daemon", "status"]).expect("should parse");
+        let list = Cli::try_parse_from(["nagori", "list"]).expect("should parse");
+        let version = Ok(IpcResponse::Error(err_with_code(
+            "unsupported_protocol_version",
+        )));
+        let stranger = Err(AppError::Permission("another user's socket".into()));
+        for (probe, code) in [(&version, 7), (&stranger, 6)] {
+            let err = refused_status(&status.command, probe).expect("status has no other answer");
+            assert_eq!(exit_code_for(&err), code);
+            assert!(refused_status(&list.command, probe).is_none());
+        }
+        let unreachable = Err(AppError::Platform("nobody listens".into()));
+        assert!(refused_status(&status.command, &unreachable).is_none());
+    }
+
+    /// The error `clear --all` ends with against an endpoint that answers each
+    /// request line with `answer`, or hangs up if there is none.
+    #[cfg(unix)]
+    async fn write_against_raw_endpoint(answer: Option<&'static str>) -> anyhow::Error {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let socket = dir.path().join("raw.sock");
+        let token = nagori_ipc::AuthToken::generate().expect("token should generate");
+        let token_path = nagori_ipc::token_path_for_endpoint(&socket).expect("token path");
+        nagori_ipc::write_token_file(&token_path, &token).expect("token file");
+        let listener = tokio::net::UnixListener::bind(&socket).expect("bind");
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let mut stream = BufReader::new(stream);
+                let mut request = String::new();
+                let _ = stream.read_line(&mut request).await;
+                if let Some(answer) = answer {
+                    let _ = stream.get_mut().write_all(answer.as_bytes()).await;
+                }
+            }
+        });
+        let cli = Cli::try_parse_from(["nagori", "clear", "--all"]).expect("should parse");
+        run_over_ipc(cli, &socket)
+            .await
+            .expect_err("nothing was cleared")
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_write_the_endpoint_never_served_is_an_error_with_its_reason() {
+        let refused = concat!(
+            r#"{"Error":{"code":"unsupported_protocol_version","#,
+            r#""message":"speaks version 2","recoverable":false}}"#,
+            "\n"
+        );
+        let err = write_against_raw_endpoint(Some(refused)).await;
+        assert_eq!(exit_code_for(&err), 7);
+        assert!(format!("{err:#}").contains("speaks version 2"), "{err:#}");
+
+        let err = write_against_raw_endpoint(None).await;
+        assert_eq!(exit_code_for(&err), 8);
+        assert!(is_ipc_transport_error(&err), "{err:#}");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_token_the_server_does_not_know_is_refused_as_such() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (socket, _owner) = spawn_stub_owner(dir.path(), |_request| async {
+            panic!("an unauthorized request must not reach the handler")
+        });
+        // A server restarted since: the file holds a token of another launch.
+        let token = nagori_ipc::AuthToken::generate().expect("token should generate");
+        let token_path = nagori_ipc::token_path_for_endpoint(&socket).expect("token path");
+        nagori_ipc::write_token_file(&token_path, &token).expect("token file");
+
+        let Err(err) = connect_to_store_owner(&socket, &dir.path().join("nagori.sqlite")).await
+        else {
+            panic!("the token does not match");
+        };
+        assert_eq!(exit_code_for(&err), 8);
+        let rendered = format!("{err:#}");
+        assert!(rendered.contains("unauthorized"), "{rendered}");
+        assert!(!rendered.contains("unreachable"), "{rendered}");
     }
 
     #[cfg(unix)]
@@ -950,6 +1065,7 @@ mod tests {
             ("policy_error", 5),
             ("permission_error", 6),
             ("unsupported", 7),
+            ("unsupported_protocol_version", 7),
             ("storage_error", 8),
             ("search_error", 8),
             ("platform_error", 8),

@@ -139,6 +139,20 @@ impl IpcClient {
 
     #[cfg(unix)]
     async fn send_inner(&self, request: IpcRequest) -> Result<IpcResponse> {
+        // SAFETY: `geteuid` takes no arguments, never fails, and is always
+        // safe to call.
+        #[allow(unsafe_code)]
+        let own_uid = unsafe { libc::geteuid() };
+        self.send_to_uid(request, own_uid).await
+    }
+
+    /// Send `request` only if the process behind the socket runs as `uid`.
+    ///
+    /// The envelope carries the auth token, so the peer is checked before the
+    /// first byte goes out: a listener another user put at the path must not
+    /// learn it.
+    #[cfg(unix)]
+    async fn send_to_uid(&self, request: IpcRequest, uid: u32) -> Result<IpcResponse> {
         let connect_fut = tokio::net::UnixStream::connect(&self.path);
         let stream = match timeout(self.connect_timeout, connect_fut).await {
             Ok(Ok(stream)) => stream,
@@ -150,6 +164,17 @@ impl IpcClient {
                 )));
             }
         };
+        let peer = stream
+            .peer_cred()
+            .map_err(|err| AppError::Platform(format!("IPC peer could not be identified: {err}")))?
+            .uid();
+        if peer != uid {
+            return Err(AppError::Permission(format!(
+                "the process behind {} runs as another user (uid {peer}, expected {uid}); \
+                 nothing was sent",
+                self.path
+            )));
+        }
         exchange_envelope(stream, &self.token, request).await
     }
 
@@ -359,6 +384,40 @@ mod tests {
             "client must give up promptly"
         );
         assert!(matches!(err, AppError::Platform(message) if message.contains("timed out")));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn nothing_is_sent_to_a_socket_another_user_serves() {
+        use tokio::io::AsyncReadExt;
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("foreign.sock");
+        let listener = tokio::net::UnixListener::bind(&path).expect("bind");
+        let peer = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.expect("accept");
+            let mut received = Vec::new();
+            stream.read_to_end(&mut received).await.expect("read");
+            received
+        });
+        let client = IpcClient::new(
+            path.to_string_lossy().to_string(),
+            AuthToken::generate().expect("token"),
+        );
+        // The listener is ours, so expect someone else instead.
+        let own_uid = std::os::unix::fs::MetadataExt::uid(&dir.path().metadata().expect("stat"));
+
+        let err = client
+            .send_to_uid(IpcRequest::Health, own_uid + 1)
+            .await
+            .expect_err("the peer is not who was expected");
+
+        assert!(matches!(err, AppError::Permission(_)), "got {err:?}");
+        let received = tokio::time::timeout(Duration::from_secs(5), peer)
+            .await
+            .expect("the client hangs up")
+            .expect("peer task");
+        assert!(received.is_empty(), "sent {} bytes", received.len());
     }
 
     /// Run `exchange_envelope` against an in-memory peer that reads the
