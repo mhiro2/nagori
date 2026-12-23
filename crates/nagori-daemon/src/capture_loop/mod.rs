@@ -547,12 +547,17 @@ impl CaptureFailurePolicy {
         }
     }
 
-    /// Record a successful tick: reset the backoff counter and reflect the
-    /// success in the shared health snapshot when one is wired.
-    fn note_success(&mut self, health: Option<&CaptureHealth>) {
+    /// Record a tick that did not fail: reset the backoff counter and reflect
+    /// what the tick was in the shared health snapshot when one is wired.
+    fn note_completed(&mut self, kind: TickKind, health: Option<&CaptureHealth>) {
         self.consecutive_failures = 0;
         if let Some(health) = health {
-            health.record_success(OffsetDateTime::now_utc());
+            let now = OffsetDateTime::now_utc();
+            match kind {
+                TickKind::Watched => health.record_success(now),
+                TickKind::Paused => health.record_paused(now),
+                TickKind::Held => health.record_held(now),
+            }
         }
     }
 
@@ -627,6 +632,18 @@ impl CaptureFailurePolicy {
         let jittered = nanos.saturating_add(offset_abs).saturating_sub(range);
         Duration::from_nanos(jittered)
     }
+}
+
+/// What a tick that returned without an error did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TickKind {
+    /// Looked at the clipboard and decided whatever was new on it, a refusal
+    /// included.
+    Watched,
+    /// Left the clipboard alone because capture is switched off.
+    Paused,
+    /// Left a copy waiting — see [`SecureOutcome::VisibilityLost`].
+    Held,
 }
 
 /// Outcome of [`CaptureLoop::admit_entry`]'s policy / admission stage.
@@ -764,6 +781,8 @@ pub struct CaptureLoop<R, E, A> {
     /// Failure reporting + backoff pacing for the polling loop — see
     /// [`CaptureFailurePolicy`].
     failures: CaptureFailurePolicy,
+    /// What the tick in progress, or else the last one, turned out to be.
+    tick_kind: TickKind,
     /// Number of consecutive `frontmost_focused_is_secure` errors. Once
     /// this crosses `SECURE_FOCUS_FAIL_CLOSED_THRESHOLD` the loop flips
     /// to fail-closed (assume the focus is secure) so a sustained AX
@@ -839,6 +858,7 @@ where
             dedup,
             window: None,
             failures: CaptureFailurePolicy::new(),
+            tick_kind: TickKind::Watched,
             consecutive_secure_ax_failures: 0,
             secure_recovery: None,
             search_cache: None,
@@ -872,8 +892,28 @@ where
         self.failures.note_error(err, self.capture_health.as_ref());
     }
 
-    fn note_capture_success(&mut self) {
-        self.failures.note_success(self.capture_health.as_ref());
+    fn note_capture_completed(&mut self) {
+        self.failures
+            .note_completed(self.tick_kind, self.capture_health.as_ref());
+    }
+
+    /// Run one tick and account for its outcome.
+    async fn poll(&mut self) {
+        self.tick_kind = TickKind::Watched;
+        match self.capture_once().await {
+            Ok(_) => self.note_capture_completed(),
+            Err(err) => self.note_capture_error(&err),
+        }
+    }
+
+    /// How long to sleep before the next tick, announced to the health
+    /// snapshot so a long but planned wait does not read as a stall.
+    fn plan_sleep(&self, interval: Duration) -> Duration {
+        let sleep_for = self.failures.next_sleep(interval);
+        if let Some(health) = &self.capture_health {
+            health.expect_tick_after(sleep_for);
+        }
+        sleep_for
     }
 
     /// Record an intentional in-loop drop (oversized payload, policy /
@@ -1148,6 +1188,7 @@ where
     async fn hold_for_pause(&mut self, capture_enabled: bool) -> Result<bool> {
         self.observe_pause_epoch();
         if !capture_enabled {
+            self.tick_kind = TickKind::Paused;
             self.dedup.reseed_on_resume = true;
             return Ok(true);
         }
@@ -1299,6 +1340,7 @@ where
                 true
             }
             SecureOutcome::VisibilityLost => {
+                self.tick_kind = TickKind::Held;
                 // AX has been erroring past the fail-closed threshold, so we
                 // skip while blind — but we cannot tell this clip is actually
                 // secret. Arm the one-shot body re-read instead of anchoring
@@ -1945,15 +1987,10 @@ where
     ) -> Result<()> {
         tokio::pin!(shutdown);
         loop {
-            let sleep_for = self.failures.next_sleep(interval);
+            let sleep_for = self.plan_sleep(interval);
             tokio::select! {
                 () = &mut shutdown => return Ok(()),
-                () = tokio::time::sleep(sleep_for) => {
-                    match self.capture_once().await {
-                        Ok(_) => self.note_capture_success(),
-                        Err(err) => self.note_capture_error(&err),
-                    }
-                }
+                () = tokio::time::sleep(sleep_for) => self.poll().await,
             }
         }
     }
@@ -1966,7 +2003,7 @@ where
     ) -> Result<()> {
         tokio::pin!(shutdown);
         loop {
-            let sleep_for = self.failures.next_sleep(interval);
+            let sleep_for = self.plan_sleep(interval);
             tokio::select! {
                 () = &mut shutdown => return Ok(()),
                 changed = settings_rx.changed() => {
@@ -1975,13 +2012,11 @@ where
                     }
                     let next = settings_rx.borrow().clone();
                     self.update_settings(next);
-                }
-                () = tokio::time::sleep(sleep_for) => {
-                    match self.capture_once().await {
-                        Ok(_) => self.note_capture_success(),
-                        Err(err) => self.note_capture_error(&err),
+                    if let Some(health) = &self.capture_health {
+                        health.record_wait_restarted();
                     }
                 }
+                () = tokio::time::sleep(sleep_for) => self.poll().await,
             }
         }
     }

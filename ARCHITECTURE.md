@@ -3131,7 +3131,7 @@ and AI logic stay in `nagori-daemon` / `nagori-core`.
 
 **Stable exit codes.** `0` success, `2` invalid input, `4` not found,
 `5` policy denied, `6` permission denied, `7` unsupported, `8`
-internal error. Agents and scripts can branch on these without parsing
+internal error; `daemon status` adds `3` degraded and `9` unhealthy. Agents and scripts can branch on these without parsing
 text. See [`docs/cli.md`](./docs/cli.md) for the full command list.
 
 **Doctor.** `nagori doctor` prints version, paths, daemon status,
@@ -3160,18 +3160,36 @@ same signal.
 
 **Capture health.** `NagoriRuntime::capture_health()` returns a shared
 `CaptureHealth` snapshot covering the capture loop's *steady-state*
-polling (where `StartupHealth` covers one-shot pre-poll init). The
-loop posts `record_success` on every healthy tick, `record_error` with
-an `Adapter` / `SettingsLoad` category on reader / classifier
-failures, and `record_drop` with a `Policy` / `OversizedDrop` category
-on intentional refusals. The failure counter and the drop category
-are tracked separately so a burst of policy drops cannot mask a real
-adapter outage; once the counter crosses
-`CAPTURE_DEGRADED_THRESHOLD`, both `nagori doctor` and the desktop
-tray tooltip flip to degraded with the recorded category, and the
-startup-ready notification body switches to "Nagori is running, but
+polling (where `StartupHealth` covers one-shot pre-poll init). It resolves
+to one `CaptureState`, which `Health`, `doctor`, `daemon status`, and the
+tray tooltip all show, worst first:
+
+| State      | Source                                                       | `degraded` |
+|------------|--------------------------------------------------------------|------------|
+| `stalled`  | no tick for the planned sleep plus a minute, or never started | yes        |
+| `failing`  | `CAPTURE_DEGRADED_THRESHOLD` `record_error` ticks in a row   | yes        |
+| `held`     | `record_held`: a copy waits for an Accessibility answer      | yes        |
+| `paused`   | `record_paused`: capture is switched off                     | no         |
+| `starting` | no tick finished yet                                         | no         |
+| `running`  | `record_success`, whatever the tick decided about a copy     | no         |
+
+A held tick is neither a failure nor a success: it adds nothing to the
+failure counter and slows nothing down, but leaves `last_success_at` alone.
+The fail-closed rule itself is unchanged, and no body or source app goes into
+the report. The hold ends with the next tick that decides the clipboard.
+Intentional refusals go through `record_drop` with a `Policy` /
+`OversizedDrop` category, apart from the failure counter, so a burst of
+policy drops cannot mask a real adapter outage.
+
+A loop that hangs or dies posts nothing, so `CaptureHealth::watch` runs next
+to its supervisor and counts five-second samples since the last tick. Counting
+samples instead of reading a clock is what keeps a machine that slept from
+looking stalled on any OS. The loop announces each sleep before it starts, so
+a long capture interval or a backoff is not a stall either.
+
+The startup-ready notification body switches to "Nagori is running, but
 clipboard capture is currently degraded." instead of falsely claiming
-readiness.
+readiness when the state is degraded.
 
 **Distribution.** The `nagori` binary is **not shipped as a separate
 download** — it rides inside the desktop bundle as a Tauri

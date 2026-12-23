@@ -145,7 +145,7 @@ async fn note_capture_error_resets_consecutive_failures_on_success() {
     loop_.note_capture_error(&AppError::Platform("simulated".to_owned()));
     loop_.note_capture_error(&AppError::Platform("simulated".to_owned()));
     assert_eq!(loop_.failures.consecutive_failures, 2);
-    loop_.note_capture_success();
+    loop_.note_capture_completed();
     assert_eq!(loop_.failures.consecutive_failures, 0);
 }
 

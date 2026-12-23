@@ -6,7 +6,10 @@ use anyhow::Result;
 use nagori_core::{
     AppSettings, ClipboardEntry, is_text_safe_for_default_output, safe_preview_for_dto,
 };
-use nagori_ipc::{AiOutputDto, DoctorReport, EntryDto, SearchResponse, SearchResultDto};
+use nagori_ipc::{
+    AiOutputDto, CaptureHealthReport, CaptureState, DoctorReport, EntryDto, HealthResponse,
+    MaintenanceHealthReport, SearchResponse, SearchResultDto,
+};
 use nagori_platform::{Capability, PlatformCapabilities};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -280,40 +283,8 @@ pub(crate) fn print_doctor_report(report: &DoctorReport, format: OutputFormat) -
                     permission.kind, permission.state, suffix
                 );
             }
-            let maintenance = &report.maintenance;
-            let state = if maintenance.degraded {
-                "degraded"
-            } else {
-                "ok"
-            };
-            let suffix = maintenance
-                .last_error
-                .as_deref()
-                .map_or_else(String::new, |msg| format!("\t{msg}"));
-            println!(
-                "maintenance\t{state}\tconsecutive_failures={}{suffix}",
-                maintenance.consecutive_failures
-            );
-            // Steady-state capture-loop health. `degraded` flips once
-            // the per-tick failure counter crosses the daemon's threshold;
-            // the category column distinguishes "we lost visibility"
-            // (`adapter` / `settings_load` / `storage`) from "we're
-            // rejecting on purpose" (`policy` / `oversized_drop`) so an
-            // operator can tell a permission outage apart from a
-            // too-tight denylist or a wedged disk.
-            let capture = &report.capture;
-            let capture_state = if capture.degraded { "degraded" } else { "ok" };
-            let capture_category = capture
-                .last_event_category
-                .map_or("none", format_capture_event_category);
-            let capture_suffix = capture
-                .last_error
-                .as_deref()
-                .map_or_else(String::new, |msg| format!("\t{msg}"));
-            println!(
-                "capture\t{capture_state}\tconsecutive_failures={}\tlast_event={capture_category}{capture_suffix}",
-                capture.consecutive_failures
-            );
+            println!("{}", maintenance_row(&report.maintenance));
+            println!("{}", capture_row(&report.capture)?);
             // Capture loop's pre-poll init status. `ready=true` means the
             // host process loaded settings and entered polling; a
             // recorded `last_error` is the silent-abort case the desktop
@@ -376,6 +347,94 @@ pub(crate) fn print_doctor_report(report: &DoctorReport, format: OutputFormat) -
         }
     }
     Ok(())
+}
+
+/// The verdict first, then the loops it was drawn from, in the same rows
+/// `nagori doctor` prints.
+pub(crate) fn print_health(health: &HealthResponse, format: OutputFormat) -> Result<()> {
+    if format.is_json() {
+        return print_json_record(
+            &serde_json::json!({
+                "source": "daemon",
+                "ok": health.ok,
+                "status": health.status(),
+                "version": health.version,
+                "capture": health.capture,
+                "maintenance": health.maintenance,
+            }),
+            format,
+        );
+    }
+    println!("{}\t{}", health.status().as_str(), health.version);
+    println!("{}", capture_row(&health.capture)?);
+    println!("{}", maintenance_row(&health.maintenance));
+    Ok(())
+}
+
+fn maintenance_row(maintenance: &MaintenanceHealthReport) -> String {
+    let state = if maintenance.degraded {
+        "degraded"
+    } else {
+        "ok"
+    };
+    let suffix = maintenance
+        .last_error
+        .as_deref()
+        .map_or_else(String::new, |msg| format!("\t{msg}"));
+    format!(
+        "maintenance\t{state}\tconsecutive_failures={}{suffix}",
+        maintenance.consecutive_failures
+    )
+}
+
+/// Steady-state capture-loop health. The state says whether copies arrive;
+/// the category column distinguishes "we lost visibility" (`adapter` /
+/// `settings_load` / `storage`) from "we're rejecting on purpose" (`policy` /
+/// `oversized_drop`) so an operator can tell a permission outage apart from a
+/// too-tight denylist or a wedged disk.
+fn capture_row(capture: &CaptureHealthReport) -> Result<String> {
+    use std::fmt::Write as _;
+
+    let mut row = format!(
+        "capture\t{}\tconsecutive_failures={}\tlast_event={}",
+        capture.state.as_str(),
+        capture.consecutive_failures,
+        capture
+            .last_event_category
+            .map_or("none", format_capture_event_category),
+    );
+    let last_tick = capture
+        .last_tick_at
+        .map(|at| at.format(&Rfc3339))
+        .transpose()?;
+    write!(
+        row,
+        "\tlast_tick={}",
+        last_tick.as_deref().unwrap_or("never")
+    )?;
+    if let Some(since) = capture.held_since {
+        write!(row, "\theld_since={}", since.format(&Rfc3339)?)?;
+    }
+    if let Some(error) = &capture.last_error {
+        write!(row, "\t{error}")?;
+    }
+    if let Some(hint) = capture_hint(capture.state) {
+        write!(row, "\t{hint}")?;
+    }
+    Ok(row)
+}
+
+/// What is wrong and what to do about it, for the states whose `last_error`
+/// does not already say so.
+const fn capture_hint(state: CaptureState) -> Option<&'static str> {
+    match state {
+        CaptureState::Held => Some(
+            "a copy is waiting because the focused field could not be checked for a password; \
+             it is recorded once a check succeeds, so switch to another app or copy it again",
+        ),
+        CaptureState::Stalled => Some("copies are not being recorded; restart Nagori"),
+        _ => None,
+    }
 }
 
 /// Render a `CaptureEventCategory` as the stable `snake_case` token used
@@ -626,5 +685,36 @@ mod tests {
             escape_controls("line one\n\tline two\u{1b}[2J", true),
             "line one\n\tline two\\u{1b}[2J"
         );
+    }
+
+    #[test]
+    fn capture_row_says_what_is_wrong_and_what_to_do() {
+        let at = OffsetDateTime::UNIX_EPOCH;
+        let row = |state, held_since, last_error: Option<&str>| {
+            capture_row(&CaptureHealthReport {
+                state,
+                last_tick_at: Some(at),
+                held_since,
+                last_error: last_error.map(ToOwned::to_owned),
+                ..CaptureHealthReport::default()
+            })
+            .unwrap()
+        };
+
+        assert_eq!(
+            row(CaptureState::Running, None, None),
+            "capture\trunning\tconsecutive_failures=0\tlast_event=none\
+             \tlast_tick=1970-01-01T00:00:00Z",
+        );
+        let held = row(CaptureState::Held, Some(at), None);
+        assert!(
+            held.contains("\theld_since=1970-01-01T00:00:00Z\t"),
+            "{held}"
+        );
+        assert!(held.contains("switch to another app"), "{held}");
+        let failing = row(CaptureState::Failing, None, Some("disk full"));
+        assert!(failing.ends_with("\tdisk full"), "{failing}");
+        let stalled = row(CaptureState::Stalled, None, None);
+        assert!(stalled.ends_with("restart Nagori"), "{stalled}");
     }
 }

@@ -361,20 +361,77 @@ pub enum CaptureEventCategory {
     OversizedDrop,
 }
 
+/// What the capture loop is doing right now.
+///
+/// Intentional exclusions — a password field, the user's denylist, a
+/// clipboard owner's "do not record" marker — leave the loop `Running`: it
+/// saw the copy and decided it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CaptureState {
+    /// Nobody reported one: the report was built without a running instance.
+    #[default]
+    Unknown,
+    /// The loop has not finished its first tick yet.
+    Starting,
+    /// Watching the clipboard, whether or not anything was copied lately.
+    Running,
+    /// The user switched capture off.
+    Paused,
+    /// A copy waits because the focused field could not be checked for a
+    /// password. It is recorded once a check succeeds, unless another copy
+    /// replaces it first.
+    Held,
+    /// Several ticks in a row failed; see `last_error`.
+    Failing,
+    /// The loop stopped, or finished no tick for far longer than it should.
+    Stalled,
+}
+
+impl CaptureState {
+    /// The token used on the wire and in CLI output.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Unknown => "unknown",
+            Self::Starting => "starting",
+            Self::Running => "running",
+            Self::Paused => "paused",
+            Self::Held => "held",
+            Self::Failing => "failing",
+            Self::Stalled => "stalled",
+        }
+    }
+
+    /// Whether copies the user expects in the history are not arriving.
+    #[must_use]
+    pub const fn is_degraded(self) -> bool {
+        matches!(self, Self::Held | Self::Failing | Self::Stalled)
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CaptureHealthReport {
-    /// Wall-clock time of the most recent successful `capture_once`
-    /// tick. `None` until the first one lands — combined with `degraded`
-    /// this lets the UI render "never captured" vs. "stopped capturing
-    /// 12 minutes ago".
+    /// What the loop is doing right now.
+    #[serde(default)]
+    pub state: CaptureState,
+    /// Wall-clock time the most recent tick finished, whatever its outcome.
+    /// `None` until the first one does.
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub last_tick_at: Option<OffsetDateTime>,
+    /// Since when a copy has been waiting; set while `state` is `held`.
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub held_since: Option<OffsetDateTime>,
+    /// Wall-clock time of the most recent tick that decided everything it
+    /// saw: neither an error nor a held copy. `None` until the first one
+    /// lands.
     #[serde(default, with = "time::serde::rfc3339::option")]
     pub last_success_at: Option<OffsetDateTime>,
     /// Consecutive error-class outcomes (`Adapter` / `SettingsLoad` /
     /// `Storage`). Reset on the next success. Drops (`Policy` /
     /// `OversizedDrop`) do not contribute because they're intentional.
     pub consecutive_failures: u32,
-    /// `true` once `consecutive_failures` crosses the daemon's degraded
-    /// threshold; cleared on the next successful tick.
+    /// [`CaptureState::is_degraded`] for `state`.
     pub degraded: bool,
     /// Most recent error-class message, if any. Cleared on the next
     /// success so the UI can stop showing a stale error after a flake
@@ -469,8 +526,32 @@ pub struct IpcError {
     pub recoverable: bool,
 }
 
+/// Overall verdict over a [`HealthResponse`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HealthStatus {
+    Ok,
+    /// Something needs attention but the instance is still at work.
+    Degraded,
+    /// The capture loop is not working at all.
+    Unhealthy,
+}
+
+impl HealthStatus {
+    /// The token used in CLI output.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Degraded => "degraded",
+            Self::Unhealthy => "unhealthy",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HealthResponse {
+    /// Neither the maintenance nor the capture loop is degraded.
     pub ok: bool,
     pub version: String,
     /// Canonical path of the database this instance holds, or empty when
@@ -499,6 +580,19 @@ pub struct HealthResponse {
     /// request shape.
     #[serde(default)]
     pub ipc: IpcHealthReport,
+}
+
+impl HealthResponse {
+    #[must_use]
+    pub fn status(&self) -> HealthStatus {
+        if self.capture.state == CaptureState::Stalled {
+            HealthStatus::Unhealthy
+        } else if self.ok {
+            HealthStatus::Ok
+        } else {
+            HealthStatus::Degraded
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

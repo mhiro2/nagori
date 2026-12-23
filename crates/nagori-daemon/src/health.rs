@@ -1,7 +1,9 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use nagori_ipc::{
-    CaptureEventCategory, CaptureHealthReport, MaintenanceHealthReport, StartupHealthReport,
+    CaptureEventCategory, CaptureHealthReport, CaptureState, MaintenanceHealthReport,
+    StartupHealthReport,
 };
 use parking_lot::{Mutex, MutexGuard};
 use time::OffsetDateTime;
@@ -16,7 +18,7 @@ use time::OffsetDateTime;
 pub const MAINTENANCE_DEGRADED_THRESHOLD: u32 = 3;
 
 /// After this many consecutive `capture_once` errors the capture loop is
-/// reported as `degraded` to clients (`nagori doctor`, desktop tray
+/// reported as `failing` to clients (`nagori doctor`, desktop tray
 /// tooltip).
 ///
 /// Capture errors are noisier than maintenance failures (a single AX
@@ -30,6 +32,14 @@ pub const MAINTENANCE_DEGRADED_THRESHOLD: u32 = 3;
 /// instead so the UI can distinguish "we're losing visibility" from
 /// "we're rejecting on purpose".
 pub const CAPTURE_DEGRADED_THRESHOLD: u32 = 3;
+
+/// How far past its planned wake-up a capture tick may run before the loop
+/// counts as stalled. Generous: a tick may read a large body and then wait out
+/// a busy database, and a loop that panicked is restarted within 30 seconds.
+const STALL_GRACE: Duration = Duration::from_mins(1);
+
+/// How often [`CaptureHealth::watch`] looks for progress.
+const STALL_SAMPLE: Duration = Duration::from_secs(5);
 
 /// Shared health snapshot of the maintenance background loop.
 ///
@@ -225,6 +235,10 @@ impl StartupHealth {
 /// failure counter and the drop category are tracked separately so a
 /// burst of policy drops can't shadow a real adapter outage.
 ///
+/// `record_paused` and `record_held` cover the two ticks that end without
+/// deciding a copy for a reason of their own, and [`Self::watch`] notices a
+/// loop that stopped ticking altogether, which none of the above can.
+///
 /// As with the other health surfaces, the lock is held briefly enough
 /// that a sync mutex over an async lock is fine (no awaits while held),
 /// and `parking_lot::Mutex` is used so a panic inside the critical
@@ -235,8 +249,33 @@ pub struct CaptureHealth {
     inner: Arc<Mutex<CaptureInner>>,
 }
 
-#[derive(Debug, Default)]
+/// What the most recent tick left the loop doing.
+#[derive(Debug, Default, Clone, Copy)]
+enum CaptureActivity {
+    #[default]
+    Starting,
+    Running,
+    Paused,
+    Held {
+        since: OffsetDateTime,
+    },
+}
+
+#[derive(Debug)]
 struct CaptureInner {
+    activity: CaptureActivity,
+    last_tick_at: Option<OffsetDateTime>,
+    /// Time [`CaptureHealth::watch`] has seen pass since the last progress.
+    /// Counted in samples rather than read off a clock, so a machine that
+    /// slept for hours adds one sample at most.
+    idle: Duration,
+    /// How much `idle` is explained: a grace period plus every wait the loop
+    /// announced since its last progress. The waits add up because a worker
+    /// that replaces a dead one starts its wait over, while the grace period
+    /// does not renew, so a worker that keeps dying still runs out of it.
+    allowance: Duration,
+    /// The loop is known not to run, without waiting for `idle` to show it.
+    stopped: bool,
     last_success_at: Option<OffsetDateTime>,
     consecutive_failures: u32,
     last_error: Option<String>,
@@ -244,9 +283,118 @@ struct CaptureInner {
     last_event_at: Option<OffsetDateTime>,
 }
 
+impl Default for CaptureInner {
+    fn default() -> Self {
+        Self {
+            activity: CaptureActivity::default(),
+            last_tick_at: None,
+            idle: Duration::ZERO,
+            allowance: STALL_GRACE,
+            stopped: false,
+            last_success_at: None,
+            consecutive_failures: 0,
+            last_error: None,
+            last_event_category: None,
+            last_event_at: None,
+        }
+    }
+}
+
+impl CaptureInner {
+    const fn finish_tick(&mut self, at: OffsetDateTime) {
+        self.last_tick_at = Some(at);
+        self.restart_idle();
+        self.stopped = false;
+    }
+
+    const fn restart_idle(&mut self) {
+        self.idle = Duration::ZERO;
+        self.allowance = STALL_GRACE;
+    }
+
+    fn recover(&mut self) {
+        self.consecutive_failures = 0;
+        self.last_error = None;
+    }
+
+    fn stalled(&self) -> bool {
+        self.stopped || self.idle > self.allowance
+    }
+
+    /// The worst thing that is true wins, so a held copy does not hide a loop
+    /// that has since died.
+    fn state(&self) -> CaptureState {
+        if self.stalled() {
+            return CaptureState::Stalled;
+        }
+        if self.consecutive_failures >= CAPTURE_DEGRADED_THRESHOLD {
+            return CaptureState::Failing;
+        }
+        match self.activity {
+            CaptureActivity::Starting => CaptureState::Starting,
+            CaptureActivity::Running => CaptureState::Running,
+            CaptureActivity::Paused => CaptureState::Paused,
+            CaptureActivity::Held { .. } => CaptureState::Held,
+        }
+    }
+}
+
 impl CaptureHealth {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The loop is about to sleep for `sleep` before its next tick.
+    pub fn expect_tick_after(&self, sleep: Duration) {
+        let mut guard = self.lock();
+        guard.allowance = guard.allowance.saturating_add(sleep);
+    }
+
+    /// The loop is alive but started its wait over, without a tick.
+    pub fn record_wait_restarted(&self) {
+        self.lock().restart_idle();
+    }
+
+    /// The loop will not run, for the given reason.
+    pub fn record_stopped(&self, message: impl Into<String>) {
+        let mut guard = self.lock();
+        guard.stopped = true;
+        guard.last_error = Some(message.into());
+    }
+
+    /// Record a tick that did nothing because the user paused capture.
+    pub fn record_paused(&self, at: OffsetDateTime) {
+        let mut guard = self.lock();
+        guard.finish_tick(at);
+        guard.recover();
+        guard.last_success_at = Some(at);
+        guard.activity = CaptureActivity::Paused;
+    }
+
+    /// Record a tick that left a copy waiting because the focused field could
+    /// not be checked. The loop did its job, so this is no failure, but it is
+    /// no success either: the copy has not been decided.
+    pub fn record_held(&self, at: OffsetDateTime) {
+        let mut guard = self.lock();
+        guard.finish_tick(at);
+        guard.recover();
+        if !matches!(guard.activity, CaptureActivity::Held { .. }) {
+            guard.activity = CaptureActivity::Held { since: at };
+        }
+    }
+
+    /// Count the time that passes without progress, until dropped. Runs next
+    /// to the loop's supervisor, so it outlives a loop that died.
+    pub async fn watch(&self) {
+        loop {
+            tokio::time::sleep(STALL_SAMPLE).await;
+            let mut guard = self.lock();
+            let was_stalled = guard.stalled();
+            guard.idle = guard.idle.saturating_add(STALL_SAMPLE);
+            if guard.stalled() && !was_stalled {
+                tracing::warn!(idle_secs = guard.idle.as_secs(), "capture_stalled");
+            }
+        }
     }
 
     /// Record that a `capture_once` tick produced or skipped a clip
@@ -261,15 +409,17 @@ impl CaptureHealth {
     /// only care about "what was the most recent non-success outcome".
     pub fn record_success(&self, at: OffsetDateTime) {
         let mut guard = self.lock();
+        guard.finish_tick(at);
+        guard.recover();
         guard.last_success_at = Some(at);
-        guard.consecutive_failures = 0;
-        guard.last_error = None;
+        guard.activity = CaptureActivity::Running;
     }
 
     /// Record an error-class capture outcome (adapter failure,
     /// settings-load error). Bumps the consecutive-failures counter,
     /// captures the error message, and records the category + observed
-    /// time so the UI can show *why* the capture loop is degraded.
+    /// time so the UI can show *why* the capture loop is degraded. A copy
+    /// that was being held still is: a failed tick decided nothing.
     pub fn record_error(
         &self,
         category: CaptureEventCategory,
@@ -277,6 +427,10 @@ impl CaptureHealth {
         at: OffsetDateTime,
     ) {
         let mut guard = self.lock();
+        guard.finish_tick(at);
+        if !matches!(guard.activity, CaptureActivity::Held { .. }) {
+            guard.activity = CaptureActivity::Running;
+        }
         guard.consecutive_failures = guard.consecutive_failures.saturating_add(1);
         guard.last_error = Some(message.into());
         guard.last_event_category = Some(category);
@@ -297,10 +451,17 @@ impl CaptureHealth {
     /// `DoctorReport`.
     pub fn report(&self) -> CaptureHealthReport {
         let guard = self.lock();
+        let state = guard.state();
         CaptureHealthReport {
+            state,
+            last_tick_at: guard.last_tick_at,
+            held_since: match guard.activity {
+                CaptureActivity::Held { since } if state == CaptureState::Held => Some(since),
+                _ => None,
+            },
             last_success_at: guard.last_success_at,
             consecutive_failures: guard.consecutive_failures,
-            degraded: guard.consecutive_failures >= CAPTURE_DEGRADED_THRESHOLD,
+            degraded: state.is_degraded(),
             last_error: guard.last_error.clone(),
             last_event_category: guard.last_event_category,
             last_event_at: guard.last_event_at,
@@ -487,6 +648,146 @@ mod tests {
         assert_eq!(
             report.last_event_category,
             Some(CaptureEventCategory::Adapter)
+        );
+    }
+
+    #[test]
+    fn capture_health_starts_then_follows_each_tick() {
+        let health = CaptureHealth::new();
+        assert_eq!(health.report().state, CaptureState::Starting);
+        assert!(health.report().last_tick_at.is_none());
+
+        let at = OffsetDateTime::now_utc();
+        health.record_success(at);
+        let report = health.report();
+        assert_eq!(report.state, CaptureState::Running);
+        assert_eq!(report.last_tick_at, Some(at));
+
+        health.record_paused(at);
+        let report = health.report();
+        assert_eq!(report.state, CaptureState::Paused);
+        assert!(!report.degraded, "a pause is what the user asked for");
+
+        // One failure is a tick too, and not yet a failing loop.
+        let failed_at = at + time::Duration::seconds(1);
+        health.record_error(CaptureEventCategory::Adapter, "flake", failed_at);
+        let report = health.report();
+        assert_eq!(report.state, CaptureState::Running);
+        assert_eq!(report.last_tick_at, Some(failed_at));
+        assert_eq!(report.last_success_at, Some(at));
+    }
+
+    #[test]
+    fn capture_health_shows_a_hold_until_a_tick_ends_it() {
+        let health = CaptureHealth::new();
+        let copied = OffsetDateTime::now_utc();
+        let later = copied + time::Duration::seconds(5);
+        health.record_error(CaptureEventCategory::Storage, "locked", copied);
+        health.record_held(copied);
+        health.record_held(later);
+        // A failed tick decided nothing about the waiting copy.
+        health.record_error(CaptureEventCategory::Adapter, "flake", later);
+
+        let report = health.report();
+        assert_eq!(report.state, CaptureState::Held);
+        assert!(report.degraded);
+        assert_eq!(report.held_since, Some(copied), "the wait has one start");
+        assert_eq!(report.consecutive_failures, 1, "a hold is not a failure");
+        assert!(report.last_success_at.is_none(), "nor a success");
+
+        health.record_success(later);
+        let report = health.report();
+        assert_eq!(report.state, CaptureState::Running);
+        assert!(!report.degraded);
+        assert!(report.held_since.is_none());
+    }
+
+    /// Let `watch` count `awake` of paused tokio time.
+    async fn pass(awake: Duration) {
+        tokio::time::sleep(awake).await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_loop_without_progress_reads_as_stalled_until_it_ticks() {
+        let health = CaptureHealth::new();
+        let watch = tokio::spawn({
+            let health = health.clone();
+            async move { health.watch().await }
+        });
+
+        pass(STALL_GRACE / 2).await;
+        assert_eq!(health.report().state, CaptureState::Starting);
+        // A copy was waiting when the loop died: the stall is the worse news.
+        health.record_held(OffsetDateTime::now_utc());
+        pass(STALL_GRACE + STALL_SAMPLE * 3).await;
+        let report = health.report();
+        assert_eq!(report.state, CaptureState::Stalled);
+        assert!(report.degraded);
+        assert!(report.held_since.is_none());
+
+        health.record_success(OffsetDateTime::now_utc());
+        assert_eq!(health.report().state, CaptureState::Running);
+        watch.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_planned_wait_is_not_a_stall() {
+        let hour = Duration::from_hours(1);
+        let health = CaptureHealth::new();
+        let watch = tokio::spawn({
+            let health = health.clone();
+            async move { health.watch().await }
+        });
+
+        health.expect_tick_after(hour);
+        pass(hour).await;
+        assert_eq!(health.report().state, CaptureState::Starting);
+        // A settings change starts the hour over.
+        health.record_wait_restarted();
+        health.expect_tick_after(hour);
+        pass(hour).await;
+        assert_eq!(health.report().state, CaptureState::Starting);
+        pass(STALL_GRACE + STALL_SAMPLE * 3).await;
+        assert_eq!(health.report().state, CaptureState::Stalled);
+        watch.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_replaced_worker_gets_its_wait_but_not_a_new_grace_period() {
+        let hour = Duration::from_hours(1);
+        let health = CaptureHealth::new();
+        let watch = tokio::spawn({
+            let health = health.clone();
+            async move { health.watch().await }
+        });
+
+        // The first worker dies at the end of its wait, before any tick.
+        health.expect_tick_after(hour);
+        pass(hour).await;
+        health.expect_tick_after(hour);
+        pass(hour).await;
+        assert_eq!(health.report().state, CaptureState::Starting);
+        health.record_success(OffsetDateTime::now_utc());
+
+        // Workers that die on every tick, with a pause before each new one.
+        let pause = STALL_GRACE / 4;
+        for _ in 0..6 {
+            health.expect_tick_after(Duration::from_millis(500));
+            pass(pause).await;
+        }
+        assert_eq!(health.report().state, CaptureState::Stalled);
+        watch.abort();
+    }
+
+    #[test]
+    fn a_loop_that_never_ran_says_why() {
+        let health = CaptureHealth::new();
+        health.record_stopped("the settings could not be loaded");
+        let report = health.report();
+        assert_eq!(report.state, CaptureState::Stalled);
+        assert_eq!(
+            report.last_error.as_deref(),
+            Some("the settings could not be loaded")
         );
     }
 

@@ -218,13 +218,15 @@ report:
 
 - `maintenance\t<ok|degraded>\tconsecutive_failures=N[\t<last error>]`
   — retention loop status (cleared on the next successful run).
-- `capture\t<ok|degraded>\tconsecutive_failures=N\tlast_event=<category>[\t<last error>]`
-  — steady-state capture-loop status. `consecutive_failures` counts
+- `capture\t<state>\tconsecutive_failures=N\tlast_event=<category>\tlast_tick=<time|never>[\theld_since=<time>][\t<last error>][\t<what to do>]`
+  — steady-state capture-loop status; the states are listed below.
+  `last_tick` is when the loop last finished a look at the clipboard,
+  whatever came of it. `consecutive_failures` counts
   adapter / settings-load / storage errors (intentional drops do not
   contribute); `last_event` is the most recent non-success category,
   one of `none`, `adapter`, `settings_load`, `storage`, `policy`,
-  `oversized_drop`. The desktop tray surfaces the same degraded state
-  in its tooltip so the CLI and tray never disagree.
+  `oversized_drop`. The desktop tray shows the same state in its tooltip so
+  the CLI and tray never disagree.
 - `startup\t<ready|failed|pending>[\t<last error>]` — outcome of the
   capture loop's pre-poll initialisation. `pending` means the host
   process is still loading settings; `failed` means the loop aborted
@@ -244,6 +246,18 @@ report:
   daemon log for the matching location; it does not flip the top-level `ok`
   flag because a single panic does not have the same operational impact
   as a wedged retention loop.
+
+The `capture` states:
+
+| State      | Meaning                                                                                  |
+|------------|------------------------------------------------------------------------------------------|
+| `starting` | The loop has not finished its first look yet.                                            |
+| `running`  | Watching the clipboard. A copy left out on purpose — a password field, the denylist, an app's own "do not record" marker — keeps this state, and so does a quiet clipboard. |
+| `paused`   | You switched capture off.                                                                |
+| `held`     | A copy is waiting because Nagori could not tell whether a password field has focus. It is recorded once a check succeeds; switch to another app, or copy it again if something else was copied since. If every app does this, turn Nagori off and on under System Settings → Privacy & Security → Accessibility. |
+| `failing`  | At least three looks in a row failed; the row ends with the error. Nagori keeps trying, less often. |
+| `stalled`  | The loop stopped, or finished no look for a minute longer than planned. Restart Nagori. Time the computer spent asleep does not count. |
+| `unknown`  | The report was built from the database alone, with no running instance to ask.             |
 
 `nagori doctor` also prints a thumbnail cache row in both
 daemon-driven and direct-DB reports:
@@ -312,22 +326,40 @@ Report status for the store the command can see. Without `--ipc` /
 probe a daemon** — the output is prefixed `local (daemon not probed)`
 (JSON: `"source": "local", "daemon_probed": false`) so a dead daemon is
 never reported as healthy. With `--ipc <endpoint>` (or `--auto-ipc` when
-the endpoint is reachable) the daemon itself answers and the output
-reports `ok` plus its version (JSON: `"source": "daemon"`).
+the endpoint is reachable) the running instance itself answers
+(JSON: `"source": "daemon"`). The first line is its verdict and version,
+followed by the `capture` and `maintenance` rows of
+[`nagori doctor`](#nagori-doctor); JSON carries the verdict as `status` and
+the rows as `capture` and `maintenance`. The verdict also sets the exit code,
+so a script can branch on it without parsing:
+
+| Verdict     | Exit code | When                                                              |
+|-------------|-----------|-------------------------------------------------------------------|
+| `ok`        | `0`       | Capture is `running`, `starting`, or `paused`, and retention works |
+| `degraded`  | `3`       | Capture is `held` or `failing`, or retention keeps failing         |
+| `unhealthy` | `9`       | Capture is `stalled`                                              |
+
+An instance that cannot be reached, or answers with an error, exits with the
+code of that error. `nagori doctor` reports the same states but always exits
+`0` once it has a report to print.
 
 ## Exit codes
 
 The CLI returns the following exit codes. Codes `2`, `4`, `5`, `6`, `7`,
 and `8` map onto the typed `AppError` variants returned from the
 `nagori-core` services. Any error that cannot be classified as a typed
-`AppError` is treated as an internal failure and also returns `8`.
+`AppError` is treated as an internal failure and also returns `8`. Codes `3`
+and `9` carry the verdict of
+[`nagori daemon status`](#nagori-daemon-status) and of no other command.
 
 | Code | Meaning            | Underlying `AppError`                                |
 |------|--------------------|------------------------------------------------------|
 | 0    | Success            | —                                                    |
 | 2    | Invalid input      | `InvalidInput`                                       |
+| 3    | Degraded           | — (`daemon status` only)                             |
 | 4    | Not found          | `NotFound`                                           |
 | 5    | Policy violation   | `Policy`                                             |
 | 6    | Permission denied  | `Permission`                                         |
 | 7    | Unsupported        | `Unsupported` (e.g. unsupported `SearchMode`)        |
 | 8    | Internal error     | `Storage`, `Search`, `Platform`, `Ai`, `Configuration`, or any unclassified error |
+| 9    | Unhealthy          | — (`daemon status` only)                             |

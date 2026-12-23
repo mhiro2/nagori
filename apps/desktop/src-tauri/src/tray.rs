@@ -19,6 +19,8 @@
 use std::io::Cursor;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use nagori_ipc::CaptureState;
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder, TrayIconEvent};
@@ -325,7 +327,7 @@ pub fn refresh_tooltip(app: &AppHandle) {
     };
     let capture = state.runtime.capture_health().report();
     let maintenance = state.runtime.maintenance_health().report();
-    let tooltip = build_tray_tooltip(capture.degraded, maintenance.degraded);
+    let tooltip = build_tray_tooltip(capture.state, maintenance.degraded);
     if let Err(err) = tray.set_tooltip(Some(tooltip)) {
         // Failing to set the tooltip is non-fatal — the tray icon still
         // works, and `nagori doctor` will still surface the underlying
@@ -336,18 +338,30 @@ pub fn refresh_tooltip(app: &AppHandle) {
 
 /// Choose the tray tooltip body for the current capture / maintenance
 /// health. Extracted so the wording can be unit-tested without spinning
-/// up a Tauri runtime. The "degraded" suffix is appended only when
-/// `nagori doctor` would also flag the row as degraded, so the tray
-/// and CLI never disagree on whether anything is wrong.
-pub(crate) fn build_tray_tooltip(capture_degraded: bool, maintenance_degraded: bool) -> String {
-    match (capture_degraded, maintenance_degraded) {
-        (false, false) => "Nagori clipboard history".to_owned(),
-        (true, false) => "Nagori — clipboard capture degraded (run `nagori doctor`)".to_owned(),
-        (false, true) => "Nagori — retention paused (run `nagori doctor`)".to_owned(),
-        (true, true) => {
-            "Nagori — clipboard capture and retention degraded (run `nagori doctor`)".to_owned()
-        }
+/// up a Tauri runtime. It points at `nagori doctor` only when that would
+/// report a problem too, so the tray and CLI never disagree on whether
+/// anything is wrong.
+pub(crate) fn build_tray_tooltip(capture: CaptureState, maintenance_degraded: bool) -> String {
+    let capture_note = match capture {
+        CaptureState::Unknown | CaptureState::Starting | CaptureState::Running => None,
+        CaptureState::Paused => Some("capture paused"),
+        CaptureState::Held => Some("a copy is waiting: the focused field can't be checked"),
+        CaptureState::Failing => Some("clipboard capture failing"),
+        CaptureState::Stalled => Some("clipboard capture stopped"),
+    };
+    let notes: Vec<&str> = capture_note
+        .into_iter()
+        .chain(maintenance_degraded.then_some("retention paused"))
+        .collect();
+    if notes.is_empty() {
+        return "Nagori clipboard history".to_owned();
     }
+    let hint = if capture.is_degraded() || maintenance_degraded {
+        " (run `nagori doctor`)"
+    } else {
+        ""
+    };
+    format!("Nagori — {}{hint}", notes.join(", "))
 }
 
 /// Note whether auto-paste is switched on. The grant item only shows while
@@ -488,7 +502,9 @@ fn open_settings(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{build_tray_tooltip, decode_icon_rgba, decode_tray_icon, dim_rgba_alpha};
+    use super::{
+        CaptureState, build_tray_tooltip, decode_icon_rgba, decode_tray_icon, dim_rgba_alpha,
+    };
 
     #[test]
     fn embedded_tray_icon_decodes_to_rgba() {
@@ -554,41 +570,29 @@ mod tests {
     }
 
     #[test]
-    fn tooltip_reads_clean_when_nothing_is_degraded() {
-        let tip = build_tray_tooltip(false, false);
-        assert!(tip.contains("Nagori"));
-        assert!(!tip.contains("degraded"));
-        assert!(!tip.contains("paused"));
-    }
-
-    #[test]
-    fn tooltip_flags_capture_degraded() {
-        // Surfaced first because capture-loss is the silent-data-loss
-        // failure mode the user most needs to see; the body must point
-        // them at `nagori doctor` for the recorded category.
-        let tip = build_tray_tooltip(true, false);
-        assert!(tip.contains("capture"));
-        assert!(tip.contains("degraded"));
-        assert!(tip.contains("nagori doctor"));
-    }
-
-    #[test]
-    fn tooltip_flags_maintenance_only() {
-        // Retention paused but capture still healthy: existing history
-        // is being kept around past `max_entries` / retention age, but
-        // new clips still land. The body has to say *retention* so the
-        // user does not think their clipboard is broken.
-        let tip = build_tray_tooltip(false, true);
-        assert!(tip.contains("retention"));
-        assert!(!tip.contains("capture"));
-        assert!(tip.contains("nagori doctor"));
-    }
-
-    #[test]
-    fn tooltip_flags_both_when_both_degraded() {
-        let tip = build_tray_tooltip(true, true);
-        assert!(tip.contains("capture"));
-        assert!(tip.contains("retention"));
-        assert!(tip.contains("nagori doctor"));
+    fn tooltip_names_what_keeps_copies_out_of_the_history() {
+        const DOCTOR: &str = "nagori doctor";
+        for (state, note, points_at_doctor) in [
+            (CaptureState::Starting, "clipboard history", false),
+            (CaptureState::Running, "clipboard history", false),
+            (CaptureState::Paused, "capture paused", false),
+            (CaptureState::Held, "a copy is waiting", true),
+            (CaptureState::Failing, "capture failing", true),
+            (CaptureState::Stalled, "capture stopped", true),
+        ] {
+            let tip = build_tray_tooltip(state, false);
+            assert!(tip.starts_with("Nagori"), "{tip}");
+            assert!(tip.contains(note), "{state:?}: {tip}");
+            assert_eq!(tip.contains(DOCTOR), points_at_doctor, "{state:?}: {tip}");
+            // Retention is reported next to capture, never instead of it.
+            let both = build_tray_tooltip(state, true);
+            assert!(both.contains("retention paused"), "{both}");
+            assert!(both.contains(DOCTOR), "{both}");
+            // Windows cuts a tray tooltip off after 127 UTF-16 units.
+            assert!(both.encode_utf16().count() <= 127, "{both}");
+            if state.is_degraded() || state == CaptureState::Paused {
+                assert!(both.contains(note), "{both}");
+            }
+        }
     }
 }
