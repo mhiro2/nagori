@@ -647,7 +647,7 @@ as a tab-separated frame.
 **`EntryLabel`** — a user-given `name` plus `aliases` (extra words that should
 find the entry), validated and tidied by `EntryLabel::new` (trimmed, inner
 whitespace collapsed, duplicate aliases dropped, at most 80 characters each and
-8 aliases). It is not part of `ClipboardEntry`: it lives in its own table so a
+20 aliases). It is not part of `ClipboardEntry`: it lives in its own table so a
 rename never rewrites the body index and a body edit never drops the name.
 Naming an entry also pins it, in the same transaction as the name
 (`SqliteStore::set_label`), since a name exists to recall the entry later: a
