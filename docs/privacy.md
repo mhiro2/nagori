@@ -140,6 +140,9 @@ that every byte disappeared immediately:
   unreachable through the app, until that purge lands. It is asked for first —
   a confirmation dialog stands in front of both the palette chord (⌘⌥⌫) and the
   tray item, unless you turn it off.
+- `nagori clear --all` with no Nagori running has nobody to purge after it, so it
+  hard-deletes on the spot: every non-pinned entry and every already deleted one
+  is out of the database when the command returns.
 
 ## App denylist
 

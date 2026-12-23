@@ -884,8 +884,11 @@ the single writer for the whole reclaim and starve captures behind it. Unlike
 because that tombstone can sit until the next sweep — the bulk tombstone leaves
 them to the same cascade that drops the bodies, which is exactly the expensive
 part being deferred. Clear-on-quit keeps the synchronous `clear_non_pinned`:
-the app is exiting, so there is no later moment to run a purge in. The
-maintenance sweep's vacuum is batched for the same reason. Databases run in
+the app is exiting, so there is no later moment to run a purge in. The same goes
+for `nagori clear --all` run against the store directly: `purge_history`
+hard-deletes every unpinned and every tombstoned row in batches, by row state
+alone, so a row stamped in the future does not survive a clock that was set
+back. The maintenance sweep's vacuum is batched for the same reason. Databases run in
 `auto_vacuum = INCREMENTAL`, so the sweep hands free pages back to the
 filesystem with `incremental_vacuum` in 2048-page chunks, each its own short
 write transaction, rather than rewriting the whole file under the single
@@ -903,7 +906,7 @@ while the app is idle.
 Hard-delete reclaims the rows; `secure_delete = ON` (set on every pooled
 connection) zeroes their freed pages so the content is not recoverable
 from the freelist, and the explicit purge paths (`clear_non_pinned`,
-`clear_older_than`, `purge_deleted`, `hard_delete_entry`) follow up with
+`clear_older_than`, `purge_history`, `purge_deleted`, `hard_delete_entry`) follow up with
 `wal_checkpoint(TRUNCATE)` so the pre-deletion bytes do not survive in
 historical WAL frames. This is residue reduction inside the file, **not**
 encryption — see [section 19](#19-security-notes). The maintenance vacuum

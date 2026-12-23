@@ -11,7 +11,8 @@ use super::convert::{format_time, storage_err};
 pub(crate) const TOTAL_BYTES_EVICTION_BATCH: i64 = 64;
 
 /// Rows hard-deleted per transaction by the bulk reclaim paths
-/// ([`SqliteStore::purge_deleted`], [`SqliteStore::clear_older_than`],
+/// ([`SqliteStore::purge_deleted`], [`SqliteStore::purge_history`],
+/// [`SqliteStore::clear_older_than`],
 /// [`SqliteStore::enforce_retention_count`]).
 ///
 /// A hard delete cascades into representations, blobs, embeddings,
@@ -207,6 +208,32 @@ impl SqliteStore {
         .await
     }
 
+    /// Physically delete everything a history clear covers: every unpinned
+    /// row, whatever its timestamps say, and every tombstoned row, pinned or
+    /// not. Live pinned rows stay. Returns the number of rows removed, already
+    /// tombstoned ones included.
+    ///
+    /// For a caller with no later moment to purge in and no UI waiting on the
+    /// result: `nagori clear --all` run against the store directly. Unlike
+    /// [`Self::tombstone_non_pinned`] nothing is left for a maintenance loop
+    /// that is not running, and unlike [`Self::clear_older_than`] no clock is
+    /// consulted, so a row stamped in the future (the clock was set back) goes
+    /// too.
+    pub async fn purge_history(&self) -> Result<usize> {
+        self.hard_delete_in_batches(|tx| {
+            tx.execute(
+                "DELETE FROM entries
+                 WHERE id IN (
+                     SELECT id FROM entries
+                     WHERE pinned = 0 OR deleted_at IS NOT NULL
+                     LIMIT ?1
+                 )",
+                params![HARD_DELETE_BATCH],
+            )
+        })
+        .await
+    }
+
     /// Physically delete every soft-deleted (tombstoned) row, regardless of
     /// pin state. `mark_deleted` only tombstones — it filters the row out of
     /// every live query immediately but leaves its body, representation blobs,
@@ -216,8 +243,9 @@ impl SqliteStore {
     /// each tombstoned row's children, so a deleted secret actually leaves the
     /// file rather than lingering indefinitely.
     ///
-    /// Crucially this is the *only* path that reclaims a tombstoned **pinned**
-    /// row. Every other hard-delete path is `pinned = 0` limited
+    /// Crucially this is the only path short of a full
+    /// [`Self::purge_history`] that reclaims a tombstoned **pinned** row.
+    /// Every other hard-delete path is `pinned = 0` limited
     /// (`clear_older_than` / `clear_non_pinned`) or `deleted_at IS NULL`
     /// limited (`enforce_retention_count` / `enforce_total_bytes`), so a
     /// "delete this pinned secret" would otherwise keep its content, blobs,

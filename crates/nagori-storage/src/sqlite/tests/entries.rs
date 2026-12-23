@@ -887,6 +887,49 @@ async fn clear_non_pinned_hard_deletes_unpinned_content() {
 }
 
 #[tokio::test]
+async fn purge_history_removes_everything_but_live_pins_whatever_the_clock_says() {
+    let store = SqliteStore::open_memory().unwrap();
+    let now = OffsetDateTime::now_utc();
+    // A full batch and then some, so the loop has to come back for more.
+    let ordinary = usize::try_from(super::super::maintenance::HARD_DELETE_BATCH).unwrap() + 5;
+    for idx in 0..ordinary {
+        insert_text(&store, &format!("ordinary {idx}")).await;
+    }
+    // Copied while the clock ran ahead: a cutoff of "now" would keep it.
+    let future = insert_text(&store, "from the future").await;
+    backdate_entry(&store, future, now + time::Duration::days(30));
+    let deleted = insert_text(&store, "deleted before").await;
+    store.mark_deleted(deleted).await.unwrap();
+    let deleted_pin = insert_text(&store, "deleted pin").await;
+    store.set_pinned(deleted_pin, true).await.unwrap();
+    store.mark_deleted(deleted_pin).await.unwrap();
+    let pin = insert_text(&store, "kept pin").await;
+    store.set_pinned(pin, true).await.unwrap();
+    let future_pin = insert_text(&store, "kept future pin").await;
+    backdate_entry(&store, future_pin, now + time::Duration::days(30));
+    store.set_pinned(future_pin, true).await.unwrap();
+
+    let removed = store.purge_history().await.unwrap();
+
+    assert_eq!(removed, ordinary + 3);
+    assert_eq!(count_total(&store), 2, "no row is left behind a tombstone");
+    for kept in [pin, future_pin] {
+        assert!(store.get(kept).await.unwrap().is_some());
+    }
+    let conn = store.conn().unwrap();
+    for table in ["entry_representations", "search_documents", "ngrams"] {
+        let owners: i64 = conn
+            .query_row(
+                &format!("SELECT COUNT(DISTINCT entry_id) FROM {table}"),
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(owners, 2, "{table} keeps the pins' rows only");
+    }
+}
+
+#[tokio::test]
 async fn purge_deleted_hard_deletes_tombstones_including_pinned() {
     // `mark_deleted` only tombstones; `purge_deleted` is the deferred
     // reclaim. It must physically drop *every* tombstoned row — including a

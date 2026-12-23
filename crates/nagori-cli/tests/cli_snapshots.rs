@@ -124,6 +124,62 @@ fn clear_all_jsonl_snapshot() {
 "#);
 }
 
+#[tokio::test]
+async fn clear_all_leaves_only_pins_in_the_store_files() {
+    // Without a running instance nobody purges tombstones afterwards, so the
+    // bodies have to be gone from disk when the command returns — including a
+    // row stamped in the future, which a cutoff of "now" used to keep.
+    use nagori_core::{EntryFactory, EntryRepository};
+
+    let (dir, db) = temp_db();
+    {
+        let store = nagori_storage::SqliteStore::open(&db).expect("open store");
+        let ahead = time::OffsetDateTime::now_utc() + time::Duration::days(30);
+        let mut future = EntryFactory::from_text("copied-by-a-fast-clock");
+        future.metadata.created_at = ahead;
+        store.insert(future).await.expect("insert");
+        store
+            .insert(EntryFactory::from_text("ordinary-history"))
+            .await
+            .expect("insert");
+        let deleted = store
+            .insert(EntryFactory::from_text("deleted-earlier"))
+            .await
+            .expect("insert");
+        store.mark_deleted(deleted).await.expect("delete");
+        let pinned = store
+            .insert(EntryFactory::from_text("pinned-snippet"))
+            .await
+            .expect("insert");
+        store.set_pinned(pinned, true).await.expect("pin");
+    }
+
+    let output = nagori(&db)
+        .args(["clear", "--all"])
+        .output()
+        .expect("invoke nagori");
+    assert!(output.status.success(), "exit: {:?}", output.status);
+    assert_eq!(stdout_string(&output), "deleted 3\n");
+
+    let stored = std::fs::read_dir(dir.path())
+        .expect("store directory")
+        .flat_map(|file| std::fs::read(file.expect("store file").path()).expect("store file"))
+        .collect::<Vec<u8>>();
+    let holds = |needle: &str| {
+        stored
+            .windows(needle.len())
+            .any(|window| window == needle.as_bytes())
+    };
+    assert!(holds("pinned-snippet"), "the pin stays");
+    for gone in [
+        "copied-by-a-fast-clock",
+        "ordinary-history",
+        "deleted-earlier",
+    ] {
+        assert!(!holds(gone), "{gone} is still on disk");
+    }
+}
+
 #[test]
 fn get_invalid_id_exits_with_invalid_input_code() {
     let (_dir, db) = temp_db();
