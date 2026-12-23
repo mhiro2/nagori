@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, within } from '@testing-library/svelte';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { ROW_HEIGHT_PX } from '../lib/listWindow';
 import type { SearchResultDto } from '../lib/types';
 import { sampleSearchResult } from '../test-helpers/fixtures';
 import ResultList from './ResultList.svelte';
@@ -16,6 +17,17 @@ const sample = (overrides: Partial<SearchResultDto> = {}): SearchResultDto =>
 
 const rows = (count: number): SearchResultDto[] =>
   Array.from({ length: count }, (_, i) => sample({ id: `id-${i}`, preview: `row ${i}` }));
+
+// 1-based list positions of the rows in the DOM.
+const positions = (container: HTMLElement): number[] =>
+  [...container.querySelectorAll('[role="option"]')].map((row) =>
+    Number(row.getAttribute('aria-posinset')),
+  );
+const scrollTo = async (container: HTMLElement, row: number): Promise<void> => {
+  const list = container.querySelector('.result-list') as HTMLElement;
+  list.scrollTop = row * ROW_HEIGHT_PX;
+  await fireEvent.scroll(list);
+};
 
 afterEach(cleanup);
 
@@ -181,20 +193,15 @@ describe('ResultList', () => {
     spy.mockRestore();
   });
 
-  it('keeps navigation and hover selection correct at 200 rows', async () => {
-    // The list is reused for large result sets; rows carry
-    // `content-visibility: auto` (see ARCHITECTURE.md §12) instead of being
-    // windowed, so every row stays in the DOM and the scroll/selection logic
-    // must remain correct at scale.
+  it('keeps navigation and hover selection correct far down a long list', async () => {
     const items = Array.from({ length: 200 }, (_, i) =>
       sample({ id: `id-${i}`, preview: `row ${i}` }),
     );
     const spy = vi.spyOn(Element.prototype, 'scrollIntoView');
     const onSelect = vi.fn();
-    const { rerender, container, getAllByRole } = render(ResultList, {
+    const { rerender, container } = render(ResultList, {
       props: { items, selectedIndex: 0, appliedQuery: 'q', onSelect, onConfirm: () => {} },
     });
-    expect(getAllByRole('option')).toHaveLength(200);
     spy.mockClear();
 
     // Arrow far down the list: same array, cursor moved -> scroll into view.
@@ -202,8 +209,10 @@ describe('ResultList', () => {
     expect(spy).toHaveBeenCalled();
     expect(container.querySelector('.result-item.selected')?.textContent).toContain('row 150');
 
-    // Hovering any row (even far down) still drives selection through onSelect.
-    await fireEvent.mouseMove(getAllByRole('option')[180] as Element, { screenX: 10, screenY: 20 });
+    // Hovering a row there still drives selection through onSelect.
+    await scrollTo(container, 170);
+    const hovered = document.getElementById('result-option-id-180') as Element;
+    await fireEvent.mouseMove(hovered, { screenX: 10, screenY: 20 });
     expect(onSelect).toHaveBeenCalledWith(180);
     spy.mockRestore();
   });
@@ -503,5 +512,72 @@ describe('ResultList pin section', () => {
     expect(toggle.getAttribute('title')).toContain('Clear the selection');
     const describedBy = toggle.getAttribute('aria-describedby') ?? '';
     expect(document.getElementById(describedBy)?.textContent).toContain('Clear the selection');
+  });
+
+  describe('with thousands of rows', () => {
+    const base = { onSelect: () => {}, onConfirm: () => {} };
+    it('keeps only the rows near the viewport in the DOM', async () => {
+      const { container } = render(ResultList, {
+        props: { ...base, items: rows(5000), selectedIndex: 0 },
+      });
+      expect(positions(container).length).toBeLessThan(100);
+
+      await scrollTo(container, 3000);
+      const shown = positions(container);
+      expect(shown.length).toBeLessThan(100);
+      expect(shown).toContain(3001);
+      // The selected row stays, so `aria-activedescendant` still resolves.
+      expect(shown[0]).toBe(1);
+    });
+
+    it('holds the space of the rows it leaves out', async () => {
+      const { container } = render(ResultList, {
+        props: { ...base, items: rows(5000), selectedIndex: 4000, pinnedCount: 0 },
+      });
+      await scrollTo(container, 2000);
+      const gaps = [...container.querySelectorAll<HTMLElement>('.result-row')].map(
+        (row) => Number.parseFloat(row.style.marginTop) || 0,
+      );
+      const tail = Number.parseFloat(
+        (container.querySelector('.result-options') as HTMLElement).style.paddingBottom,
+      );
+      const total = gaps.reduce((sum, gap) => sum + gap + ROW_HEIGHT_PX, tail);
+      expect(total).toBe(5000 * ROW_HEIGHT_PX);
+    });
+
+    it('tells assistive technology how long the list is', () => {
+      const { getAllByRole } = render(ResultList, {
+        props: { ...base, items: rows(5000), selectedIndex: 0 },
+      });
+      expect(getAllByRole('option')[4]!.getAttribute('aria-setsize')).toBe('5000');
+    });
+
+    it('moves focus along when the focused row leaves the DOM', async () => {
+      const items = rows(5000);
+      const { container, rerender } = render(ResultList, {
+        props: { ...base, items, selectedIndex: 0 },
+      });
+      document.getElementById('result-option-id-0')!.focus();
+      await scrollTo(container, 3000);
+      await rerender({ ...base, items, selectedIndex: 1500 });
+      expect(document.getElementById('result-option-id-0')).toBeNull();
+      expect(document.activeElement?.id).toBe('result-option-id-1500');
+    });
+
+    it('keeps the heading below the pins wherever the list is scrolled to', async () => {
+      const { container, getByTestId } = render(ResultList, {
+        props: {
+          ...base,
+          items: rows(5000),
+          selectedIndex: 3,
+          pinnedCount: 3,
+          pinnedShown: 3,
+          pinnedExpanded: true,
+        },
+      });
+      await scrollTo(container, 3000);
+      expect(getByTestId('history-section-heading').style.marginTop).toBe('120px');
+      expect(positions(container)[0]).toBe(4);
+    });
   });
 });

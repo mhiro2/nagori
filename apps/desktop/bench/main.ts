@@ -141,6 +141,26 @@ const benchSize = async (count: number): Promise<void> => {
   }, 40);
   report(`rows=${String(count).padStart(5)}  arrow-to-preview  ${summary(preview)}`);
 
+  // Far jumps: over once a row, not the space left for one, is on screen.
+  const scroll = await repeat((round) => {
+    const list = document.querySelector<HTMLElement>('.result-list');
+    if (list === null) throw new Error('list missing');
+    const box = list.getBoundingClientRect();
+    return timed(
+      'scrolled rows',
+      () => {
+        list.scrollTop = ((round * 7919) % count) * 40;
+      },
+      () =>
+        document
+          .elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+          ?.closest('.result-row') != null,
+    );
+  }, 10);
+  report(`rows=${String(count).padStart(5)}  scroll-jump       ${summary(scroll)}`);
+
+  // Back to the top, where the captures land.
+  await search();
   const refresh = await repeat((round) => {
     const id = `capture-${count}-${round}`;
     prependRow(id);

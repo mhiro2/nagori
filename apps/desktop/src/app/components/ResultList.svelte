@@ -1,8 +1,11 @@
 <script lang="ts">
+  import { tick } from 'svelte';
+
   import { messages } from '../lib/i18n/index.svelte';
+  import { ROW_HEIGHT_PX, rowSlots, rowWindow } from '../lib/listWindow';
   import type { SearchResultDto } from '../lib/types';
   import Icon from './Icon.svelte';
-  import ResultItem from './ResultItem.svelte';
+  import ResultItem, { resultOptionId } from './ResultItem.svelte';
 
   type Props = {
     items: SearchResultDto[];
@@ -125,6 +128,42 @@
 
   let listEl: HTMLDivElement | undefined = $state();
 
+  // Only the rows near the viewport are in the DOM (see `lib/listWindow`). Two
+  // more are always there: the selected row, which `aria-activedescendant`
+  // names and DOM focus may be on, and the first history row, which carries
+  // the heading below the pins.
+  let scrollOffset = $state(0);
+  let viewportHeight = $state(0);
+  const syncWindow = (): void => {
+    if (listEl) scrollOffset = listEl.scrollTop;
+  };
+  const visibleWindow = $derived(rowWindow(scrollOffset, viewportHeight, items.length));
+  const firstVisible = $derived(visibleWindow.first);
+  const endVisible = $derived(visibleWindow.end);
+  const layout = $derived(
+    rowSlots({ first: firstVisible, end: endVisible }, items.length, [
+      selectedIndex,
+      ...(visiblePins > 0 ? [visiblePins] : []),
+    ]),
+  );
+  const rendered = $derived(
+    layout.slots.flatMap(({ index, gap }) => {
+      const item = items[index];
+      return item === undefined ? [] : [{ item, index, gap }];
+    }),
+  );
+  const space = (rows: number): string | undefined =>
+    rows > 0 ? `${rows * ROW_HEIGHT_PX}px` : undefined;
+
+  const rowElement = (index: number): HTMLElement | undefined => {
+    const item = items[index];
+    return (item && document.getElementById(resultOptionId(item.id))) ?? undefined;
+  };
+  const scrollToRow = (index: number): void => {
+    rowElement(index)?.scrollIntoView({ block: 'nearest' });
+    syncWindow();
+  };
+
   // The palette being shown again starts at the newest entries. Moving the
   // cursor to row 0 only scrolls when the index changes, so a list scrolled
   // away with the cursor already on row 0 is reset here.
@@ -134,9 +173,7 @@
   export const scrollToTop = (): void => {
     if (!listEl) return;
     listEl.scrollTop = 0;
-    listEl.querySelectorAll<HTMLElement>('.result-item')[selectedIndex]?.scrollIntoView({
-      block: 'nearest',
-    });
+    scrollToRow(selectedIndex);
   };
 
   // Remember what the previous effect run saw so this run can tell *why* it
@@ -167,10 +204,30 @@
     // stays in view.
     if (index === 0) {
       listEl.scrollTop = 0;
+      syncWindow();
       return;
     }
-    const nodes = listEl.querySelectorAll<HTMLElement>('.result-item');
-    nodes[index]?.scrollIntoView({ block: 'nearest' });
+    scrollToRow(index);
+  });
+
+  // Arrow navigation moves DOM focus with the selection once the user is in
+  // the list; focus anywhere else, such as the search box, stays put. Whether a
+  // row holds focus is read before the DOM updates, because the row losing the
+  // selection may leave the DOM in the same update and take the focus with it.
+  let rowHeldFocus = false;
+  $effect.pre(() => {
+    void selectedIndex;
+    void items;
+    const focused = document.activeElement;
+    rowHeldFocus =
+      (listEl?.contains(focused) ?? false) && focused?.matches('.result-item') === true;
+  });
+  $effect(() => {
+    const index = selectedIndex;
+    void items;
+    if (!rowHeldFocus || locked) return;
+    const row = rowElement(index);
+    if (row !== document.activeElement) row?.focus({ preventScroll: true });
   });
 
   // When the last page arrives (the cap is reached or the page came back
@@ -195,7 +252,7 @@
     sectionToggleFocused = false;
     const active = document.activeElement;
     if (active !== null && active !== document.body) return;
-    listEl.querySelectorAll<HTMLElement>('.result-item')[selectedIndex]?.focus();
+    rowElement(selectedIndex)?.focus();
   });
 
   $effect(() => {
@@ -203,15 +260,29 @@
     loadMoreFocused = false;
     const active = document.activeElement;
     if (active !== null && active !== document.body) return;
-    const rows = listEl.querySelectorAll<HTMLElement>('.result-item');
     const firstNew = items.findIndex((item) => !idsBeforeLoad.has(item.id));
-    (rows[firstNew] ?? rows[selectedIndex])?.focus();
+    void focusRow(firstNew >= 0 ? firstNew : selectedIndex);
   });
+
+  // Focusing a row selects it. One outside the rendered window is selected
+  // first, which renders it.
+  const focusRow = async (index: number): Promise<void> => {
+    if (!rowElement(index)) {
+      onSelect(index);
+      await tick();
+    }
+    rowElement(index)?.focus();
+  };
 </script>
 
 <!-- The scroll container wraps the listbox so the page-limit footer can sit
      below the last row without becoming a non-option child of the listbox. -->
-<div class="result-list" bind:this={listEl}>
+<div
+  class="result-list"
+  bind:this={listEl}
+  bind:clientHeight={viewportHeight}
+  onscroll={syncWindow}
+>
   {#if pinnedCount > 0}
     <!-- Outside the listbox, which may only hold options. Arrow-up from the
          first history row opens the section too, so the keyboard never needs
@@ -272,21 +343,30 @@
     role="listbox"
     aria-label={t.palette.resultsLabel}
     aria-multiselectable="true"
+    style:padding-bottom={space(layout.tail)}
   >
     {#if items.length === 0}
       <p class="empty">{effectiveEmpty}</p>
     {:else}
-      {#each items as item, index (item.id)}
-        {#if visiblePins > 0 && index === visiblePins}
+      {#each rendered as { item, index, gap } (item.id)}
+        {@const headed = visiblePins > 0 && index === visiblePins}
+        {#if headed}
           <!-- Visual divider only: rows stay direct options of the listbox, and
                every pin row already reads as pinned. -->
-          <div class="section-heading" aria-hidden="true" data-testid="history-section-heading">
+          <div
+            class="section-heading"
+            aria-hidden="true"
+            data-testid="history-section-heading"
+            style:margin-top={space(gap)}
+          >
             {t.palette.pinnedSection.history}
           </div>
         {/if}
         <ResultItem
           {item}
           {index}
+          total={items.length}
+          spaceBefore={headed ? undefined : space(gap)}
           selected={index === selectedIndex}
           marked={multiSelected?.has(item.id) ?? false}
           multiActive={(multiSelected?.size ?? 0) > 0}
