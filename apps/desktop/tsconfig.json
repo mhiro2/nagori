@@ -28,7 +28,9 @@
     "src/**/*.ts",
     "src/**/*.svelte",
     "src/**/*.d.ts",
+    "bench/*.ts",
     "vite.config.ts",
+    "vite.bench.config.ts",
     "svelte.config.js"
   ]
 }
