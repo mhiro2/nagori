@@ -1,7 +1,13 @@
 // Stand-in for the Tauri bridge: serves a synthetic history from memory so the
 // real palette can be timed without the backend's share of the latency.
 
-import type { EntryPreviewDto, SearchRequest, SearchResultDto } from '../src/app/lib/types';
+import type {
+  EntryPreviewDto,
+  SearchCursor,
+  SearchPage,
+  SearchRequest,
+  SearchResultDto,
+} from '../src/app/lib/types';
 
 type EventHandler = (event: { event: string; id: number; payload: unknown }) => void;
 
@@ -100,8 +106,7 @@ const listeners = new Map<string, number[]>();
 
 export const calls = { search: 0, preview: 0 };
 
-// Rows every search answers with. The palette asks for one page, but it lists
-// whatever comes back, so a list of any length can be put on screen.
+// The history every search matches in full, handed out in pages.
 let rows: SearchResultDto[] = [];
 export const setRowCount = (count: number, prefix = 'e'): void => {
   rows = Array.from({ length: count }, (_, index) => row(index, prefix));
@@ -110,10 +115,10 @@ export const prependRow = (id: string): void => {
   rows = [{ ...row(0, 'new'), id }, ...rows];
 };
 
-const search = (_request: SearchRequest) => {
+const search = (request: SearchRequest) => {
   calls.search += 1;
   return {
-    results: rows,
+    results: rows.slice(0, request.limit),
     totalCandidates: rows.length,
     searchElapsedMs: 0,
     summaryElapsedMs: 0,
@@ -121,10 +126,31 @@ const search = (_request: SearchRequest) => {
   };
 };
 
+let order: SearchResultDto[] = [];
+const page = (offset: number, count: number): SearchPage => {
+  const end = offset + count;
+  return {
+    results: order.slice(offset, end),
+    next: end < order.length ? { session: 1, offset: end } : null,
+    truncated: false,
+  };
+};
+
 const invoke = (command: string, args: Record<string, unknown>): unknown => {
   switch (command) {
     case 'search_clipboard':
       return search(args['request'] as SearchRequest);
+    case 'search_rest': {
+      const listed = new Set(args['listed'] as string[]);
+      order = rows.filter((candidate) => !listed.has(candidate.id));
+      return page(0, args['count'] as number);
+    }
+    case 'search_next':
+      return page((args['cursor'] as SearchCursor).offset, args['count'] as number);
+    case 'refresh_search_rows': {
+      const ids = new Set(args['ids'] as string[]);
+      return rows.filter((candidate) => ids.has(candidate.id));
+    }
     case 'get_entry_preview':
       calls.preview += 1;
       return previewOf(args['entryId'] as string);

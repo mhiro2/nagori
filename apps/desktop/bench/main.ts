@@ -101,6 +101,32 @@ const hasRow = (id: string): boolean => document.getElementById(`result-option-$
 // preview is ever served from what an earlier size left cached.
 let serial = 0;
 
+// Rows of the palette's first page (`RESULT_PAGE_SIZE`).
+const PAGE = 50;
+
+const listLength = (): number =>
+  Number(document.querySelector('[role="option"]')?.getAttribute('aria-setsize') ?? 0);
+
+// Scroll to the end until every row is listed, timing each page.
+const loadAll = async (count: number): Promise<number[]> => {
+  const samples: number[] = [];
+  while (listLength() < count) {
+    const before = listLength();
+    const list = document.querySelector<HTMLElement>('.result-list');
+    if (list === null) throw new Error('list missing');
+    // oxlint-disable-next-line no-await-in-loop
+    const sample = await timed(
+      'next page',
+      () => {
+        list.scrollTop = list.scrollHeight;
+      },
+      () => listLength() > before,
+    );
+    samples.push(sample);
+  }
+  return samples;
+};
+
 const benchSize = async (count: number): Promise<void> => {
   const search = (): Promise<number> => {
     serial += 1;
@@ -115,6 +141,9 @@ const benchSize = async (count: number): Promise<void> => {
   // Past the search throttle, so every sample is a leading-edge search.
   const typing = await repeat(search, 60);
   report(`rows=${String(count).padStart(5)}  type-to-list      ${summary(typing)}`);
+  if (count > PAGE) {
+    report(`rows=${String(count).padStart(5)}  next-page         ${summary(await loadAll(count))}`);
+  }
 
   const step = await repeat(() => {
     const before = activeId();
@@ -159,8 +188,12 @@ const benchSize = async (count: number): Promise<void> => {
   }, 10);
   report(`rows=${String(count).padStart(5)}  scroll-jump       ${summary(scroll)}`);
 
-  // Back to the top, where the captures land.
-  await search();
+  // The recent listing at the same length, from the top, where captures land.
+  type('');
+  await until('recent listing', () => listLength() === Math.min(count, PAGE));
+  await loadAll(count);
+  document.querySelector('.result-list')?.scrollTo(0, 0);
+  await settle(50);
   const refresh = await repeat((round) => {
     const id = `capture-${count}-${round}`;
     prependRow(id);
