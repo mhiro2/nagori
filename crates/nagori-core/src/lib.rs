@@ -35,9 +35,9 @@ pub use policy::{
 };
 pub use repositories::{AuditLog, EntryRepository, SearchRepository, SettingsRepository};
 pub use services::{
-    FtsCandidate, FtsQueryMode, MAX_RESULT_LIMIT, MAX_SEARCH_CANDIDATE_BYTES, NgramCandidate,
-    NgramQueryMode, Ranker, SearchCandidateBudget, SearchCandidateProvider, SearchPlan,
-    SearchService,
+    FtsCandidate, FtsQueryMode, MAX_RANKED_CANDIDATES, MAX_RESULT_LIMIT,
+    MAX_SEARCH_CANDIDATE_BYTES, NgramCandidate, NgramQueryMode, RankSignals, RankedEntry, Ranker,
+    Ranking, SearchCandidateBudget, SearchCandidateProvider, SearchPlan, SearchService,
 };
 pub use settings::{
     AiSettings, AppDenyRule, AppSettings, Appearance, EARLIEST_CUTOFF, Locale,

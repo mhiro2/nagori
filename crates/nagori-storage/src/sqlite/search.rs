@@ -1,12 +1,13 @@
 use std::fmt::Write as _;
+use std::str::FromStr as _;
 
 use async_trait::async_trait;
 use nagori_core::{
-    CANDIDATE_METADATA_MAX_CHARS, ClipboardEntry, EntryId, FtsCandidate, FtsQueryMode,
+    AppError, CANDIDATE_METADATA_MAX_CHARS, ClipboardEntry, EntryId, FtsCandidate, FtsQueryMode,
     MATCH_EXCERPT_HEAD_CHARS, MATCH_WINDOW_AFTER_CHARS, MATCH_WINDOW_BEFORE_CHARS,
-    MAX_EXCERPT_TERMS, MatchWindow, NgramCandidate, NgramQueryMode, PREVIEW_MAX_CHARS, RecentOrder,
-    Result, SearchCandidate, SearchCandidateBudget, SearchCandidateProvider, SearchDocument,
-    SearchFilters, SearchQuery, SearchRepository, SearchResult, SearchService,
+    MAX_EXCERPT_TERMS, MatchWindow, NgramCandidate, NgramQueryMode, PREVIEW_MAX_CHARS, RankedEntry,
+    Ranking, RecentOrder, Result, SearchCandidate, SearchCandidateBudget, SearchCandidateProvider,
+    SearchDocument, SearchFilters, SearchQuery, SearchRepository, SearchResult, SearchService,
 };
 use nagori_search::{
     DefaultRanker, MAX_NGRAM_INPUT_CHARS, generate_document_ngrams, generate_query_ngrams, has_cjk,
@@ -266,6 +267,23 @@ impl SqliteStore {
         SearchService::new(self, &DefaultRanker).search(query).await
     }
 
+    /// Order everything `query` matches; see [`SearchService::rank`].
+    pub async fn rank(&self, query: &SearchQuery) -> Result<Ranking> {
+        SearchService::new(self, &DefaultRanker).rank(query).await
+    }
+
+    /// The current rows of ranked entries; see [`SearchService::rows`].
+    pub async fn ranked_rows(
+        &self,
+        query: &SearchQuery,
+        filters: &SearchFilters,
+        entries: &[RankedEntry],
+    ) -> Result<Vec<SearchResult>> {
+        SearchService::new(self, &DefaultRanker)
+            .rows(query, filters, entries)
+            .await
+    }
+
     /// Number of documents whose grams predate [`NGRAM_INDEX_VERSION`] and
     /// therefore still need regenerating. `0` means the ngram index is fully
     /// current. Cheap: an index range scan over
@@ -484,6 +502,84 @@ impl SearchCandidateProvider for SqliteStore {
             let history = read_recent_candidates(&tx, &history_filter, order, history_budget)?;
             tx.commit().map_err(storage_err)?;
             Ok((pinned, history))
+        })
+        .await
+    }
+
+    async fn recent_ids(
+        &self,
+        filters: &SearchFilters,
+        order: RecentOrder,
+        max: usize,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<EntryId>> {
+        let filter = build_filter_fragment(filters)?;
+        let max = i64::try_from(max).unwrap_or(i64::MAX);
+        self.run_search_blocking(cancel, move |conn| {
+            let sql = format!(
+                "SELECT e.id FROM entries e
+                 WHERE e.deleted_at IS NULL
+                   AND e.sensitivity != 'blocked'
+                   {extra}
+                 {order_sql}
+                 LIMIT ?",
+                extra = filter.sql,
+                order_sql = recent_order_sql(order),
+            );
+            let mut stmt = conn.prepare_cached(&sql).map_err(storage_err)?;
+            let mut bound: Vec<&dyn ToSql> =
+                filter.params.iter().map(|p| &**p as &dyn ToSql).collect();
+            bound.push(&max);
+            let rows = stmt
+                .query_map(rusqlite::params_from_iter(bound), |row| {
+                    row.get::<_, String>(0)
+                })
+                .map_err(storage_err)?;
+            rows.map(|id| {
+                EntryId::from_str(&id.map_err(storage_err)?)
+                    .map_err(|err| AppError::storage(err.to_string()))
+            })
+            .collect()
+        })
+        .await
+    }
+
+    async fn candidates_by_id(
+        &self,
+        entry_ids: &[EntryId],
+        filters: &SearchFilters,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<SearchCandidate>> {
+        let filter = build_filter_fragment(filters)?;
+        let entry_ids = entry_ids.to_vec();
+        self.run_search_blocking(cancel, move |conn| {
+            // Point lookups through one prepared statement: the page sizes
+            // callers ask for vary, and an `IN` list would compile a new
+            // statement for each.
+            let sql = format!(
+                "SELECT {columns}
+                 FROM entries e
+                 LEFT JOIN search_documents d ON d.entry_id = e.id
+                 WHERE e.id = ?
+                   AND e.deleted_at IS NULL
+                   AND e.sensitivity != 'blocked'
+                   {extra}",
+                columns = candidate_columns("0"),
+                extra = filter.sql,
+            );
+            let mut stmt = conn.prepare_cached(&sql).map_err(storage_err)?;
+            let mut candidates = Vec::with_capacity(entry_ids.len());
+            for entry_id in entry_ids {
+                let id = entry_id.to_string();
+                let mut bound: Vec<&dyn ToSql> = vec![&id];
+                bound.extend(filter.params.iter().map(|p| &**p as &dyn ToSql));
+                let candidate = stmt
+                    .query_row(rusqlite::params_from_iter(bound), row_to_candidate)
+                    .optional()
+                    .map_err(storage_err)?;
+                candidates.extend(candidate);
+            }
+            Ok(candidates)
         })
         .await
     }

@@ -126,7 +126,7 @@ impl Ranker for DefaultRanker {
             score -= penalty;
         }
 
-        (score > 0.0).then(|| result(candidate, score, reasons))
+        (score > 0.0).then(|| SearchResult::from_candidate(candidate, score, reasons))
     }
 }
 
@@ -164,28 +164,7 @@ fn rank_recent(candidate: SearchCandidate, recent_order: RecentOrder) -> SearchR
             }
         }
     }
-    result(candidate, score, reasons)
-}
-
-fn result(candidate: SearchCandidate, score: f32, rank_reason: Vec<RankReason>) -> SearchResult {
-    // The candidate projection already carries the canonical code language
-    // and image dimensions, so the result row shows the same metadata the
-    // preview pane does without a second round-trip.
-    SearchResult {
-        entry_id: candidate.entry_id,
-        score,
-        rank_reason,
-        preview: candidate.preview,
-        content_kind: candidate.content_kind,
-        created_at: candidate.created_at,
-        pinned: candidate.pinned,
-        sensitivity: candidate.sensitivity,
-        source_app_name: candidate.source_app_name,
-        language: candidate.language,
-        image_width: candidate.image_width,
-        image_height: candidate.image_height,
-        label: candidate.label,
-    }
+    SearchResult::from_candidate(candidate, score, reasons)
 }
 
 /// Whether the clip's source app is a developer tool (editor, terminal, IDE).

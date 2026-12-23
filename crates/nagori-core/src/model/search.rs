@@ -137,6 +137,17 @@ impl SearchQuery {
             pinned_section: false,
         }
     }
+
+    /// The filters the paged part of this search is listed under: the history
+    /// half of a [`Self::pinned_section`] listing leaves the pins out.
+    #[must_use]
+    pub fn listed_filters(&self) -> SearchFilters {
+        let sectioned = self.pinned_section && !self.filters.pinned_only;
+        SearchFilters {
+            exclude_pinned: self.filters.exclude_pinned || sectioned,
+            ..self.filters.clone()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -331,6 +342,34 @@ pub struct SearchResult {
     /// preview so a named entry reads by its name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+}
+
+impl SearchResult {
+    /// The result row of a scored candidate. The projection already carries
+    /// the code language and image dimensions, so the row shows the same
+    /// metadata the preview pane does without a second round-trip.
+    #[must_use]
+    pub fn from_candidate(
+        candidate: SearchCandidate,
+        score: f32,
+        rank_reason: Vec<RankReason>,
+    ) -> Self {
+        Self {
+            entry_id: candidate.entry_id,
+            score,
+            rank_reason,
+            preview: candidate.preview,
+            content_kind: candidate.content_kind,
+            created_at: candidate.created_at,
+            pinned: candidate.pinned,
+            sensitivity: candidate.sensitivity,
+            source_app_name: candidate.source_app_name,
+            language: candidate.language,
+            image_width: candidate.image_width,
+            image_height: candidate.image_height,
+            label: candidate.label,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
