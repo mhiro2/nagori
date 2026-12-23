@@ -9,7 +9,7 @@ use nagori_core::{
 };
 use nagori_platform::{
     CLIPBOARD_OP_TIMEOUT, CapturedSnapshot, ClipboardReader, SNAPSHOT_CAPTURE_MAX_RETRIES,
-    SelfWriteTracking, clipboard_blocking, lock_clipboard_recovering, platform_err,
+    SelfWriteTracking, lock_clipboard_recovering, platform_err,
 };
 use time::OffsetDateTime;
 
@@ -101,11 +101,15 @@ impl ClipboardReader for MacosClipboard {
         // `NSPasteboard::changeCount` is cheap, but it still touches AppKit
         // global state. Hop to a blocking thread for consistency with
         // `current_snapshot` so the polling loop can never block a tokio
-        // worker even if AppKit hits an internal lock. Deliberately *not*
-        // routed through `read_gate`: this poll takes no mutex, and keeping it
-        // flowing is what lets change detection continue through a hung body
-        // read.
-        clipboard_blocking("current_sequence", pasteboard_sequence)
+        // worker even if AppKit hits an internal lock. Its gate is
+        // not `read_gate`: this poll takes no mutex, and keeping it flowing is
+        // what lets change detection continue through a hung body read.
+        self.sequence_gate
+            .run(
+                "current_sequence",
+                CLIPBOARD_OP_TIMEOUT,
+                pasteboard_sequence,
+            )
             .await
             .map_err(|err| AppError::Platform(err.to_string()))
     }

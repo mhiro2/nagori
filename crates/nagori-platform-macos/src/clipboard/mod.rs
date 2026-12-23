@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use arboard::Clipboard;
 use nagori_core::{ClipboardSequence, Result};
-use nagori_platform::{SelfWriteTracker, SingleFlightGate, platform_err};
+use nagori_platform::{SelfWriteTracker, SharedReadGate, SingleFlightGate, platform_err};
 #[cfg(target_os = "macos")]
 use objc2_app_kit::NSPasteboard;
 
@@ -139,6 +139,9 @@ pub struct MacosClipboard {
     /// call that never returns leaks one blocking thread rather than one per
     /// capture tick (see `nagori_platform::SingleFlightGate`).
     read_gate: SingleFlightGate,
+    /// Caps the change-number reads a pasteboard that never answers can leave
+    /// behind. Shared by the capture poll and the check before a paste.
+    sequence_gate: SharedReadGate,
     /// Password-manager extension IDs whose copies are skipped before the
     /// body read, set by the capture loop from the source-app denylist (see
     /// `ClipboardReader::set_excluded_browser_extensions`). Each read clones
@@ -154,6 +157,7 @@ impl MacosClipboard {
             )),
             self_write: SelfWriteTracker::default(),
             read_gate: SingleFlightGate::new(),
+            sequence_gate: SharedReadGate::new(),
             excluded_extensions: Mutex::new(Vec::new()),
         })
     }
