@@ -33,6 +33,7 @@ use crate::ai_registry::AiRequestRegistry;
 use crate::capture_loop::CapturePauseEpoch;
 use crate::health::{CaptureHealth, MaintenanceHealth, StartupHealth};
 use crate::search_cache::{SharedSearchCache, new_shared_cache};
+use crate::search_session::SearchSessions;
 use crate::thumbnails::ThumbnailGate;
 
 use self::clipboard::ClipboardCoordinator;
@@ -101,6 +102,8 @@ pub struct NagoriRuntime {
     /// round-trip on the empty-query (`Recent`) and short-prefix paths;
     /// any corpus mutation invalidates it via [`Self::invalidate_search_cache`].
     search_cache: SharedSearchCache,
+    /// Order of the search the palette is paging through, if any.
+    search_sessions: Arc<SearchSessions>,
     /// Shared health snapshot of the background maintenance loop. The
     /// loop writes from `serve/lifecycle.rs` after each iteration; the IPC
     /// `Health` and `Doctor` handlers read it.
@@ -584,6 +587,7 @@ impl NagoriRuntimeBuilder {
             socket_path: Arc::new(self.socket_path.unwrap_or_default()),
             db_path: Arc::new(self.db_path.unwrap_or_default()),
             search_cache: new_shared_cache(),
+            search_sessions: Arc::new(SearchSessions::default()),
             maintenance_health: MaintenanceHealth::new(),
             startup_health: StartupHealth::new(),
             capture_health: CaptureHealth::new(),

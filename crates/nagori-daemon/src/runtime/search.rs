@@ -2,9 +2,12 @@
 
 use std::time::{Duration, Instant};
 
-use nagori_core::{Result, SearchMode, SearchQuery, SearchResult};
+use nagori_core::{
+    AppError, EntryId, RankedEntry, RecentOrder, Result, SearchMode, SearchQuery, SearchResult,
+};
 
 use crate::search_cache::{CacheKey, CacheLookup, SharedSearchCache, lock_or_recover};
+use crate::search_session::{SearchCursor, SearchPage};
 
 use super::{NagoriRuntime, ShutdownHandle, elapsed_ms};
 
@@ -44,22 +47,7 @@ impl NagoriRuntime {
         // text. That keeps the search path's observability free of clipboard
         // contents while still surfacing slow or cache-missing queries.
         let mode = query.mode;
-        // Read the order preference from the in-memory watch snapshot, not the
-        // store: this runs on every keystroke, and `get_settings()` would pay a
-        // SQLite round-trip plus a full `validate()` (which recompiles every
-        // `regex_denylist` pattern) per call. Every settings writer re-publishes
-        // the watch, so it is current — except before the startup
-        // `refresh_settings_from_store` lands, when it still holds
-        // `AppSettings::default()`. A search racing that window (palette opened
-        // before the async startup refresh finishes) refreshes the watch itself
-        // so a persisted `ByUseCount` is honoured
-        // from the very first keystroke; this pays the old per-search store
-        // read at most a handful of times.
-        query.recent_order = if self.settings_watch_seeded() {
-            self.with_settings(|settings| settings.recent_order)
-        } else {
-            self.refresh_settings_from_store().await?.recent_order
-        };
+        query.recent_order = self.recent_order().await?;
         // Semantic mode needs a query embedding (only available here, where the
         // embedder lives), so it routes to its own embed-then-rank path rather
         // than the text-candidate cache. An empty query falls through to the
@@ -95,6 +83,110 @@ impl NagoriRuntime {
         }
         log_search(mode, false, results.len(), started);
         Ok(results)
+    }
+
+    /// The user's recent-order preference.
+    ///
+    /// Reads the in-memory watch snapshot, not the store: this runs on every
+    /// keystroke, and `get_settings()` would pay a `SQLite` round-trip plus a
+    /// full `validate()` (which recompiles every `regex_denylist` pattern) per
+    /// call. Every settings writer re-publishes the watch, so it is current —
+    /// except before the startup `refresh_settings_from_store` lands, when it
+    /// still holds `AppSettings::default()`. A search racing that window
+    /// (palette opened before the async startup refresh finishes) refreshes the
+    /// watch itself so a persisted `ByUseCount` is honoured from the very first
+    /// keystroke; this pays the store read at most a handful of times.
+    async fn recent_order(&self) -> Result<RecentOrder> {
+        if self.settings_watch_seeded() {
+            Ok(self.with_settings(|settings| settings.recent_order))
+        } else {
+            Ok(self.refresh_settings_from_store().await?.recent_order)
+        }
+    }
+
+    /// Continue `query` past the rows already `listed`: order everything it
+    /// matches, keep that order as the current search session, and return the
+    /// first `count` entries the caller does not have yet.
+    ///
+    /// The order is worked out only here, so a search nobody pages through
+    /// costs what it always did. An entry that scored into the listed rows'
+    /// range because more candidates were considered comes first on this page
+    /// rather than being lost.
+    pub async fn search_rest(
+        &self,
+        mut query: SearchQuery,
+        listed: &[EntryId],
+        count: usize,
+    ) -> Result<SearchPage> {
+        let started = Instant::now();
+        query.recent_order = self.recent_order().await?;
+        let mode = query.mode;
+        let session = self.search_sessions.begin();
+        let ranking = self.store.rank(&query).await?;
+        let ranked = ranking.entries.len();
+        self.search_sessions.store(session, query, ranking, listed);
+        tracing::debug!(
+            mode = ?mode,
+            ranked,
+            elapsed_ms = elapsed_ms(started),
+            "runtime_search_ranked"
+        );
+        self.search_next(SearchCursor { session, offset: 0 }, count)
+            .await
+    }
+
+    /// The next `count` entries of the current search session, from `cursor`.
+    /// Asking again with the same cursor returns the same stretch, so a page
+    /// lost on the way can be requested again.
+    ///
+    /// # Errors
+    ///
+    /// [`AppError::NotFound`] when the session was closed or replaced. The
+    /// caller starts over with [`Self::search_rest`] and the rows it has.
+    pub async fn search_next(&self, cursor: SearchCursor, count: usize) -> Result<SearchPage> {
+        let mut results = Vec::new();
+        let mut at = cursor;
+        loop {
+            let slice = self
+                .search_sessions
+                .slice(at, count - results.len())
+                .ok_or(AppError::NotFound)?;
+            at.offset += slice.entries.len();
+            // Entries deleted or filtered out since the order was fixed leave
+            // a short stretch, which the next one tops up.
+            results.extend(
+                self.store
+                    .ranked_rows(&slice.query, &slice.query.listed_filters(), &slice.entries)
+                    .await?,
+            );
+            let exhausted = at.offset >= slice.total;
+            if exhausted || results.len() >= count {
+                return Ok(SearchPage {
+                    results,
+                    next: (!exhausted).then_some(at),
+                    truncated: slice.truncated,
+                });
+            }
+        }
+    }
+
+    /// The current rows of `ids`, as a list showing `query` would display
+    /// them. Entries that are gone or no longer pass the query's filters are
+    /// left out, so the caller can drop them from its list.
+    pub async fn search_rows(
+        &self,
+        query: &SearchQuery,
+        ids: &[EntryId],
+    ) -> Result<Vec<SearchResult>> {
+        let entries: Vec<_> = ids.iter().copied().map(RankedEntry::unscored).collect();
+        self.store
+            .ranked_rows(query, &query.filters, &entries)
+            .await
+    }
+
+    /// Forget the search session, if any: the palette closed.
+    pub fn close_search_session(&self) {
+        self.search_sessions.close();
     }
 
     /// One-shot background pass that regenerates ngrams left stale by a
