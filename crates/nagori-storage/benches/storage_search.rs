@@ -44,7 +44,7 @@ enum QueryKind {
     /// Empty query → `Recent` plan. Target: p95 < 50ms @ 10k.
     Empty,
     /// A "normal" typed query that returns a real result set. Target:
-    /// p95 < 100ms @ 10k, p95 ~200ms @ 100k.
+    /// p95 < 80ms at every size up to 100k.
     Normal,
     /// Short / single-char / typo / domain probes — no hard acceptance target,
     /// measured for tuning (debounce, oversample, ngram fan-out).
@@ -536,8 +536,7 @@ fn mib(bytes: u64) -> f64 {
 const fn target_p95_ms(kind: QueryKind, size: usize) -> Option<f64> {
     match (kind, size) {
         (QueryKind::Empty, s) if s <= 10_000 => Some(50.0),
-        (QueryKind::Normal, s) if s <= 10_000 => Some(100.0),
-        (QueryKind::Normal, _) => Some(200.0),
+        (QueryKind::Normal, _) => Some(80.0),
         _ => None,
     }
 }

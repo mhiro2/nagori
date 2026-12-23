@@ -3885,9 +3885,14 @@ mocked Tauri commands and events. Rust tests exercise DTOs, command
 helpers, image response builders, startup workers, and the static
 command ACL configuration. These are not full native UI E2E tests.
 
-**Benchmarks.** Search at 1k / 10k / 100k entries, Japanese queries,
-long-text entries, repeated prefix typing. Target: top-50 results
-under 80 ms for 100k text entries on a developer machine.
+**Benchmarks.** Run by hand, never in CI, and on synthetic data only.
+`cargo bench -p nagori-storage --bench storage_search` times searches over
+one kind of content at a time and over a `mixed` history (Japanese and English
+text, code, URLs, long logs, images, pins, masked rows). Target: p95 under
+80 ms for the first 50 results at up to 100k entries on a developer machine.
+`make bench-palette` (macOS) drives the real palette against an in-memory
+backend in WKWebView, the engine the app renders with, and times typing, cursor
+moves, previews and the refresh after a copy at several list lengths.
 
 ---
 
