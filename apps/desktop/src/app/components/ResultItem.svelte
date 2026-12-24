@@ -39,6 +39,11 @@
     selected: boolean;
     marked?: boolean;
     index: number;
+    // Rows in the whole list, for assistive technology: only those near the
+    // viewport are in the DOM.
+    total?: number | undefined;
+    // Room for the rows left out right before this one, as a CSS length.
+    spaceBefore?: string | undefined;
     // The query the current results were produced for (searchState.appliedQuery,
     // threaded through ResultList). Drives the in-row match highlight; empty /
     // undefined for the recent listing so those rows render plain.
@@ -81,6 +86,8 @@
     selected,
     marked = false,
     index,
+    total,
+    spaceBefore,
     query,
     onSelect,
     onHover = (hovered: number) => onSelect(hovered),
@@ -94,18 +101,7 @@
   }: Props = $props();
 
   const t = $derived(messages());
-  let itemEl: HTMLButtonElement | undefined = $state();
 
-  // Arrow navigation must move DOM focus with the selection once the user
-  // enters the list. Keep search-input focus untouched while typing.
-  $effect(() => {
-    if (!selected || locked || !itemEl) return;
-    const focused = document.activeElement;
-    const list = itemEl.closest('[role="listbox"]');
-    if (focused?.matches('.result-item[role="option"]') && list?.contains(focused)) {
-      itemEl.focus({ preventScroll: true });
-    }
-  });
   // Code keeps to its first line with text on it, so the row reads like the
   // top of the snippet rather than the whole body squeezed onto one line.
   const firstCodeLine = (text: string): string =>
@@ -210,6 +206,7 @@
   class:selected
   class:locked
   class:multi={multiActive}
+  style:margin-top={spaceBefore}
   oncontextmenu={(event) => onContextMenu(index, event)}
 >
   <!-- A sibling of the row button (no button-in-button), like the pin toggle,
@@ -229,7 +226,6 @@
     >{#if marked}<Icon name="check" size={12} />{/if}</button
   >
   <button
-    bind:this={itemEl}
     type="button"
     class="result-item"
     class:selected
@@ -237,6 +233,8 @@
     id={resultOptionId(item.id)}
     role="option"
     aria-selected={marked}
+    aria-posinset={total === undefined ? undefined : index + 1}
+    aria-setsize={total}
     aria-label={fileAria}
     tabindex={selected ? 0 : -1}
     data-kind={item.kind}
@@ -372,15 +370,6 @@
     border-radius: 8px;
     /* Smooth the recede when the action inspector opens/closes. */
     transition: opacity 0.12s ease;
-    /* Skip layout/paint for rows scrolled out of view so a long result set
-       (the palette pages results up to the 200-row backend cap) stays
-       smooth under arrow-key navigation.
-       `contain-intrinsic-size` gives the browser the row height as a
-       placeholder so the scrollbar and `scrollIntoView` math stay correct
-       before an off-screen row is rendered. See ARCHITECTURE.md §12 for why
-       we use this instead of windowing. */
-    content-visibility: auto;
-    contain-intrinsic-size: auto var(--palette-row-height, 40px);
   }
   .result-row:hover:not(.selected):not(.locked) {
     background: var(--palette-hover, rgba(255, 255, 255, 0.04));

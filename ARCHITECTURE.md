@@ -2436,14 +2436,15 @@ not duplicate runtime logic.
   literal substring simply show no marks and lean on the reason chip. The
   query is `searchState.appliedQuery` (the query the visible results were
   produced for), threaded through `ResultList`, and the same helper marks
-  the preview pane body, so list and preview stay in lockstep. Rows carry
-  `content-visibility: auto` + `contain-intrinsic-size` so off-screen
-  rows skip layout/paint: with at most 200 rows (the backend
-  `MAX_RESULT_LIMIT`) this keeps arrow-key navigation cheap **without** the
-  keyboard-nav / `scrollIntoView` / hover-selection regression risk that true
-  windowing would carry against `ResultList`'s carefully-tuned scroll effect.
-  If a future surface raises the result limit beyond that cap, revisit
-  windowing then; the row-level containment is the low-risk first step.
+  the preview pane body, so list and preview stay in lockstep. Only the
+  rows near the viewport are in the DOM (`lib/listWindow`): every row is
+  `ROW_HEIGHT_PX` tall, so the scroll offset alone says which rows those are,
+  and the rest are margins of the right height. The cost of a search, a cursor
+  move or a refresh therefore does not grow with the number of loaded rows.
+  Two rows stay rendered wherever the list is scrolled to: the selected one,
+  which `aria-activedescendant` names and DOM focus may be on, and the first
+  history row, which carries the heading below the pins. `aria-posinset` /
+  `aria-setsize` tell assistive technology about the rows that are left out.
 - Palette focus model (`Palette.svelte`, `SearchBox.svelte`,
   `ResultList.svelte`). The search input is a labelled `combobox` that keeps
   focus while typing; ↑/↓ move the highlighted result, which the input exposes
