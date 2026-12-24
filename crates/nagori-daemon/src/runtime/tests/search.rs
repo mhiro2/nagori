@@ -420,3 +420,39 @@ async fn search_during_a_retention_sweep_does_not_repeat_deleted_rows() {
     assert!(!after.contains(&victim));
     assert_eq!(list().await, before[..1]);
 }
+
+/// The IPC server drops a request whose client disconnected. The clear it
+/// started still has to delete everything it covers.
+#[tokio::test]
+async fn an_age_bounded_clear_finishes_after_its_caller_is_dropped() {
+    let (runtime, _) = runtime_with_memory_clipboard();
+    let now = OffsetDateTime::now_utc();
+    for age in 0..600 {
+        insert_into_store(
+            &runtime,
+            &format!("aged row {age}"),
+            now - time::Duration::days(10) - time::Duration::seconds(age),
+        )
+        .await;
+    }
+    let kept = insert_into_store(&runtime, "recent row", now).await;
+    let mut mutations = runtime.external_mutations_subscribe();
+
+    let clear = runtime.clear_older_than(now - time::Duration::days(1));
+    let abandoned = tokio::time::timeout(std::time::Duration::from_millis(1), clear).await;
+    assert!(abandoned.is_err(), "the clear should outlast its caller");
+
+    tokio::time::timeout(std::time::Duration::from_mins(1), mutations.changed())
+        .await
+        .expect("the clear should still finish")
+        .expect("the runtime is alive");
+    let left = runtime
+        .store()
+        .list_recent(10)
+        .await
+        .expect("list should succeed");
+    assert_eq!(
+        left.iter().map(|entry| entry.id).collect::<Vec<_>>(),
+        [kept]
+    );
+}
