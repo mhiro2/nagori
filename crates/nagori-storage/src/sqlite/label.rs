@@ -29,18 +29,7 @@ impl SqliteStore {
             ensure_live(&tx, id)?;
             match label {
                 Some(label) => {
-                    let aliases = serde_json::to_string(&label.aliases).map_err(json_err)?;
-                    tx.execute(
-                        "INSERT INTO entry_labels (entry_id, name, aliases_json, search_text, updated_at)
-                         VALUES (?1, ?2, ?3, ?4, ?5)
-                         ON CONFLICT(entry_id) DO UPDATE SET
-                             name = excluded.name,
-                             aliases_json = excluded.aliases_json,
-                             search_text = excluded.search_text,
-                             updated_at = excluded.updated_at",
-                        params![id.to_string(), label.name, aliases, label.search_text(), now],
-                    )
-                    .map_err(storage_err)?;
+                    write_label(&tx, id, &label)?;
                     tx.execute(
                         "UPDATE entries SET pinned = 1, updated_at = ?1 WHERE id = ?2",
                         params![now, id.to_string()],
@@ -179,6 +168,34 @@ impl SqliteStore {
         })
         .await
     }
+}
+
+/// Store an entry's label, replacing the one it has.
+pub(super) fn write_label(
+    tx: &rusqlite::Transaction<'_>,
+    id: EntryId,
+    label: &EntryLabel,
+) -> Result<()> {
+    let aliases = serde_json::to_string(&label.aliases).map_err(json_err)?;
+    let now = format_time(OffsetDateTime::now_utc())?;
+    tx.execute(
+        "INSERT INTO entry_labels (entry_id, name, aliases_json, search_text, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(entry_id) DO UPDATE SET
+             name = excluded.name,
+             aliases_json = excluded.aliases_json,
+             search_text = excluded.search_text,
+             updated_at = excluded.updated_at",
+        params![
+            id.to_string(),
+            label.name,
+            aliases,
+            label.search_text(),
+            now
+        ],
+    )
+    .map_err(storage_err)?;
+    Ok(())
 }
 
 fn ensure_live(tx: &rusqlite::Transaction<'_>, id: EntryId) -> Result<()> {

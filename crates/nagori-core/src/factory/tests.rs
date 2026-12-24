@@ -853,3 +853,26 @@ fn representation_set_hash_separates_a_superset_from_its_member() {
         "adding a rep must not collide with the single-rep set"
     );
 }
+
+#[test]
+fn added_text_hashes_like_a_copy_of_it() {
+    for text in ["words", "https://example.com", "fn main() {}\n"] {
+        let copied = EntryFactory::from_snapshot(ClipboardSnapshot {
+            sequence: crate::ClipboardSequence::content_hash("s"),
+            captured_at: OffsetDateTime::now_utc(),
+            source: None,
+            representations: vec![ClipboardRepresentation {
+                mime_type: "text/plain;charset=utf-8".to_owned(),
+                data: ClipboardData::Text(text.to_owned()),
+            }],
+        })
+        .unwrap();
+        assert_eq!(
+            EntryFactory::from_text(text)
+                .metadata
+                .representation_set_hash,
+            copied.metadata.representation_set_hash,
+            "{text:?}"
+        );
+    }
+}

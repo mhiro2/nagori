@@ -1,6 +1,6 @@
 use rusqlite::params;
 
-use super::super::schema::{self, SCHEMA_VERSION};
+use super::super::schema::{self, Migration, SCHEMA_VERSION};
 use super::super::*;
 
 #[test]
@@ -14,13 +14,18 @@ fn failed_migration_rolls_back_its_ddl_data_and_version_stamp() {
     let good_version = SCHEMA_VERSION + 1;
     let bad_version = SCHEMA_VERSION + 2;
     let mut migrations = schema::MIGRATIONS.to_vec();
-    migrations.push((good_version, "CREATE TABLE applied_step (id INTEGER);"));
+    migrations.push((
+        good_version,
+        Migration::Sql("CREATE TABLE applied_step (id INTEGER);"),
+    ));
     migrations.push((
         bad_version,
-        "CREATE TABLE half_applied (id INTEGER);
-         INSERT INTO half_applied (id) VALUES (1);
-         INSERT INTO applied_step (id) VALUES (1);
-         NOT VALID SQL;",
+        Migration::Sql(
+            "CREATE TABLE half_applied (id INTEGER);
+             INSERT INTO half_applied (id) VALUES (1);
+             INSERT INTO applied_step (id) VALUES (1);
+             NOT VALID SQL;",
+        ),
     ));
 
     let err = schema::apply_migrations(&mut conn, &migrations)
@@ -64,7 +69,10 @@ fn failed_migration_rolls_back_its_ddl_data_and_version_stamp() {
     // Re-running with the bad step fixed resumes from the committed
     // version instead of re-applying the earlier step.
     migrations.pop();
-    migrations.push((bad_version, "CREATE TABLE half_applied (id INTEGER);"));
+    migrations.push((
+        bad_version,
+        Migration::Sql("CREATE TABLE half_applied (id INTEGER);"),
+    ));
     schema::apply_migrations(&mut conn, &migrations).expect("fixed migration applies");
     let version: i64 = conn
         .query_row("PRAGMA user_version", [], |row| row.get(0))

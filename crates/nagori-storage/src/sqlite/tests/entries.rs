@@ -132,11 +132,76 @@ async fn duplicate_insert_with_identical_reps_refreshes_source() {
     assert_eq!(hits[0].entry_id, first_id);
 }
 
+fn copied(reps: &[(&str, &str)]) -> nagori_core::ClipboardEntry {
+    use nagori_core::{
+        ClipboardData, ClipboardRepresentation, ClipboardSequence, ClipboardSnapshot,
+    };
+    EntryFactory::from_snapshot(ClipboardSnapshot {
+        sequence: ClipboardSequence::content_hash("copied"),
+        captured_at: OffsetDateTime::now_utc(),
+        source: None,
+        representations: reps
+            .iter()
+            .map(|(mime, text)| ClipboardRepresentation {
+                mime_type: (*mime).to_owned(),
+                data: ClipboardData::Text((*text).to_owned()),
+            })
+            .collect(),
+    })
+    .expect("snapshot builds an entry")
+}
+
+#[tokio::test]
+async fn added_text_is_the_entry_a_copy_of_it_already_made() {
+    let store = SqliteStore::open_memory().unwrap();
+    for text in ["plain words", "https://example.com/a", "fn main() {}\n"] {
+        let copied_id = store.insert(copied(&[("text/plain", text)])).await.unwrap();
+        assert_eq!(insert_text(&store, text).await, copied_id, "{text:?}");
+    }
+
+    // The same words with markup are another entry, as they are when copied.
+    let rich = copied(&[("text/html", "<b>styled</b>"), ("text/plain", "styled")]);
+    let rich_id = store.insert(rich).await.unwrap();
+    assert_ne!(insert_text(&store, "styled").await, rich_id);
+}
+
+#[tokio::test]
+async fn adding_a_copied_text_keeps_where_it_was_copied_from() {
+    let store = SqliteStore::open_memory().unwrap();
+    let mut entry = copied(&[("text/plain", "from the browser")]);
+    entry.metadata.source = Some(nagori_core::SourceApp {
+        bundle_id: Some("com.example.browser".to_owned()),
+        name: None,
+        executable_path: None,
+    });
+    let id = store.insert(entry).await.unwrap();
+    assert_eq!(insert_text(&store, "from the browser").await, id);
+    let source = store.get(id).await.unwrap().unwrap().metadata.source;
+    assert_eq!(
+        source.and_then(|source| source.bundle_id).as_deref(),
+        Some("com.example.browser")
+    );
+}
+
+#[tokio::test]
+async fn an_edit_cannot_repeat_a_copied_text() {
+    let store = SqliteStore::open_memory().unwrap();
+    store
+        .insert(copied(&[("text/plain", "already copied")]))
+        .await
+        .unwrap();
+    let edited = insert_text(&store, "to be edited").await;
+    let err = store
+        .replace_content(edited, EntryFactory::from_text("already copied"))
+        .await
+        .expect_err("another entry holds the text");
+    assert!(matches!(err, AppError::InvalidInput(_)), "got: {err}");
+}
+
 #[tokio::test]
 async fn duplicate_insert_never_demotes_sensitivity() {
-    // Rep-less entries fall back to `representation_set_hash =
-    // content_hash`, so re-adding the same text through a path that never
-    // classifies (CLI `add` stores `Unknown`) collides with the secret row.
+    // Re-adding the same text through a path that never classifies (CLI
+    // `add` stores `Unknown`) collides with the secret row.
     // The dedupe UPDATE must keep the more protective classification —
     // otherwise the row would re-enter default listings, search previews,
     // and the semantic-embedding/thumbnail gates.

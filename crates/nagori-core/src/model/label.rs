@@ -5,8 +5,9 @@ use crate::{AppError, Result, text::normalize_text};
 /// Longest name or alias, in Unicode scalar values.
 pub const LABEL_MAX_CHARS: usize = 80;
 
-/// Most aliases one entry can carry.
-pub const LABEL_MAX_ALIASES: usize = 8;
+/// Most aliases one entry can carry. Leaves room for two named entries of the
+/// eight aliases earlier builds allowed to become one (at most 17).
+pub const LABEL_MAX_ALIASES: usize = 20;
 
 /// A user-given name for an entry, plus extra words that should find it.
 ///

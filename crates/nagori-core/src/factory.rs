@@ -61,6 +61,8 @@ impl EntryFactory {
             _ => ContentHash::sha256(plain.as_bytes()),
         };
         let mut metadata = EntryMetadata::new(hash, source);
+        metadata.representation_set_hash =
+            Some(primary_only_set_hash(&content, &metadata.content_hash));
         // Prefer the snapshot's `captured_at` so the row reflects when the
         // user copied the content rather than when the daemon woke up to
         // process it. Falls back to `now_utc()` for callers that synthesise
@@ -421,6 +423,39 @@ fn stored_from(
             data: RepresentationDataRef::FilePaths(paths),
         },
     }
+}
+
+/// Set hash of an entry stored with nothing but its primary body.
+///
+/// A plain-text body gets the hash a capture of the same text alone has, so it
+/// is one entry however it arrived (copied, added, edited, or kept as a secret
+/// without its alternatives). Everything else mirrors `content_hash`: a file
+/// list or rich text still differs from the plain text it reads as.
+#[must_use]
+pub fn primary_only_set_hash(
+    content: &ClipboardContent,
+    content_hash: &ContentHash,
+) -> ContentHash {
+    match content {
+        ClipboardContent::Text(_) | ClipboardContent::Url(_) | ClipboardContent::Code(_) => {
+            plain_text_set_hash(content.plain_text().unwrap_or_default())
+        }
+        ClipboardContent::Image(_)
+        | ClipboardContent::FileList(_)
+        | ClipboardContent::RichText(_)
+        | ClipboardContent::Unknown(_) => content_hash.clone(),
+    }
+}
+
+/// [`compute_representation_set_hash`] of `text` as the only representation.
+#[must_use]
+pub fn plain_text_set_hash(text: &str) -> ContentHash {
+    compute_representation_set_hash(&[StoredClipboardRepresentation {
+        role: RepresentationRole::Primary,
+        mime_type: "text/plain".to_owned(),
+        ordinal: 0,
+        data: RepresentationDataRef::InlineText(text.to_owned()),
+    }])
 }
 
 /// SHA-256 over the canonical encoding of every persisted representation.

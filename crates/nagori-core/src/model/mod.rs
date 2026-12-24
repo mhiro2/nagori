@@ -227,14 +227,11 @@ pub struct EntryMetadata {
     pub source: Option<SourceApp>,
     pub content_hash: ContentHash,
     /// SHA-256 over the set of preserved representations that copy-back
-    /// would re-publish. While the capture pipeline only carries a single
-    /// `role = 'primary'` representation per entry this stays equal to
-    /// `content_hash`; once the snapshot's alternative representations
-    /// (HTML + plain, RTF + plain, image + file URL, …) start flowing to
-    /// storage the value diverges so dedupe can choose between "same
-    /// primary content" and "same representation set". `#[serde(default)]`
-    /// keeps older serialised entries readable without a migration of the
-    /// JSON payload.
+    /// would re-publish, and the key dedupe goes by, so the same text with
+    /// and without an HTML alternative stays two entries. See
+    /// `factory::primary_only_set_hash` for entries that hold nothing but
+    /// their primary body. `#[serde(default)]` keeps older serialised entries
+    /// readable without a migration of the JSON payload.
     #[serde(default)]
     pub representation_set_hash: Option<ContentHash>,
 }

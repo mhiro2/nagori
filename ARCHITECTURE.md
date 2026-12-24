@@ -258,7 +258,7 @@ ClipboardReader.current_sequence_with_max()
   → Secret? clear pending_representations   (alternatives still hold the
                                              raw secret — drop them and
                                              reset representation_set_hash
-                                             to mirror content_hash)
+                                             to the primary body alone)
   → trim_alternatives_to_budget             (enforce per-kind budgets over
                                              the full rep set — image reps
                                              against MAX_IMAGE_ENTRY_SIZE_BYTES,
@@ -603,12 +603,19 @@ over a canonical encoding of every persisted representation
 sorting), so dedup can recognise "same representation set" separately
 from "same primary body". Snapshot-derived entries carry a canonical set
 hash computed by `factory::compute_representation_set_hash`, even for a
-single-representation set. Rows that don't own a live representation set
-fall back to mirroring `content_hash` so the column stays populated:
-synthesised entries that never built one (CLI `add_text`), and Secret
-entries whose alternatives the capture pipeline cleared during
-classification (the reset is what stops a redacted body from being
-fingerprinted against the original markup).
+single-representation set. Entries stored with nothing but their primary body
+(CLI `add_text`, an edited body, and Secret entries whose alternatives were
+cleared during classification, which also stops a redacted body from being
+fingerprinted against the original markup) use `primary_only_set_hash`: for
+text, URLs and code that is the hash a capture of the same text alone has, so
+one plain text is one entry however it arrived, and an edit that would repeat
+a copied text is refused. Rich text, file lists, images, and an entry whose
+secret was only in its markup mirror `content_hash` there and never merge with
+the plain text they read as.
+Migration 112 moved the entries of earlier builds to this rule and folded
+pairs that turned out to hold the same text into one: the pinned entry stays,
+the other's name and aliases become aliases of it, and the stricter
+sensitivity wins together with its redacted search text.
 
 **`pending_representations`** (`Vec<StoredClipboardRepresentation>`) —
 an in-memory-only field on `ClipboardEntry` (`#[serde(skip)]`) that
@@ -647,7 +654,7 @@ as a tab-separated frame.
 **`EntryLabel`** — a user-given `name` plus `aliases` (extra words that should
 find the entry), validated and tidied by `EntryLabel::new` (trimmed, inner
 whitespace collapsed, duplicate aliases dropped, at most 80 characters each and
-8 aliases). It is not part of `ClipboardEntry`: it lives in its own table so a
+20 aliases). It is not part of `ClipboardEntry`: it lives in its own table so a
 rename never rewrites the body index and a body edit never drops the name.
 Naming an entry also pins it, in the same transaction as the name
 (`SqliteStore::set_label`), since a name exists to recall the entry later: a

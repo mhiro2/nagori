@@ -5,6 +5,7 @@ mod label;
 mod maintenance;
 mod ocr;
 mod permissions;
+mod plain_text_merge;
 mod pool;
 mod schema;
 mod search;

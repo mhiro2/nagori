@@ -794,7 +794,8 @@ fn insert_entry_blocking(store: &SqliteStore, entry: &ClipboardEntry) -> Result<
         // Identical `representation_set_hash` implies the rep set is
         // byte-for-byte identical, so the reps don't need to be replaced.
         // Refresh source and bump timestamps so the dedupe record reflects
-        // the most recent capture. Lifecycle flags (`pinned`, `archived`,
+        // the most recent capture. An entry without a source (CLI `add`)
+        // leaves the known one, which the source filter goes by. Lifecycle flags (`pinned`, `archived`,
         // `use_count`, `last_used_at`, `expires_at`, `deleted_at`) belong to
         // the original row and are preserved.
         //
@@ -837,9 +838,9 @@ fn insert_entry_blocking(store: &SqliteStore, entry: &ClipboardEntry) -> Result<
                 ));
         tx.execute(
             "UPDATE entries SET
-                source_app_name = ?1,
-                source_bundle_id = ?2,
-                source_executable_path = ?3,
+                source_app_name = iif(?7, ?1, source_app_name),
+                source_bundle_id = iif(?7, ?2, source_bundle_id),
+                source_executable_path = iif(?7, ?3, source_executable_path),
                 sensitivity = ?4,
                 created_at = ?5,
                 updated_at = ?5
@@ -863,6 +864,7 @@ fn insert_entry_blocking(store: &SqliteStore, entry: &ClipboardEntry) -> Result<
                 sensitivity_to_str(merged_sensitivity),
                 updated_at,
                 existing,
+                entry.metadata.source.is_some(),
             ],
         )
         .map_err(storage_err)?;
