@@ -138,9 +138,11 @@
         <button
           type="button"
           class="settings-button pill"
-          data-testid={permissionState === 'toolMissing'
-            ? 'auto-paste-tool-recheck'
-            : 'auto-paste-permission-unknown'}
+          data-testid={
+            permissionState === 'toolMissing'
+              ? 'auto-paste-tool-recheck'
+              : 'auto-paste-permission-unknown'
+          }
           onclick={() => void refreshPermissionsOnce()}
         >
           {t.settings.general.autoPastePermissionRecheck}

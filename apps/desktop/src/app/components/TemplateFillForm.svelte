@@ -67,7 +67,8 @@
         autocomplete="off"
         spellcheck="false"
         onkeydown={handleKeydown}
-        oninput={() => onChange?.()}></textarea>
+        oninput={() => onChange?.()}
+      ></textarea>
     </label>
   {/each}
   <p class="note">{labels.hint}</p>
@@ -76,9 +77,9 @@
   {/if}
   <div class="buttons">
     <button type="button" class="ghost" onclick={onCancel}>{labels.cancel}</button>
-    <button type="submit" class="primary" data-testid="template-fill-submit" disabled={!complete}
-      >{labels.fill}</button
-    >
+    <button type="submit" class="primary" data-testid="template-fill-submit" disabled={!complete}>
+      {labels.fill}
+    </button>
   </div>
 </form>
 

@@ -19,11 +19,19 @@
 
 <!-- Each segment is rendered with plain text interpolation (never `@html`), so
      untrusted clipboard bodies can never inject markup. -->
-{#each segments as segment, index (index)}{#if segment.match}<mark
+{#each segments as segment, index (index)}
+  {#if segment.match}
+    <mark
       class="match"
       class:current={segment.matchIndex === currentMatch}
-      data-match={segment.matchIndex}>{segment.text}</mark
-    >{:else}{segment.text}{/if}{/each}
+      data-match={segment.matchIndex}
+    >
+      {segment.text}
+    </mark>
+  {:else}
+    {segment.text}
+  {/if}
+{/each}
 
 <style>
   /* Query-match highlight. Soft accent wash + inherited colour so it reads as

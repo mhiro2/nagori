@@ -159,9 +159,7 @@
 {#if dataDirSyncWarning}
   <SettingsCallout title={t.settings.privacy.cloudSyncTitle} role="status">
     <p>{t.settings.privacy.cloudSyncBody(dataDirSyncWarning.provider)}</p>
-    <p class="muted">
-      {t.settings.privacy.cloudSyncPath}: <code>{dataDirSyncWarning.path}</code>
-    </p>
+    <p class="muted">{t.settings.privacy.cloudSyncPath}: <code>{dataDirSyncWarning.path}</code></p>
   </SettingsCallout>
 {/if}
 
@@ -316,7 +314,8 @@
         bind:value={appDenylistPatternsText}
         disabled={denylistDisabled || undefined}
         aria-describedby="{ids.patterns}-help"
-        oninput={() => scheduleSave(debounceTextareaMs)}></textarea>
+        oninput={() => scheduleSave(debounceTextareaMs)}
+      ></textarea>
       <SettingsMore label={t.settings.moreInfo} text={t.settings.privacy.appDenylistPatternsHelp} />
     {/snippet}
   </ExclusionListRow>
@@ -324,9 +323,9 @@
   <ExclusionListRow
     label={t.settings.privacy.regexDenylist}
     summary={listSummary(countLines(regexDenylistText))}
-    problem={regexHasErrors
-      ? t.settings.privacy.exclusionErrors(regexDenylistErrors.length)
-      : undefined}
+    problem={
+      regexHasErrors ? t.settings.privacy.exclusionErrors(regexDenylistErrors.length) : undefined
+    }
     editLabel={t.settings.privacy.exclusionEdit}
     doneLabel={t.settings.privacy.exclusionDone}
     testId="regex-denylist-row"
@@ -345,9 +344,12 @@
         bind:value={regexDenylistText}
         oninput={() => scheduleSave(debounceTextareaMs)}
         aria-invalid={regexHasErrors || undefined}
-        aria-describedby={regexHasErrors
-          ? 'regex-denylist-help regex-denylist-errors regex-denylist-autosave'
-          : 'regex-denylist-help regex-denylist-autosave'}></textarea>
+        aria-describedby={
+          regexHasErrors
+            ? 'regex-denylist-help regex-denylist-errors regex-denylist-autosave'
+            : 'regex-denylist-help regex-denylist-autosave'
+        }
+      ></textarea>
       <SettingsMore label={t.settings.moreInfo} text={t.settings.privacy.regexDenylistHelp} />
     {/snippet}
     {#snippet after()}
@@ -497,9 +499,11 @@
      which would pin the fixed overlay inside the group instead of the window. -->
 {#if storeFullConfirm !== undefined}
   <StoreFullConfirmDialog
-    labels={storeFullConfirm === 'unblock'
-      ? { ...t.settings.privacy.storeFullConfirm, body: t.settings.privacy.storeFullUnblockBody }
-      : t.settings.privacy.storeFullConfirm}
+    labels={
+      storeFullConfirm === 'unblock'
+        ? { ...t.settings.privacy.storeFullConfirm, body: t.settings.privacy.storeFullUnblockBody }
+        : t.settings.privacy.storeFullConfirm
+    }
     onConfirm={acceptStoreFull}
     onCancel={() => {
       storeFullConfirm = undefined;

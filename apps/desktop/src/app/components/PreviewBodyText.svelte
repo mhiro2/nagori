@@ -54,11 +54,19 @@
 
 <!-- A matched piece of a token renders as a <mark> carrying the token's
      grammar class, so the colour survives under the match wash. -->
-{#snippet token(tok: MarkedSpan)}{#if tok.matchIndex !== undefined}<mark
+{#snippet token(tok: MarkedSpan)}
+  {#if tok.matchIndex !== undefined}
+    <mark
       class="match {tok.kind}"
       class:current={tok.matchIndex === currentMatch}
-      data-match={tok.matchIndex}>{tok.text}</mark
-    >{:else}<span class={tok.kind}>{tok.text}</span>{/if}{/snippet}
+      data-match={tok.matchIndex}
+    >
+      {tok.text}
+    </mark>
+  {:else}
+    <span class={tok.kind}>{tok.text}</span>
+  {/if}
+{/snippet}
 
 {#if showLineNumbers}
   <pre class="body code with-lines"><code

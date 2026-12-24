@@ -1290,9 +1290,11 @@
         expandedErrorMessage={previewState.expandedErrorMessage}
         onExpandBody={openFullBody}
         onRetry={() => void retryPreview()}
-        onCopy={multiSelectState.selected.size > 0
-          ? undefined
-          : (id: string) => copyEntryKeepingPalette(id)}
+        onCopy={
+          multiSelectState.selected.size > 0
+            ? undefined
+            : (id: string) => copyEntryKeepingPalette(id)
+        }
         onToggleExpand={() => void setPreviewExpanded(!previewExpanded)}
         onEdit={multiSelectState.selected.size > 0 ? undefined : openActionsWith}
         bind:enterOpensUrl={previewEnterOpensUrl}
@@ -1345,9 +1347,11 @@
     combineBlocked={selectionBlocked}
     onCopySelection={() => void copySelectionFromBar()}
     onClearSelection={clearSelectionFromBar}
-    onOpenPreview={compactLayout || !showPreviewPane || previewExpanded
-      ? () => void togglePreviewFromControl()
-      : undefined}
+    onOpenPreview={
+      compactLayout || !showPreviewPane || previewExpanded
+        ? () => void togglePreviewFromControl()
+        : undefined
+    }
     previewExpanded={previewExpanded || (compactLayout && sidePaneOpen)}
     compact={compactLayout}
   />

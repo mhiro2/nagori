@@ -221,9 +221,9 @@
     </div>
     <div class="footer" aria-hidden="true">
       <span class="hint"><kbd>↑↓</kbd>{t.pastePicker.keys.select}</span>
-      <span class="hint"
-        ><kbd>↵</kbd>{copyOnly ? t.pastePicker.keys.copy : t.pastePicker.keys.paste}</span
-      >
+      <span class="hint">
+        <kbd>↵</kbd>{copyOnly ? t.pastePicker.keys.copy : t.pastePicker.keys.paste}
+      </span>
       <span class="hint"><kbd>Esc</kbd>{t.pastePicker.keys.cancel}</span>
     </div>
   </div>

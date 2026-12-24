@@ -344,8 +344,10 @@
           class="show-all-pins"
           data-testid="pinned-show-all"
           disabled={locked}
-          onclick={onShowAllPins}>{t.palette.pinnedSection.showAll(hiddenPins)}</button
+          onclick={onShowAllPins}
         >
+          {t.palette.pinnedSection.showAll(hiddenPins)}
+        </button>
       {/if}
     </div>
     {#if headerHeld}

@@ -87,13 +87,14 @@
   {/if}
   <div class="buttons">
     {#if initial}
-      <button type="button" class="ghost" disabled={busy} onclick={onRemove}>{labels.remove}</button
-      >
+      <button type="button" class="ghost" disabled={busy} onclick={onRemove}>
+        {labels.remove}
+      </button>
     {/if}
     <button type="button" class="ghost" onclick={onCancel}>{labels.cancel}</button>
-    <button type="submit" class="primary" disabled={busy || name.trim() === ''}
-      >{labels.save}</button
-    >
+    <button type="submit" class="primary" disabled={busy || name.trim() === ''}>
+      {labels.save}
+    </button>
   </div>
 </form>
 

@@ -223,8 +223,9 @@
     use:tooltip={marked ? t.palette.multiSelect.remove : t.palette.multiSelect.add}
     onmousemove={(event) => onHover(index, event)}
     onclick={() => onToggleMulti(index)}
-    >{#if marked}<Icon name="check" size={12} />{/if}</button
   >
+    {#if marked}<Icon name="check" size={12} />{/if}
+  </button>
   <button
     type="button"
     class="result-item"
@@ -245,9 +246,9 @@
     onclick={(event) => onConfirm(index, event)}
   >
     {#snippet kindGlyph()}
-      <span class="lead-glyph" data-testid="row-kind-icon" data-icon={leadIcon}
-        ><Icon name={leadIcon} size={15} /></span
-      >
+      <span class="lead-glyph" data-testid="row-kind-icon" data-icon={leadIcon}>
+        <Icon name={leadIcon} size={15} />
+      </span>
     {/snippet}
     <span class="lead" aria-hidden={showThumbnail ? undefined : 'true'}>
       {#if showThumbnail}
@@ -273,15 +274,15 @@
     </span>
 
     {#if item.label}
-      <span class="entry-label" data-testid="entry-label"
-        ><HighlightedText text={item.label} {query} /></span
-      >
+      <span class="entry-label" data-testid="entry-label">
+        <HighlightedText text={item.label} {query} />
+      </span>
     {/if}
     {#if url}
       <span class="preview url">
-        <span class="domain"><HighlightedText text={url.host} {query} /></span><span class="path"
-          ><HighlightedText text={`${url.pathname}${url.search}`} {query} /></span
-        >
+        <span class="domain"><HighlightedText text={url.host} {query} /></span><span class="path">
+          <HighlightedText text={`${url.pathname}${url.search}`} {query} />
+        </span>
       </span>
     {:else if item.kind === 'code'}
       <span class="preview code">
@@ -290,43 +291,50 @@
       </span>
     {:else if item.kind === 'image'}
       <span class="preview image">
-        {#if isScreenshot}<span class="shot-badge" title={t.palette.screenshotBadge}
-            >{t.palette.screenshotBadge}</span
-          >{/if}
+        {#if isScreenshot}
+          <span class="shot-badge" title={t.palette.screenshotBadge}>
+            {t.palette.screenshotBadge}
+          </span>
+        {/if}
         {#if imageDims}<span class="img-dims" data-testid="image-dims">{imageDims}</span>{/if}
         {#if imageSize}<span class="img-size">{imageSize}</span>{/if}
-        {#if previewText}<!-- An image carries no preview text of its own, so a
+        {#if previewText}
+          <!-- An image carries no preview text of its own, so a
                non-empty preview is the passage of its recognized text that
-               matched the search. --><span
-            class="img-fallback"
-            data-testid="image-text-excerpt"><HighlightedText text={previewText} {query} /></span
-          >{/if}
+               matched the search. --><span class="img-fallback" data-testid="image-text-excerpt">
+            <HighlightedText text={previewText} {query} />
+          </span>
+        {/if}
       </span>
     {:else if fileSummary}
       <span class="preview file">
-        <span class="names"
-          >{#each fileSummary.representativeNames as name, i (i)}{#if i > 0}<span class="sep"
-                >,&nbsp;</span
-              >{/if}<HighlightedText text={name} {query} />{/each}{#if fileOverflow > 0}<span
-              class="more">{t.palette.fileList.more(fileOverflow)}</span
-            >{/if}</span
-        >
-        {#if fileSummary.commonParentDisplay}<span class="context"
-            ><HighlightedText text={fileSummary.commonParentDisplay} {query} /></span
-          >{:else if fileSummary.locationCount != null}<span class="context locations"
-            >{t.palette.fileList.locations(fileSummary.locationCount)}</span
-          >{/if}
+        <span class="names">
+          {#each fileSummary.representativeNames as name, i (i)}
+            {#if i > 0}<span class="sep">,&nbsp;</span>{/if}<HighlightedText text={name} {query} />
+          {/each}{#if fileOverflow > 0}
+            <span class="more">{t.palette.fileList.more(fileOverflow)}</span>
+          {/if}
+        </span>
+        {#if fileSummary.commonParentDisplay}
+          <span class="context">
+            <HighlightedText text={fileSummary.commonParentDisplay} {query} />
+          </span>
+        {:else if fileSummary.locationCount != null}
+          <span class="context locations">
+            {t.palette.fileList.locations(fileSummary.locationCount)}
+          </span>
+        {/if}
       </span>
     {:else}
       <span class="preview"><HighlightedText text={previewText} {query} /></span>
     {/if}
 
     <span class="meta">
-      {#if rankChip && !compact}<span
-          class="rank-chip"
-          data-reason={rankReason}
-          title={t.preview.fields.rank}>{rankChip}</span
-        >{/if}
+      {#if rankChip && !compact}
+        <span class="rank-chip" data-reason={rankReason} title={t.preview.fields.rank}>
+          {rankChip}
+        </span>
+      {/if}
       {#if privacy}
         <span class="sens" title={privacy.description}>{privacy.label}</span>
       {/if}
@@ -351,8 +359,10 @@
     aria-label={t.keybindings.togglePin}
     use:tooltip={t.keybindings.togglePin}
     onmousemove={(event) => onHover(index, event)}
-    onclick={() => onTogglePin(index)}><Icon name="pin" size={15} /></button
+    onclick={() => onTogglePin(index)}
   >
+    <Icon name="pin" size={15} />
+  </button>
 </div>
 
 <style>

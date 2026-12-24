@@ -322,7 +322,10 @@
               <span class="granted"><Icon name="check" size={13} />{t.limited}</span>
             {:else if snapshot.permission === 'checking'}
               <span class="muted">{t.checking}</span>
-            {:else if snapshot.permission === 'unknown' && (snapshot.assist === 'assisting' || snapshot.assist === 'openingPane')}
+            {:else if
+              snapshot.permission === 'unknown' &&
+              (snapshot.assist === 'assisting' || snapshot.assist === 'openingPane')
+            }
               <!-- A check failed mid-assist: say so. The drag and the docking
                    carry on; the watch keeps checking too. -->
               <span class="muted">{t.unknown}</span>
@@ -394,10 +397,13 @@
                   aria-current={i === currentStep ? 'step' : undefined}
                 >
                   <span class="mark" aria-hidden="true">
-                    {#if step.done}<Icon name="check" size={11} />{:else if step.perApp}<Icon
-                        name="info"
-                        size={11}
-                      />{:else}{i + 1}{/if}
+                    {#if step.done}
+                      <Icon name="check" size={11} />
+                    {:else if step.perApp}
+                      <Icon name="info" size={11} />
+                    {:else}
+                      {i + 1}
+                    {/if}
                   </span>
                   <span class="step-text">
                     <span class="step-title">{step.title}</span>
