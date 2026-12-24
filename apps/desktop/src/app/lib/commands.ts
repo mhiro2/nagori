@@ -29,8 +29,11 @@ import type {
   PermissionStatus,
   PlatformCapabilities,
   QuickActionId,
+  SearchCursor,
+  SearchPage,
   SearchRequest,
   SearchResponse,
+  SearchResultDto,
   SemanticIndexStatus,
   UpdateInfo,
 } from './types';
@@ -42,6 +45,25 @@ export const searchClipboard = (request: SearchRequest): Promise<SearchResponse>
 // has finished, so a late cancel never hits the search that replaced it.
 export const cancelSearch = (requestId: number): Promise<void> =>
   invoke('cancel_search', { requestId });
+
+// Continue a search past the rows already `listed`, up to `count` of them.
+export const searchRest = (
+  request: SearchRequest,
+  listed: string[],
+  count: number,
+): Promise<SearchPage> => invoke('search_rest', { request, listed, count });
+
+// The page `cursor` points at. Rejects with `not_found` once the backend let go
+// of that search (the palette was hidden, another search began).
+export const searchNext = (cursor: SearchCursor, count: number): Promise<SearchPage> =>
+  invoke('search_next', { cursor, count });
+
+// The rows of `ids` as they are now, in that order; entries that are gone or no
+// longer pass the filters are left out. At most 200 at a time.
+export const refreshSearchRows = (
+  request: SearchRequest,
+  ids: string[],
+): Promise<SearchResultDto[]> => invoke('refresh_search_rows', { request, ids });
 
 // Every app the live history was copied from, most recently seen first.
 export const listSourceApps = (): Promise<string[]> => invoke('list_source_apps');

@@ -28,7 +28,7 @@ vi.mock('../stores/capabilities.svelte', () => ({
 
 // Naming and updating an entry refresh the palette list; the list itself is
 // out of scope here.
-vi.mock('../stores/searchQuery.svelte', () => ({
+vi.mock('../stores/searchPages.svelte', () => ({
   refreshCurrent: vi.fn(async () => undefined),
 }));
 vi.mock('../stores/searchPreview.svelte', () => ({
@@ -53,8 +53,8 @@ import { isTauri } from '../lib/tauri';
 import type { EntryDto, SearchResultDto } from '../lib/types';
 import { forgetActionResult } from '../stores/actionResult.svelte';
 import { aiActionsSupported, imageTextRecognitionSupported } from '../stores/capabilities.svelte';
+import { refreshCurrent } from '../stores/searchPages.svelte';
 import { reloadPreview } from '../stores/searchPreview.svelte';
-import { refreshCurrent } from '../stores/searchQuery.svelte';
 import { settingsState } from '../stores/settings.svelte';
 import { sampleSearchResult } from '../test-helpers/fixtures';
 import ActionInspector from './ActionInspector.svelte';
@@ -440,7 +440,7 @@ describe('ActionInspector', () => {
 
     await user.click(getByTestId('action-update-entry'));
     expect(updateEntryText).toHaveBeenCalledWith('entry-id', 'SELECT * FROM t WHERE id = 42');
-    expect(refreshCurrent).toHaveBeenCalled();
+    expect(refreshCurrent).toHaveBeenCalledWith(['entry-id']);
     expect(reloadPreview).toHaveBeenCalledWith('entry-id');
     expect(getByTestId('action-update-entry').textContent).toBe('Updated');
 
@@ -514,7 +514,7 @@ describe('ActionInspector', () => {
     // The saved body replaced the old one, so the old one may not stay
     // cached for the next Enter to paste.
     expect(reloadPreview).toHaveBeenCalledWith('entry-id');
-    expect(refreshCurrent).toHaveBeenCalled();
+    expect(refreshCurrent).toHaveBeenCalledWith(['entry-id']);
   });
 
   it('drops the old preview of an image whose text lands after the menu closed', async () => {
@@ -535,7 +535,7 @@ describe('ActionInspector', () => {
     finish?.({ text: 'token [REDACTED]', lines: [], masked: true });
     await flush();
     expect(reloadPreview).toHaveBeenCalledWith('entry-id');
-    expect(refreshCurrent).toHaveBeenCalled();
+    expect(refreshCurrent).toHaveBeenCalledWith(['entry-id']);
     vi.mocked(imageTextRecognitionSupported).mockReturnValue(false);
   });
 
@@ -578,7 +578,7 @@ describe('ActionInspector', () => {
     });
     await user.click(getByTestId('action-back'));
     await user.click(getByTestId('entry-extract-text'));
-    expect(refreshCurrent).toHaveBeenCalled();
+    expect(refreshCurrent).toHaveBeenCalledWith(['entry-id']);
     expect(reloadPreview).toHaveBeenCalledWith('entry-id');
     vi.mocked(imageTextRecognitionSupported).mockReturnValue(false);
   });
@@ -924,7 +924,7 @@ describe('ActionInspector', () => {
       'review',
     ]);
     expect(queryByTestId('entry-label-form')).toBeNull();
-    expect(refreshCurrent).toHaveBeenCalled();
+    expect(refreshCurrent).toHaveBeenCalledWith(['entry-id']);
 
     // A save still in flight when the form is reopened leaves the new form
     // usable.

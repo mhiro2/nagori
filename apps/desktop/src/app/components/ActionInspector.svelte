@@ -40,8 +40,8 @@
   import { aiActionsSupported, imageTextRecognitionSupported } from '../stores/capabilities.svelte';
   import { currentPaletteBindings } from '../stores/paletteBindings.svelte';
   import { runSessionEndingAction, showingNumber } from '../stores/paletteSession.svelte';
+  import { refreshCurrent } from '../stores/searchPages.svelte';
   import { reloadPreview } from '../stores/searchPreview.svelte';
-  import { refreshCurrent } from '../stores/searchQuery.svelte';
   import { settingsState } from '../stores/settings.svelte';
   import ActionPicker from './ActionPicker.svelte';
   import ActionRunPanel from './ActionRunPanel.svelte';
@@ -695,7 +695,7 @@
       // closed or moved to another row meanwhile. Its text read as private
       // or secret, so the image is masked now: refresh the list too so the
       // picture stops showing.
-      if (recognized.masked) void refreshCurrent();
+      if (recognized.masked) void refreshCurrent([entryId]);
       void reloadPreview(entryId);
       if (token !== runToken) return;
       if (recognized.text.trim() === '') {
@@ -751,7 +751,7 @@
       // way must not leave the old body cached, or Enter would paste a body
       // other than the one the preview showed.
       void reloadPreview(entryId);
-      void refreshCurrent();
+      void refreshCurrent([entryId]);
       if (token !== runToken) return;
       // The editor stays live while the update is in flight: confirm only
       // the text that was saved, not one typed after it was sent.
@@ -802,7 +802,7 @@
       await setEntryLabel(entryId, name, aliases);
       // The name (and the pin it brings) is saved even if the form was
       // closed meanwhile: the list shows it either way.
-      void refreshCurrent();
+      void refreshCurrent([entryId]);
       if (token !== runToken) return;
       naming = false;
     } catch (err) {

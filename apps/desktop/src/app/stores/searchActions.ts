@@ -38,24 +38,26 @@ import {
   pasteFormatPickerState,
 } from './pasteFormatPicker.svelte';
 import { clearMultiSelect, multiSelectState } from './searchMultiSelect.svelte';
+import { refreshCurrent, settleActedRows } from './searchPages.svelte';
 import {
   anchoredSelectionId,
   cancelPendingQuery,
   flushPendingQuery,
-  runQuery,
   searchState,
 } from './searchQuery.svelte';
 import { currentSelection } from './searchSelection';
 
 // Settle the pending/in-flight search before an action reads the selection,
 // and report whether it may still act: the results must reflect the typed query
-// (otherwise a stale row would be the target), and the palette the action was
+// (otherwise a stale row would be the target), the selected rows must have been
+// read since the last change to them, and the palette the action was
 // started in must still be up. The search can take long enough for the user to
 // press Escape or click away, and a dismissed palette must not go on to paste,
 // copy, pin, or delete what was selected in it.
 const settleForAction = async (): Promise<boolean> => {
   const session = paletteSessionToken();
   if (!(await flushPendingQuery())) return false;
+  if (!(await settleActedRows())) return false;
   return isPaletteSessionCurrent(session);
 };
 
@@ -252,7 +254,7 @@ const applyPinToggle = async (target: { id: string; pinned: boolean }): Promise<
   // The same-query refresh keeps the cursor on the selected entry by id, so it
   // follows a toggled row into (or out of) the pin section, and toggling some
   // other row's pin leaves the selection alone.
-  await runQuery(searchState.query);
+  await refreshCurrent([target.id]);
 };
 
 export const togglePinSelection = async (): Promise<void> => {
@@ -285,7 +287,7 @@ export const deleteSelection = async (): Promise<void> => {
     searchState.errorMessage = describeError(err);
     return;
   }
-  await runQuery(searchState.query);
+  await refreshCurrent([target.id]);
 };
 
 export const previewSelection = async (): Promise<void> => {
@@ -313,15 +315,16 @@ const orderedMultiSelection = (): string[] => {
   return searchState.results.map((r) => r.id).filter((id) => set.has(id));
 };
 
-// `runQuery` resets `errorMessage` at request start, so re-apply the
+// `refreshCurrent` resets `errorMessage` as it starts, so re-apply the
 // action's error after the refresh — but only when (a) the active query
 // hasn't moved on, and (b) the refresh itself didn't surface its own
 // error (which is more important to show).
 const refreshPreservingError = async (
   capturedError: string | undefined,
   queryBeforeAction: string,
+  ids: readonly string[],
 ): Promise<void> => {
-  await runQuery(searchState.query);
+  await refreshCurrent(ids);
   if (capturedError === undefined) return;
   if (searchState.query !== queryBeforeAction) return;
   if (searchState.errorMessage !== undefined) return;
@@ -402,7 +405,7 @@ const runBulkAction = async (
   }
   if (actionError === undefined) clearMultiSelect();
   bulkActionError = actionError;
-  await refreshPreservingError(actionError, queryBeforeAction);
+  await refreshPreservingError(actionError, queryBeforeAction, ids);
 };
 
 // The combined copy / paste join the selection in the chosen order with the
@@ -449,7 +452,7 @@ export const deleteMultiSelection = (): Promise<void> => runBulkAction(deleteEnt
 
 // --- Explicit-target variants for the right-click context menu ---
 // Each acts on the id captured when the menu opened and never reads the live
-// selection, so a background refresh (clipboard capture / runQuery) landing
+// selection, so a background refresh (a clipboard capture) landing
 // between opening the menu and clicking an item cannot redirect the action onto
 // a different entry. Multi-target copy/delete reuse the bulk path
 // (`copyMultiSelection` / `deleteMultiSelection`) — its target is the user's
@@ -481,7 +484,7 @@ export const copyEntryKeepingPalette = async (id: string): Promise<boolean> => {
     // The palette was dismissed before the copy landed: nothing to report.
     if (isCancelledError(err)) return false;
     inPlaceCopyError = describeError(err);
-    await refreshPreservingError(inPlaceCopyError, queryBeforeAction);
+    await refreshPreservingError(inPlaceCopyError, queryBeforeAction, [id]);
     return false;
   }
   if (inPlaceCopyError !== undefined && searchState.errorMessage === inPlaceCopyError) {
@@ -517,7 +520,7 @@ export const deleteEntryById = async (id: string): Promise<void> => {
     searchState.errorMessage = describeError(err);
     return;
   }
-  await runQuery(searchState.query);
+  await refreshCurrent([id]);
 };
 
 export const togglePinEntry = async (target: { id: string; pinned: boolean }): Promise<void> => {
@@ -565,7 +568,7 @@ const runBulkActionOnIds = async (
   }
   if (actionError === undefined) clearMultiSelect();
   bulkActionError = actionError;
-  await refreshPreservingError(actionError, queryBeforeAction);
+  await refreshPreservingError(actionError, queryBeforeAction, ids);
 };
 
 export const copyEntriesByIds = (ids: string[]): Promise<void> =>

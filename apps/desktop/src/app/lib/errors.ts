@@ -16,6 +16,10 @@ export const isSettingsConflict = (err: unknown): boolean =>
 export const isCancelledError = (err: unknown): boolean =>
   err !== null && typeof err === 'object' && 'code' in err && err.code === 'cancelled';
 
+// True for the backend `not_found` CommandError: what the command named is gone.
+export const isNotFoundError = (err: unknown): boolean =>
+  err !== null && typeof err === 'object' && 'code' in err && err.code === 'not_found';
+
 export const describeError = (err: unknown): string => {
   const t = messages().errors;
   if (err && typeof err === 'object' && 'code' in err) {

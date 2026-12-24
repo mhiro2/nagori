@@ -22,6 +22,7 @@ import {
   pasteEntryRepresentationFromPalette,
   pinEntry,
   previewEntry,
+  refreshSearchRows,
   searchClipboard,
 } from '../lib/commands';
 import { messages } from '../lib/i18n/index.svelte';
@@ -67,6 +68,7 @@ import {
 } from './searchActions';
 import { clearFilters, setDatePreset, togglePinnedOnly } from './searchFilters.svelte';
 import { clearMultiSelect, multiSelectState, toggleMultiSelect } from './searchMultiSelect.svelte';
+import { refreshCurrent, resetSearchPagesForTest } from './searchPages.svelte';
 import { resetSearchRuntimeForTest, runQuery, searchState } from './searchQuery.svelte';
 import { selectNext } from './searchSelection';
 
@@ -185,6 +187,7 @@ describe('selection-based actions during a refresh', () => {
 
   afterEach(() => {
     resetSearchRuntimeForTest();
+    resetSearchPagesForTest();
   });
 
   it('drops the action when the highlighted entry left the list', async () => {
@@ -233,6 +236,26 @@ describe('selection-based actions during a refresh', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('refuses to act on a row that could not be read after a change', async () => {
+    refreshReturning('a', 'b');
+    await runQuery('x');
+    searchState.selectedIndex = 1;
+    // Anything may have changed, such as after a deletion from the CLI.
+    vi.mocked(refreshSearchRows).mockRejectedValueOnce(new Error('busy'));
+    await refreshCurrent();
+    vi.mocked(refreshSearchRows).mockRejectedValueOnce(new Error('busy'));
+    await confirmSelection();
+    expect(pasteEntryFromPalette).not.toHaveBeenCalled();
+    expect(searchState.errorMessage).toBeDefined();
+    expect(searchState.errorMessage).not.toBe(messages().palette.selectionLeftList);
+
+    // Read again before the next attempt, which finds the entry deleted.
+    vi.mocked(refreshSearchRows).mockResolvedValueOnce([]);
+    await confirmSelection();
+    expect(pasteEntryFromPalette).not.toHaveBeenCalled();
+    expect(searchState.errorMessage).toBe(messages().palette.selectionLeftList);
   });
 
   it('targets the new list when the typed query had not landed yet', async () => {
@@ -394,9 +417,11 @@ describe('togglePinSelection', () => {
   });
 
   it('keeps the selection on the toggled entry after the refresh re-sorts', async () => {
-    // 'b' is selected; pinning floats it to the top of the refreshed list.
-    // Without re-anchoring, runQuery would reset the cursor to index 0 and
-    // strand it on whatever now sits there — here it must follow 'b'.
+    // 'b' is selected; pinning floats it to the top of the recent listing.
+    // Without re-anchoring, the cursor would be stranded on whatever now sits
+    // where 'b' was — here it must follow 'b'.
+    refreshReturning('a', 'b');
+    await runQuery('');
     searchState.results = [result({ id: 'a' }), result({ id: 'b' })];
     searchState.selectedIndex = 1;
     vi.mocked(pinEntry).mockResolvedValue();
@@ -455,19 +480,21 @@ describe('togglePinAt', () => {
 
 describe('deleteSelection', () => {
   it('drops the entry on the backend and refreshes', async () => {
-    settleOnFilteredQuery();
+    togglePinnedOnly();
+    refreshReturning('r1', 'r2');
+    await runQuery('needle');
+    vi.mocked(searchClipboard).mockClear();
     vi.mocked(deleteEntry).mockResolvedValue();
-    refreshReturning('r2');
+    vi.mocked(refreshSearchRows).mockResolvedValueOnce([]);
     await deleteSelection();
     expect(deleteEntry).toHaveBeenCalledWith('r1');
-    expect(searchClipboard).toHaveBeenCalledTimes(1);
-    expect(searchClipboard).toHaveBeenCalledWith({
-      query: 'needle',
-      mode: 'Auto',
-      limit: 50,
-      filters: { pinnedOnly: true },
-      requestId: expect.any(Number),
-    });
+    // The search keeps its order: only the deleted row is looked up again,
+    // under the query and filters it was listed for.
+    expect(searchClipboard).not.toHaveBeenCalled();
+    expect(refreshSearchRows).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ query: 'needle', filters: { pinnedOnly: true } }),
+      ['r1'],
+    );
     // The deleted row is gone from the list the palette shows.
     expect(searchState.results.map((r) => r.id)).toEqual(['r2']);
   });

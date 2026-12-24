@@ -57,6 +57,7 @@ export const zhHant: Messages = {
     resultLimit: {
       showing: (count: number): string => `正在顯示前 ${count.toLocaleString('zh-Hant')} 筆。`,
       showMore: '顯示更多',
+      loadFailed: '無法載入更多項目。',
       reached: (count: number): string =>
         `最多顯示前 ${count.toLocaleString('zh-Hant')} 筆。如需尋找更早的項目，請調整搜尋詞或使用篩選。`,
       allShown: (count: number): string => `已顯示全部 ${count.toLocaleString('zh-Hant')} 筆。`,

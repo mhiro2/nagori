@@ -38,6 +38,9 @@ export const tauriMock = (overrides: Record<string, unknown> = {}): Record<strin
 export const commandsMock = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
   searchClipboard: vi.fn(),
   cancelSearch: vi.fn(async () => undefined),
+  searchRest: vi.fn(async () => ({ results: [], next: null, truncated: false })),
+  searchNext: vi.fn(async () => ({ results: [], next: null, truncated: false })),
+  refreshSearchRows: vi.fn(async () => []),
   listSourceApps: vi.fn(async () => []),
   closePalette: vi.fn(),
   fitPaletteHeight: vi.fn(async () => undefined),

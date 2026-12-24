@@ -27,15 +27,12 @@ const fallbackFixture = (): SearchResultDto[] => [
   },
 ];
 
-// The palette fetches results a page at a time: the first search for a query
-// asks for one page, and each "show more" grows the limit by another page up to
-// the backend's hard cap (`MAX_RESULT_LIMIT` in nagori-core, mirrored by the
-// Tauri command's clamp). The backend has no offset, so a larger page re-runs
-// the same search with a bigger limit. That also widens the backend's candidate
-// pool, so the re-ranked list is not strictly the old one with rows appended;
-// see `loadMoreResults` for how the cursor and focus cope with that.
+// Rows the first search for a query asks for. Further rows are read by
+// `searchPages.svelte.ts` only once the user goes looking for them.
 export const RESULT_PAGE_SIZE = 50;
-export const MAX_RESULT_LIMIT = 200;
+// Most pins the backend lists in the pinned section (`MAX_RESULT_LIMIT` in
+// nagori-core).
+export const MAX_LISTED_PINS = 200;
 
 type SearchState = {
   query: string;
@@ -59,10 +56,13 @@ type SearchState = {
   // from the settings: the row count can change after the list was laid out,
   // and the pin / history boundary must follow the list on screen.
   pinnedShown: number;
-  // The `limit` the on-screen `results` were requested with. A result set that
-  // fills it may have more matches behind it, which is what the "show more"
-  // footer keys off.
-  resultLimit: number;
+  // Whether more rows can be read past the ones listed, whether that list had
+  // to leave matches out because there were too many to order, whether any page
+  // past the first was read, and whether the last attempt to read one failed.
+  more: boolean;
+  truncated: boolean;
+  paged: boolean;
+  pageFailed: boolean;
   selectedIndex: number;
   loading: boolean;
   errorMessage: string | undefined;
@@ -84,7 +84,10 @@ export const searchState = $state<SearchState>({
   pinnedExpanded: false,
   pinnedShowAll: false,
   pinnedShown: 0,
-  resultLimit: RESULT_PAGE_SIZE,
+  more: false,
+  truncated: false,
+  paged: false,
+  pageFailed: false,
   selectedIndex: 0,
   loading: false,
   errorMessage: undefined,
@@ -229,7 +232,11 @@ export const historyTopIndex = (): number => {
 // opens while the multi-selection holds a pin, which folding would silently
 // drop from the selection. With no history to show it stays open, or the pins
 // would be out of reach behind an empty list.
-const applyResults = (incoming: SearchResultDto[], query: string, sectioned = false): void => {
+export const applyResults = (
+  incoming: SearchResultDto[],
+  query: string,
+  sectioned = false,
+): void => {
   const pinned = sectioned ? incoming.filter((r) => r.pinned) : [];
   const history = sectioned ? incoming.filter((r) => !r.pinned) : incoming;
   const fresh = cursorToTopPending || query !== searchState.appliedQuery;
@@ -260,6 +267,10 @@ const applyResults = (incoming: SearchResultDto[], query: string, sectioned = fa
   const strayIntoPins =
     !cursorInPins && anchored < historyTop && results[anchored]?.id !== selectedId;
   const selectedIndex = fresh || strayIntoPins ? historyTop : anchored;
+  // Rows only re-read in place leave a keyboard range alone.
+  const sameRows =
+    results.length === searchState.results.length &&
+    results.every((r, i) => r.id === searchState.results[i]?.id);
   searchState.results = results;
   searchState.pinned = pinned;
   searchState.pinnedExpanded = expanded;
@@ -268,11 +279,10 @@ const applyResults = (incoming: SearchResultDto[], query: string, sectioned = fa
   searchState.appliedQuery = query;
   searchState.selectedIndex = selectedIndex;
   cursorToTopPending = false;
-  reconcileMultiSelect(results.map((r) => r.id));
+  if (!sameRows) reconcileMultiSelect(results.map((r) => r.id));
 };
 
-/// Rows of the result set that are not part of an expanded pin section: the
-/// page the backend `limit` was applied to.
+/// Rows of the result set that are not part of an expanded pin section.
 export const historyResultCount = (): number => searchState.results.length - visiblePinnedCount();
 
 /// Put every pin of an open section on screen, keeping the cursor on its row.
@@ -368,21 +378,14 @@ const resetPinnedSectionForReopen = (): void => {
   reconcileMultiSelect(searchState.results.map((r) => r.id));
 };
 
-// The expanded limit applies only to the query + filter combination it was
-// requested for. Typing a new query or changing a filter starts a fresh result
-// set at one page (and drops the expansion, so coming back to the old query
-// starts at one page too), while same-scope refreshes (a capture landing, a pin
-// toggle, a delete) keep the rows the user already paged in.
-let expandedLimit: { scope: string; limit: number } | undefined;
-// Scope of the result set on screen, recorded when a search applies, so paging
-// always extends the list the footer was shown for rather than whatever the
-// filters say by the time the button is pressed.
+// The query and filters of the result set on screen, recorded when a search
+// applies.
 let appliedScope = '';
 // The filter choice (see `filterChoice`) the result set on screen was
 // searched under.
 let appliedFilterChoice: string | undefined;
 
-const limitScope = (query: string, filters: SearchFilters | undefined): string =>
+const searchScope = (query: string, filters: SearchFilters | undefined): string =>
   `${query}\0${JSON.stringify(filters ?? null)}`;
 
 // The fast `Auto` search only substring-scans the newest entries (FTS and the
@@ -390,48 +393,25 @@ const limitScope = (query: string, filters: SearchFilters | undefined): string =
 // fragment, a cut-off URL path or a single kana can be missed. The palette
 // offers `Exact`, an unbounded substring scan of the whole history, both when
 // that search comes back empty and below a list that does not hold the wanted
-// entry. Like the expanded limit, the choice is scoped to the query + filter
-// set it was made for: refreshes keep it, a new query drops it.
+// entry. The choice is scoped to the query + filter set it was made for:
+// refreshes keep it, a new query drops it.
 let fullHistoryScope: string | undefined;
 
 const modeFor = (query: string): SearchMode => {
-  if (fullHistoryScope === limitScope(query, currentFilters())) return 'Exact';
+  if (fullHistoryScope === searchScope(query, currentFilters())) return 'Exact';
   fullHistoryScope = undefined;
   return 'Auto';
 };
 
-const limitFor = (query: string): number => {
-  if (expandedLimit?.scope === limitScope(query, currentFilters())) return expandedLimit.limit;
-  expandedLimit = undefined;
-  return RESULT_PAGE_SIZE;
-};
+/// The result set on screen: what was searched for, and a `version` that
+/// changes with every search that applies, so an answer meant for an earlier
+/// list can be told apart.
+export type AppliedList = { version: number; request: SearchRequest };
+let applied: AppliedList | undefined;
 
-/// Whether the on-screen result set filled its limit and the backend could
-/// still return more rows for it.
-export const canLoadMoreResults = (): boolean =>
-  historyResultCount() >= searchState.resultLimit && searchState.resultLimit < MAX_RESULT_LIMIT;
-
-/// Whether the on-screen result set is truncated at the backend's hard cap, so
-/// the only way to reach older matches is to narrow the search.
-export const resultLimitReached = (): boolean => historyResultCount() >= MAX_RESULT_LIMIT;
-
-/// Whether the on-screen result set was requested with more than one page.
-export const resultsPaged = (): boolean => searchState.resultLimit > RESULT_PAGE_SIZE;
-
-/// Grow the current result set by another page and re-run the search. A larger
-/// limit also widens the backend's candidate pool, so the re-ranked list is not
-/// strictly the old one with rows appended; the cursor follows the highlighted
-/// entry by id like any same-query refresh. Ignored while a newer search is
-/// pending or in flight: the footer then belongs to a list about to be replaced.
-export const loadMoreResults = async (): Promise<void> => {
-  if (!canLoadMoreResults()) return;
-  if (pendingQueryRaw !== undefined || searchRunning || appliedTicket !== inflight) return;
-  expandedLimit = {
-    scope: appliedScope,
-    limit: Math.min(searchState.resultLimit + RESULT_PAGE_SIZE, MAX_RESULT_LIMIT),
-  };
-  await runQuery(searchState.query);
-};
+/// The list on screen, while it answers the query in the box and no search is
+/// about to replace it.
+export const settledList = (): AppliedList | undefined => (resultsSettled() ? applied : undefined);
 
 /// Whether the result set on screen came from the fast search for a typed
 /// query, so a full-history search could still find more — older entries the
@@ -515,12 +495,12 @@ const executeSearch = async (request: SearchRequest): Promise<void> => {
     // the list answers that filter alone, and a typed query ranks pins with
     // everything else.
     const pinnedSection = request.mode === 'Recent' && filters === undefined;
-    const response = await searchClipboard({
+    const sent: SearchRequest = {
       ...request,
       ...(filters !== undefined ? { filters } : {}),
       ...(pinnedSection ? { pinnedSection } : {}),
-      requestId: ticket,
-    });
+    };
+    const response = await searchClipboard({ ...sent, requestId: ticket });
     // Apply only when this is still the freshest request: the ticket must
     // match *and* no newer request must have been queued behind us while we
     // awaited. A queued request means the typed query already moved on, so
@@ -528,11 +508,15 @@ const executeSearch = async (request: SearchRequest): Promise<void> => {
     // on the wrong list before the queued search overwrites it.
     if (isFreshest(ticket)) {
       applyResults(response.results, request.query, pinnedSection);
-      searchState.resultLimit = request.limit ?? RESULT_PAGE_SIZE;
+      applied = { version: ticket, request: sent };
+      searchState.more = historyResultCount() >= RESULT_PAGE_SIZE;
+      searchState.truncated = false;
+      searchState.paged = false;
+      searchState.pageFailed = false;
       // Widening to the full history replaces the result set for the same
       // query + filters, so it counts as a new result set too.
       const fullHistory = request.mode === 'Exact';
-      const scope = limitScope(request.query, filters);
+      const scope = searchScope(request.query, filters);
       if (scope !== appliedScope || fullHistory !== searchState.fullHistory) {
         searchState.resultScopeVersion += 1;
       }
@@ -569,7 +553,7 @@ export const refreshRecent = async (): Promise<void> => {
     applyResults(fallbackFixture(), '');
     return;
   }
-  await runSearch({ query: '', mode: 'Recent', limit: limitFor('') });
+  await runSearch({ query: '', mode: 'Recent', limit: RESULT_PAGE_SIZE });
 };
 
 // Start a search for `raw` and open a throttle interval behind it. When the
@@ -676,7 +660,9 @@ const resultsSettled = (): boolean =>
 /// any such search. The query and filters carry over; the cursor does not and
 /// starts on the first row.
 export const resumePendingQuery = async (): Promise<void> => {
-  if (resultsSettled()) {
+  // Only an unpaged recent listing is searched again on every change; any
+  // other list keeps its order until the next search, which this is.
+  if (resultsSettled() && searchState.appliedQuery === '' && !searchState.paged) {
     // Lay the pins out as a fresh listing would (kept open while the kept
     // multi-selection holds one).
     resetPinnedSectionForReopen();
@@ -720,11 +706,7 @@ export const runQuery = async (
     );
     return;
   }
-  await runSearch({ query: raw, mode: modeFor(raw), limit: limitFor(raw) });
-};
-
-export const refreshCurrent = async (): Promise<void> => {
-  await runQuery(searchState.query);
+  await runSearch({ query: raw, mode: modeFor(raw), limit: RESULT_PAGE_SIZE });
 };
 
 /// Test-only reset of the module-private search runtime (the latest-only queue
@@ -739,7 +721,7 @@ export const resetSearchRuntimeForTest = (): void => {
   cursorToTopPending = false;
   searchRunning = false;
   queuedSearch = undefined;
-  expandedLimit = undefined;
+  applied = undefined;
   fullHistoryScope = undefined;
   appliedScope = '';
   appliedFilterChoice = undefined;

@@ -67,6 +67,7 @@ export const de: Messages = {
       showing: (count: number): string =>
         `Die ersten ${count.toLocaleString('de')} Einträge werden angezeigt.`,
       showMore: 'Mehr anzeigen',
+      loadFailed: 'Weitere Einträge konnten nicht geladen werden.',
       reached: (count: number): string =>
         `Die ersten ${count.toLocaleString('de')} Einträge werden angezeigt. Verfeinere die Suche oder nutze Filter, um ältere Einträge zu finden.`,
       allShown: (count: number): string =>

@@ -95,6 +95,13 @@
     toggleMultiSelect,
   } from '../stores/searchMultiSelect.svelte';
   import {
+    canLoadMoreResults,
+    loadMoreResults,
+    noteVisibleRows,
+    refreshCurrent,
+    resultLimitReached,
+  } from '../stores/searchPages.svelte';
+  import {
     clearPreviewCache,
     expandPreview,
     hydratePreview,
@@ -103,15 +110,10 @@
     retryPreview,
   } from '../stores/searchPreview.svelte';
   import {
-    canLoadMoreResults,
     canSearchFullHistory,
     cancelPendingQuery,
-    loadMoreResults,
-    MAX_RESULT_LIMIT,
-    refreshCurrent,
+    MAX_LISTED_PINS,
     refreshRecent,
-    resultLimitReached,
-    resultsPaged,
     resumePendingQuery,
     runQuery,
     searchesSettled,
@@ -174,16 +176,16 @@
       refreshSourceApps(),
     ]);
 
-    const offClipboardChanged = subscribe<{ entryId: string }>(
+    const offClipboardChanged = subscribe<{ entryId?: string }>(
       TAURI_EVENTS.clipboardChanged,
-      () => {
+      ({ entryId }) => {
         // A capture (or IPC mutation) landed, so the "your last copy was not
         // saved" chip no longer describes the most recent activity — drop it.
         // Both event variants (a real entry capture and the IPC-mutation
         // refresh) flow through here; clearing on either is acceptable since
         // any of them means fresher, stored activity than the skipped copy.
         clearCaptureSkip();
-        void refreshCurrent();
+        void refreshCurrent(entryId === undefined ? undefined : [entryId]);
       },
       // Backfill any capture that landed between palette mount and
       // `listen()` resolving; without this the first emit after open
@@ -216,7 +218,7 @@
   const afterClearHistory = (): void => {
     clearPreviewCache();
     clearMultiSelect();
-    void refreshCurrent();
+    void runQuery(searchState.query);
   };
 
   const selected = $derived(currentSelection());
@@ -1235,7 +1237,7 @@
           capturePaused={!captureEnabled()}
           canSearchFullHistory={canSearchFullHistory()}
           fullHistory={searchState.fullHistory}
-          onRetry={() => void refreshCurrent()}
+          onRetry={() => void runQuery(searchState.query)}
           onClearSearch={clearSearch}
           onSearchFullHistory={startFullHistorySearch}
         />
@@ -1254,8 +1256,10 @@
           onToggleMulti={handleToggleMulti}
           canLoadMore={canLoadMoreResults()}
           limitReached={resultLimitReached()}
-          paged={resultsPaged()}
+          paged={searchState.paged}
+          loadFailed={searchState.pageFailed}
           onLoadMore={() => void loadMoreResults()}
+          onVisibleRows={noteVisibleRows}
           canSearchFullHistory={canSearchFullHistory()}
           onSearchFullHistory={startFullHistorySearch}
           listboxId={RESULT_LISTBOX_ID}
@@ -1264,7 +1268,7 @@
           pinnedExpanded={searchState.pinnedExpanded}
           pinnedShown={visiblePinnedCount()}
           onShowAllPins={handleShowAllPins}
-          pinnedCapped={searchState.pinned.length >= MAX_RESULT_LIMIT}
+          pinnedCapped={searchState.pinned.length >= MAX_LISTED_PINS}
           pinnedHeld={pinnedSectionHeld()}
           onTogglePinned={handleTogglePinned}
         />

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
 
   import { messages } from '../lib/i18n/index.svelte';
   import { ROW_HEIGHT_PX, rowSlots, rowWindow } from '../lib/listWindow';
@@ -27,17 +27,21 @@
     // surface (selected row lifted, the rest receded) rather than a live,
     // hover-driven list. Purely visual — the palette gates hover selection.
     locked?: boolean;
-    // The list is a fixed-size page of the best matches. `canLoadMore` means
-    // the page filled up and another one can be fetched; `limitReached` means
-    // the backend cap was hit, so the footer suggests narrowing the search
-    // instead of offering more rows.
+    // `canLoadMore` means further rows can be read past the ones listed;
+    // `limitReached` means the list ends before the matches do, so the footer
+    // suggests narrowing the search instead of offering more rows.
     canLoadMore?: boolean;
     limitReached?: boolean;
-    // More than one page was requested for this list. Keeps the footer (and
-    // its live region) mounted when the last page comes back short, so the
-    // final count is still announced.
+    // A further page was read for this list. Keeps the footer (and its live
+    // region) mounted at the end of it, so the final count is still announced.
     paged?: boolean;
+    // The last attempt to read further rows failed. They are then read only
+    // when asked for, not again on every scroll.
+    loadFailed?: boolean;
+    // Called when the user nears the end of the list, and by the button there.
     onLoadMore?: () => void;
+    // The rows in or close to view changed, as indices into `items`.
+    onVisibleRows?: (first: number, end: number) => void;
     // The list came from the fast search for a typed query: a footer offers
     // re-running it over the whole history for an entry the list misses.
     canSearchFullHistory?: boolean;
@@ -78,7 +82,9 @@
     canLoadMore = false,
     limitReached = false,
     paged = false,
+    loadFailed = false,
     onLoadMore,
+    onVisibleRows,
     canSearchFullHistory = false,
     onSearchFullHistory,
     listboxId,
@@ -155,6 +161,10 @@
   const space = (rows: number): string | undefined =>
     rows > 0 ? `${rows * ROW_HEIGHT_PX}px` : undefined;
 
+  $effect(() => {
+    onVisibleRows?.(firstVisible, endVisible);
+  });
+
   const rowElement = (index: number): HTMLElement | undefined => {
     const item = items[index];
     return (item && document.getElementById(resultOptionId(item.id))) ?? undefined;
@@ -210,6 +220,21 @@
     scrollToRow(index);
   });
 
+  // Further rows are read before the user reaches the end, by scrolling or
+  // with the cursor. A list that was only just shown does neither, so a search
+  // nobody reads through costs one page.
+  // Declared after the scroll effect above, so a new query is judged from the top
+  // of its list and not from where the previous one was scrolled to.
+  const NEAR_END_ROWS = 15;
+  $effect(() => {
+    if (!canLoadMore || loadFailed || locked) return;
+    const nearEnd = items.length - NEAR_END_ROWS;
+    const lastInView = (scrollOffset + viewportHeight) / ROW_HEIGHT_PX;
+    if (selectedIndex >= nearEnd || (scrollOffset > 0 && lastInView >= nearEnd)) {
+      untrack(handleLoadMore);
+    }
+  });
+
   // Arrow navigation moves DOM focus with the selection once the user is in
   // the list; focus anywhere else, such as the search box, stays put. Whether a
   // row holds focus is read before the DOM updates, because the row losing the
@@ -230,13 +255,11 @@
     if (row !== document.activeElement) row?.focus({ preventScroll: true });
   });
 
-  // When the last page arrives (the cap is reached or the page came back
-  // short), the Show more button unmounts. If it held focus, the browser
-  // would drop focus to the body and a following Enter would reach the
-  // palette's confirm handler for whichever row was selected. Hand focus to the
-  // first newly loaded row instead (focusing a row selects it), so the
-  // keyboard user continues where the new rows start. New rows are found by id:
-  // a larger limit re-ranks the list, so they are not necessarily at the end.
+  // When the last page arrives, the Show more button unmounts. If it held
+  // focus, the browser would drop focus to the body and a following Enter would
+  // reach the palette's confirm handler for whichever row was selected. Hand
+  // focus to the first newly loaded row instead (focusing a row selects it), so
+  // the keyboard user continues where the new rows start.
   let loadMoreFocused = false;
   let idsBeforeLoad: ReadonlySet<string> = new Set();
   const handleLoadMore = (): void => {
@@ -388,11 +411,13 @@
       <!-- One persistent live region so each page's new count, and the switch
            to the cap notice, is announced. -->
       <span role="status">
-        {canLoadMore
-          ? t.palette.resultLimit.showing(pageCount)
-          : limitReached
-            ? t.palette.resultLimit.reached(pageCount)
-            : t.palette.resultLimit.allShown(pageCount)}
+        {loadFailed
+          ? t.palette.resultLimit.loadFailed
+          : canLoadMore
+            ? t.palette.resultLimit.showing(pageCount)
+            : limitReached
+              ? t.palette.resultLimit.reached(pageCount)
+              : t.palette.resultLimit.allShown(pageCount)}
       </span>
       {#if canLoadMore}
         <button
