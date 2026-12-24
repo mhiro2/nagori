@@ -58,6 +58,14 @@ struct QueryCase {
     kind: QueryKind,
 }
 
+impl QueryCase {
+    fn query(&self, limit: usize) -> SearchQuery {
+        let mut query = SearchQuery::new(self.raw, normalize_text(self.raw), limit);
+        query.mode = self.mode;
+        query
+    }
+}
+
 struct Dataset {
     name: &'static str,
     /// Generates entry `idx`. The text generators leave the content kind to
@@ -504,9 +512,7 @@ fn populate(store: &SqliteStore, dataset: &Dataset, n: usize, rt: &Runtime) {
 
 fn run_once(store: &SqliteStore, case: &QueryCase, limit: usize, rt: &Runtime) {
     rt.block_on(async {
-        let mut q = SearchQuery::new(case.raw, normalize_text(case.raw), limit);
-        q.mode = case.mode;
-        let _ = store.search(q).await.expect("search");
+        let _ = store.search(case.query(limit)).await.expect("search");
     });
 }
 
@@ -587,6 +593,41 @@ fn measure(
     // Flush per query so progress streams live to a redirected log (stdout is
     // block-buffered to a file/pipe, so without this nothing appears until the
     // buffer fills or the process exits).
+    let _ = std::io::stdout().flush();
+}
+
+/// Time what asking for a second page costs: ordering everything the query
+/// matches, then reading one page of it by id.
+fn measure_rest(store: &SqliteStore, case: &QueryCase, iters: usize, rt: &Runtime) {
+    let query = case.query(DEFAULT_LIMIT);
+    let mut rank = Vec::with_capacity(iters);
+    let mut page = Vec::with_capacity(iters);
+    let mut ranked = 0;
+    let mut truncated = false;
+    for _ in 0..iters {
+        let start = Instant::now();
+        let ranking = rt.block_on(store.rank(&query)).expect("rank");
+        rank.push(start.elapsed());
+        ranked = ranking.entries.len();
+        truncated = ranking.truncated;
+        let stretch = ranking.entries.get(DEFAULT_LIMIT..).unwrap_or_default();
+        let stretch = &stretch[..stretch.len().min(DEFAULT_LIMIT)];
+        let start = Instant::now();
+        let rows = rt.block_on(store.ranked_rows(&query, &query.filters, stretch));
+        std::hint::black_box(rows.expect("rows"));
+        page.push(start.elapsed());
+    }
+    rank.sort_unstable();
+    page.sort_unstable();
+    println!(
+        "  {:<14} {iters:>4} rest       rank p50={:>8.3}ms  p95={:>8.3}ms  page p95={:>8.3}ms  \
+         ranked={ranked}{}",
+        case.name,
+        ms(percentile(&rank, 50.0)),
+        ms(percentile(&rank, 95.0)),
+        ms(percentile(&page, 95.0)),
+        if truncated { " (cut)" } else { "" },
+    );
     let _ = std::io::stdout().flush();
 }
 
@@ -771,6 +812,7 @@ fn main() {
             for &limit in &limits {
                 measure(&store, case, size, iters, limit, &rt);
             }
+            measure_rest(&store, case, iters.min(20), &rt);
         }
 
         let ngram_rows = ngram_row_count(&db_path);

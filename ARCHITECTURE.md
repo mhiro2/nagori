@@ -985,6 +985,30 @@ An open section that reached the cap says so and points to
 search for the rest. Typed queries and filtered listings rank pins with every
 other row instead.
 
+**Further pages.** A score depends on the clock, on use counts and on how many
+candidates were fetched, so re-running a search for a later page could repeat
+or skip entries. `SearchService::rank` instead orders everything a query
+matches once (`Ranking`: ids plus the score and reasons, no rows), and
+`SearchService::rows` reads any stretch of that order by id, so a row always
+shows the entry as it is now. The first page stays the plain search above and
+costs the same; the order is worked out only when a second page is asked for.
+Each branch then contributes up to `MAX_RANKED_CANDIDATES` within a 64 MiB
+budget that is freed as soon as the order is known, and a recent listing reads
+ids only. A branch that filled its share marks the ranking `truncated`, so the
+end of the list is never presented as the end of the matches. A use-count
+order needs no special case, because no cursor is derived from the sort key.
+
+`NagoriRuntime` keeps one search session (`search_session.rs`): the order of
+the newest search that was continued, minus the rows already listed. An entry
+that the wider candidate fetch ranks among the listed rows therefore opens the
+next page rather than being lost. `search_rest` starts the session,
+`search_next` reads on from a cursor (the same cursor answers the same stretch,
+so a failed page can be retried, and entries deleted meanwhile are made up
+for), and `search_rows` re-reads rows already on screen. Nothing holds a
+database transaction between pages. A newer continuation replaces the session,
+a new palette search or hiding the palette drops it, and a cursor into a session
+that is gone fails with `NotFound`.
+
 **Actions follow the pressed row.** A paste, copy, pin or delete settles any
 pending search before it reads the selection. When the list on screen already
 answered the typed query, the row highlighted at the key press is the target:

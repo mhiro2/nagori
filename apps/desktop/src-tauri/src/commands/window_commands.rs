@@ -762,9 +762,13 @@ pub(super) fn hide_main_palette(app: &AppHandle) -> CommandResult<()> {
 
 /// Hide the palette window and tell its webview it is no longer on screen
 /// ([`crate::PALETTE_HIDDEN_EVENT`]). Every native hide of the palette goes
-/// through here.
+/// through here, so this is also where a search being paged through ends: the
+/// next opening searches afresh.
 pub(crate) fn hide_palette_window(window: &WebviewWindow) -> tauri::Result<()> {
     window.hide()?;
+    if let Some(state) = window.try_state::<AppState>() {
+        state.runtime.close_search_session();
+    }
     let _ = window.emit_to(window.label(), crate::PALETTE_HIDDEN_EVENT, ());
     Ok(())
 }

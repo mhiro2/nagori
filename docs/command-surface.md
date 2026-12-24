@@ -40,6 +40,9 @@ deleted; nothing leaves the machine.
 | --- | --- | --- |
 | `search_clipboard` | palette | Ranked search over history. |
 | `cancel_search` | palette | Aborts the palette search with the given request id once a newer one queues behind it. |
+| `search_rest` | palette | Orders the rest of a search and returns the page after the rows already listed. |
+| `search_next` | palette | The page a cursor points at, while that search is still the current one. |
+| `refresh_search_rows` | palette | Listed rows as they are now; entries that are gone or filtered out are left out. |
 | `list_source_apps` | palette | Distinct source apps of the live, non-blocked history, most recently seen first (feeds the source-app filter). |
 | `list_recent_entries` | internal | Recency list (CLI / headless). |
 | `list_pinned_entries` | internal | Pinned list (CLI / headless). |

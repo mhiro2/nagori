@@ -832,6 +832,80 @@ async fn pinned_section_applies_the_filters_to_both_halves() {
 }
 
 #[tokio::test]
+async fn ranked_ids_follow_the_recent_listing_order() {
+    let store = SqliteStore::open_memory().unwrap();
+    let now = OffsetDateTime::now_utc();
+    let mut ids = Vec::new();
+    for hours in 1..=6 {
+        let id = insert_text(&store, &format!("row {hours}")).await;
+        backdate_entry(&store, id, now - time::Duration::hours(hours));
+        ids.push(id);
+    }
+    store.increment_use_count(ids[4]).await.unwrap();
+
+    for order in [RecentOrder::ByRecency, RecentOrder::ByUseCount] {
+        let mut query = SearchQuery::new("", String::new(), 50);
+        query.mode = SearchMode::Recent;
+        query.recent_order = order;
+        let listed: Vec<_> = store
+            .search(query.clone())
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| row.entry_id)
+            .collect();
+        let ranking = store.rank(&query).await.unwrap();
+        let ranked: Vec<_> = ranking.entries.iter().map(|entry| entry.entry_id).collect();
+        assert_eq!(ranked, listed, "{order:?}");
+        assert!(!ranking.truncated);
+    }
+}
+
+#[tokio::test]
+async fn ranked_rows_show_the_entries_as_they_are_now() {
+    let store = SqliteStore::open_memory().unwrap();
+    let kept = insert_text(&store, "alpha kept").await;
+    let pinned = insert_text(&store, "alpha pinned later").await;
+    let deleted = insert_text(&store, "alpha deleted").await;
+    let mut query = SearchQuery::new("alpha", normalize_text("alpha"), 1);
+    query.mode = SearchMode::Auto;
+    let ranking = store.rank(&query).await.unwrap();
+    assert_eq!(ranking.entries.len(), 3, "the limit does not cut the order");
+
+    store.set_pinned(pinned, true).await.unwrap();
+    store.mark_deleted(deleted).await.unwrap();
+
+    let rows = store
+        .ranked_rows(&query, &query.filters, &ranking.entries)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 2);
+    for row in &rows {
+        assert_eq!(row.pinned, row.entry_id == pinned);
+        let ranked = ranking
+            .entries
+            .iter()
+            .find(|entry| entry.entry_id == row.entry_id)
+            .and_then(|entry| entry.signals.as_deref())
+            .unwrap();
+        assert_eq!(row.rank_reason, ranked.reasons);
+    }
+
+    let unpinned = SearchFilters {
+        exclude_pinned: true,
+        ..Default::default()
+    };
+    let rows = store
+        .ranked_rows(&query, &unpinned, &ranking.entries)
+        .await
+        .unwrap();
+    assert_eq!(
+        rows.iter().map(|row| row.entry_id).collect::<Vec<_>>(),
+        vec![kept]
+    );
+}
+
+#[tokio::test]
 async fn recent_mode_can_order_by_use_count() {
     let store = SqliteStore::open_memory().unwrap();
     let low = insert_text(&store, "low use").await;

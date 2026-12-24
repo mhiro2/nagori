@@ -5,8 +5,8 @@ use time::OffsetDateTime;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    ContentKind, EntryId, MatchWindow, RecentOrder, Result, SearchCandidate, SearchFilters,
-    SearchMode, SearchQuery, SearchResult, Sensitivity, excerpt_terms,
+    ContentKind, EntryId, MatchWindow, RankReason, RecentOrder, Result, SearchCandidate,
+    SearchFilters, SearchMode, SearchQuery, SearchResult, Sensitivity, excerpt_terms,
     text::{has_cjk, normalize_text},
 };
 
@@ -32,6 +32,24 @@ pub const MAX_SEARCH_CANDIDATE_BYTES: usize = 4 * 1024 * 1024;
 /// the provider so the ranker has enough headroom to pick winners after
 /// dedup + score-sort.
 const CANDIDATE_OVERSAMPLE: usize = 8;
+
+/// Most candidates one branch contributes when [`SearchService::rank`] orders
+/// a whole search instead of its first page.
+///
+/// A search that matches more than this is too broad to read through, and the
+/// [`Ranking`] says it was cut rather than passing for complete.
+pub const MAX_RANKED_CANDIDATES: usize = 10_000;
+
+/// Allocation ceiling while [`SearchService::rank`] orders a whole search.
+///
+/// Wider than [`MAX_SEARCH_CANDIDATE_BYTES`] because it is paid once, when the
+/// user asks for more rows, not on every keystroke. The candidates are dropped
+/// as soon as their order is known.
+const MAX_RANKING_BYTES: usize = 64 * 1024 * 1024;
+
+/// Most entries a recent listing is ordered to. Only ids are read, so this
+/// guards against a pathological history rather than a large one.
+const MAX_RANKED_RECENT: usize = 200_000;
 
 /// Count and allocation ceilings for one candidate-provider branch.
 ///
@@ -72,6 +90,44 @@ impl SearchCandidateBudget {
 pub struct FtsCandidate {
     pub candidate: SearchCandidate,
     pub fts_score: f32,
+}
+
+/// The order of every entry a search matches, without the rows themselves.
+///
+/// Scores depend on the clock, on use counts and on how many candidates were
+/// fetched, so asking again for a later page can repeat or skip entries. Fixing
+/// the order once and reading rows by id avoids both.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ranking {
+    pub entries: Vec<RankedEntry>,
+    /// More entries match than were ordered, so the end of `entries` is not
+    /// the end of the matches.
+    pub truncated: bool,
+}
+
+/// One entry of a [`Ranking`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct RankedEntry {
+    pub entry_id: EntryId,
+    /// Why the entry sits where it does. `None` in a recent listing, where
+    /// every row has the same reason; boxed to keep a long listing small.
+    pub signals: Option<Box<RankSignals>>,
+}
+
+impl RankedEntry {
+    #[must_use]
+    pub const fn unscored(entry_id: EntryId) -> Self {
+        Self {
+            entry_id,
+            signals: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RankSignals {
+    pub score: f32,
+    pub reasons: Vec<RankReason>,
 }
 
 /// How the full-text candidate fetch should interpret query tokens.
@@ -172,6 +228,36 @@ pub trait SearchCandidateProvider: Send + Sync {
             .recent_entries(history_filters, order, history_budget, cancel)
             .await?;
         Ok((pinned, history))
+    }
+
+    /// Ids of the same listing as [`Self::recent_entries`], up to `max`. A
+    /// provider that can should read them without projecting any row; the
+    /// default lists the rows and keeps their ids.
+    async fn recent_ids(
+        &self,
+        filters: &SearchFilters,
+        order: RecentOrder,
+        max: usize,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<EntryId>> {
+        let budget = SearchCandidateBudget::new(max, usize::MAX);
+        let rows = self.recent_entries(filters, order, budget, cancel).await?;
+        Ok(rows.into_iter().map(|row| row.entry_id).collect())
+    }
+
+    /// The current rows of `entry_ids` that are still listed under `filters`,
+    /// in the order given. Deleted, blocked and filtered-out entries are left
+    /// out. No query is involved, so the match signals stay `None`. The
+    /// default knows no row by id and returns nothing. See
+    /// [`Self::recent_entries`] for `cancel`.
+    async fn candidates_by_id(
+        &self,
+        entry_ids: &[EntryId],
+        filters: &SearchFilters,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<SearchCandidate>> {
+        let _ = (entry_ids, filters, cancel);
+        Ok(Vec::new())
     }
 
     /// Substring (LIKE) matches against `normalized_text`.
@@ -337,11 +423,7 @@ where
     }
 
     pub async fn search(&self, query: SearchQuery) -> Result<Vec<SearchResult>> {
-        let normalized = if query.normalized.is_empty() {
-            normalize_text(&query.raw)
-        } else {
-            query.normalized.clone()
-        };
+        let normalized = normalized_query(&query);
         let limit = query.limit.clamp(1, MAX_RESULT_LIMIT);
         let plan = SearchPlan::resolve(query.mode, &normalized);
         // The `Recent` plan is a deterministic recency listing: it fans out to
@@ -356,7 +438,6 @@ where
         } else {
             limit.saturating_mul(CANDIDATE_OVERSAMPLE).max(limit)
         };
-        let filters = &query.filters;
 
         // One cancellation token for every candidate fetch this search drives.
         // The drop guard fires it when *this future* is dropped — a superseded
@@ -369,12 +450,128 @@ where
         let cancel = CancellationToken::new();
         let _cancel_guard = cancel.clone().drop_guard();
 
-        if matches!(plan, SearchPlan::Recent) && query.pinned_section && !filters.pinned_only {
+        if matches!(plan, SearchPlan::Recent) && query.pinned_section && !query.filters.pinned_only
+        {
             return self
-                .recent_with_pinned_section(filters, query.recent_order, limit, &cancel)
+                .recent_with_pinned_section(&query.filters, query.recent_order, limit, &cancel)
                 .await;
         }
 
+        let budget = SearchCandidateBudget::new(candidate_limit, MAX_SEARCH_CANDIDATE_BYTES);
+        let (mut results, _) = self
+            .ranked_matches(plan, &normalized, &query, budget, &cancel)
+            .await?;
+        results.truncate(limit);
+        if shows_excerpts(plan) {
+            self.apply_match_excerpts(&normalized, &mut results, &cancel)
+                .await;
+        }
+        Ok(results)
+    }
+
+    /// Order everything `query` matches, ignoring its `limit`, so the caller
+    /// can hand the rows out page by page with [`Self::rows`].
+    ///
+    /// The order of a [`SearchQuery::pinned_section`] listing covers the pins as
+    /// well, where they would sit in the history: reading its rows under
+    /// [`SearchQuery::listed_filters`] leaves out whatever is pinned by then, so
+    /// an entry unpinned meanwhile turns up in its place.
+    pub async fn rank(&self, query: &SearchQuery) -> Result<Ranking> {
+        let normalized = normalized_query(query);
+        let plan = SearchPlan::resolve(query.mode, &normalized);
+        let cancel = CancellationToken::new();
+        let _cancel_guard = cancel.clone().drop_guard();
+
+        if matches!(plan, SearchPlan::Recent) {
+            // One more than is kept, to tell a full listing from a cut one.
+            let mut ids = self
+                .provider
+                .recent_ids(
+                    &query.filters,
+                    query.recent_order,
+                    MAX_RANKED_RECENT + 1,
+                    &cancel,
+                )
+                .await?;
+            let truncated = ids.len() > MAX_RANKED_RECENT;
+            ids.truncate(MAX_RANKED_RECENT);
+            return Ok(Ranking {
+                entries: ids.into_iter().map(RankedEntry::unscored).collect(),
+                truncated,
+            });
+        }
+
+        let budget = SearchCandidateBudget::new(MAX_RANKED_CANDIDATES, MAX_RANKING_BYTES);
+        let (results, truncated) = self
+            .ranked_matches(plan, &normalized, query, budget, &cancel)
+            .await?;
+        Ok(Ranking {
+            entries: results
+                .into_iter()
+                .map(|result| RankedEntry {
+                    entry_id: result.entry_id,
+                    signals: Some(Box::new(RankSignals {
+                        score: result.score,
+                        reasons: result.rank_reason,
+                    })),
+                })
+                .collect(),
+            truncated,
+        })
+    }
+
+    /// The current rows of `entries`, as `query` would show them, in the order
+    /// given. An entry that was deleted, blocked, or no longer passes `filters`
+    /// is left out; whether it still matches the query text is not checked.
+    pub async fn rows(
+        &self,
+        query: &SearchQuery,
+        filters: &SearchFilters,
+        entries: &[RankedEntry],
+    ) -> Result<Vec<SearchResult>> {
+        if entries.is_empty() {
+            return Ok(Vec::new());
+        }
+        let normalized = normalized_query(query);
+        let plan = SearchPlan::resolve(query.mode, &normalized);
+        let cancel = CancellationToken::new();
+        let _cancel_guard = cancel.clone().drop_guard();
+        let ids: Vec<EntryId> = entries.iter().map(|entry| entry.entry_id).collect();
+        let mut signals: HashMap<EntryId, &RankSignals> = entries
+            .iter()
+            .filter_map(|entry| Some((entry.entry_id, entry.signals.as_deref()?)))
+            .collect();
+        let mut results: Vec<SearchResult> = self
+            .provider
+            .candidates_by_id(&ids, filters, &cancel)
+            .await?
+            .into_iter()
+            .map(|candidate| {
+                let (score, reasons) = signals.remove(&candidate.entry_id).map_or_else(
+                    || (1.0, vec![RankReason::Recent]),
+                    |signals| (signals.score, signals.reasons.clone()),
+                );
+                SearchResult::from_candidate(candidate, score, reasons)
+            })
+            .collect();
+        if shows_excerpts(plan) {
+            self.apply_match_excerpts(&normalized, &mut results, &cancel)
+                .await;
+        }
+        Ok(results)
+    }
+
+    /// Fetch, merge and score the candidates of `plan`, best first. The flag
+    /// says whether a branch filled `budget`, so more entries may match.
+    async fn ranked_matches(
+        &self,
+        plan: SearchPlan,
+        normalized: &str,
+        query: &SearchQuery,
+        budget: SearchCandidateBudget,
+        cancel: &CancellationToken,
+    ) -> Result<(Vec<SearchResult>, bool)> {
+        let filters = &query.filters;
         let mut candidates: Vec<SearchCandidate> = Vec::new();
         let mut candidate_indexes: HashMap<EntryId, usize> = HashMap::new();
         let mut fts_scores: HashMap<EntryId, f32> = HashMap::new();
@@ -383,30 +580,26 @@ where
         if matches!(plan, SearchPlan::Recent) {
             for candidate in self
                 .provider
-                .recent_entries(
-                    filters,
-                    query.recent_order,
-                    SearchCandidateBudget::new(candidate_limit, MAX_SEARCH_CANDIDATE_BYTES),
-                    &cancel,
-                )
+                .recent_entries(filters, query.recent_order, budget, cancel)
                 .await?
             {
                 push_or_merge(&mut candidates, &mut candidate_indexes, candidate);
             }
         }
 
-        let (label_hits, substring_hits, fts_hits, ngram_hits) = self
-            .fetch_candidates(plan, &normalized, filters, candidate_limit, &cancel)
+        let hits = self
+            .fetch_candidates(plan, normalized, filters, budget, cancel)
             .await?;
+        let truncated = hits.truncated;
 
-        for candidate in label_hits.into_iter().chain(substring_hits) {
+        for candidate in hits.label.into_iter().chain(hits.substring) {
             push_or_merge(&mut candidates, &mut candidate_indexes, candidate);
         }
-        for hit in fts_hits {
+        for hit in hits.fts {
             fts_scores.insert(hit.candidate.entry_id, hit.fts_score);
             push_or_merge(&mut candidates, &mut candidate_indexes, hit.candidate);
         }
-        for hit in ngram_hits {
+        for hit in hits.ngram {
             ngram_overlap.insert(hit.candidate.entry_id, hit.ngram_overlap);
             push_or_merge(&mut candidates, &mut candidate_indexes, hit.candidate);
         }
@@ -420,7 +613,7 @@ where
         let ranking_query = if matches!(plan, SearchPlan::Recent) {
             ""
         } else {
-            normalized.as_str()
+            normalized
         };
         let mut results = self.rank_all(
             ranking_query,
@@ -437,15 +630,7 @@ where
                 .partial_cmp(&left.score)
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
-        results.truncate(limit);
-        if matches!(
-            plan,
-            SearchPlan::Exact | SearchPlan::FullText | SearchPlan::Fuzzy | SearchPlan::Hybrid
-        ) {
-            self.apply_match_excerpts(&normalized, &mut results, &cancel)
-                .await;
-        }
-        Ok(results)
+        Ok((results, truncated))
     }
 
     /// Replace the head preview of each eligible row with an excerpt around
@@ -512,14 +697,9 @@ where
         plan: SearchPlan,
         normalized: &str,
         filters: &SearchFilters,
-        candidate_limit: usize,
+        budget: SearchCandidateBudget,
         cancel: &CancellationToken,
-    ) -> Result<(
-        Vec<SearchCandidate>,
-        Vec<SearchCandidate>,
-        Vec<FtsCandidate>,
-        Vec<NgramCandidate>,
-    )> {
+    ) -> Result<BranchHits> {
         // Every text plan looks at names: a name is the user's own word for
         // the entry, so it must win whichever matcher the plan uses.
         let want_label = !matches!(plan, SearchPlan::Recent | SearchPlan::Semantic);
@@ -555,10 +735,8 @@ where
             + usize::from(want_substring)
             + usize::from(want_fts)
             + usize::from(want_ngram);
-        let branch_bytes = MAX_SEARCH_CANDIDATE_BYTES
-            .checked_div(branch_count)
-            .unwrap_or(0);
-        let branch_budget = SearchCandidateBudget::new(candidate_limit, branch_bytes);
+        let branch_bytes = budget.max_bytes().checked_div(branch_count).unwrap_or(0);
+        let branch_budget = SearchCandidateBudget::new(budget.max_count(), branch_bytes);
 
         // Only the implicit `Hybrid` plan opts into the recent-window
         // bound. There FTS gives word-level recall and ngram gives CJK
@@ -615,12 +793,19 @@ where
             }
         };
 
-        Ok(tokio::try_join!(
-            label_fut,
-            substring_fut,
-            fts_fut,
-            ngram_fut
-        )?)
+        let (label, substring, fts, ngram) =
+            tokio::try_join!(label_fut, substring_fut, fts_fut, ngram_fut)?;
+        let truncated = branch_may_be_cut(&label, branch_budget, |hit| hit)
+            || branch_may_be_cut(&substring, branch_budget, |hit| hit)
+            || branch_may_be_cut(&fts, branch_budget, |hit| &hit.candidate)
+            || branch_may_be_cut(&ngram, branch_budget, |hit| &hit.candidate);
+        Ok(BranchHits {
+            label,
+            substring,
+            fts,
+            ngram,
+            truncated,
+        })
     }
 
     /// The recent listing for [`SearchQuery::pinned_section`]: the pinned
@@ -705,6 +890,49 @@ where
         }
         results
     }
+}
+
+/// What the branches of one search returned.
+struct BranchHits {
+    label: Vec<SearchCandidate>,
+    substring: Vec<SearchCandidate>,
+    fts: Vec<FtsCandidate>,
+    ngram: Vec<NgramCandidate>,
+    /// A branch filled its budget, so it may have left matches behind.
+    truncated: bool,
+}
+
+/// Whether a branch may have stopped at `budget` rather than at its last match.
+///
+/// Reaching the count is certain to. The byte ceiling is not visible from
+/// here, and a provider growing its vector can refuse a row once half of the
+/// ceiling is in use, so anything past that half counts as cut.
+fn branch_may_be_cut<T>(
+    hits: &[T],
+    budget: SearchCandidateBudget,
+    candidate: impl Fn(&T) -> &SearchCandidate,
+) -> bool {
+    let used = hits
+        .iter()
+        .map(|hit| std::mem::size_of::<T>() + candidate(hit).owned_byte_count())
+        .sum::<usize>();
+    !hits.is_empty() && (hits.len() >= budget.max_count() || used > budget.max_bytes() / 2)
+}
+
+fn normalized_query(query: &SearchQuery) -> String {
+    if query.normalized.is_empty() {
+        normalize_text(&query.raw)
+    } else {
+        query.normalized.clone()
+    }
+}
+
+/// Whether rows of `plan` replace their head preview with a match excerpt.
+const fn shows_excerpts(plan: SearchPlan) -> bool {
+    matches!(
+        plan,
+        SearchPlan::Exact | SearchPlan::FullText | SearchPlan::Fuzzy | SearchPlan::Hybrid
+    )
 }
 
 const fn shows_match_excerpt(result: &SearchResult) -> bool {
@@ -879,6 +1107,45 @@ mod tests {
 
         assert_eq!(results.len(), 2);
         assert_eq!(*provider.seen.lock().unwrap(), vec!["recent"]);
+    }
+
+    #[tokio::test]
+    async fn ranking_reports_a_branch_that_filled_its_byte_budget() {
+        // One branch hands back more than half of what it may hold, so there
+        // may be matches it had no room for.
+        let mut wide = entry("wide");
+        wide.preview = "x".repeat(MAX_RANKING_BYTES / 4);
+        let provider = StubProvider {
+            substring: vec![wide],
+            ..Default::default()
+        };
+        let svc = SearchService::new(&provider, &SumRanker);
+        let mut q = SearchQuery::new("wide", String::new(), 10);
+        q.mode = SearchMode::Auto;
+        let ranking = svc.rank(&q).await.unwrap();
+        assert_eq!(ranking.entries.len(), 1);
+        assert!(ranking.truncated);
+
+        let provider = StubProvider {
+            substring: vec![entry("narrow")],
+            ..Default::default()
+        };
+        let svc = SearchService::new(&provider, &SumRanker);
+        assert!(!svc.rank(&q).await.unwrap().truncated);
+    }
+
+    #[tokio::test]
+    async fn ranking_ignores_the_query_limit() {
+        let provider = StubProvider {
+            substring: (0..30).map(|n| entry(&format!("row {n}"))).collect(),
+            ..Default::default()
+        };
+        let svc = SearchService::new(&provider, &SumRanker);
+        let mut q = SearchQuery::new("row", String::new(), 10);
+        q.mode = SearchMode::Auto;
+        let ranking = svc.rank(&q).await.unwrap();
+        assert_eq!(ranking.entries.len(), 30);
+        assert!(ranking.entries.iter().all(|entry| entry.signals.is_some()));
     }
 
     #[tokio::test]

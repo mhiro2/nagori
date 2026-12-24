@@ -235,3 +235,121 @@ fn a_busy_ngram_batch_is_retried_a_few_times_with_growing_waits() {
         "{waits:?}"
     );
 }
+
+/// Page through `query` the way the palette does: the plain search first, then
+/// the rest of it `page` rows at a time.
+async fn page_through(runtime: &NagoriRuntime, query: &SearchQuery, page: usize) -> Vec<EntryId> {
+    let first = runtime.search(query.clone()).await.expect("first page");
+    let mut listed: Vec<_> = first.iter().map(|row| row.entry_id).collect();
+    let mut next = runtime
+        .search_rest(query.clone(), &listed, page)
+        .await
+        .expect("second page");
+    loop {
+        listed.extend(next.results.iter().map(|row| row.entry_id));
+        let Some(cursor) = next.next else {
+            return listed;
+        };
+        next = runtime
+            .search_next(cursor, page)
+            .await
+            .expect("further page");
+    }
+}
+
+#[tokio::test]
+async fn paging_lists_every_match_once() {
+    let (runtime, _) = runtime_with_memory_clipboard();
+    let now = OffsetDateTime::now_utc();
+    let mut inserted = std::collections::HashSet::new();
+    for n in 0..437 {
+        let text = format!("needle {n}");
+        inserted.insert(insert_into_store(&runtime, &text, now - time::Duration::minutes(n)).await);
+    }
+
+    for text in ["", "needle"] {
+        let query = SearchQuery::new(text, text.to_owned(), 50);
+        let listed = page_through(&runtime, &query, 60).await;
+        assert_eq!(listed.len(), inserted.len(), "query {text:?}");
+        let unique: std::collections::HashSet<_> = listed.into_iter().collect();
+        assert_eq!(unique, inserted, "query {text:?}");
+    }
+}
+
+#[tokio::test]
+async fn paging_a_pinned_listing_does_not_repeat_the_pins() {
+    let (runtime, _) = runtime_with_memory_clipboard();
+    let now = OffsetDateTime::now_utc();
+    let mut ids = Vec::new();
+    for n in 0..30 {
+        let at = now - time::Duration::minutes(n);
+        ids.push(insert_into_store(&runtime, &format!("row {n}"), at).await);
+    }
+    runtime.pin_entry(ids[20], true).await.expect("pin");
+
+    let mut query = SearchQuery::new("", String::new(), 5);
+    query.pinned_section = true;
+    let listed = page_through(&runtime, &query, 7).await;
+    let mut expected = vec![ids[20]];
+    expected.extend(ids.iter().copied().filter(|id| *id != ids[20]));
+    assert_eq!(listed, expected);
+}
+
+#[tokio::test]
+async fn a_page_keeps_its_place_while_the_history_changes() {
+    let (runtime, _) = runtime_with_memory_clipboard();
+    let now = OffsetDateTime::now_utc();
+    let mut ids = Vec::new();
+    for n in 0..20 {
+        let at = now - time::Duration::minutes(n + 1);
+        ids.push(insert_into_store(&runtime, &format!("row {n}"), at).await);
+    }
+    let query = SearchQuery::new("", String::new(), 5);
+    let page = runtime
+        .search_rest(query.clone(), &ids[..5], 5)
+        .await
+        .expect("page");
+    let cursor = page.next.expect("more rows");
+
+    // A new copy at the top and a deletion inside the next page: the page
+    // still starts where the last one ended and is topped up to its size.
+    insert_into_store(&runtime, "new copy", now).await;
+    runtime.delete_entry(ids[11]).await.expect("delete");
+    let page = runtime.search_next(cursor, 5).await.expect("page");
+    let got: Vec<_> = page.results.iter().map(|row| row.entry_id).collect();
+    assert_eq!(got, vec![ids[10], ids[12], ids[13], ids[14], ids[15]]);
+
+    // The same cursor answers the same stretch again, so a failed page can be
+    // retried.
+    let again = runtime.search_next(cursor, 5).await.expect("retry");
+    assert_eq!(again, page);
+
+    runtime.close_search_session();
+    assert!(matches!(
+        runtime.search_next(cursor, 5).await,
+        Err(AppError::NotFound)
+    ));
+}
+
+#[tokio::test]
+async fn an_entry_unpinned_while_paging_turns_up_in_its_place() {
+    let (runtime, _) = runtime_with_memory_clipboard();
+    let now = OffsetDateTime::now_utc();
+    let mut ids = Vec::new();
+    for n in 0..12 {
+        let at = now - time::Duration::minutes(n);
+        ids.push(insert_into_store(&runtime, &format!("row {n}"), at).await);
+    }
+    runtime.pin_entry(ids[8], true).await.expect("pin");
+    let mut query = SearchQuery::new("", String::new(), 5);
+    query.pinned_section = true;
+    let page = runtime
+        .search_rest(query, &ids[..5], 2)
+        .await
+        .expect("page");
+    let cursor = page.next.expect("more rows");
+    runtime.pin_entry(ids[8], false).await.expect("unpin");
+    let page = runtime.search_next(cursor, 10).await.expect("page");
+    let got: Vec<_> = page.results.iter().map(|row| row.entry_id).collect();
+    assert_eq!(got, ids[7..]);
+}
