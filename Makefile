@@ -128,6 +128,10 @@ bench: ## Run the search-latency harness (representative subset: every dataset @
 bench-full: ## Run the full search-latency matrix (every dataset at every size; heavy 100k populate).
 	NAGORI_BENCH_FULL=1 NAGORI_BENCH_SIZES=10000,100000 cargo bench -p nagori-storage --bench storage_search
 
+.PHONY: bench-palette
+bench-palette: ## Time the palette's rendering in WKWebView against a synthetic history (macOS).
+	scripts/bench-palette.sh
+
 ## Build & Run ##
 
 .PHONY: build
