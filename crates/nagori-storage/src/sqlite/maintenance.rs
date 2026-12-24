@@ -1,16 +1,18 @@
+use std::time::{Duration, Instant};
+
 use nagori_core::{AppError, Result};
-use rusqlite::{TransactionBehavior, params};
+use rusqlite::{Params, TransactionBehavior, params};
 use time::OffsetDateTime;
 
 use super::SqliteStore;
 use super::convert::{format_time, storage_err};
 
-/// Rows fetched per eviction round in [`SqliteStore::enforce_total_bytes`].
-/// Each round runs in its own transaction, so this also bounds how long one
-/// round holds the writer; a larger overshoot just runs more rounds.
+/// Most rows one eviction round of [`SqliteStore::enforce_total_bytes`] looks
+/// at. [`HARD_DELETE_BATCH_BYTES`] can end the round before it reaches them
+/// all.
 pub(crate) const TOTAL_BYTES_EVICTION_BATCH: i64 = 64;
 
-/// Rows hard-deleted per transaction by the bulk reclaim paths
+/// Most rows hard-deleted per transaction by the bulk reclaim paths
 /// ([`SqliteStore::purge_deleted`], [`SqliteStore::purge_history`],
 /// [`SqliteStore::clear_older_than`],
 /// [`SqliteStore::enforce_retention_count`]).
@@ -20,23 +22,40 @@ pub(crate) const TOTAL_BYTES_EVICTION_BATCH: i64 = 64;
 /// page — trimming a 20k-row history measured ~25s. Doing that in one
 /// transaction holds the single writer for the whole run, so a capture landing
 /// meanwhile waits out `busy_timeout` and fails with `database is locked`, and
-/// any clip copied before the capture loop's retry is lost. Committing every
-/// `HARD_DELETE_BATCH` rows and returning the pooled connection between
-/// batches caps the writer-lock hold at roughly one batch (~100–300ms at the
-/// measured per-row cost) while the total work stays the same.
+/// any clip copied before the capture loop's retry is lost. Every round
+/// therefore commits on its own and returns the pooled connection.
 pub(super) const HARD_DELETE_BATCH: i64 = 256;
 
-/// Pause after a full hard-delete batch (or eviction round) before the next
-/// one takes the writer again.
+/// Most payload bytes hard-deleted per transaction, unless a single row is
+/// larger: a round always takes at least one row.
 ///
-/// Short batches alone do not let a capture in: `SQLite`'s busy handler is a
+/// The row limits alone do not bound how long the writer is held, because the
+/// cost of a row follows its text: taking one 512 KB entry of dense Japanese
+/// out of the FTS indexes measured ~2.5s (~0.1s for ordinary words), so a full
+/// row batch of them outlasted `busy_timeout` many times over. The limit is
+/// the default entry size limit, i.e. one such entry per round, while short
+/// clips still reach the row limit first. Timing the round instead would not
+/// work: FTS5 defers the work of a delete to the next statement or the commit.
+pub(super) const HARD_DELETE_BATCH_BYTES: u64 = 512 * 1024;
+
+/// Pause between hard-delete rounds once they have held the writer for
+/// [`HARD_DELETE_HOLD`] since the last pause.
+///
+/// Short rounds alone do not let a capture in: `SQLite`'s busy handler is a
 /// sleep-and-retry with no hand-off, so a reclaim that re-took the lock the
 /// moment it committed could win every time while the capture slept, and the
 /// capture would still run out its `busy_timeout`. The default busy handler's
 /// back-off tops out at 100ms between retries, so a gap longer than that
 /// guarantees a waiting writer retries — and gets the lock — before the
-/// reclaim's next batch.
-const HARD_DELETE_YIELD: std::time::Duration = std::time::Duration::from_millis(120);
+/// reclaim's next round.
+const HARD_DELETE_YIELD: Duration = Duration::from_millis(120);
+
+/// How long hard-delete rounds may run back to back before they pause.
+///
+/// Images are large but quick to delete, so a round of one or two of them is
+/// over in milliseconds; pausing after each would make clearing a history of
+/// screenshots take minutes of nothing but pauses.
+const HARD_DELETE_HOLD: Duration = Duration::from_millis(100);
 
 /// `PRAGMA auto_vacuum` value for a database without auto-vacuum (`1` is full,
 /// `2` incremental).
@@ -103,22 +122,17 @@ impl SqliteStore {
     /// `deleted_at` predicate: a hard delete of an already-tombstoned row
     /// (from a per-entry delete) is just cleanup we want anyway.
     ///
-    /// Runs in [`HARD_DELETE_BATCH`]-sized transactions so a large backlog
-    /// (the first sweep after shortening the retention window) cannot hold the
-    /// writer long enough to make a concurrent capture fail.
+    /// Runs in short rounds (see [`Self::hard_delete_in_rounds`]) so a large
+    /// backlog (the first sweep after shortening the retention window) cannot
+    /// hold the writer long enough to make a concurrent capture fail.
     pub async fn clear_older_than(&self, cutoff: OffsetDateTime) -> Result<usize> {
         let cutoff = format_time(cutoff)?;
-        self.hard_delete_in_batches(move |tx| {
-            tx.execute(
-                "DELETE FROM entries
-                 WHERE id IN (
-                     SELECT id FROM entries
-                     WHERE pinned = 0 AND created_at < ?1
-                     LIMIT ?2
-                 )",
-                params![cutoff, HARD_DELETE_BATCH],
-            )
-        })
+        self.hard_delete_selected(
+            "SELECT id, total_byte_count FROM entries
+             WHERE pinned = 0 AND created_at < ?1
+             LIMIT ?2",
+            (cutoff, HARD_DELETE_BATCH),
+        )
         .await
     }
 
@@ -220,17 +234,12 @@ impl SqliteStore {
     /// consulted, so a row stamped in the future (the clock was set back) goes
     /// too.
     pub async fn purge_history(&self) -> Result<usize> {
-        self.hard_delete_in_batches(|tx| {
-            tx.execute(
-                "DELETE FROM entries
-                 WHERE id IN (
-                     SELECT id FROM entries
-                     WHERE pinned = 0 OR deleted_at IS NOT NULL
-                     LIMIT ?1
-                 )",
-                params![HARD_DELETE_BATCH],
-            )
-        })
+        self.hard_delete_selected(
+            "SELECT id, total_byte_count FROM entries
+             WHERE pinned = 0 OR deleted_at IS NOT NULL
+             LIMIT ?1",
+            (HARD_DELETE_BATCH,),
+        )
         .await
     }
 
@@ -254,73 +263,76 @@ impl SqliteStore {
     /// the documented purge contract so the pre-deletion cleartext cannot
     /// survive in historical WAL frames.
     ///
-    /// Runs in [`HARD_DELETE_BATCH`]-sized transactions, each on a freshly
-    /// checked-out pooled connection, so a bulk clear's backlog cannot hold the
-    /// single writer for the whole reclaim and starve captures behind it.
+    /// Runs in short rounds (see [`Self::hard_delete_in_rounds`]), so a bulk
+    /// clear's backlog cannot hold the single writer for the whole reclaim and
+    /// starve captures behind it.
     pub async fn purge_deleted(&self) -> Result<usize> {
-        self.hard_delete_in_batches(|tx| {
-            tx.execute(
-                "DELETE FROM entries
-                 WHERE id IN (
-                     SELECT id FROM entries WHERE deleted_at IS NOT NULL LIMIT ?1
-                 )",
-                params![HARD_DELETE_BATCH],
-            )
-        })
+        self.hard_delete_selected(
+            "SELECT id, total_byte_count FROM entries WHERE deleted_at IS NOT NULL LIMIT ?1",
+            (HARD_DELETE_BATCH,),
+        )
         .await
     }
 
-    /// Run `delete_batch` in its own transaction until it removes no rows,
-    /// then fold the WAL back once if anything was deleted.
+    /// Hard-delete every row `select` finds, in rounds of [`delete_round`].
     ///
-    /// `delete_batch` must delete at most [`HARD_DELETE_BATCH`] rows and pick
-    /// them from the *current* table state, so each round sees the effect of
-    /// the previous one and of any capture that committed in between. Every
-    /// round checks out a fresh pooled connection and a full batch is followed
-    /// by [`HARD_DELETE_YIELD`], which is what lets a capture take the writer
-    /// between rounds. A failing round still checkpoints the batches already
-    /// committed before surfacing the error, so their deleted content does
-    /// not linger in the WAL.
-    async fn hard_delete_in_batches<F>(&self, delete_batch: F) -> Result<usize>
+    /// `select` must return the id and payload size of at most
+    /// [`HARD_DELETE_BATCH`] rows. It runs again
+    /// each round, so a round sees the effect of the previous one and of any
+    /// capture that committed in between.
+    async fn hard_delete_selected<P>(&self, select: &'static str, params: P) -> Result<usize>
     where
-        F: Fn(&rusqlite::Transaction<'_>) -> rusqlite::Result<usize> + Clone + Send + 'static,
+        P: Params + Clone + Send + 'static,
     {
-        let mut total = 0_usize;
-        loop {
-            let delete_batch = delete_batch.clone();
-            let round = self
-                .run_blocking(move |store| {
-                    let mut conn = store.conn()?;
-                    // `BEGIN IMMEDIATE` so a round that queues behind a
-                    // capture waits on `busy_timeout` for the writer, rather
-                    // than starting as a reader and failing the upgrade.
-                    let tx = conn
-                        .transaction_with_behavior(TransactionBehavior::Immediate)
-                        .map_err(storage_err)?;
-                    let changed = delete_batch(&tx).map_err(storage_err)?;
-                    tx.commit().map_err(storage_err)?;
-                    Ok(changed)
-                })
-                .await;
-            let removed = match round {
-                Ok(removed) => removed,
-                Err(err) => return Err(self.checkpoint_after_partial_delete(total, err).await),
-            };
-            if removed == 0 {
-                break;
-            }
-            total += removed;
-            if i64::try_from(removed).is_ok_and(|removed| removed >= HARD_DELETE_BATCH) {
-                tokio::time::sleep(HARD_DELETE_YIELD).await;
-            }
-        }
-        if total > 0 {
-            self.checkpoint_truncate().await;
-        }
-        Ok(total)
+        self.hard_delete_in_rounds(move |conn| delete_round(conn, select, params.clone()))
+            .await
     }
 
-    /// Checkpoint the batches a bulk delete committed before `err` stopped it
+    /// Run `round` until it reports that nothing is left to delete, then fold
+    /// the WAL back once if anything was deleted.
+    ///
+    /// Every round commits its own transaction on a freshly checked-out pooled
+    /// connection, and the rounds pause for [`HARD_DELETE_YIELD`] every
+    /// [`HARD_DELETE_HOLD`], which is what lets a capture take the writer in
+    /// between. A failing round still checkpoints the rounds already committed
+    /// before surfacing the error, so their deleted content does not linger in
+    /// the WAL.
+    async fn hard_delete_in_rounds<F>(&self, round: F) -> Result<usize>
+    where
+        F: Fn(&mut rusqlite::Connection) -> Result<DeleteRound> + Clone + Send + 'static,
+    {
+        let mut deleted = 0_usize;
+        let mut held = Duration::ZERO;
+        loop {
+            let round = round.clone();
+            let started = Instant::now();
+            let outcome = self
+                .run_blocking(move |store| {
+                    let mut conn = store.conn()?;
+                    round(&mut conn)
+                })
+                .await;
+            let outcome = match outcome {
+                Ok(outcome) => outcome,
+                Err(err) => return Err(self.checkpoint_after_partial_delete(deleted, err).await),
+            };
+            deleted += outcome.removed;
+            if outcome.done {
+                break;
+            }
+            held += started.elapsed();
+            if held >= HARD_DELETE_HOLD {
+                tokio::time::sleep(HARD_DELETE_YIELD).await;
+                held = Duration::ZERO;
+            }
+        }
+        if deleted > 0 {
+            self.checkpoint_truncate().await;
+        }
+        Ok(deleted)
+    }
+
+    /// Checkpoint the rounds a bulk delete committed before `err` stopped it
     /// — the rows are gone, so their content must not survive in the WAL —
     /// then hand `err` back for the caller to surface.
     async fn checkpoint_after_partial_delete(&self, deleted: usize, err: AppError) -> AppError {
@@ -330,7 +342,7 @@ impl SqliteStore {
         err
     }
 
-    /// Fold the WAL back into the main file once a batched delete has drained.
+    /// Fold the WAL back into the main file once a bulk delete has drained.
     /// Best-effort for the same reason as
     /// [`checkpoint_truncate_after_purge`]: the rows are already gone, so a
     /// busy checkpoint must not turn a completed purge into an error.
@@ -343,7 +355,7 @@ impl SqliteStore {
             })
             .await;
         if let Err(err) = checkpointed {
-            tracing::warn!(error = %err, "batched_delete_checkpoint_failed");
+            tracing::warn!(error = %err, "bulk_delete_checkpoint_failed");
         }
     }
 
@@ -365,56 +377,31 @@ impl SqliteStore {
         // `deleted_at IS NULL` rows; the cascade drops each evicted row's
         // representations, blobs, embeddings, thumbnails, and search index
         // with it, so a retention cap actually reclaims disk instead of
-        // leaving tombstones that grow the file forever. Each batch takes the
-        // next rows past the cap, so a capture committed between batches
+        // leaving tombstones that grow the file forever. Each round takes the
+        // next rows past the cap, so a capture committed between rounds
         // simply shifts one more old row over it.
-        self.hard_delete_in_batches(move |tx| {
-            tx.execute(
-                "DELETE FROM entries
-                 WHERE id IN (
-                     SELECT id FROM entries
-                     WHERE deleted_at IS NULL AND pinned = 0
-                     ORDER BY created_at DESC
-                     LIMIT ?2 OFFSET ?1
-                 )",
-                params![max_entries_i64, HARD_DELETE_BATCH],
-            )
-        })
+        self.hard_delete_selected(
+            "SELECT id, total_byte_count FROM entries
+             WHERE deleted_at IS NULL AND pinned = 0
+             ORDER BY created_at DESC
+             LIMIT ?2 OFFSET ?1",
+            (max_entries_i64, HARD_DELETE_BATCH),
+        )
         .await
     }
 
     /// Evict the oldest live, unpinned rows until their retained payload fits
     /// `max_total_bytes`.
     ///
-    /// Each round of [`TOTAL_BYTES_EVICTION_BATCH`] candidates commits on its
-    /// own (see [`evict_total_bytes_round`]), so shrinking the budget far below
-    /// a large history cannot hold the writer for the whole eviction and make
-    /// a concurrent capture fail. The budget total is re-read every round, so a
+    /// Runs in short rounds (see [`evict_total_bytes_round`]), so shrinking the
+    /// budget far below a large history cannot hold the writer for the whole
+    /// eviction and make a concurrent capture fail. The budget total is re-read
+    /// every round, so a
     /// capture that lands between rounds is counted against the budget like
     /// any other row.
     pub async fn enforce_total_bytes(&self, max_total_bytes: u64) -> Result<usize> {
-        let mut deleted = 0;
-        loop {
-            let round = self
-                .run_blocking(move |store| {
-                    let mut conn = store.conn()?;
-                    evict_total_bytes_round(&mut conn, max_total_bytes)
-                })
-                .await;
-            let round = match round {
-                Ok(round) => round,
-                Err(err) => return Err(self.checkpoint_after_partial_delete(deleted, err).await),
-            };
-            deleted += round.removed;
-            if round.done {
-                break;
-            }
-            tokio::time::sleep(HARD_DELETE_YIELD).await;
-        }
-        if deleted > 0 {
-            self.checkpoint_truncate().await;
-        }
-        Ok(deleted)
+        self.hard_delete_in_rounds(move |conn| evict_total_bytes_round(conn, max_total_bytes))
+            .await
     }
 
     /// Return the database's free pages to the filesystem.
@@ -454,19 +441,98 @@ impl SqliteStore {
     }
 }
 
-/// Outcome of one [`evict_total_bytes_round`].
-struct EvictionRound {
-    removed: usize,
-    /// No further round can make progress: the budget is met, or no
-    /// candidate is left to evict.
-    done: bool,
+/// Outcome of one committed round of a bulk hard delete.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct DeleteRound {
+    pub(super) removed: usize,
+    /// No further round is needed: nothing is left to delete, or none of what
+    /// is left can be.
+    pub(super) done: bool,
 }
 
-/// One committed round of [`SqliteStore::enforce_total_bytes`].
-fn evict_total_bytes_round(
+/// Hard-delete the rows `select` finds, up to [`HARD_DELETE_BATCH_BYTES`].
+pub(super) fn delete_round(
+    conn: &mut rusqlite::Connection,
+    select: &str,
+    params: impl Params,
+) -> Result<DeleteRound> {
+    // `BEGIN IMMEDIATE` so a round that queues behind a capture waits on
+    // `busy_timeout` for the writer, rather than starting as a reader and
+    // failing the upgrade.
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(storage_err)?;
+    let rows = select_sized_rows(&tx, select, params)?;
+    let batch = leading_batch(&rows);
+    let removed = delete_rows(&tx, batch)?;
+    tx.commit().map_err(storage_err)?;
+    // A full selection may have more rows behind it.
+    let selected_all = i64::try_from(rows.len()).is_ok_and(|len| len < HARD_DELETE_BATCH);
+    Ok(DeleteRound {
+        removed,
+        done: removed == 0 || (selected_all && batch.len() == rows.len()),
+    })
+}
+
+/// Id and payload size of the rows `select` finds.
+fn select_sized_rows(
+    tx: &rusqlite::Transaction<'_>,
+    select: &str,
+    params: impl Params,
+) -> Result<Vec<(String, u64)>> {
+    let mut stmt = tx.prepare_cached(select).map_err(storage_err)?;
+    let rows = stmt
+        .query_map(params, |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        })
+        .map_err(storage_err)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(storage_err)?;
+    rows.into_iter()
+        .map(|(id, bytes)| {
+            u64::try_from(bytes)
+                .map(|bytes| (id, bytes))
+                .map_err(|err| {
+                    AppError::storage(format!("entry size overflowed u64 conversion: {err}"))
+                })
+        })
+        .collect()
+}
+
+/// The rows from the front that fit [`HARD_DELETE_BATCH_BYTES`] together, and
+/// at least the first one.
+fn leading_batch(rows: &[(String, u64)]) -> &[(String, u64)] {
+    let mut bytes = 0_u64;
+    let len = rows
+        .iter()
+        .take_while(|(_, size)| {
+            bytes = bytes.saturating_add(*size);
+            bytes <= HARD_DELETE_BATCH_BYTES
+        })
+        .count();
+    &rows[..len.max(1).min(rows.len())]
+}
+
+/// Hard-delete `rows` in one statement, so FTS5 updates its indexes for all of
+/// them at once. The cascade drops representations, blobs, embeddings,
+/// thumbnails, and the search index.
+fn delete_rows(tx: &rusqlite::Transaction<'_>, rows: &[(String, u64)]) -> Result<usize> {
+    let ids = rows.iter().map(|(id, _)| id).collect::<Vec<_>>();
+    let ids = serde_json::to_string(&ids)
+        .map_err(|err| AppError::storage(format!("entry ids did not serialize: {err}")))?;
+    tx.execute(
+        "DELETE FROM entries WHERE id IN (SELECT value FROM json_each(?1))",
+        params![ids],
+    )
+    .map_err(storage_err)
+}
+
+/// One committed round of [`SqliteStore::enforce_total_bytes`], also held to
+/// [`HARD_DELETE_BATCH_BYTES`].
+pub(super) fn evict_total_bytes_round(
     conn: &mut rusqlite::Connection,
     max_total_bytes: u64,
-) -> Result<EvictionRound> {
+) -> Result<DeleteRound> {
     // `BEGIN IMMEDIATE`: the round reads the budget total and then deletes. A
     // DEFERRED transaction would upgrade its read snapshot to a write lock at
     // the first DELETE and fail with `SQLITE_BUSY_SNAPSHOT` whenever a capture
@@ -504,7 +570,7 @@ fn evict_total_bytes_round(
     })?;
     if total <= max_total_bytes {
         tx.commit().map_err(storage_err)?;
-        return Ok(EvictionRound {
+        return Ok(DeleteRound {
             removed: 0,
             done: true,
         });
@@ -518,54 +584,28 @@ fn evict_total_bytes_round(
     // SQLite holds only the LIMIT-sized top-N while sorting. Each round
     // re-selects from the live set, so rows deleted by the previous round never
     // reappear.
-    let candidates = {
-        let mut stmt = tx
-            .prepare_cached(
-                "SELECT id, total_byte_count
-                 FROM entries
-                 WHERE deleted_at IS NULL AND pinned = 0
-                 ORDER BY created_at ASC, total_byte_count DESC
-                 LIMIT ?1",
-            )
-            .map_err(storage_err)?;
-        let rows = stmt
-            .query_map(params![TOTAL_BYTES_EVICTION_BATCH], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
-            })
-            .map_err(storage_err)?;
-        let rows = rows
-            .collect::<std::result::Result<Vec<_>, _>>()
-            .map_err(storage_err)?;
-        rows.into_iter()
-            .map(|(id, bytes)| {
-                u64::try_from(bytes)
-                    .map(|bytes| (id, bytes))
-                    .map_err(|err| {
-                        AppError::storage(format!("entry size overflowed u64 conversion: {err}"))
-                    })
-            })
-            .collect::<Result<Vec<_>>>()?
-    };
-    let mut removed = 0usize;
-    for (id, bytes) in &candidates {
-        if total <= max_total_bytes {
-            break;
-        }
-        // Hard-delete (cascade drops representations / blobs / embeddings /
-        // search index) so trimming to the byte budget reclaims real disk.
-        // `pinned = 0` is a defensive guard; the candidate set is already
-        // unpinned and live.
-        let changed = tx
-            .execute(
-                "DELETE FROM entries WHERE id = ?1 AND pinned = 0",
-                params![id],
-            )
-            .map_err(storage_err)?;
-        if changed > 0 {
-            removed += changed;
-            total = total.saturating_sub(*bytes);
-        }
-    }
+    let candidates = select_sized_rows(
+        &tx,
+        "SELECT id, total_byte_count
+         FROM entries
+         WHERE deleted_at IS NULL AND pinned = 0
+         ORDER BY created_at ASC, total_byte_count DESC
+         LIMIT ?1",
+        params![TOTAL_BYTES_EVICTION_BATCH],
+    )?;
+    // Only as many of them as it takes to get back under the budget.
+    let needed = candidates
+        .iter()
+        .take_while(|(_, bytes)| {
+            let over = total > max_total_bytes;
+            if over {
+                total = total.saturating_sub(*bytes);
+            }
+            over
+        })
+        .count();
+    let batch = leading_batch(&candidates[..needed]);
+    let removed = delete_rows(&tx, batch)?;
     tx.commit().map_err(storage_err)?;
     // An empty candidate set means every unpinned row is gone — only reachable
     // when the running total drifted from the live set — so stop rather than
@@ -576,9 +616,9 @@ fn evict_total_bytes_round(
     // oldest-first eviction legitimately passes through zero-byte rows (an
     // entry with no retained representation payload) before reaching the
     // heavier rows that actually free the budget.
-    Ok(EvictionRound {
+    Ok(DeleteRound {
         removed,
-        done: total <= max_total_bytes || removed == 0,
+        done: removed == 0 || (total <= max_total_bytes && batch.len() == needed),
     })
 }
 

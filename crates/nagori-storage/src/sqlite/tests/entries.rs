@@ -1746,6 +1746,81 @@ async fn retention_trim_lets_a_concurrent_writer_in_between_batches() {
     assert_eq!(trim.await.unwrap().unwrap(), total - 1);
 }
 
+/// Five entries, oldest first: two that fit one hard-delete round together,
+/// one larger than a whole round, and two that do not fit one together.
+async fn insert_sized_backlog(store: &SqliteStore) -> Vec<nagori_core::EntryId> {
+    let limit = usize::try_from(super::super::maintenance::HARD_DELETE_BATCH_BYTES).unwrap();
+    let now = OffsetDateTime::now_utc();
+    let mut ids = Vec::new();
+    for (idx, size) in [limit / 2, limit / 2, limit + 1, limit / 2 + 1, limit / 2]
+        .into_iter()
+        .enumerate()
+    {
+        let mut text = format!("{idx} ");
+        text.push_str(&"a".repeat(size - text.len()));
+        let id = insert_text(store, &text).await;
+        let age = i64::try_from(10 - idx).unwrap();
+        backdate_entry(store, id, now - time::Duration::seconds(age));
+        ids.push(id);
+    }
+    ids
+}
+
+/// What a deleted row costs follows its size, so a round is held to a payload
+/// size as well as a row count, and a row over that size goes on its own.
+#[tokio::test]
+async fn hard_delete_rounds_are_limited_by_payload_size() {
+    use super::super::maintenance::{DeleteRound, delete_round};
+
+    let store = SqliteStore::open_memory().unwrap();
+    insert_sized_backlog(&store).await;
+    let mut conn = store.conn().unwrap();
+    for (removed, done) in [(2, false), (1, false), (1, false), (1, true)] {
+        assert_eq!(
+            delete_round(
+                &mut conn,
+                "SELECT id, total_byte_count FROM entries ORDER BY created_at",
+                [],
+            )
+            .unwrap(),
+            DeleteRound { removed, done }
+        );
+    }
+}
+
+#[tokio::test]
+async fn byte_budget_rounds_are_limited_by_payload_size() {
+    use super::super::maintenance::{DeleteRound, evict_total_bytes_round};
+
+    let store = SqliteStore::open_memory().unwrap();
+    let ids = insert_sized_backlog(&store).await;
+    let budget = super::super::maintenance::HARD_DELETE_BATCH_BYTES / 2;
+    {
+        let mut conn = store.conn().unwrap();
+        for (removed, done) in [(2, false), (1, false), (1, true)] {
+            assert_eq!(
+                evict_total_bytes_round(&mut conn, budget).unwrap(),
+                DeleteRound { removed, done }
+            );
+        }
+    }
+    assert_eq!(count_total(&store), 1);
+    assert!(store.get(ids[4]).await.unwrap().is_some());
+}
+
+#[tokio::test]
+async fn bulk_deletes_drain_a_backlog_of_large_entries() {
+    let store = SqliteStore::open_memory().unwrap();
+    let ids = insert_sized_backlog(&store).await;
+    assert_eq!(store.enforce_retention_count(1).await.unwrap(), 4);
+    assert!(store.get(ids[4]).await.unwrap().is_some());
+
+    let store = SqliteStore::open_memory().unwrap();
+    insert_sized_backlog(&store).await;
+    assert_eq!(store.enforce_total_bytes(0).await.unwrap(), 5);
+    assert_eq!(count_total(&store), 0);
+}
+
 #[tokio::test]
 async fn replace_content_rewrites_body_and_index_but_keeps_identity() {
     use nagori_core::{EntryLabel, SearchQuery};
