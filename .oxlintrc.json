@@ -18,9 +18,22 @@
     "denyWarnings": true
   },
   "rules": {
+    "eqeqeq": ["warn", "always", { "null": "ignore" }],
     "no-console": "warn",
     "no-underscore-dangle": ["warn", { "allow": ["__TAURI_INTERNALS__"] }],
-    "no-unassigned-import": ["warn", { "allow": ["**/*.css"] }]
+    "no-unassigned-import": ["warn", { "allow": ["**/*.css"] }],
+    "import/no-cycle": "warn",
+    "import/no-duplicates": "warn",
+    "typescript/consistent-type-imports": ["warn", { "disallowTypeAnnotations": false }],
+    "typescript/no-deprecated": "warn",
+    "typescript/no-misused-promises": "warn",
+    "typescript/no-unsafe-argument": "warn",
+    "typescript/no-unsafe-member-access": "warn",
+    "typescript/no-unsafe-return": "warn",
+    "typescript/switch-exhaustiveness-check": [
+      "warn",
+      { "considerDefaultExhaustiveForUnions": true }
+    ]
   },
   "overrides": [
     {
@@ -28,6 +41,7 @@
       "env": { "vitest": true },
       "rules": {
         "no-console": "off",
+        "typescript/no-misused-promises": ["warn", { "checksVoidReturn": false }],
         "no-unsafe-type-assertion": "off"
       }
     },

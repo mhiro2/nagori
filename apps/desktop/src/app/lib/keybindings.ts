@@ -500,6 +500,7 @@ export const paletteHotkeyProblem = (
 // `keyCode === 229` is a belt-and-suspenders fallback for engines that clear
 // `isComposing` on the committing keystroke.
 export const isImeComposing = (event: KeyboardEvent): boolean =>
+  // oxlint-disable-next-line typescript/no-deprecated
   event.isComposing || event.keyCode === 229;
 
 // Plain activation belongs to the focused control, not a window shortcut.
