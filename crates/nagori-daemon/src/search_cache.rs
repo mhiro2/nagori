@@ -92,11 +92,18 @@ pub enum CacheLookup {
 /// `invalidate` bumps the epoch counter so the [`Self::lookup`] →
 /// `store.search` → [`Self::put_if_epoch`] dance can detect concurrent
 /// mutations and refuse to publish stale results.
+///
+/// A mutation that commits more than once holds a [`CacheSuspension`] instead:
+/// invalidating before and after it would let a search cache rows in between
+/// that the next commit deletes.
 #[derive(Debug)]
 pub struct RecentSearchCache {
     capacity: usize,
     entries: Vec<(CacheKey, Vec<SearchResult>)>,
     epoch: u64,
+    /// Live [`CacheSuspension`]s. While any exists nothing is stored, so
+    /// every lookup misses.
+    suspensions: usize,
 }
 
 impl RecentSearchCache {
@@ -106,6 +113,7 @@ impl RecentSearchCache {
             capacity,
             entries: Vec::with_capacity(capacity),
             epoch: 0,
+            suspensions: 0,
         }
     }
 
@@ -139,8 +147,9 @@ impl RecentSearchCache {
         self.entries.push((key, value));
     }
 
-    /// Insert only if the cache has not been invalidated since the lookup
-    /// that observed `epoch`. Returns `true` when the put was accepted.
+    /// Insert only if the cache is not suspended and has not been invalidated
+    /// since the lookup that observed `epoch`. Returns `true` when the put was
+    /// accepted.
     ///
     /// Without this guard, a query running concurrently with a mutation
     /// (capture insert, retention sweep, …) could land its pre-mutation
@@ -148,7 +157,7 @@ impl RecentSearchCache {
     /// [`Self::invalidate`], so future hits would lie about the corpus until
     /// the next invalidation.
     pub fn put_if_epoch(&mut self, key: CacheKey, value: Vec<SearchResult>, epoch: u64) -> bool {
-        if self.epoch != epoch {
+        if self.suspensions > 0 || self.epoch != epoch {
             return false;
         }
         self.put(key, value);
@@ -189,6 +198,36 @@ impl Default for RecentSearchCache {
 /// the same logical cache. The std `Mutex` is fine here because the critical
 /// section is a tiny `Vec` walk with no `.await` inside.
 pub type SharedSearchCache = Arc<Mutex<RecentSearchCache>>;
+
+/// Keeps a [`SharedSearchCache`] empty until dropped, for a mutation that
+/// commits in several transactions.
+///
+/// Searches go to `SQLite` meanwhile. Dropping the guard — also on an error or
+/// a cancelled task — invalidates once more, so a search that read the store
+/// before the last commit cannot publish its rows afterwards.
+#[must_use = "the cache is only suspended while the guard is alive"]
+pub struct CacheSuspension {
+    cache: SharedSearchCache,
+}
+
+impl CacheSuspension {
+    pub fn new(cache: SharedSearchCache) -> Self {
+        {
+            let mut guard = lock_or_recover(&cache);
+            guard.suspensions += 1;
+            guard.invalidate();
+        }
+        Self { cache }
+    }
+}
+
+impl Drop for CacheSuspension {
+    fn drop(&mut self) {
+        let mut guard = lock_or_recover(&self.cache);
+        guard.suspensions -= 1;
+        guard.invalidate();
+    }
+}
 
 pub fn new_shared_cache() -> SharedSearchCache {
     Arc::new(Mutex::new(RecentSearchCache::default()))
@@ -338,6 +377,38 @@ mod tests {
         let accepted = cache.put_if_epoch(key("a"), vec![sample_result(1.0)], lookup_epoch);
         assert!(!accepted, "put after invalidation must be rejected");
         assert!(cache.is_empty(), "cache must remain empty");
+    }
+
+    #[test]
+    fn suspension_keeps_the_cache_empty_until_the_last_one_ends() {
+        let cache = new_shared_cache();
+        cache
+            .lock()
+            .unwrap()
+            .put(key("a"), vec![sample_result(1.0)]);
+        let try_put = || {
+            let mut cache = cache.lock().unwrap();
+            let CacheLookup::Miss { epoch } = cache.lookup(&key("a")) else {
+                panic!("a suspended cache must miss");
+            };
+            cache.put_if_epoch(key("a"), vec![sample_result(1.0)], epoch)
+        };
+
+        let first = CacheSuspension::new(cache.clone());
+        let second = CacheSuspension::new(cache.clone());
+        assert!(!try_put(), "a search during the mutation must not publish");
+        drop(first);
+        assert!(!try_put(), "another mutation is still running");
+        let during = cache.lock().unwrap().epoch();
+        drop(second);
+        assert!(
+            !cache
+                .lock()
+                .unwrap()
+                .put_if_epoch(key("a"), vec![sample_result(1.0)], during),
+            "a search that read before the last commit must not publish after it"
+        );
+        assert!(try_put(), "caching resumes afterwards");
     }
 
     #[test]

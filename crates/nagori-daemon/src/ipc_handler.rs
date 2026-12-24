@@ -20,6 +20,7 @@ use std::time::Instant;
 use time::OffsetDateTime;
 
 use crate::runtime::{NagoriRuntime, elapsed_ms};
+use crate::search_cache::CacheSuspension;
 
 impl NagoriRuntime {
     pub async fn handle_ipc(&self, request: IpcRequest) -> IpcResponse {
@@ -188,10 +189,9 @@ impl NagoriRuntime {
                     ClearRequest::All => self.clear_history().await?,
                     ClearRequest::OlderThanDays { days } => {
                         let cutoff = days.cutoff(OffsetDateTime::now_utc());
-                        self.invalidate_search_cache();
-                        let deleted = self.store.clear_older_than(cutoff).await?;
-                        self.invalidate_search_cache();
-                        deleted
+                        // Deletes over several commits, like retention.
+                        let _suspension = CacheSuspension::new(self.search_cache_handle());
+                        self.store.clear_older_than(cutoff).await?
                     }
                 };
                 self.notify_external_mutation();

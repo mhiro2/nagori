@@ -353,3 +353,70 @@ async fn an_entry_unpinned_while_paging_turns_up_in_its_place() {
     let got: Vec<_> = page.results.iter().map(|row| row.entry_id).collect();
     assert_eq!(got, ids[7..]);
 }
+
+/// A retention sweep commits in rounds. What a search between two rounds saw
+/// must not be served again once a later round deleted it.
+#[tokio::test]
+async fn search_during_a_retention_sweep_does_not_repeat_deleted_rows() {
+    let (runtime, _) = runtime_with_memory_clipboard();
+    let now = OffsetDateTime::now_utc();
+    // Several rounds' worth; the newest rows past the cap go first.
+    for age in 0..1_200 {
+        insert_into_store(
+            &runtime,
+            &format!("sweep row {age}"),
+            now - time::Duration::seconds(age),
+        )
+        .await;
+    }
+    let list = || async {
+        runtime
+            .search(SearchQuery::new("", String::new(), 50))
+            .await
+            .expect("search should succeed")
+            .into_iter()
+            .map(|row| row.entry_id)
+            .collect::<Vec<_>>()
+    };
+    let before = list().await;
+    let service = crate::maintenance::MaintenanceService::new(runtime.store().clone())
+        .with_search_cache(runtime.search_cache_handle());
+    let sweep = tokio::spawn(async move {
+        let settings = AppSettings {
+            history_retention_count: 1,
+            ..Default::default()
+        };
+        service.run(&settings).await
+    });
+
+    // Wait for the first round, then for the round that takes what this
+    // search listed.
+    let between = loop {
+        let listed = list().await;
+        if listed.get(1) != before.get(1) || sweep.is_finished() {
+            break listed;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    };
+    let victim = between.get(1).copied();
+    while let Some(id) = victim
+        && !sweep.is_finished()
+        && runtime
+            .store()
+            .get(id)
+            .await
+            .expect("get should succeed")
+            .is_some()
+    {
+        tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    }
+    let after = list().await;
+
+    sweep
+        .await
+        .expect("sweep should not panic")
+        .expect("sweep should succeed");
+    let victim = victim.expect("the sweep should take more than one round");
+    assert!(!after.contains(&victim));
+    assert_eq!(list().await, before[..1]);
+}
