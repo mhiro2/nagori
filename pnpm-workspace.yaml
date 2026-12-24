@@ -40,7 +40,7 @@ resolvePeersFromWorkspaceRoot: false
 # https://github.com/dependabot/dependabot-core/issues/15904
 pmOnFail: ignore
 blockExoticSubdeps: true
-minimumReleaseAge: 10080
+minimumReleaseAge: 4320
 # Fail instead of skipping the age check when the registry omits publish times
 minimumReleaseAgeIgnoreMissingTime: false
 strictDepBuilds: true
