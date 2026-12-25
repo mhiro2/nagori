@@ -185,16 +185,16 @@ impl NagoriRuntime {
                 // a direct hard delete: it is the same operation retention
                 // performs, and its row count is bounded by the window.
                 let deleted = match request {
-                    ClearRequest::All => self.clear_history().await?,
-                    ClearRequest::OlderThanDays { days } => {
-                        let cutoff = days.cutoff(OffsetDateTime::now_utc());
-                        self.invalidate_search_cache();
-                        let deleted = self.store.clear_older_than(cutoff).await?;
-                        self.invalidate_search_cache();
+                    ClearRequest::All => {
+                        let deleted = self.clear_history().await?;
+                        self.notify_external_mutation();
                         deleted
                     }
+                    ClearRequest::OlderThanDays { days } => {
+                        self.clear_older_than(days.cutoff(OffsetDateTime::now_utc()))
+                            .await?
+                    }
                 };
-                self.notify_external_mutation();
                 Ok(IpcResponse::Cleared(ClearResponse { deleted }))
             }
             IpcRequest::Doctor => Ok(IpcResponse::Doctor(self.build_doctor_report().await?)),

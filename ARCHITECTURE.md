@@ -1238,7 +1238,11 @@ equivalent filter sets share a slot.
 (use-count bump), `delete_entry`, `pin_entry`, and the `Clear` IPC
 handler call `invalidate_search_cache` directly; the capture loop and
 maintenance service are wired with `with_search_cache` so successful
-captures and retention sweeps invalidate through the same handle. To
+captures and retention sweeps reach the same handle. Deletes that commit in
+several rounds (the retention sweeps, `clear --older-than-days` over IPC) hold
+a `CacheSuspension` instead: the cache stays empty and accepts nothing until
+the last round, since a search between two rounds would otherwise cache rows
+the next one deletes. To
 reject stale `put`s from a `search()` that started before the mutation,
 `RecentSearchCache` carries an `epoch: u64` counter that `invalidate`
 bumps; `lookup` returns the current epoch on a miss and the runtime

@@ -9,8 +9,10 @@ use nagori_core::{
     SensitivityReason, SettingsRepository, SourceApp, build_paste_options, entry_text_fits_wire,
     json_escaped_len,
 };
+use time::OffsetDateTime;
 
 use crate::ipc_handler::result_code;
+use crate::search_cache::CacheSuspension;
 
 use super::{NagoriRuntime, elapsed_ms};
 
@@ -445,6 +447,28 @@ impl NagoriRuntime {
         let purged = self.store.purge_deleted().await?;
         self.invalidate_search_cache();
         Ok(purged)
+    }
+
+    /// Physically delete the unpinned entries created before `cutoff` for an
+    /// IPC client.
+    ///
+    /// Runs in a task of its own, so it finishes even when the caller is
+    /// dropped: the IPC server drops a request whose client disconnected,
+    /// which the CLI does after its request timeout, and a large clear can
+    /// outlast that.
+    pub(crate) async fn clear_older_than(&self, cutoff: OffsetDateTime) -> Result<usize> {
+        let runtime = self.clone();
+        tokio::spawn(async move {
+            // Deletes over several commits, like retention.
+            let suspension = CacheSuspension::new(runtime.search_cache_handle());
+            let deleted = runtime.store.clear_older_than(cutoff).await;
+            drop(suspension);
+            // Also after an error: earlier rounds may have deleted entries.
+            runtime.notify_external_mutation();
+            deleted
+        })
+        .await
+        .map_err(|err| AppError::storage(format!("clear task failed: {err}")))?
     }
 
     /// Clear the history: hide every non-pinned entry now and reclaim the rows

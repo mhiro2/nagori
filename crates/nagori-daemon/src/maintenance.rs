@@ -6,14 +6,14 @@ use nagori_storage::SqliteStore;
 use time::{Duration, OffsetDateTime};
 use tracing::{info, warn};
 
-use crate::search_cache::{SharedSearchCache, lock_or_recover};
+use crate::search_cache::{CacheSuspension, SharedSearchCache};
 
 #[derive(Clone)]
 pub struct MaintenanceService {
     store: SqliteStore,
     search_cache: Option<SharedSearchCache>,
     /// Set when a sweep deleted enough rows to be worth a `VACUUM`, consumed
-    /// by the *next* sweep. See [`Self::run_inner`] for why the rewrite is
+    /// by the *next* sweep. See [`Self::run`] for why the rewrite is
     /// deferred a round instead of running in the sweep that earned it.
     vacuum_pending: Arc<AtomicBool>,
 }
@@ -59,8 +59,8 @@ impl MaintenanceService {
         }
     }
 
-    /// Wire a [`SharedSearchCache`] so retention sweeps that actually delete
-    /// rows invalidate stale cache hits. Without it, a row evicted by
+    /// Wire a [`SharedSearchCache`] so it is suspended while a retention sweep
+    /// deletes rows. Without it, a row evicted by
     /// `enforce_retention_age` / `enforce_retention_count` would keep
     /// surfacing in the empty-query palette until something else flushed
     /// the cache.
@@ -71,47 +71,26 @@ impl MaintenanceService {
     }
 
     pub async fn run(&self, settings: &AppSettings) -> Result<MaintenanceReport> {
-        // Pre-invalidate the search cache: the retention sweep is about to
-        // race against any in-flight `runtime.search()`, and serving a
-        // cached hit between commit and a post-only invalidate would surface
-        // rows the user just told us to evict. The post-call below runs on
-        // *both* success and error paths so a partial sweep — e.g.
-        // `enforce_retention_count` deletes rows but `enforce_retention_age`
-        // or `vacuum` then fails — still bumps the epoch and rejects any
-        // stale `put_if_epoch` from a search that snapshotted the older
-        // epoch.
-        self.invalidate_cache();
-        let result = self.run_inner(settings).await;
-        self.invalidate_cache();
-        result
-    }
-
-    async fn run_inner(&self, settings: &AppSettings) -> Result<MaintenanceReport> {
-        // Invalidate after *each* delete step so the window between an
-        // intermediate commit and the next sub-step can't leak
-        // partial-mutation results into the cache. With one combined
-        // post-invalidate, a search that started after the pre-call could
-        // put results that reflect e.g. the count-delete but not the
-        // age-delete, and a peer search could hit them before run() ends.
+        // Each retention step deletes live rows over several commits, so a
+        // search landing between two of them would cache rows the next one
+        // removes. Suspended until all three are done, or one failed.
+        let suspension = self.search_cache.clone().map(CacheSuspension::new);
         let deleted_by_count = self
             .store
             .enforce_retention_count(settings.history_retention_count)
             .await?;
         if deleted_by_count > 0 {
-            self.invalidate_cache();
             self.record_retention_drop("retention_count", deleted_by_count, settings)
                 .await;
         }
         let deleted_by_age = self.enforce_retention_age(settings).await?;
         if deleted_by_age > 0 {
-            self.invalidate_cache();
             self.record_retention_drop("retention_age", deleted_by_age, settings)
                 .await;
         }
         let deleted_by_size = if let Some(max_total_bytes) = settings.max_total_bytes {
             let deleted = self.store.enforce_total_bytes(max_total_bytes).await?;
             if deleted > 0 {
-                self.invalidate_cache();
                 self.record_retention_drop("retention_size", deleted, settings)
                     .await;
             }
@@ -119,11 +98,12 @@ impl MaintenanceService {
         } else {
             0
         };
+        drop(suspension);
         // Reclaim tombstoned rows. `mark_deleted` only soft-deletes, so a
         // per-entry delete leaves the body, blobs, embeddings, thumbnail, and
         // search index on disk until this runs — and for a *pinned* deleted
         // row this is the only purge path (every retention sweep above is
-        // `pinned = 0` or `deleted_at IS NULL` limited). No cache invalidate:
+        // `pinned = 0` or `deleted_at IS NULL` limited). The cache stays on:
         // tombstoned rows are already filtered out of every live query, so
         // dropping them can't change a cached search result.
         let purged_deleted = self.store.purge_deleted().await?;
@@ -188,12 +168,6 @@ impl MaintenanceService {
         };
         info!(?report, "maintenance_completed");
         Ok(report)
-    }
-
-    fn invalidate_cache(&self) {
-        if let Some(cache) = &self.search_cache {
-            lock_or_recover(cache).invalidate();
-        }
     }
 
     /// Best-effort audit event for a retention sweep that actually dropped
@@ -419,12 +393,8 @@ mod tests {
 
     #[tokio::test]
     async fn run_invalidates_cache_unconditionally() {
-        // The pre-invalidate guards against the "search races a delete"
-        // window, so it has to fire even when the sweep ends up deleting
-        // zero rows — we can't know in advance whether the SQL DELETE will
-        // match anything, and the cost of clearing a Vec is trivially
-        // smaller than skipping the invalidation only to observe a stale
-        // hit during a later sweep.
+        // The cache is suspended before the sweep knows whether it will
+        // delete anything, so it comes out empty even when nothing matched.
         let store = store_with_entries(2).await;
         let cache = populated_cache();
         let service = MaintenanceService::new(store).with_search_cache(cache.clone());
