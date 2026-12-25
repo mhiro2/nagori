@@ -92,16 +92,21 @@ describe one as closed.
 - **The source app can be wrong.** It is the app in front when Nagori polls, so
   a switch between the copy and the poll credits the copy to the wrong app, and
   a rule for the right one does not match. Exclusion markers do not depend on
-  it.
+  it. See [Order matters](./architecture/capture.md#order-matters).
 - **Accessibility can fail briefly.** The first two failures in a row do not
-  hold a copy, as the table above says.
+  hold a copy, as the table above says. See [Password
+  fields](./architecture/capture.md#password-fields).
 - **Chromium's source tag arrives after the text.** Nagori waits for it once,
   for a moment, when an extension is excluded. A slower tag is missed, and the
-  exclusion with it.
+  exclusion with it. See [Browser
+  extensions](./architecture/capture.md#browser-extensions-macos).
 - **A paste is checked just before it is sent, not as it lands.** Another app
-  can take the focus or the clipboard in that moment.
+  can take the focus or the clipboard in that moment. See [Publish-then-paste
+  atomicity](./architecture/platform.md#publish-then-paste-atomicity).
 - **Deletion is not instant everywhere.** An active reader can delay the WAL
-  truncation, and a Quick Look file is removed on a best-effort basis.
+  truncation, and a Quick Look file is removed on a best-effort basis. See
+  [Leaving nothing behind](./architecture/storage.md#leaving-nothing-behind)
+  and [Quick Look](./architecture/desktop.md#quick-look-macos).
 
 ## Rules for changes
 
