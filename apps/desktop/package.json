@@ -9,9 +9,9 @@
     "build:cli-sidecar": "node ../../scripts/build-cli-sidecar.mjs",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "lint": "oxlint -c ../../.oxlintrc.json src bench",
-    "fmt": "oxfmt -c ../../.oxfmtrc.json src bench",
-    "fmt:check": "oxfmt -c ../../.oxfmtrc.json --check src bench",
+    "lint": "oxlint -c ../../.oxlintrc.json .",
+    "fmt": "oxfmt -c ../../.oxfmtrc.json src bench *.config.ts svelte.config.js",
+    "fmt:check": "oxfmt -c ../../.oxfmtrc.json --check src bench *.config.ts svelte.config.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"

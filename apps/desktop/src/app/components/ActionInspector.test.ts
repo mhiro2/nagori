@@ -2,8 +2,6 @@ import { cleanup, render, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AiActionId, AiAvailability, AiStreamEvent } from '../lib/types';
-
 // The fill form refuses text past the fixed entry ceiling; tests shrink it so
 // they need no megabyte fixtures.
 const limits = vi.hoisted(() => ({ MAX_TEXT_ENTRY_SIZE_BYTES: 512 * 1024 }));
@@ -50,7 +48,13 @@ import {
   updateEntryText,
 } from '../lib/commands';
 import { isTauri } from '../lib/tauri';
-import type { EntryDto, SearchResultDto } from '../lib/types';
+import type {
+  AiActionId,
+  AiAvailability,
+  AiStreamEvent,
+  EntryDto,
+  SearchResultDto,
+} from '../lib/types';
 import { forgetActionResult } from '../stores/actionResult.svelte';
 import { aiActionsSupported, imageTextRecognitionSupported } from '../stores/capabilities.svelte';
 import { refreshCurrent } from '../stores/searchPages.svelte';

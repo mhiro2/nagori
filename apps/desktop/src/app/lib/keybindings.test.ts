@@ -255,6 +255,7 @@ describe('isImeComposing', () => {
   it('treats the legacy keyCode 229 marker as composing', () => {
     // Some engines clear `isComposing` on the committing keystroke but still
     // report the keyCode 229 placeholder.
+    // oxlint-disable-next-line typescript/no-deprecated
     expect(isImeComposing(event({ key: 'Enter', keyCode: 229 }))).toBe(true);
   });
 

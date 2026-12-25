@@ -15,7 +15,7 @@ const server: ServerOptions = {
 };
 
 if (TAURI_DEV_HOST) {
-  server.hmr = { protocol: 'ws', host: TAURI_DEV_HOST, port: 1421 };
+  server.ws = { protocol: 'ws', host: TAURI_DEV_HOST, port: 1421 };
 }
 
 export default defineConfig({
