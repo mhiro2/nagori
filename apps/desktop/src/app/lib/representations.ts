@@ -64,7 +64,7 @@ export const hasAccompanyingImage = (
   false;
 
 // MIME types Nagori can re-publish to the clipboard — mirrors the daemon's
-// per-adapter publishable allowlist (see ARCHITECTURE.md `ClipboardWriter`).
+// per-adapter publishable allowlist (see docs/architecture/platform.md `ClipboardWriter`).
 // Kept here so the desktop can decide *synchronously*, from the row's
 // representation summary, whether an entry offers a real "paste as <format>"
 // choice without an IPC round-trip.

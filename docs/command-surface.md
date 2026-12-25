@@ -2,7 +2,7 @@
 
 Every `#[tauri::command]` the desktop shell registers, classified by effect.
 This is the audit companion to the per-window ACL described in
-[ARCHITECTURE.md §19](../ARCHITECTURE.md#19-threat-model--security-decisions):
+[`architecture/security.md`](./architecture/security.md#security-notes):
 `build.rs` declares the manifest (deny-by-default), `generate_handler!` in
 `apps/desktop/src-tauri/src/lib.rs` registers the handlers, and
 `capabilities/palette.json` / `capabilities/settings.json` /

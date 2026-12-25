@@ -357,7 +357,7 @@ impl NagoriRuntime {
     pub async fn paste_entry(&self, id: EntryId, format: Option<PasteFormat>) -> Result<()> {
         // Wrap the body so every exit emits a completion event: the paste
         // path otherwise only surfaces scattered failure warns, leaving
-        // ARCHITECTURE §17's grep recipes with no success signal.
+        // ARCHITECTURE.md's grep recipes with no success signal.
         // `result_code` collapses to a static label, so the event never
         // carries clipboard content.
         let started = Instant::now();

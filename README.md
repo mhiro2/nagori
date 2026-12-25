@@ -220,7 +220,7 @@ sits inside iCloud Drive / Dropbox / OneDrive. Settings also offers **Delete
 entries permanently**, **Purge deleted entries now**, **Clear non-pinned
 history on quit**, retention limits, and **Never store sensitive information**. The
 full posture is in [`docs/privacy.md`](./docs/privacy.md) and
-[`ARCHITECTURE.md` §19](./ARCHITECTURE.md#19-security-notes).
+[`docs/architecture/security.md`](./docs/architecture/security.md#security-notes).
 
 **Do the AI features send my clipboard to the cloud?**
 No. The macOS-only AI actions and semantic search are opt-in (off by default)
@@ -291,7 +291,7 @@ OS-downloaded language packs / embedding assets. See
 
 ## Documentation
 
-- [`ARCHITECTURE.md`](./ARCHITECTURE.md) — workspace layout and runtime topology.
+- [`ARCHITECTURE.md`](./ARCHITECTURE.md) — workspace layout and runtime topology, with one document per subsystem in [`docs/architecture/`](./docs/architecture/).
 - [`docs/product.md`](./docs/product.md) — product principles and what is out of scope.
 - [`docs/threat-model.md`](./docs/threat-model.md) — what Nagori defends against, and what it does not.
 - [`docs/platforms.md`](./docs/platforms.md) — compatibility matrix and per-OS notes.

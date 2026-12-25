@@ -22,7 +22,8 @@ itself (independent of the store lock). Even when `NAGORI_DB_PATH` /
 only the endpoint-lock holder serves the default endpoint; the other is
 refused and retries until the owner exits and releases it — a
 deterministic hand-off rather than a race to reclaim the socket. See
-ARCHITECTURE.md "Single-instance & stale-socket handling".
+"Single-instance & stale-socket handling" in
+[`architecture/ipc.md`](./architecture/ipc.md).
 
 ## Endpoint location
 
@@ -162,7 +163,8 @@ snapshot — the protection a client needs when a concurrent single-field change
 (e.g. a tray capture toggle) could otherwise be reverted by a stale blob. The
 CLI has no settings-write command, and the desktop settings window goes through
 the in-process runtime (`save_settings_checked`) rather than this socket — see
-ARCHITECTURE.md "Optimistic concurrency on settings writes".
+"Optimistic concurrency on settings writes" in
+[`architecture/i18n.md`](./architecture/i18n.md).
 
 ## Response kinds
 

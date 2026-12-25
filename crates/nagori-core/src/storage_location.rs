@@ -2,7 +2,7 @@
 //! cloud-sync folder (iCloud Drive, Dropbox, `OneDrive`, …).
 //!
 //! The clipboard history database is plaintext on disk (see
-//! `ARCHITECTURE.md` §19). Full-disk encryption defends a powered-off
+//! `docs/architecture/security.md`). Full-disk encryption defends a powered-off
 //! laptop, but it does **not** stop a cloud-sync client from copying the
 //! cleartext data directory up to a third-party server. That is the one
 //! at-rest leak a user can trip into by accident — pointing the data
