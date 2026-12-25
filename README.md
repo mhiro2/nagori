@@ -292,6 +292,8 @@ OS-downloaded language packs / embedding assets. See
 ## Documentation
 
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — workspace layout and runtime topology.
+- [`docs/product.md`](./docs/product.md) — product principles and what is out of scope.
+- [`docs/threat-model.md`](./docs/threat-model.md) — what Nagori defends against, and what it does not.
 - [`docs/platforms.md`](./docs/platforms.md) — compatibility matrix and per-OS notes.
 - [`docs/privacy.md`](./docs/privacy.md) — privacy model, redaction, denylist.
 - [`docs/cli.md`](./docs/cli.md) — CLI reference.
