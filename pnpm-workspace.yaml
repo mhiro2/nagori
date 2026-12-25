@@ -3,9 +3,9 @@ packages:
 
 catalogs:
   frontend:
-    "@sveltejs/vite-plugin-svelte": 7.3.3
-    svelte: 5.61.1
-    svelte-check: 4.8.1
+    "@sveltejs/vite-plugin-svelte": 7.4.0
+    svelte: 5.63.0
+    svelte-check: 4.8.2
     # svelte-check runs on the `typescript` that apps/desktop resolves, so keep
     # that on 6.x while the root `tsc` is on 7.x. On 7.1 it blanks the `*.svelte`
     # module declaration inside node_modules/svelte, after which `tsc` and
