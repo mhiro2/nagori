@@ -6,6 +6,14 @@ catalogs:
     "@sveltejs/vite-plugin-svelte": 7.3.3
     svelte: 5.61.1
     svelte-check: 4.8.1
+    # svelte-check runs on the `typescript` that apps/desktop resolves, so keep
+    # that on 6.x while the root `tsc` is on 7.x. On 7.1 it blanks the `*.svelte`
+    # module declaration inside node_modules/svelte, after which `tsc` and
+    # oxlint's type-aware rules can no longer resolve any component. Dependabot
+    # skips npm: aliases, so it neither raises this together with the root
+    # compiler nor offers 6.x patches. Revisit once oxlint's type-aware backend
+    # can run content mappers: https://github.com/oxc-project/oxc/pull/31011
+    typescript: npm:typescript@6.0.3
     vite: 8.4.2
   tauri:
     "@tauri-apps/api": 2.13.0
@@ -22,15 +30,9 @@ catalogs:
     esbuild: 0.28.2
     oxfmt: 0.82.0
     oxlint: 1.97.0
-    oxlint-tsgolint: 7.0.2009
-    typescript: 7.0.2
+    oxlint-tsgolint: 7.1.2000
+    typescript: 7.1.2
 
-# svelte-check still relies on the TypeScript JS API, which 7.x no longer
-# ships, and declares `typescript: ^5 || ^6` as a peer. Keep the root
-# TypeScript 7 devDependency from satisfying peer ranges in apps/*, so
-# autoInstallPeers resolves a 6.x copy for svelte-check while `tsc` itself
-# runs on 7.x.
-resolvePeersFromWorkspaceRoot: false
 # pnpm 12 otherwise prepends an environment document (packageManagerDependencies)
 # to pnpm-lock.yaml, and GitHub's dependency graph reads only that first
 # document, which drops every npm dependency from Dependabot alerts.

@@ -34,6 +34,7 @@
     "oxlint": "catalog:tooling",
     "oxlint-tsgolint": "catalog:tooling",
     "svelte-check": "catalog:frontend",
+    "typescript": "catalog:frontend",
     "vite": "catalog:frontend",
     "vitest": "catalog:testing"
   }
