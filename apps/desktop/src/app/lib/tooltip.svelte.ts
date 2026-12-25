@@ -1,4 +1,4 @@
-import type { Action } from 'svelte/action';
+import type { Attachment } from 'svelte/attachments';
 
 // A label for an icon-only control, shown sooner than the webview's own
 // `title` tooltip (which waits about a second and cannot be tuned). One
@@ -97,58 +97,64 @@ const show = (anchor: HTMLElement, text: string): void => {
   place(anchor, tip);
 };
 
-export const tooltip: Action<HTMLElement, string | undefined> = (node, initial) => {
-  let text = initial;
-  listen();
+// Takes a getter, not the label: an attachment given a new argument is torn
+// down and attached again, which would hide a shown label and drop a pending
+// one each time the text changed. The label is only read inside the handlers
+// and the nested effect, so the attachment itself never depends on it.
+export const tooltip =
+  (label: () => string | undefined): Attachment<HTMLElement> =>
+  (node) => {
+    listen();
 
-  const enter = (): void => {
-    if (!text) return;
-    if (owner !== undefined || Date.now() - hiddenAt < TOOLTIP_WARM_MS) {
-      show(node, text);
-      return;
-    }
-    cancelPending();
-    pendingOwner = node;
-    showTimer = setTimeout(() => {
-      showTimer = undefined;
-      pendingOwner = undefined;
-      // The label as it is now: it may have changed during the wait.
-      if (node.isConnected && text) show(node, text);
-    }, TOOLTIP_DELAY_MS);
-  };
-  const leave = (): void => {
-    if (owner === node) hide();
-    else if (pendingOwner === node) cancelPending();
-  };
-  // A keyboard user reaching the control sees its label too.
-  const focus = (): void => {
-    if (tabbing) enter();
-  };
+    const enter = (): void => {
+      const text = label();
+      if (!text) return;
+      if (owner !== undefined || Date.now() - hiddenAt < TOOLTIP_WARM_MS) {
+        show(node, text);
+        return;
+      }
+      cancelPending();
+      pendingOwner = node;
+      showTimer = setTimeout(() => {
+        showTimer = undefined;
+        pendingOwner = undefined;
+        // The label as it is now: it may have changed during the wait.
+        const current = label();
+        if (node.isConnected && current) show(node, current);
+      }, TOOLTIP_DELAY_MS);
+    };
+    const leave = (): void => {
+      if (owner === node) hide();
+      else if (pendingOwner === node) cancelPending();
+    };
+    // A keyboard user reaching the control sees its label too.
+    const focus = (): void => {
+      if (tabbing) enter();
+    };
 
-  node.addEventListener('pointerenter', enter);
-  node.addEventListener('pointerleave', leave);
-  // Pressing the control acts on it; the label has done its job.
-  node.addEventListener('pointerdown', leave);
-  node.addEventListener('focus', focus);
-  node.addEventListener('blur', leave);
+    node.addEventListener('pointerenter', enter);
+    node.addEventListener('pointerleave', leave);
+    // Pressing the control acts on it; the label has done its job.
+    node.addEventListener('pointerdown', leave);
+    node.addEventListener('focus', focus);
+    node.addEventListener('blur', leave);
 
-  return {
-    update(next) {
-      text = next;
+    $effect(() => {
+      const next = label();
       if (owner !== node) return;
       if (next) show(node, next);
       else hide();
-    },
-    destroy() {
+    });
+
+    return () => {
       leave();
       node.removeEventListener('pointerenter', enter);
       node.removeEventListener('pointerleave', leave);
       node.removeEventListener('pointerdown', leave);
       node.removeEventListener('focus', focus);
       node.removeEventListener('blur', leave);
-    },
+    };
   };
-};
 
 export const resetTooltipForTest = (): void => {
   hide();
