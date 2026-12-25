@@ -40,7 +40,7 @@ contract.
   over full-disk encryption. Encrypting only some columns is worse: the
   search index would still hold your text in the clear. The full rationale
   and the conditions that would reopen the decision are in
-  [`ARCHITECTURE.md` §19](../ARCHITECTURE.md#19-security-notes).
+  [`architecture/security.md`](./architecture/security.md#security-notes).
 
 ## Secret redaction
 

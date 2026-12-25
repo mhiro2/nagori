@@ -98,5 +98,5 @@ agents: English output, stable JSON and exit codes.
 - Fetching the title or content of copied URLs, and watching folders.
 - Localized CLI output.
 - Encrypting the database in the app; full-disk encryption is the baseline. The
-  reasoning and what would reopen it are in [`ARCHITECTURE.md`
-  §19](../ARCHITECTURE.md#19-security-notes).
+  reasoning and what would reopen it are in
+  [`architecture/security.md`](./architecture/security.md#security-notes).

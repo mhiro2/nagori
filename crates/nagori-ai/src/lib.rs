@@ -13,7 +13,7 @@ pub mod engine;
 pub mod mock;
 pub mod quick;
 pub mod resolver;
-// `redaction` is intentionally crate-private. ARCHITECTURE.md requires
+// `redaction` is intentionally crate-private. docs/architecture/security.md requires
 // all redaction to flow through the runtime's `SensitivityClassifier`
 // (which combines the built-in patterns with the user-configured
 // `regex_denylist`) before any provider sees the input. `Redactor`

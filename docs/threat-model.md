@@ -3,8 +3,7 @@
 Who Nagori defends against, who it does not, and which way each check fails.
 Use it to decide whether a change needs a defence and whether a finding is a
 bug. What users are promised is in [`privacy.md`](./privacy.md); how each
-defence works is in [`ARCHITECTURE.md`
-§19](../ARCHITECTURE.md#19-security-notes).
+defence works is in [`architecture/security.md`](./architecture/security.md).
 
 ## What is protected
 
