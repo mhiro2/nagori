@@ -218,11 +218,9 @@
         </div>
         <span
           class="capability-status"
-          data-status={row.unchecked
-            ? 'unchecked'
-            : row.limited
-              ? 'limited'
-              : row.capability.status}
+          data-status={
+            row.unchecked ? 'unchecked' : row.limited ? 'limited' : row.capability.status
+          }
         >
           {row.unchecked
             ? t.permissionsWindow.unknown

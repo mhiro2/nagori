@@ -110,9 +110,9 @@
             <button type="button" class="ghost" onclick={onCancel}>{labels.cancel}</button>
           {/if}
         {:else}
-          <span class="status" data-testid="action-result-status"
-            >{doneFlash ? labels.done : restored ? labels.previousResult : labels.result}</span
-          >
+          <span class="status" data-testid="action-result-status">
+            {doneFlash ? labels.done : restored ? labels.previousResult : labels.result}
+          </span>
         {/if}
       </header>
       {#if phase === 'result' && editing}
@@ -124,7 +124,8 @@
           value={text}
           oninput={(event) => onEditText?.(event.currentTarget.value)}
           oncopy={(event) => onEditorClipboard?.(event, false)}
-          oncut={(event) => onEditorClipboard?.(event, true)}></textarea>
+          oncut={(event) => onEditorClipboard?.(event, true)}
+        ></textarea>
       {:else if text}
         <pre class="result" data-testid="action-result">{text}</pre>
       {/if}
@@ -141,8 +142,10 @@
               class="ghost"
               data-testid="action-update-entry"
               disabled={updating}
-              onclick={onUpdate}>{updateOk ? labels.updated : labels.update}</button
+              onclick={onUpdate}
             >
+              {updateOk ? labels.updated : labels.update}
+            </button>
           {/if}
           <span class="spacer"></span>
           {#if offerSave}

@@ -279,29 +279,27 @@
         {#if errorMessage}
           <span class="error">{errorMessage}</span>
         {:else if selectedCount > 0}
-          <span class="multi" data-testid="status-selected-count"
-            >{t.status.selectedCount(selectedCount)}</span
-          >
+          <span class="multi" data-testid="status-selected-count">
+            {t.status.selectedCount(selectedCount)}
+          </span>
           {#if selectionLeftOut > 0}
             <span class="dot">·</span>
-            <span data-testid="status-selection-left-out"
-              >{t.status.selectionLeftOut(selectionLeftOut)}</span
-            >
+            <span data-testid="status-selection-left-out">
+              {t.status.selectionLeftOut(selectionLeftOut)}
+            </span>
           {/if}
           {#if selectionLimit !== undefined}
             <span class="dot">·</span>
-            <span data-testid="status-selection-limit"
-              >{t.status.selectionLimit(selectionLimit)}</span
-            >
+            <span data-testid="status-selection-limit">
+              {t.status.selectionLimit(selectionLimit)}
+            </span>
           {/if}
         {:else if loading}
           <span>{t.palette.searching}</span>
         {:else}
-          <span title={compact ? t.status.entryCount(entryCount) : undefined}
-            >{compact
-              ? t.status.entryCountShort(entryCount)
-              : t.status.entryCount(entryCount)}</span
-          >
+          <span title={compact ? t.status.entryCount(entryCount) : undefined}>
+            {compact ? t.status.entryCountShort(entryCount) : t.status.entryCount(entryCount)}
+          </span>
           {#if fullHistory}
             <span class="dot">·</span>
             <span data-testid="status-full-history">{t.status.fullHistorySearch}</span>
@@ -328,8 +326,10 @@
             type="button"
             class="dismiss-button"
             aria-label={`${t.toasts.dismiss}: ${notice.label}`}
-            onclick={notice.dismiss}>×</button
+            onclick={notice.dismiss}
           >
+            ×
+          </button>
         </span>
       {:else if showAccessibilityWarning}
         <button
@@ -357,9 +357,9 @@
             title={compact ? t.status.clearSelection : undefined}
             onclick={onClearSelection}
           >
-            {#if shortcut('close')}<kbd>{shortcut('close')}</kbd>{/if}<span class="label"
-              >{t.status.clearSelection}</span
-            >
+            {#if shortcut('close')}<kbd>{shortcut('close')}</kbd>{/if}<span class="label">
+              {t.status.clearSelection}
+            </span>
           </button>
         {/if}
         {#if onCopySelection}
@@ -373,9 +373,9 @@
             disabled={combineBlocked !== undefined}
             onclick={onCopySelection}
           >
-            {#if shortcut('copy')}<kbd>{shortcut('copy')}</kbd>{/if}<span class="label"
-              >{t.contextMenu.copy}</span
-            >
+            {#if shortcut('copy')}<kbd>{shortcut('copy')}</kbd>{/if}<span class="label">
+              {t.contextMenu.copy}
+            </span>
           </button>
         {/if}
         {#if onPasteSelection}
@@ -412,8 +412,10 @@
             onclick={onOpenPreview}
           >
             {#if shortcut('open-preview')}<kbd>{shortcut('open-preview')}</kbd>{/if}<span
-              class="label">{t.palette.hints.preview}</span
+              class="label"
             >
+              {t.palette.hints.preview}
+            </span>
           </button>
         {/if}
         {#if onOpenActions}
@@ -426,15 +428,17 @@
             onclick={onOpenActions}
           >
             {#if shortcut('open-actions')}<kbd>{shortcut('open-actions')}</kbd>{/if}<span
-              class="label">{t.palette.hints.actions}</span
+              class="label"
             >
+              {t.palette.hints.actions}
+            </span>
           </button>
         {:else if shortcut('open-actions')}
-          <span class="hint" title={compact ? t.palette.hints.actions : undefined}
-            ><kbd>{shortcut('open-actions')}</kbd><span class="label"
-              >{t.palette.hints.actions}</span
-            ></span
-          >
+          <span class="hint" title={compact ? t.palette.hints.actions : undefined}>
+            <kbd>{shortcut('open-actions')}</kbd><span class="label">
+              {t.palette.hints.actions}
+            </span>
+          </span>
         {/if}
       </span>
     {/if}

@@ -309,8 +309,10 @@
                 type="button"
                 class="option"
                 aria-pressed={filterState.datePreset === key}
-                onclick={() => void onDate(key)}>{datePresetLabel(key, f)}</button
+                onclick={() => void onDate(key)}
               >
+                {datePresetLabel(key, f)}
+              </button>
             {/each}
           </div>
         </div>
@@ -322,8 +324,10 @@
                 type="button"
                 class="option"
                 aria-pressed={filterState.kinds.includes(kind)}
-                onclick={() => void onKind(kind)}>{kindLabel(kind, f)}</button
+                onclick={() => void onKind(kind)}
               >
+                {kindLabel(kind, f)}
+              </button>
             {/each}
           </div>
         </div>
@@ -349,8 +353,10 @@
               type="button"
               class="option"
               aria-pressed={filterState.pinnedOnly}
-              onclick={() => void onPinned()}>{f.pinned}</button
+              onclick={() => void onPinned()}
             >
+              {f.pinned}
+            </button>
           </div>
         </div>
       {:else}
@@ -360,8 +366,10 @@
             class="back"
             data-testid="filter-apps-back"
             aria-label={f.backToFilters}
-            onclick={() => void showFilters()}><Icon name="back" size={15} /></button
+            onclick={() => void showFilters()}
           >
+            <Icon name="back" size={15} />
+          </button>
           <p class="heading">{f.sourceGroup}</p>
         </div>
         {#if appSearchable}
@@ -386,9 +394,9 @@
               title={item.label}
               onclick={() => void pickApp(item.value)}
             >
-              <span class="indicator" aria-hidden="true"
-                >{#if item.selected}<Icon name="check" size={14} />{/if}</span
-              >
+              <span class="indicator" aria-hidden="true">
+                {#if item.selected}<Icon name="check" size={14} />{/if}
+              </span>
               <span class="app-label">{item.label}</span>
             </button>
           {/each}

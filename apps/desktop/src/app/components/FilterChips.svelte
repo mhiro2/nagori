@@ -105,8 +105,10 @@
           class="remove"
           aria-label={f.remove(chip.label)}
           use:tooltip={f.remove(chip.label)}
-          onclick={() => void remove(chip, index)}><Icon name="close" size={12} /></button
+          onclick={() => void remove(chip, index)}
         >
+          <Icon name="close" size={12} />
+        </button>
       </span>
     {/each}
     {#if applied.length > 1}

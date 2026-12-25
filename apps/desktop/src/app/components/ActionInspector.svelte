@@ -1527,17 +1527,21 @@
           class="head-tool"
           data-testid="action-back"
           aria-label={t.actionMenu.back}
-          onclick={backToMenu}><Icon name="back" size={17} /></button
+          onclick={backToMenu}
         >
-        <span id="action-inspector-title" class="work-title"
-          >{activeLabel ?? t.actionMenu.title}</span
-        >
+          <Icon name="back" size={17} />
+        </button>
+        <span id="action-inspector-title" class="work-title">
+          {activeLabel ?? t.actionMenu.title}
+        </span>
         <button
           type="button"
           class="head-tool close"
           aria-label={t.actionMenu.close}
-          onclick={onClose}><Icon name="close" size={16} /></button
+          onclick={onClose}
         >
+          <Icon name="close" size={16} />
+        </button>
       </header>
 
       <div class="work-body" class:split={showSource}>
@@ -1545,9 +1549,11 @@
           <section class="source" data-testid="action-source" aria-label={t.actionMenu.original}>
             <h3 class="pane-title">
               {t.actionMenu.original}
-              {#if sourcePartial}<span class="partial" data-testid="action-source-partial"
-                  >{t.actionMenu.originalPartial}</span
-                >{/if}
+              {#if sourcePartial}
+                <span class="partial" data-testid="action-source-partial">
+                  {t.actionMenu.originalPartial}
+                </span>
+              {/if}
             </h3>
             {#if target.kind === 'image'}
               <div class="source-image">

@@ -56,9 +56,9 @@
     {:else if searching || filtered}
       <div class="actions">
         {#if searching && canSearchFullHistory && onSearchFullHistory}
-          <button type="button" class="primary" onclick={onSearchFullHistory}
-            >{t.palette.emptyStates.searchFullHistory}</button
-          >
+          <button type="button" class="primary" onclick={onSearchFullHistory}>
+            {t.palette.emptyStates.searchFullHistory}
+          </button>
         {/if}
         <button type="button" onclick={onClearSearch}>{t.palette.emptyStates.clearSearch}</button>
       </div>

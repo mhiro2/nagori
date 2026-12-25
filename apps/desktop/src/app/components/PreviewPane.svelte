@@ -424,9 +424,9 @@
           <!-- Resting privacy warning, mirroring the palette row's chip. The raw
                sensitivity value still lives in Details; the absence of this
                badge is deliberately not a "Public" claim. -->
-          <span class="sens-badge" data-testid="preview-sensitivity" title={privacy.description}
-            >{privacy.label}</span
-          >
+          <span class="sens-badge" data-testid="preview-sensitivity" title={privacy.description}>
+            {privacy.label}
+          </span>
         {/if}
         {#if canCopy}
           <button
@@ -473,23 +473,27 @@
     {/if}
     {#if showMatchNav && !loading && !errorMessage}
       <div class="match-nav" role="group" aria-label={t.preview.matches.label}>
-        <span class="match-position" role="status" data-testid="preview-match-position"
-          >{currentMatch === undefined
+        <span class="match-position" role="status" data-testid="preview-match-position">
+          {currentMatch === undefined
             ? t.preview.matches.count(matchCount)
-            : t.preview.matches.position(currentMatch + 1, matchCount)}</span
-        >
+            : t.preview.matches.position(currentMatch + 1, matchCount)}
+        </span>
         <button
           type="button"
           aria-label={t.preview.matches.previous}
           use:tooltip={t.preview.matches.previous}
-          onclick={() => void stepMatch(-1)}>↑</button
+          onclick={() => void stepMatch(-1)}
         >
+          ↑
+        </button>
         <button
           type="button"
           aria-label={t.preview.matches.next}
           use:tooltip={t.preview.matches.next}
-          onclick={() => void stepMatch(1)}>↓</button
+          onclick={() => void stepMatch(1)}
         >
+          ↓
+        </button>
       </div>
     {/if}
     <div class="body-wrap" bind:this={bodyWrapEl}>

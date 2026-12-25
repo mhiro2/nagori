@@ -351,9 +351,9 @@
         disabled={row.disabledReason !== undefined}
         title={row.disabledReason}
         aria-labelledby={`context-menu-label-${row.key}`}
-        aria-describedby={row.disabledReason !== undefined
-          ? `context-menu-reason-${row.key}`
-          : undefined}
+        aria-describedby={
+          row.disabledReason !== undefined ? `context-menu-reason-${row.key}` : undefined
+        }
         onclick={() => runRow(row.run)}
       >
         <span class="glyph" aria-hidden="true"><Icon name={row.icon} size={15} /></span>

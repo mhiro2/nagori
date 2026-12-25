@@ -367,7 +367,10 @@
   {:else}
     <SettingsRoute />
   {/if}
-  {#if !isSettingsWindow && (pasteFailureMessage || hotkeyFailureMessage || accessibilityConfirmMessage)}
+  {#if
+    !isSettingsWindow &&
+    (pasteFailureMessage || hotkeyFailureMessage || accessibilityConfirmMessage)
+  }
     <div class="toast-stack">
       {#if hotkeyFailureMessage}
         <div class="toast toast-hotkey" role="status">

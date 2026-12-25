@@ -229,9 +229,11 @@
     </SettingsRow>
     <SettingsRow
       label={t.settings.ai.semanticIndexStatus}
-      description={semanticStatus
-        ? `${semanticStateLabel}${semanticDetail ? ` ${semanticDetail}` : ''}`
-        : undefined}
+      description={
+        semanticStatus
+          ? `${semanticStateLabel}${semanticDetail ? ` ${semanticDetail}` : ''}`
+          : undefined
+      }
     >
       <button type="button" class="settings-button" onclick={onRebuild}>
         {t.settings.ai.semanticIndexRebuild}
