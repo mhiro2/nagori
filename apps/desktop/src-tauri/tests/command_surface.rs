@@ -16,8 +16,11 @@
 //! can reach. These run as a plain `cargo test` (no webview), so they verify
 //! the ACL *configuration* the Tauri runtime enforces — the mechanical check
 //! that future command additions can't skip.
+//!
+//! `docs/command-surface.md` is the audit view of the same surface, so its
+//! tables must list every command with the windows that can call it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 
@@ -129,6 +132,34 @@ fn string_literals(s: &str) -> BTreeSet<String> {
     s.split('"').skip(1).step_by(2).map(str::to_owned).collect()
 }
 
+/// The command tables of `docs/command-surface.md`: each command with the
+/// entries of its *Window* column (`internal` for one granted to no webview).
+fn documented_commands() -> BTreeMap<String, BTreeSet<String>> {
+    let path = manifest_dir().join("../../../docs/command-surface.md");
+    let doc = fs::read_to_string(path).expect("read docs/command-surface.md");
+    let mut out = BTreeMap::new();
+    for line in doc.lines() {
+        let Some((command, rest)) = line
+            .strip_prefix("| `")
+            .and_then(|row| row.split_once("` | "))
+        else {
+            continue;
+        };
+        let windows = rest
+            .split('|')
+            .next()
+            .unwrap_or_default()
+            .split(['+', ','])
+            .map(|window| window.trim().to_owned())
+            .collect();
+        assert!(
+            out.insert(command.to_owned(), windows).is_none(),
+            "docs/command-surface.md lists `{command}` twice",
+        );
+    }
+    out
+}
+
 #[test]
 fn manifest_and_handler_list_the_same_commands() {
     let manifest = build_rs_commands();
@@ -141,6 +172,47 @@ fn manifest_and_handler_list_the_same_commands() {
          (a handler-only command has no generated permission, so every webview invocation is rejected)",
         manifest.difference(&handler).collect::<Vec<_>>(),
         handler.difference(&manifest).collect::<Vec<_>>(),
+    );
+}
+
+#[test]
+fn the_documented_table_matches_the_manifest_and_the_grants() {
+    // The document names a window after its capability file; the palette's
+    // webview is labelled `main`.
+    let windows = [
+        ("palette", commands_for_window("main")),
+        ("settings", commands_for_window("settings")),
+        ("permissions", commands_for_window("permissions")),
+    ];
+    let actual: BTreeMap<String, BTreeSet<String>> = build_rs_commands()
+        .into_iter()
+        .map(|command| {
+            let mut granted: BTreeSet<String> = windows
+                .iter()
+                .filter(|(_, commands)| commands.contains(&command))
+                .map(|(window, _)| (*window).to_owned())
+                .collect();
+            if granted.is_empty() {
+                granted.insert("internal".to_owned());
+            }
+            (command, granted)
+        })
+        .collect();
+    let documented = documented_commands();
+    let differs = |a: &BTreeMap<String, BTreeSet<String>>,
+                   b: &BTreeMap<String, BTreeSet<String>>| {
+        a.iter()
+            .filter(|(command, windows)| b.get(*command) != Some(*windows))
+            .map(|(command, windows)| format!("{command} {windows:?}"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        documented,
+        actual,
+        "docs/command-surface.md has drifted from the command surface.\n  \
+         documented: {:?}\n  actual: {:?}",
+        differs(&documented, &actual),
+        differs(&actual, &documented),
     );
 }
 

@@ -13,9 +13,10 @@ The command **set** and the per-window split are guarded mechanically:
 `generate_handler!` list the same commands, that every granted permission (in
 any `capabilities/*.json`) maps to a real command, and that the palette and
 settings windows share only the audited read-only commands — so adding or moving
-a command without updating that test fails CI. The effect **classification** in
-the table below is maintained by hand; keep it in sync when you touch the command
-surface.
+a command without updating that test fails CI. The same test checks that the
+tables below list every command once, with the windows that can call it. The
+effect **classification** and the notes are maintained by hand; keep them in sync
+when you touch the command surface.
 
 ## Window exposure
 
