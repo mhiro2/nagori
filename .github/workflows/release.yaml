@@ -157,7 +157,7 @@ jobs:
         with:
           require-lockfile: true
       - name: Build bundle and upload to draft release
-        uses: tauri-apps/tauri-action@v1.0.0
+        uses: tauri-apps/tauri-action@v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Tauri updater signing — generate with
