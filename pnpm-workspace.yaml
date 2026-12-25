@@ -14,7 +14,7 @@ catalogs:
     # compiler nor offers 6.x patches. Revisit once oxlint's type-aware backend
     # can run content mappers: https://github.com/oxc-project/oxc/pull/31011
     typescript: npm:typescript@6.0.3
-    vite: 8.4.2
+    vite: 8.4.5
   tauri:
     "@tauri-apps/api": 2.13.0
     "@tauri-apps/cli": 2.13.1
@@ -23,7 +23,7 @@ catalogs:
     "@testing-library/svelte": 5.4.2
     "@testing-library/user-event": 14.6.15
     "@vitest/coverage-v8": 5.1.2
-    jsdom: 31.2.0
+    jsdom: 31.3.0
     vitest: 5.1.2
   tooling:
     "@types/node": 24.19.5
