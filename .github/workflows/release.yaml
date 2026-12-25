@@ -63,8 +63,8 @@ jobs:
   bundle:
     name: Bundle (${{ matrix.target }})
     needs: prepare
-    # Platform policy (see README → "Platform support" and ARCHITECTURE
-    # updater notes): every target ships an installer bundle and an
+    # Platform policy (see README → "Platform support" and the updater notes
+    # in docs/architecture/desktop.md): every target ships an installer bundle and an
     # `updater` companion (created by `bundle.createUpdaterArtifacts`
     # in tauri.conf.json). macOS arm64 delivers `.app`/`.dmg`,
     # Linux ships `deb` (Debian/Ubuntu family) plus `appimage` (any

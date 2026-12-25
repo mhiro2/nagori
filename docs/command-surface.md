@@ -2,7 +2,7 @@
 
 Every `#[tauri::command]` the desktop shell registers, classified by effect.
 This is the audit companion to the per-window ACL described in
-[ARCHITECTURE.md §19](../ARCHITECTURE.md#19-threat-model--security-decisions):
+[`architecture/security.md`](./architecture/security.md#security-notes):
 `build.rs` declares the manifest (deny-by-default), `generate_handler!` in
 `apps/desktop/src-tauri/src/lib.rs` registers the handlers, and
 `capabilities/palette.json` / `capabilities/settings.json` /
@@ -13,9 +13,10 @@ The command **set** and the per-window split are guarded mechanically:
 `generate_handler!` list the same commands, that every granted permission (in
 any `capabilities/*.json`) maps to a real command, and that the palette and
 settings windows share only the audited read-only commands — so adding or moving
-a command without updating that test fails CI. The effect **classification** in
-the table below is maintained by hand; keep it in sync when you touch the command
-surface.
+a command without updating that test fails CI. The same test checks that the
+tables below list every command once, with the windows that can call it. The
+effect **classification** and the notes are maintained by hand; keep them in sync
+when you touch the command surface.
 
 ## Window exposure
 
@@ -56,6 +57,7 @@ deleted; nothing leaves the machine.
 | `get_permissions` | palette + settings | OS permission status. |
 | `get_capabilities` | palette + settings | Per-OS capability matrix. |
 | `last_hotkey_failure` | palette + settings | Cached hotkey-registration failure. |
+| `palette_shortcut_bound` | settings | Whether the palette shortcut is bound now, which decides whether the tray icon may be hidden. |
 | `get_ai_availability` | palette + settings | Point-in-time AI provider status. |
 | `get_semantic_index_status` | settings | Semantic index build progress. |
 | `cli_install_status` | settings | Whether the CLI is linked onto `PATH`. |
@@ -64,6 +66,8 @@ deleted; nothing leaves the machine.
 | `run_quick_action` | palette | Deterministic text transform; returns text, persists nothing. |
 | `start_ai_action` | palette | Streams on-device model output on the caller's own IPC channel, so no other window receives it; persists nothing (`save_ai_result` promotes it). |
 | `cancel_ai_action` | palette | Cancels an in-flight streaming run. |
+| `current_palette_session` | palette | The number of the palette showing on screen, used to tie pastes and placement requests to that showing. |
+| `palette_placed_at_pointer` | palette | Whether a showing was placed with the pointer over its rows. |
 
 ## Write
 
@@ -118,6 +122,8 @@ prompt, the filesystem outside the database, or the network.
 | `recheck_permission` | permissions | One non-interactive check; resumes the watch after it timed out. |
 | `install_cli` | settings | Symlink the bundled CLI under `~/.local/bin` (Unix). |
 | `check_for_updates` | settings | Probe the update endpoint (network GET). |
+| `install_update` | settings | Download the update, verify its signature, replace the app and restart (network). Runs only on a click. |
+| `open_release_page` | settings | Open the GitHub release page of a version in the default browser. The renderer sends only the version; the URL is built in Rust. |
 
 ## Window / lifecycle
 
@@ -128,6 +134,9 @@ Shows, hides, or focuses a window. No data effect.
 | `open_palette` | internal | Snapshot the frontmost app, show/focus the palette. A palette kept open is only focused again, its paste target re-read. |
 | `close_palette` | palette | Hide the palette, clear the frontmost snapshot. |
 | `fit_palette_height` | palette | Size the palette to the height its content asks for at the configured number of visible rows, clamped to the monitor's work area, and re-centre it. |
+| `fit_palette_width` | palette | Set the palette width; re-centre it or keep its left edge. |
+| `align_palette_to_pointer` | palette | Shift a showing placed at the pointer so that the pointer is over the measured row, within the work area. Ignored for an earlier showing. |
+| `drag_palette` | palette | Start dragging the current showing with the mouse. |
 | `toggle_palette` | internal | Toggle palette visibility (hotkey / tray). A palette kept open and not focused is focused instead of hidden. |
 | `set_palette_kept_open` | palette | Keep the current showing open after pastes and copies, following the app the user works in as the paste target; or release it. Never carried to the next showing. |
 | `hide_palette` | palette | Hide the palette, clear the frontmost snapshot. |

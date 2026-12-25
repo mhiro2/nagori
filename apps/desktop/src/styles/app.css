@@ -277,7 +277,7 @@ button {
   font-family: inherit;
 }
 
-/* The label shown for icon-only controls (see lib/tooltip.ts). Fixed to the
+/* The label shown for icon-only controls (see lib/tooltip.svelte.ts). Fixed to the
    viewport and appended to the body, so no frame's overflow clips it. */
 .nagori-tooltip {
   position: fixed;

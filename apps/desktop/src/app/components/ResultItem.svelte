@@ -26,7 +26,7 @@
   import { primaryRankReason, rankReasonLabel } from '../lib/rankReason';
   import { isScreenshotSource } from '../lib/screenshotSource';
   import { offersSourceAppIcon } from '../lib/sourceAppIcon';
-  import { tooltip } from '../lib/tooltip';
+  import { tooltip } from '../lib/tooltip.svelte';
   import type { SearchResultDto } from '../lib/types';
   import { capabilitiesState } from '../stores/capabilities.svelte';
   import EntryThumbnail from './EntryThumbnail.svelte';
@@ -220,7 +220,7 @@
     tabindex="-1"
     aria-pressed={marked}
     aria-label={marked ? t.palette.multiSelect.remove : t.palette.multiSelect.add}
-    use:tooltip={marked ? t.palette.multiSelect.remove : t.palette.multiSelect.add}
+    {@attach tooltip(() => (marked ? t.palette.multiSelect.remove : t.palette.multiSelect.add))}
     onmousemove={(event) => onHover(index, event)}
     onclick={() => onToggleMulti(index)}
   >
@@ -357,7 +357,7 @@
     tabindex="-1"
     aria-pressed={item.pinned}
     aria-label={t.keybindings.togglePin}
-    use:tooltip={t.keybindings.togglePin}
+    {@attach tooltip(() => t.keybindings.togglePin)}
     onmousemove={(event) => onHover(index, event)}
     onclick={() => onTogglePin(index)}
   >

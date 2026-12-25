@@ -13,7 +13,7 @@
   import { additionalClipboardCategories, hasAccompanyingImage } from '../lib/representations';
   import { offersSourceAppIcon } from '../lib/sourceAppIcon';
   import { templateFieldNames } from '../lib/templateFields';
-  import { tooltip } from '../lib/tooltip';
+  import { tooltip } from '../lib/tooltip.svelte';
   import type { DirectAction, EntryPreviewDto, SearchResultDto } from '../lib/types';
   import { capabilitiesState } from '../stores/capabilities.svelte';
   import { kindLabel } from './filterLabels';
@@ -435,7 +435,7 @@
             data-testid="preview-copy"
             class:copied
             aria-label={copied ? t.preview.copied : t.preview.copy}
-            use:tooltip={copied ? t.preview.copied : t.preview.copy}
+            {@attach tooltip(() => (copied ? t.preview.copied : t.preview.copy))}
             onclick={() => void copyPreviewed(item.id)}
           >
             <Icon name={copied ? 'check' : 'copy'} size={17} />
@@ -447,7 +447,7 @@
             class="head-tool"
             data-testid="preview-edit"
             aria-label={editLabel}
-            use:tooltip={editLabel}
+            {@attach tooltip(() => editLabel)}
             onclick={() => editAction && onEdit?.(editAction)}
           >
             <Icon name={editAction === 'entry-fill-template' ? 'form' : 'edit'} size={16} />
@@ -459,7 +459,7 @@
             class="head-tool"
             data-testid="preview-expand"
             aria-label={t.settings.hotkeys.paletteActions['open-preview']}
-            use:tooltip={t.settings.hotkeys.paletteActions['open-preview']}
+            {@attach tooltip(() => t.settings.hotkeys.paletteActions['open-preview'])}
             aria-expanded={expanded}
             onclick={onToggleExpand}
           >
@@ -481,7 +481,7 @@
         <button
           type="button"
           aria-label={t.preview.matches.previous}
-          use:tooltip={t.preview.matches.previous}
+          {@attach tooltip(() => t.preview.matches.previous)}
           onclick={() => void stepMatch(-1)}
         >
           ↑
@@ -489,7 +489,7 @@
         <button
           type="button"
           aria-label={t.preview.matches.next}
-          use:tooltip={t.preview.matches.next}
+          {@attach tooltip(() => t.preview.matches.next)}
           onclick={() => void stepMatch(1)}
         >
           ↓
@@ -659,7 +659,7 @@
           class="head-tool details-toggle"
           data-testid="preview-details-toggle"
           aria-label={t.preview.details}
-          use:tooltip={t.preview.details}
+          {@attach tooltip(() => t.preview.details)}
           aria-expanded={detailsOpen}
           aria-controls={detailsId}
           onclick={() => (detailsOpen = !detailsOpen)}
