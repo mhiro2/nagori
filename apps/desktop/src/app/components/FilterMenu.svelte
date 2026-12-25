@@ -3,7 +3,7 @@
 
   import { messages } from '../lib/i18n/index.svelte';
   import { isImeComposing, menuStepChord } from '../lib/keybindings';
-  import { tooltip } from '../lib/tooltip';
+  import { tooltip } from '../lib/tooltip.svelte';
   import type { ContentKind } from '../lib/types';
   import { currentPaletteBindings } from '../stores/paletteBindings.svelte';
   import { setFiltersRetained } from '../stores/paletteSession.svelte';
@@ -283,7 +283,7 @@
     aria-expanded={open}
     aria-controls={open ? panelId : undefined}
     aria-label={triggerLabel}
-    use:tooltip={triggerLabel}
+    {@attach tooltip(() => triggerLabel)}
     onclick={onTriggerClick}
   >
     <Icon name="sliders" size={18} />
