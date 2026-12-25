@@ -3952,6 +3952,9 @@ moves, previews and the refresh after a copy at several list lengths.
 
 ## 19. Security notes
 
+Who Nagori defends against and which way each check fails is in
+[`docs/threat-model.md`](./docs/threat-model.md); this section covers how.
+
 - **Capture** — no remote network calls; the capture loop never
   leaves the process.
 - **Storage at rest** — SQLite file forced to `0600`, parent
@@ -4215,19 +4218,8 @@ moves, previews and the refresh after a copy at several list lengths.
 
 ## 20. Product evolution
 
-```text
-clipboard history → per-app filters → embedding / semantic recall
-   → editor & browser integrations → multi-device sync (opt-in)
-```
-
-The crate boundaries assume daemon separation, action-runner
-plurality, and a stable IPC schema so this path can be walked
-without rewriting the core.
-
-Concrete near-term extensions: embedding index, local vector
-database, per-project clipboard scopes, app-specific history filters,
-editor integrations, browser extension, clipboard workflows, plugin
-API, opt-in cloud sync, team vaults, mobile companion app.
+What the product is for, what it will not do and where it may go next are in
+[`docs/product.md`](./docs/product.md).
 
 ---
 
@@ -4245,5 +4237,7 @@ API, opt-in cloud sync, team vaults, mobile companion app.
   `nagori-storage` rather than the desktop shell or CLI?
 - Does it respect the **privacy contract** (no remote calls without
   opt-in, classifier runs first, secret bodies redacted by default)?
+- Does it keep the [product principles](./docs/product.md) and the
+  [threat model](./docs/threat-model.md)?
 - Does it **invalidate the search cache** on every corpus mutation,
   before and after the storage write?
