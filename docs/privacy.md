@@ -138,8 +138,8 @@ that every byte disappeared immediately:
   purge runs the same cascade + WAL truncate seconds later. The window between
   the two is the only difference from the paths above: the bodies sit on disk,
   unreachable through the app, until that purge lands. It is asked for first —
-  a confirmation dialog stands in front of both the palette chord (⌘⌥⌫) and the
-  tray item, unless you turn it off.
+  a confirmation dialog always stands in front of both the palette chord (⌘⌥⌫)
+  and the tray item.
 - `nagori clear --all` with no Nagori running has nobody to purge after it, so it
   hard-deletes on the spot: every non-pinned entry and every already deleted one
   is out of the database when the command returns.
@@ -421,24 +421,27 @@ denylist is an `OR` of every line.
 ## Damaged settings stop capture
 
 Your privacy choices — the app denylist, the regex denylist, which
-content kinds are captured, whether capture is on at all, whether the CLI endpoint is served, how
-long history is kept, whether it is cleared
+content kinds are captured, whether capture is on at all, whether the
+CLI endpoint is served, how long history is kept, whether it is cleared
 on quit, whether deletes are permanent, how secrets are handled, whether
-sensitive captures are blocked outright, whether the updater probes on
-launch, and OTP detection — are read strictly. If the stored settings are missing any
-of them, or carry a denylist rule this build cannot read, nagori
-refuses the whole settings read instead of filling in a default.
+sensitive captures are blocked outright, and whether the updater probes
+on launch — are read strictly. If the stored settings are missing any of
+them, or carry a denylist rule this build cannot read, nagori refuses
+the whole settings read instead of filling in a default.
 
-That is deliberate. A default here is always the *more permissive*
+That is deliberate. For these, a default is the *more permissive*
 choice: an absent denylist means nothing is blocked, an absent capture
-list means every kind is captured. Loading the rest and quietly
-dropping the unreadable part would leave you copying from an app you
-had blocked with nothing to tell you the rule had stopped applying.
+list means every kind is captured. Loading the rest and quietly dropping
+the unreadable part would leave you copying from an app you had blocked
+with nothing to tell you the rule had stopped applying.
 
-When that happens, capture does not start: the daemon refuses to
+OTP detection is the exception: settings saved before it existed load
+with detection on, which is the stricter choice.
+
+When the read is refused, capture does not start: the daemon refuses to
 launch and the desktop app leaves its startup gate closed and reports
-the failure (`nagori doctor` shows it under `startup`). Fix or reset
-the settings and capture resumes.
+the failure (`nagori doctor` shows it under `startup`). Fix or reset the
+settings and capture resumes.
 
 ## Preview thumbnails and external URL open
 
@@ -458,15 +461,17 @@ the settings and capture resumes.
   cache: an LRU sweep bounded by `max_thumbnail_total_bytes`
   (default 64 MiB) evicts cold rows, and `ON DELETE CASCADE`
   removes the thumbnail whenever the source entry is deleted.
-- Quick Look (macOS Cmd+Y) materialises the previewed `Public`
-  entry to a plaintext temp file under
+- Quick Look (macOS Cmd+Y) materialises the previewed `Public` entry to
+  a plaintext temp file under
   `std::env::temp_dir()/nagori-preview/<entry_id>.<ext>` so the OS
   preview generator can read it. That cache is scrubbed at every
-  history-erasure point so a previewed body does not outlive its
-  row: the whole directory is wiped at app launch, `delete` removes
-  the entry's file, and **Clear history** / **clear-on-quit** purge
-  the directory. The files are regenerated on demand on the next
-  preview, so the scrub is lossless.
+  history-erasure point: the whole directory is wiped at app launch, a
+  delete in the app removes the entry's file, and **Clear history** /
+  **clear-on-quit** purge the directory. After a delete from the CLI or
+  by retention, the app removes the file in a follow-up pass, so it can
+  outlive its row briefly. A file that cannot be removed is retried on a
+  later pass or at the next launch. The files are regenerated on demand
+  on the next preview, so the scrub is lossless.
 - The "open URL in browser" action from the expanded preview is
   also gated to `Public` entries with an `https` / `http` scheme,
   and the desktop pops a confirm dialog that shows the resolved host

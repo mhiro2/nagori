@@ -284,8 +284,9 @@ OS-downloaded language packs / embedding assets. See
 - Rich previews: image thumbnails with an expanded zoom / pan view
   (**⌘/Ctrl E**), a head / tail view for long text, safe URL display with a
   confirm-gated open, and Quick Look on macOS (**Cmd+Y**).
-- Per-OS installers, with an in-app check for new releases that links you to
-  the download (it does not auto-install).
+- Per-OS installers, with an in-app check for new releases. Nothing is
+  installed until you click **Install and restart**; `deb` installs get a link
+  to the download instead.
 
 </details>
 

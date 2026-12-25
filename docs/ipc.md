@@ -164,7 +164,7 @@ snapshot — the protection a client needs when a concurrent single-field change
 CLI has no settings-write command, and the desktop settings window goes through
 the in-process runtime (`save_settings_checked`) rather than this socket — see
 "Optimistic concurrency on settings writes" in
-[`architecture/i18n.md`](./architecture/i18n.md).
+[`architecture/desktop.md`](./architecture/desktop.md#settings-across-windows).
 
 ## Response kinds
 
