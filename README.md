@@ -8,6 +8,14 @@
 </p>
 
 <p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#usage">Usage</a> ·
+  <a href="./docs/usage.md">User guide</a> ·
+  <a href="./docs/privacy.md">Privacy</a> ·
+  <a href="https://github.com/mhiro2/nagori/releases">Releases</a>
+</p>
+
+<p align="center">
   <img src="./assets/demo-flow.gif" alt="Copy → ⌘⇧V → search → ↩ pastes it back" width="720" />
 </p>
 <p align="center"><sub>Copy anywhere → <kbd>⌘⇧V</kbd> → search → <kbd>↩</kbd> pastes it back into the app you were in.</sub></p>
@@ -23,18 +31,17 @@
       Search for なごり to find ナゴリ, or use a single kanji.
     </td>
     <td width="50%">
-      <img src="./assets/feature-privacy.gif" alt="Secrets scrubbed before they touch disk" /><br/>
-      <b>Secrets scrubbed before they touch disk</b><br/>
-      API keys, tokens and cards are redacted on capture — a clip that is
-      nothing but the secret is dropped instead of stored — one-time codes are
-      never stored (detection can be turned off in Settings → Privacy), and clips your
-      password manager marks "do not record" are skipped entirely. Everything
-      stays in a local SQLite file — no cloud.
+      <img src="./assets/feature-privacy.gif" alt="Sensitive content masked by default" /><br/>
+      <b>Sensitive content masked by default</b><br/>
+      Recognized API keys, tokens and card numbers are redacted before they are
+      stored. Recognized one-time codes and anything your password manager marks
+      "do not record" are skipped.
+      Everything stays in a local SQLite file — no cloud.
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="./assets/feature-recall.png" alt="Compact history with pinned clips, code languages, screenshot dimensions and source apps" /><br/>
+      <img src="./assets/feature-recall.png" alt="Compact history with pinned entries, code languages, screenshot dimensions and source apps" /><br/>
       <b>Compact history</b><br/>
       Scan code languages, domains and screenshot sizes alongside the apps
       you copied from. Press ↑ on the first row to reveal your pins.
@@ -48,7 +55,7 @@
   </tr>
 </table>
 
-### Paste several clips at once
+### Paste several entries at once
 
 <p align="center">
   <img src="./assets/feature-combine.gif" alt="Select three tasks, preview them on separate lines, then paste them into a checklist" width="720" />
@@ -58,11 +65,32 @@ With the search box empty, press <kbd>Shift</kbd> + <kbd>↓</kbd> to extend
 the selection, or use the row checkboxes. Preview the combined text, choose
 a separator and press <kbd>Enter</kbd> to paste it all at once.
 
-<sub>Demos use sample clips, simulated clipboard events and an example AI response.</sub>
+<sub>Demos use sample entries, simulated clipboard events and an example AI response.</sub>
 
-> [!TIP]
-> **Power users:** drive all of this from the `nagori` CLI with JSON output —
-> handy for scripts and AI agents. See [Usage](#usage).
+<details>
+<summary><b>Full feature list</b></summary>
+
+- **History** — text, images and file lists, stored locally in SQLite.
+- **Search** — partial matches, kana-insensitive Japanese, single kanji, and the
+  matching passage shown in the row.
+- **Pins** — keep entries, name them, and fill in `{{field}}` placeholders.
+- **Edit before pasting** — change an entry or a result, paste it once or save it.
+- **Paste as…** — files, image or plain text, and several entries joined.
+- **Keep open** — paste into field after field from one search.
+- **Quick actions** — summarize, format JSON, extract tasks, redact secrets; no
+  model, no network.
+- **On-device AI** (macOS, opt-in) — summarize, translate, rewrite, reformat
+  Markdown, extract tasks, explain code.
+- **Text in images** (macOS) — extract it, or opt in to search by it.
+- **Previews** — thumbnails, zoom and pan, and Quick Look on macOS.
+- **Privacy** — secret detection, app and regex denylists, "do not record"
+  markers on every platform, retention limits.
+- **CLI** — the same history with JSON output, for scripts and AI agents.
+- **Updates** — checked in the app, installed only when you click.
+
+How to use them is in [`docs/usage.md`](./docs/usage.md).
+
+</details>
 
 ## Install
 
@@ -85,19 +113,28 @@ first launch):
 xattr -d com.apple.quarantine /Applications/Nagori.app
 ```
 
-To paste into the app you were using, Nagori needs your permission in System
-Settings. On first launch a small window offers **Allow…** and walks you
-through a checklist with the window beside System Settings. Before macOS 27.3
-it opens Privacy & Security → Accessibility: drag the Nagori icon into the
-list (or turn its switch on if Nagori is already there). On macOS 27.3 and
-later it opens Privacy & Security → System & App Protection Override: click
-**+** → **Choose App…**, add Nagori, then choose the apps it may paste into
-(set them to **Always**), or allow your whole Mac. Apps left out, or set to
-**Ask First**, get a copy and you paste yourself. Skip it and Nagori still
-works copy-only: **Enter** copies the entry and you paste yourself. You can set
-it up later from **Settings → General → Auto-paste**, the palette's ⚠ chip,
-or the menu bar's **Set Up Auto-Paste…**. See
-[`docs/platforms.md`](./docs/platforms.md#macos-notes) for the manual route.
+On first launch a small window helps you grant the permission for auto-paste.
+Without it Nagori still works: **Enter** copies the entry and you paste it
+yourself.
+
+<details>
+<summary>Setting up auto-paste</summary>
+
+Click **Allow…** in that window. It opens System Settings and stays beside it
+with a checklist.
+
+- **Before macOS 27.3:** Privacy & Security → Accessibility. Drag the Nagori
+  icon into the list, or turn its switch on if it is already there.
+- **macOS 27.3 and later:** Privacy & Security → System & App Protection
+  Override. Click **+** → **Choose App…** and add Nagori, then set the apps it
+  may paste into to **Always**, or allow your whole Mac. Apps left out, or set
+  to **Ask First**, get a copy only.
+
+You can come back to it from **Settings → General → Auto-paste**, the palette's
+⚠ chip, or **Set Up Auto-Paste…** in the menu bar. More in
+[`docs/platforms.md`](./docs/platforms.md#macos-notes).
+
+</details>
 
 ### Windows 10 1809+ / 11 (x86_64)
 
@@ -115,92 +152,55 @@ sudo apt install ./nagori_*_amd64.deb
 chmod +x Nagori_*_amd64.AppImage && ./Nagori_*_amd64.AppImage
 ```
 
-Linux support is **experimental**: capture and copy-back need a Wayland
-compositor that exposes `wlr_data_control` or `ext_data_control` (sway,
-Hyprland, KDE Plasma 5.27+, river, …). **GNOME Wayland and X11 are not
-supported.** Global hotkeys do not register on pure Wayland (toggle the palette
-from the tray icon). Auto-paste is **off by default** because Wayland cannot
-confirm which window receives the synthesised `Ctrl+V` after the palette hides;
-Enter copies the entry and you paste manually. To opt in anyway, start Nagori
-with `NAGORI_LINUX_AUTO_PASTE=1` and install `wtype` (`pacman -S wtype` on
-Arch). See [`docs/platforms.md`](./docs/platforms.md) for the full
-compatibility matrix and troubleshooting.
+You need a Wayland compositor with `wlr_data_control` or `ext_data_control`
+(sway, Hyprland, KDE Plasma 5.27+, river, …). **GNOME Wayland and X11 are not
+supported.** Two things differ from the other platforms:
+
+- The global hotkey does not register; open the palette from the tray icon.
+- Auto-paste is off by default, so **Enter** copies and you paste yourself.
+
+The reasons, how to opt in to auto-paste, and troubleshooting are in
+[`docs/platforms.md`](./docs/platforms.md#linux-requirements).
 
 ## Usage
 
-1. Launch the desktop app — it starts the background daemon and registers a
-   global hotkey (default `Cmd+Shift+V` on macOS, `Ctrl+Shift+V` on Windows/Linux). On
-   Linux Wayland the registration fails and you toggle the palette from the
-   tray icon instead.
-2. Press the hotkey to open the palette (centred on the screen under the
-   pointer, or at the pointer itself with **Settings → Appearance → Where the
-   palette opens**), type to search, arrow keys (also **Ctrl+N / Ctrl+P** on
-   macOS) to navigate, **Enter** to paste the highlighted entry back into the previous
-   window. **Cmd/Ctrl+Shift+Enter** opens a picker to paste (or, with
-   auto-paste off, copy) the entry as one of its formats (files / image / text)
-   when it has more than one.
-   **Right-click** a row for a context menu with the same actions (paste, copy,
-   paste as…, pin, *Actions…*, delete) so they are reachable by mouse.
-   Pinned entries sit in a section above the history, which stays open or
-   folded as you last left it; the newest entry stays selected either way.
-   Press **↑** on the newest entry (or click the section header) to reach
-   them.
-3. Use **Settings** for privacy and hotkey configuration. **Settings →
-   Shortcuts → Palette shortcuts** reassigns, switches off or resets the keys
-   used inside the palette (extra keys for the next / previous item, pinning,
-   keeping the palette open, actions, multi-select and more). The arrows,
-   Enter and Escape always keep their job, and a key another action already
-   uses is refused with that action's name. **Settings →
-   Appearance → Palette layout** shows the three layouts as pictures: list and
-   preview side by side, the list alone at full width, or **Compact**, a
-   narrow list that opens the preview to its right only on request. Run `nagori doctor`
-   if something feels off; the desktop app mirrors the same capability matrix
-   under **Settings → Advanced → Platform capabilities**.
+1. Launch Nagori. It runs in the menu bar or system tray.
+2. Press <kbd>⌘⇧V</kbd> (<kbd>Ctrl+Shift+V</kbd> on Windows; on Linux, click
+   the tray icon) to open the palette, and type to search.
+3. Press <kbd>Enter</kbd> to paste the highlighted entry into the app you came
+   from. Without auto-paste, it copies the entry and you paste it yourself.
 
-With auto-paste disabled, every format choice copies the entry and returns to
-the previous window for manual paste. The palette's action labels and shortcut
-hints reflect the current mode and your configured keys. **Shift+↑/↓** grows or
-shrinks a contiguous multi-selection from the highlighted row (from an empty
-search box or the focused list; with text typed it selects text in the search
-box instead). With the mouse, the checkbox on a hovered row (or **Select** in
-the right-click menu) starts a multi-selection. During multi-selection, a plain
-row click clears the group and selects that row without copying it. The
-preview pane then shows the joined text as it will be pasted, where you can
-reverse the order and pick the separator (new line, blank line or space);
-Enter pastes the group joined that way and Cmd/Ctrl+Enter copies it. Images,
-files and masked entries are left out of the join (a selection of only those
-can be deleted but not joined). Up to 100 entries can be selected at once.
+| Key | Action |
+| --- | --- |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | Move; <kbd>↑</kbd> on the first row opens your pins |
+| <kbd>Enter</kbd> | Paste (copy, when auto-paste is off) |
+| <kbd>⌘ Enter</kbd> | Copy without pasting |
+| <kbd>⌘⇧ Enter</kbd> | Paste as files, image or plain text |
+| <kbd>⌘K</kbd> | Actions |
+| <kbd>⌘P</kbd> | Pin |
+| <kbd>⌘⇧P</kbd> | Keep the palette open |
+| <kbd>Shift ↑</kbd> / <kbd>Shift ↓</kbd> | Select several entries |
 
-To fill several input fields from one search, keep the palette open with the
-button at the right of the search box (or **Cmd/Ctrl+Shift+P**). It then stays
-up after each paste or copy and while you work in other apps, keeping the
-search and the highlighted row; each paste goes to the app you were in last
-before returning to the palette. When that app cannot be determined (always on
-Linux), the entry is only copied and the palette asks you to paste manually.
-The hotkey brings a palette kept open back to the keyboard; **Escape** closes it
-and lets go, so the next opening behaves as usual. Drag the frame around the
-search box (or its magnifier) to move the palette out of the way, kept open or
-not; it stays there until it closes, and the next opening follows **Where the
-palette opens** again.
+On Windows and Linux, use <kbd>Ctrl</kbd> for <kbd>⌘</kbd>. All shortcuts, and
+how pins, multi-selection and layouts work, are in
+[`docs/usage.md`](./docs/usage.md).
 
-Paste-failure and skipped-capture notices expand to show recovery guidance while
-the palette's actions and settings stay available. Empty states distinguish
-first use, no matches, paused capture, and search errors, with reset or retry
-where appropriate. If copying or saving an action result fails, the result
-stays visible so you can retry the same button.
+### Command line
 
-The CLI talks to the running app, so writes such as `nagori add` or
-`nagori paste` show up in the palette immediately (toggle under
-**Settings → CLI**).
+The `nagori` CLI talks to the running app, so what you add shows up in the
+palette at once. **Settings → CLI** controls that connection; commands that only
+read, such as `list` and `search`, open the local history directly and work
+either way.
 
 ```sh
-nagori list --limit 10            # recent clips
-nagori search "kubectl"           # full-text search
+nagori list --limit 10            # recent entries
+nagori search "kubectl"           # search the history
 nagori paste <id>                 # copy + auto-paste an entry
-nagori capabilities               # what this OS build supports
+nagori doctor                     # check the installation
 ```
 
-Full CLI reference: [`docs/cli.md`](./docs/cli.md).
+Add `--json` for scripts and AI agents. Full reference:
+[`docs/cli.md`](./docs/cli.md).
 
 ## FAQ
 
@@ -211,93 +211,32 @@ preferences, caches, and logs in its own platform-specific locations, but your
 clipboard history stays in the data directory above.
 
 **Is the database encrypted?**
-No, and app-level encryption is intentionally deferred — **full-disk encryption
-(FileVault / BitLocker / LUKS) is the at-rest baseline.** The DB has restrictive
-permissions (`0600` / `0700`) but the bytes on disk are plaintext, so anything
-running as your user can read your history. Keep the data directory off
-cleartext sync targets — Settings → Privacy and `nagori doctor` both warn if it
-sits inside iCloud Drive / Dropbox / OneDrive. Settings also offers **Delete
-entries permanently**, **Purge deleted entries now**, **Clear non-pinned
-history on quit**, retention limits, and **Never store sensitive information**. The
-full posture is in [`docs/privacy.md`](./docs/privacy.md) and
-[`docs/architecture/security.md`](./docs/architecture/security.md#security-notes).
+No. Full-disk encryption (FileVault, BitLocker, LUKS) is the baseline. The files
+are readable only by your user, but anything running as you can read them. Keep
+the data directory out of synced folders; Nagori warns you if it is inside one.
+The reasons, and the settings that keep less history, are in
+[`docs/privacy.md`](./docs/privacy.md).
 
 **Do the AI features send my clipboard to the cloud?**
-No. The macOS-only AI actions and semantic search are opt-in (off by default)
-and run Apple's on-device models locally — no clipboard text is sent to a remote
-API and the Private Cloud Compute path is not used. They need macOS 26+; the
-text-generation actions additionally require Apple Silicon with Apple
-Intelligence enabled, while Translate and semantic search depend on
-OS-downloaded language packs / embedding assets. See
-[`docs/privacy.md`](./docs/privacy.md) and
-[`docs/platforms.md`](./docs/platforms.md).
-
-<details>
-<summary><b>Full feature list</b></summary>
-
-- Persistent clipboard history (text, images, file lists) stored locally in
-  SQLite, searchable from a desktop palette or the `nagori` CLI.
-- Japanese / CJK partial-match search: kana-insensitive (a Katakana clip is
-  found by a Hiragana query and vice versa) with single-kanji recall, on top of
-  full-text and ASCII fuzzy matching.
-- Search rows that show why they matched: when the match sits deep in a long
-  clip, the row shows the passage around it (the matching line for code)
-  instead of the clip's opening, the preview opens scrolled to the first
-  match, and *Search all history* stays one click away under any quick-search
-  result list.
-- Named pins and edit-before-paste: give a clip your own name and aliases
-  ("PR review request", "shipping address") to find it by those words, edit a
-  clip or an action result in the action panel and paste the edit once, or
-  update the saved clip with it. A named pin with `{{field}}` placeholders can
-  be filled in from the action panel: each field is asked once and filled
-  everywhere it appears, and the filled text is pasted or copied without
-  changing the pin or being saved.
-- Recall-oriented result rows: a language badge on code (JSON / SQL / Rust / …,
-  detected on-device), a strong-brand badge on known URLs (GitHub / YouTube /
-  …, from the hostname alone — no network), and pixel dimensions, file size,
-  and a *Screenshot* hint on image rows.
-- Built-in secret classifier that redacts API keys, JWTs, AWS / GitHub tokens,
-  PEM blocks and credit-card numbers before they are written to disk, and
-  drops OTPs (one-time codes other than those that read as an 8-digit date;
-  the OTP check can be disabled in Settings → Privacy) outright —
-  a clip that redacts down to nothing but the secret is dropped rather than
-  stored (a card number instead keeps its last four digits and is stored) —
-  plus a user regex denylist for project-specific patterns.
-- Honors the "do not record" clipboard markers password managers and apps set
-  on every platform (macOS, Windows, and KDE on Linux) — a marked clip is
-  skipped without being stored. The exact markers are in
-  [`docs/privacy.md`](./docs/privacy.md).
-- Auto-paste back into the previously focused window, with a *paste as…* picker
-  (**Cmd/Ctrl+Shift+Enter**) to paste a file as *Files*, *Image*, or
-  *Plain text* (*copy as…* while auto-paste is off).
-- Quick actions on a selected entry, computed locally with no network calls:
-  summarize, format JSON, extract tasks, redact secrets.
-- macOS on-device AI actions (opt-in, off by default): summarize, rewrite,
-  reformat Markdown, extract tasks, explain code, and translate — backed by
-  Apple's on-device models, running entirely on your Mac.
-- Text in images (macOS): extract the text of a screenshot on device, and
-  opt in to *Search text in images* to find screenshots by the text they
-  show — matches are outlined in the preview, and text that looks secret is
-  redacted with its image masked.
-- Optional on-device semantic search (opt-in, macOS): matches entries by
-  meaning using Apple's on-device embeddings, indexed locally.
-- Rich previews: image thumbnails with an expanded zoom / pan view
-  (**⌘/Ctrl E**), a head / tail view for long text, safe URL display with a
-  confirm-gated open, and Quick Look on macOS (**Cmd+Y**).
-- Per-OS installers, with an in-app check for new releases. Nothing is
-  installed until you click **Install and restart**; `deb` installs get a link
-  to the download instead.
-
-</details>
+No. They are macOS-only, off by default, and run Apple's on-device models;
+Private Cloud Compute is not used. macOS itself downloads the models. Some need
+Apple Intelligence; see
+[`docs/platforms.md`](./docs/platforms.md#on-device-ai-features-opt-in).
 
 ## Documentation
 
-- [`ARCHITECTURE.md`](./ARCHITECTURE.md) — workspace layout and runtime topology, with one document per subsystem in [`docs/architecture/`](./docs/architecture/).
-- [`docs/product.md`](./docs/product.md) — product principles and what is out of scope.
-- [`docs/threat-model.md`](./docs/threat-model.md) — what Nagori defends against, and what it does not.
-- [`docs/platforms.md`](./docs/platforms.md) — compatibility matrix and per-OS notes.
-- [`docs/privacy.md`](./docs/privacy.md) — privacy model, redaction, denylist.
+**Using Nagori**
+
+- [`docs/usage.md`](./docs/usage.md) — the palette, shortcuts, pins, multi-selection.
 - [`docs/cli.md`](./docs/cli.md) — CLI reference.
+- [`docs/privacy.md`](./docs/privacy.md) — what is recorded, redaction, denylists.
+- [`docs/platforms.md`](./docs/platforms.md) — compatibility and per-OS notes.
+
+**Working on Nagori**
+
+- [`ARCHITECTURE.md`](./ARCHITECTURE.md) — overview, with one document per subsystem in [`docs/architecture/`](./docs/architecture/).
+- [`docs/product.md`](./docs/product.md) — product principles and what is not planned.
+- [`docs/threat-model.md`](./docs/threat-model.md) — what Nagori defends against, and what it does not.
 - [`docs/ipc.md`](./docs/ipc.md) — IPC envelope and transport.
 
 ## License

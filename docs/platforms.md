@@ -1,36 +1,3 @@
-Auto-paste and its permission:
-
-- Auto-paste (⌘V into the app you were using) needs a permission in System
-  Settings. Without it Nagori still works: **Enter** copies the entry
-  and you paste it yourself.
-- On first launch, while auto-paste is on and the permission is
-  missing, a small welcome window appears (once; closing it is
-  remembered). Its **Allow…** opens System Settings, docks the window
-  beside it and shows the steps as a checklist. A step is ticked only
-  from what Nagori can see without further permissions: System Settings
-  opened, and the permission read back.
-- Before macOS 27.3 the list is **Privacy & Security → Accessibility**:
-  drag the Nagori icon from the window into the list, or turn its switch
-  on if Nagori is already there. If dragging does not work, **Set it up
-  without dragging** shows the manual route: click **+** below the list,
-  choose Nagori in Applications, and click **Open**.
-- On macOS 27.3 and later the list is **Privacy & Security → System & App
-  Protection Override**: click **+** → **Choose App…**, choose Nagori in
-  Applications, then pick the apps it may paste into with **Choose Apps**
-  (set each to **Always**), or turn on **Control Your Entire Mac and All
-  Apps**. Nagori checks the app in front before every paste: an app that
-  is not allowed, is set to **Ask First**, or cannot be identified gets a
-  copy only and a notice, so nothing is typed into an app you did not
-  allow. Settings and the window then say it is allowed per app —
-  auto-paste in the apps set to **Always**, a copy in those at **Ask
-  First** (a newly added app starts there) — with **Change apps…** to
-  reopen the list.
-- Later, the same window opens from **Settings → General → Auto-paste
-  → Allow…**, the palette's ⚠ chip, and the menu bar's **Set Up
-  Auto-Paste…** (shown only while auto-paste is on and the permission is
-  missing). Removing Nagori from the list is picked up the next time
-  Nagori checks.
-
 # Platforms
 
 Compatibility matrix, per-OS requirements, and troubleshooting for
@@ -302,24 +269,38 @@ fails) also keeps the default `Regular` policy so the error window
 remains reachable even though tray installation is skipped in that
 branch.
 
-Auto-paste and Accessibility:
+Auto-paste and its permission:
 
-- Auto-paste (⌘V into the app you were using) needs the Accessibility
-  permission. Without it Nagori still works: **Enter** copies the entry
-  and you paste it yourself.
+- Auto-paste (⌘V into the app you were using) needs a permission in
+  System Settings. Without it Nagori still works: **Enter** copies the
+  entry and you paste it yourself.
 - On first launch, while auto-paste is on and the permission is
   missing, a small welcome window appears (once; closing it is
-  remembered). Its **Allow…** opens System Settings on **Privacy &
-  Security → Accessibility** and docks the window beside it: drag the
-  Nagori icon from the window into the list. If Nagori is already in
-  the list, turn its switch on instead. If dragging does not work,
-  **Set it up without dragging** shows the manual route: click **+**
-  below the list, choose Nagori in Applications, and click **Open**.
-- Later, the same window opens from **Settings → General → Auto-paste
-  → Allow…**, the palette's ⚠ chip, and the menu bar's **Allow
-  Accessibility…** (shown only while auto-paste is on and the
-  permission is missing). Turning the switch off in System Settings is
-  picked up the next time Nagori checks.
+  remembered). Its **Allow…** opens System Settings, docks the window
+  beside it and shows the steps as a checklist. A step is ticked only
+  from what Nagori can see without further permissions: System Settings
+  opened, and the permission read back.
+- **Before macOS 27.3** the list is **Privacy & Security →
+  Accessibility**: drag the Nagori icon from the window into the list,
+  or turn its switch on if Nagori is already there. If dragging does not
+  work, **Set it up without dragging** shows the manual route: click
+  **+** below the list, choose Nagori in Applications, and click
+  **Open**.
+- **On macOS 27.3 and later** the list is **Privacy & Security → System
+  & App Protection Override**: click **+** → **Choose App…**, choose
+  Nagori in Applications, then pick the apps it may paste into with
+  **Choose Apps** (set each to **Always**; a newly added app starts at
+  **Ask First**), or turn on **Control Your Entire Mac and All Apps**.
+- With a permission per app, Nagori checks the app in front before every
+  paste. An app that is not allowed, is set to **Ask First**, or cannot
+  be identified gets a copy only and a notice. Settings and the window
+  then say that auto-paste is allowed per app, with **Change apps…** to
+  reopen the list.
+- Later, the same window opens from **Settings → General → Auto-paste →
+  Allow…**, the palette's ⚠ chip, and the menu bar's **Set Up
+  Auto-Paste…** (shown only while auto-paste is on and the permission is
+  missing). Removing the permission in System Settings is picked up the
+  next time Nagori checks.
 
 Known limitations:
 
@@ -352,11 +333,13 @@ one being unavailable does not disable the others:
   Apple Intelligence**. It needs the relevant per-language pack
   installed (downloaded and managed by macOS on first use); a missing
   pair surfaces as an asset-missing error with a download remediation.
-- **Semantic search** runs on `NLContextualEmbedding`, also
-  **independent of Apple Intelligence**, and gates on its own
-  `semantic_index_enabled` toggle plus the embedding asset (downloaded
-  by macOS on first use). The embedder is pinned to one language/model
-  so every stored vector shares a comparable space.
+- **Semantic search** is not usable yet: the index can be built, but
+  neither the palette nor the CLI searches with it. The index runs on
+  `NLContextualEmbedding`, also **independent of Apple Intelligence**,
+  and gates on its own `semantic_index_enabled` toggle plus the
+  embedding asset (downloaded by macOS on first use). The embedder is
+  pinned to one language/model so every stored vector shares a
+  comparable space.
 
 - **Text in images** (the action panel's *Extract text* and
   *Search text in images*) uses the Vision framework's text recognizer,

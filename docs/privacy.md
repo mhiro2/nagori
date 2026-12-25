@@ -522,11 +522,12 @@ settings and capture resumes.
 The model-backed AI actions (Summarize, Translate, Rewrite, Format
 Markdown, Extract tasks, Explain code) and semantic search are
 **macOS-only and opt-in**. They are wired to Apple's on-device
-frameworks — Foundation Models / Apple Intelligence for text
-generation, the Translation framework for Translate, and
-`NLContextualEmbedding` for semantic search. Both switches default to
-off: the AI master toggle (`ai.enabled`) and the separate semantic
-index toggle (`ai.semantic_index_enabled`). On other platforms no AI
+frameworks — Foundation Models / Apple Intelligence for text generation,
+the Translation framework for Translate, and `NLContextualEmbedding` for
+semantic search. Both switches default to off: the AI master toggle
+(`ai.enabled`) and the separate semantic index toggle
+(`ai.semantic_index_enabled`). Turning the index on builds it, but no
+search in the palette or the CLI uses it yet. On other platforms no AI
 engine is wired, so the actions report a capability mismatch and the
 quick actions above keep working unchanged.
 
