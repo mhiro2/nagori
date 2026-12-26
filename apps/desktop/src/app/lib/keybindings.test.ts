@@ -7,6 +7,7 @@ import {
   captureFromKeyboardEvent,
   defaultPaletteAccelerator,
   formatAccelerator,
+  isCopyTextChord,
   isImeComposing,
   isPrimaryModifierHeld,
   menuStepChord,
@@ -164,6 +165,17 @@ describe('yieldsToControlActivation', () => {
     expect(yieldsToControlActivation(keyOn(row, { key: 'Enter' }))).toBe(false);
     row.disabled = true;
     expect(yieldsToControlActivation(keyOn(row, { key: 'Enter' }))).toBe(true);
+  });
+});
+
+describe('isCopyTextChord', () => {
+  it('is Cmd+C on macOS and Ctrl+C elsewhere, with no other modifier', () => {
+    expect(isCopyTextChord(event({ key: 'c', metaKey: true }), 'macos')).toBe(true);
+    expect(isCopyTextChord(event({ key: 'c', ctrlKey: true }), 'macos')).toBe(false);
+    expect(isCopyTextChord(event({ key: 'C', ctrlKey: true }), 'windows')).toBe(true);
+    expect(isCopyTextChord(event({ key: 'c', ctrlKey: true, shiftKey: true }), 'windows')).toBe(
+      false,
+    );
   });
 });
 

@@ -587,6 +587,15 @@ export const yieldsToTextField = (event: KeyboardEvent, platform?: Platform): bo
 export const targetHoldsText = (event: KeyboardEvent): boolean =>
   isTextEntryElement(event.target) && event.target.value !== '';
 
+/// True for the platform's own copy chord (⌘C on macOS, Ctrl+C elsewhere). With
+/// text marked in the preview it copies that text, even when the user has given
+/// the chord to a palette action.
+export const isCopyTextChord = (event: KeyboardEvent, platform?: Platform): boolean =>
+  event.key.toLowerCase() === 'c' &&
+  !event.shiftKey &&
+  !event.altKey &&
+  (macOsLikePlatform(platform) ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
+
 export const resolveAction = (
   event: KeyboardEvent,
   bindings: readonly Binding[] = PALETTE_BINDINGS,

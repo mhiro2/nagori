@@ -133,6 +133,9 @@
   // whatever row happens to sit under the cursor.
   let lastPointer: string | undefined;
   const handleHover = (index: number, event: MouseEvent): void => {
+    // A held button is a drag, such as marking text in the preview: crossing
+    // the list with it must not move the cursor and swap that text away.
+    if (event.buttons !== 0) return;
     const at = `${event.screenX},${event.screenY}`;
     if (at === lastPointer) return;
     lastPointer = at;

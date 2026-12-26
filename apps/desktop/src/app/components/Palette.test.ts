@@ -338,6 +338,16 @@ const compactSettings = (): void => {
 };
 
 // Settings holding only the given palette keys.
+// Marks the whole body shown in the preview, as a pointer drag would.
+const markPreview = (container: HTMLElement): void => {
+  const body = container.querySelector('.preview-pane .body') as Element;
+  window.getSelection()?.selectAllChildren(body);
+  expect(window.getSelection()?.isCollapsed).toBe(false);
+};
+// Resolves to whether the browser may go on with the key.
+const pressCopyChord = async (): Promise<boolean> =>
+  await fireEvent.keyDown(document.body, { key: 'c', code: 'KeyC', metaKey: true });
+
 const useSettings = (paletteHotkeys: Record<string, string>): void => {
   settingsState.settings = { paletteRowCount: 8, paletteHotkeys } as unknown as NonNullable<
     typeof settingsState.settings
@@ -1626,6 +1636,37 @@ describe('Palette', () => {
         isComposing: true,
       });
       expect(selectNext).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('text marked in the preview', () => {
+    beforeEach(() => {
+      const item = resultRow('a', 'alpha');
+      searchState.results = [item];
+      vi.mocked(currentSelection).mockReturnValue(item);
+    });
+    afterEach(() => {
+      window.getSelection()?.removeAllRanges();
+    });
+
+    it('takes the copy chord from a palette action only while text is marked', async () => {
+      useSettings({ 'copy-without-paste': 'Cmd+C' });
+      const { container } = render(Palette);
+      markPreview(container);
+      expect(await pressCopyChord()).toBe(true);
+      expect(copySelection).not.toHaveBeenCalled();
+
+      window.getSelection()?.removeAllRanges();
+      expect(await pressCopyChord()).toBe(false);
+      expect(copySelection).toHaveBeenCalled();
+    });
+
+    it('is let go when the palette hides', async () => {
+      const { container } = render(Palette);
+      markPreview(container);
+      window.dispatchEvent(new Event('blur'));
+      await tick();
+      expect(window.getSelection()?.isCollapsed ?? true).toBe(true);
     });
   });
 

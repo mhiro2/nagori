@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
 
   import { codeLanguageName } from '../lib/codeLanguage';
   import { parseHexColor } from '../lib/colorCode';
@@ -13,6 +13,7 @@
   import { additionalClipboardCategories, hasAccompanyingImage } from '../lib/representations';
   import { offersSourceAppIcon } from '../lib/sourceAppIcon';
   import { templateFieldNames } from '../lib/templateFields';
+  import { clearTextSelectionIn } from '../lib/textSelection';
   import { tooltip } from '../lib/tooltip.svelte';
   import type { DirectAction, EntryPreviewDto, SearchResultDto } from '../lib/types';
   import { capabilitiesState } from '../stores/capabilities.svelte';
@@ -343,6 +344,18 @@
     void query;
     currentMatch = undefined;
     if (!loading && matchCount > 0) void revealFirstMatch();
+  });
+  // Marked text belongs to the body it was marked in. Another entry, the same
+  // one masked, or a changed body is written into the same elements, where the
+  // old range would mark text the user never chose. A new row object or preview
+  // that says the same leaves the body, and the selection, alone.
+  const itemId = $derived(item?.id);
+  const itemSensitivity = $derived(item?.sensitivity);
+  $effect(() => {
+    void itemId;
+    void itemSensitivity;
+    void bodyText;
+    clearTextSelectionIn(untrack(() => bodyWrapEl));
   });
   const revealFirstMatch = async (): Promise<void> => {
     await tick();

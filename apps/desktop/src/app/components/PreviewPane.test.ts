@@ -26,6 +26,56 @@ const renderPane = (item = sampleItem(), onEdit = vi.fn()) =>
     props: { item, preview: undefined, loading: false, errorMessage: undefined, onEdit },
   });
 
+const marked = (): string => window.getSelection()?.toString() ?? '';
+
+// Marks "line" of the first line, as a pointer drag would.
+const mark = (container: HTMLElement): void => {
+  const walker = document.createTreeWalker(
+    container.querySelector('.body-wrap') as Element,
+    NodeFilter.SHOW_TEXT,
+  );
+  let node = walker.nextNode();
+  while (node && !node.textContent?.includes('first line')) node = walker.nextNode();
+  const start = node?.textContent?.indexOf('line') ?? -1;
+  window.getSelection()?.setBaseAndExtent(node as Node, start, node as Node, start + 4);
+  expect(marked()).toBe('line');
+};
+
+describe('PreviewPane text selection', () => {
+  const text = 'first line\nsecond line';
+  const body = (previewText = text) =>
+    samplePreview({ previewText, body: { type: 'text', text: previewText } });
+  const props = () => ({
+    item: sampleItem({ preview: text }),
+    preview: body(),
+    loading: false,
+    errorMessage: undefined,
+  });
+
+  it('keeps the marked text when the row and preview are read again unchanged', async () => {
+    const { container, rerender } = render(PreviewPane, { props: props() });
+    mark(container);
+    // What a new arrival does to the entry on screen: fresh objects, same body.
+    await rerender(props());
+    await rerender({
+      ...props(),
+      item: sampleItem({ preview: text, createdAt: '2026-01-02T00:00:00Z' }),
+    });
+    expect(marked()).toBe('line');
+  });
+
+  it.each([
+    ['another entry with the same text', { item: sampleItem({ id: 'other', preview: text }) }],
+    ['the entry masked', { item: sampleItem({ preview: text, sensitivity: 'Secret' }) }],
+    ['a changed body', { preview: body('edited line\nsecond line') }],
+  ] as const)('drops the marked text for %s', async (_name, change) => {
+    const { container, rerender } = render(PreviewPane, { props: props() });
+    mark(container);
+    await rerender({ ...props(), ...change });
+    expect(marked()).toBe('');
+  });
+});
+
 describe('PreviewPane', () => {
   beforeEach(() => {
     vi.stubGlobal('navigator', { userAgent: 'jsdom' });
