@@ -239,8 +239,7 @@ pub struct DoctorReport {
     /// run; the manual "Check for updates now" button still works.
     #[serde(default = "default_auto_update_check_report")]
     pub auto_update_check: bool,
-    pub ai_provider: String,
-    /// Point-in-time AI availability snapshot (provider, overall status, and
+    /// Point-in-time AI availability snapshot (overall status and
     /// per-action availability). `None` when the daemon could not produce one
     /// — e.g. a legacy daemon that predates the field, or a probe failure.
     #[serde(default)]
@@ -823,7 +822,6 @@ mod tests {
             "auto_paste_enabled": false,
             "ai_enabled": false,
             "local_only_mode": false,
-            "ai_provider": "none",
             "permissions": []
         }"#;
         let report: DoctorReport =
@@ -850,7 +848,6 @@ mod tests {
             "auto_paste_enabled": false,
             "ai_enabled": false,
             "local_only_mode": false,
-            "ai_provider": "none",
             "permissions": [],
             "future_health_row": {"foo": "bar"},
             "another_unknown": 42

@@ -2,7 +2,7 @@
 //!
 //! Each backend owns one capability family — text generation, translation, or
 //! embedding — and is deliberately ignorant of `AiActionId`-level routing,
-//! which the engine resolves through its `ActionSpec` table. Keeping the
+//! which the engine resolves per action. Keeping the
 //! Swift-specific machinery (Apple's `Generable`, `TranslationSession`,
 //! `NLContextualEmbedding`) behind these traits means `nagori-ai` stays free of
 //! any Apple dependency: the `nagori-ai-apple` crate implements the traits and

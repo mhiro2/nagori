@@ -104,7 +104,7 @@ async fn ai_action_runs_when_enabled() {
 
 #[tokio::test]
 async fn ai_action_times_out_waiting_for_a_wedged_permit() {
-    use nagori_core::{AiProviderKind, AiSettings};
+    use nagori_core::AiSettings;
     // The request budget is anchored at registration, so a predecessor wedged
     // while holding the single text-generation permit must time *this* request
     // out before it ever reaches the model — not leave it queued forever.
@@ -113,7 +113,6 @@ async fn ai_action_times_out_waiting_for_a_wedged_permit() {
         .save_settings(AppSettings {
             ai: AiSettings {
                 enabled: true,
-                provider: AiProviderKind::AppleNative,
                 // Small real budget so the test bounds the permit wait without
                 // sleeping long (paused time would not advance behind the
                 // semaphore acquire).
@@ -178,43 +177,14 @@ async fn ai_action_unsupported_without_engine() {
 }
 
 #[tokio::test]
-async fn ai_action_provider_mismatch_is_unsupported() {
-    use nagori_core::{AiProviderKind, AiSettings};
-    // Engine is AppleNative, but settings select the (unwired)
-    // OpenAI-compatible provider.
-    let (runtime, _) = runtime_with_mock_ai();
-    runtime
-        .save_settings(AppSettings {
-            ai: AiSettings {
-                enabled: true,
-                provider: AiProviderKind::OpenAiCompatible,
-                ..AiSettings::default()
-            },
-            ..AppSettings::default()
-        })
-        .await
-        .expect("save settings");
-    let id = runtime
-        .add_text("hello".to_owned())
-        .await
-        .expect("entry should be added");
-    let err = runtime
-        .run_ai_action(id, AiActionId::Summarize, AiRequestOptions::default())
-        .await
-        .expect_err("provider mismatch must surface as Unsupported");
-    assert!(matches!(err, AppError::Unsupported(_)), "got {err:?}");
-}
-
-#[tokio::test]
 async fn ai_action_not_in_allow_list_is_blocked() {
-    use nagori_core::{AiProviderKind, AiSettings};
+    use nagori_core::AiSettings;
     // A non-empty allow-list that omits the action blocks it.
     let (runtime, _) = runtime_with_mock_ai();
     runtime
         .save_settings(AppSettings {
             ai: AiSettings {
                 enabled: true,
-                provider: AiProviderKind::AppleNative,
                 allowed_actions: vec![AiActionId::Translate],
                 ..AiSettings::default()
             },
@@ -363,11 +333,11 @@ async fn allow_streaming_false_suppresses_intermediate_snapshots() {
     // terminal result — no `Delta` / `Replace` — while `Done.final_text` still
     // carries the full output.
     use nagori_ai::{AiEngine, MockBackend};
-    use nagori_core::{AiProviderKind, AiSettings};
+    use nagori_core::AiSettings;
 
     let store = SqliteStore::open_memory().expect("memory store");
     let clipboard = Arc::new(MemoryClipboard::new());
-    let engine = AiEngine::builder(AiProviderKind::AppleNative)
+    let engine = AiEngine::builder()
         .text_generator(Arc::new(MockBackend::with_output("hello world")))
         .build();
     let runtime = NagoriRuntime::builder(store)
@@ -378,7 +348,6 @@ async fn allow_streaming_false_suppresses_intermediate_snapshots() {
         .save_settings(AppSettings {
             ai: AiSettings {
                 enabled: true,
-                provider: AiProviderKind::AppleNative,
                 allow_streaming: false,
                 ..AiSettings::default()
             },
@@ -571,11 +540,10 @@ impl nagori_ai::TextGenerator for NoDoneBackend {
 #[tokio::test]
 async fn run_ai_action_errors_when_stream_ends_without_done() {
     use nagori_ai::AiEngine;
-    use nagori_core::AiProviderKind;
 
     let store = SqliteStore::open_memory().expect("memory store should open");
     let clipboard = Arc::new(MemoryClipboard::new());
-    let engine = AiEngine::builder(AiProviderKind::AppleNative)
+    let engine = AiEngine::builder()
         .text_generator(Arc::new(NoDoneBackend))
         .build();
     let runtime = NagoriRuntime::builder(store)

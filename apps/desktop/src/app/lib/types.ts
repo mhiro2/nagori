@@ -48,14 +48,9 @@ export type AiActionId =
   | 'ExtractTasks'
   | 'ExplainCode';
 
-// Which provider family backs the AI actions. Mirrors
-// `nagori_core::AiProviderKind`.
-export type AiProviderKind = 'disabled' | 'appleNative' | 'openAiCompatible';
-
 // Mirrors `nagori_core::AiSettings`.
 export type AiSettings = {
   enabled: boolean;
-  provider: AiProviderKind;
   allowedActions: AiActionId[];
   allowStreaming: boolean;
   requestTimeoutMs: number;
@@ -64,8 +59,6 @@ export type AiSettings = {
   // Recognize text in images in the background so screenshots are found by
   // the text they show. Turning it off erases the recognized text.
   imageTextIndexEnabled: boolean;
-  onboardingDismissed: boolean;
-  allowOpenaiFallbackPrompt: boolean;
 };
 
 // Coarse state of the semantic index. Mirrors `nagori_core::SemanticIndexState`
@@ -96,7 +89,6 @@ export type AiActionStatus =
   | 'os_unavailable'
   | 'asset_missing'
   | 'language_unsupported'
-  | 'not_configured'
   | 'unknown';
 
 export type AiActionAvailability = {
@@ -109,7 +101,6 @@ export type AiActionAvailability = {
 export type AiOverallStatus = 'available' | 'unavailable' | 'disabled';
 
 export type AiAvailability = {
-  provider: AiProviderKind;
   overallStatus: AiOverallStatus;
   actions: AiActionAvailability[];
 };

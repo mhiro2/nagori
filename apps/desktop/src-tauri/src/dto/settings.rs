@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use nagori_core::settings::OnboardingSettings;
 use nagori_core::{
-    AiActionId, AiProviderKind, AiSettings, AppDenyRule, AppSettings, Appearance, Locale,
-    PaletteHotkeyAction, PaletteLayout, PalettePosition, PasteFormat, RecentOrder, RuleSource,
-    SecondaryHotkeyAction, SecretHandling, SourceAppIdKind, UpdateChannel,
+    AiActionId, AiSettings, AppDenyRule, AppSettings, Appearance, Locale, PaletteHotkeyAction,
+    PaletteLayout, PalettePosition, PasteFormat, RecentOrder, RuleSource, SecondaryHotkeyAction,
+    SecretHandling, SourceAppIdKind, UpdateChannel,
 };
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -25,65 +25,30 @@ pub struct DataDirSyncWarningDto {
     pub path: String,
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum AiProviderKindDto {
-    #[default]
-    Disabled,
-    AppleNative,
-    OpenAiCompatible,
-}
-
-impl From<AiProviderKind> for AiProviderKindDto {
-    fn from(value: AiProviderKind) -> Self {
-        match value {
-            AiProviderKind::Disabled => Self::Disabled,
-            AiProviderKind::AppleNative => Self::AppleNative,
-            AiProviderKind::OpenAiCompatible => Self::OpenAiCompatible,
-        }
-    }
-}
-
-impl From<AiProviderKindDto> for AiProviderKind {
-    fn from(value: AiProviderKindDto) -> Self {
-        match value {
-            AiProviderKindDto::Disabled => Self::Disabled,
-            AiProviderKindDto::AppleNative => Self::AppleNative,
-            AiProviderKindDto::OpenAiCompatible => Self::OpenAiCompatible,
-        }
-    }
-}
-
 /// Wire shape of [`AiSettings`]. The renderer drives the AI settings tab and
 /// the palette's availability gating off this.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiSettingsDto {
     pub enabled: bool,
-    pub provider: AiProviderKindDto,
     pub allowed_actions: Vec<AiActionId>,
     pub allow_streaming: bool,
     pub request_timeout_ms: u64,
     pub semantic_index_enabled: bool,
     pub semantic_index_ac_power_only: bool,
     pub image_text_index_enabled: bool,
-    pub onboarding_dismissed: bool,
-    pub allow_openai_fallback_prompt: bool,
 }
 
 impl From<AiSettings> for AiSettingsDto {
     fn from(value: AiSettings) -> Self {
         Self {
             enabled: value.enabled,
-            provider: value.provider.into(),
             allowed_actions: value.allowed_actions,
             allow_streaming: value.allow_streaming,
             request_timeout_ms: value.request_timeout_ms,
             semantic_index_enabled: value.semantic_index_enabled,
             semantic_index_ac_power_only: value.semantic_index_ac_power_only,
             image_text_index_enabled: value.image_text_index_enabled,
-            onboarding_dismissed: value.onboarding_dismissed,
-            allow_openai_fallback_prompt: value.allow_openai_fallback_prompt,
         }
     }
 }
@@ -92,15 +57,12 @@ impl From<AiSettingsDto> for AiSettings {
     fn from(value: AiSettingsDto) -> Self {
         Self {
             enabled: value.enabled,
-            provider: value.provider.into(),
             allowed_actions: value.allowed_actions,
             allow_streaming: value.allow_streaming,
             request_timeout_ms: value.request_timeout_ms,
             semantic_index_enabled: value.semantic_index_enabled,
             semantic_index_ac_power_only: value.semantic_index_ac_power_only,
             image_text_index_enabled: value.image_text_index_enabled,
-            onboarding_dismissed: value.onboarding_dismissed,
-            allow_openai_fallback_prompt: value.allow_openai_fallback_prompt,
         }
     }
 }
@@ -760,15 +722,12 @@ mod tests {
             regex_denylist: vec!["INTERNAL-\\d+".to_owned()],
             ai: AiSettings {
                 enabled: true,
-                provider: AiProviderKind::AppleNative,
                 allowed_actions: vec![AiActionId::Summarize],
                 allow_streaming: false,
                 request_timeout_ms: 12_345,
                 semantic_index_enabled: true,
                 semantic_index_ac_power_only: false,
                 image_text_index_enabled: true,
-                onboarding_dismissed: true,
-                allow_openai_fallback_prompt: false,
             },
             cli_ipc_enabled: false,
             locale: nagori_core::Locale::Ja,
@@ -922,7 +881,6 @@ mod tests {
         let dto: AppSettingsDto = AppSettings::default().into();
         let json = serde_json::to_value(&dto).expect("serialize");
         assert_eq!(json["secretHandling"], json!("store_redacted"));
-        assert_eq!(json["ai"]["provider"], json!("disabled"));
         assert_eq!(json["ai"]["enabled"], json!(false));
         assert_eq!(json["locale"], json!("system"));
         assert_eq!(json["pasteFormatDefault"], json!("preserve"));

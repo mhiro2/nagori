@@ -9,10 +9,10 @@ use futures::StreamExt;
 use nagori_ai::{AiActionRun, resolve_backend};
 use nagori_core::{
     AiActionId, AiActionRequest, AiAvailabilityReport, AiError, AiErrorCode, AiEvent,
-    AiInputPolicy, AiOutput, AiOverallStatus, AiProviderKind, AiRequestOptions, AppError,
-    ClipboardEntry, EntryId, EntryRepository, PerActionAvailability, PerActionStatus,
-    QuickActionId, RequestId, Result, SemanticIndexAvailability, Sensitivity,
-    SensitivityClassifier, SettingsRepository, estimate_tokens,
+    AiInputPolicy, AiOutput, AiOverallStatus, AiRequestOptions, AppError, ClipboardEntry, EntryId,
+    EntryRepository, PerActionAvailability, PerActionStatus, QuickActionId, RequestId, Result,
+    SemanticIndexAvailability, Sensitivity, SensitivityClassifier, SettingsRepository,
+    estimate_tokens,
 };
 use time::OffsetDateTime;
 use tokio::sync::OwnedSemaphorePermit;
@@ -94,19 +94,17 @@ impl NagoriRuntime {
         options: AiRequestOptions,
     ) -> Result<AiActionRun> {
         // Wrap the body so *every* exit leaves a trace at the action layer —
-        // the policy / allow-list refusals, the unsupported-provider and
-        // missing-engine rejections, the missing entry, the pre-stream
+        // the policy / allow-list refusals, the missing-engine
+        // rejection, the missing entry, the pre-stream
         // timeout, and the cancelled-while-queued teardown, not just the
         // start. `run_quick_action` already logs all of its exits; before this
         // an AI failure left only the IPC dispatch line to investigate.
-        // `action.slug()` and the provider enum are fixed identifiers and
-        // `result_code` collapses to a static label, so the log never carries
+        // `action.slug()` is a fixed identifier and `result_code` collapses to a static label, so the log never carries
         // the entry text, prompt, or output.
         let started = Instant::now();
         let result = self.start_ai_action_inner(id, action, options).await;
         tracing::debug!(
             action = action.slug(),
-            provider = ?self.ai_engine.as_ref().map(|engine| engine.provider()),
             result_code = result_code(&result),
             elapsed_ms = elapsed_ms(started),
             "ai_action",
@@ -136,12 +134,6 @@ impl NagoriRuntime {
         let engine = self.ai_engine.as_ref().ok_or_else(|| {
             AppError::Unsupported("no AI engine is available on this platform".to_owned())
         })?;
-        if settings.ai.provider != engine.provider() {
-            return Err(AppError::Unsupported(format!(
-                "the selected AI provider ({:?}) has no backend wired in this build",
-                settings.ai.provider
-            )));
-        }
 
         let policy = action.input_policy();
         let entry = self.store.get(id).await?.ok_or(AppError::NotFound)?;
@@ -207,7 +199,7 @@ impl NagoriRuntime {
         // the slot stays occupied for the whole start; the reaper can still
         // cancel this request's token, which `engine.start` observes.
         let permit = self
-            .acquire_ai_permit(action, engine.provider(), request_id, &cancel, deadline)
+            .acquire_ai_permit(action, request_id, &cancel, deadline)
             .await?;
 
         // The permit wait drew down the shared budget, so restamp the
@@ -293,16 +285,14 @@ impl NagoriRuntime {
     async fn acquire_ai_permit(
         &self,
         action: AiActionId,
-        provider: AiProviderKind,
         request_id: RequestId,
         cancel: &CancellationToken,
         deadline: Instant,
     ) -> Result<Option<OwnedSemaphorePermit>> {
-        let Some(kind) = resolve_backend(action, provider) else {
-            // No backend wired — let the engine surface the capability mismatch.
-            return Ok(None);
-        };
-        let semaphore = self.ai_registry.semaphores().for_backend(kind);
+        let semaphore = self
+            .ai_registry
+            .semaphores()
+            .for_backend(resolve_backend(action));
         tokio::select! {
             acquired = tokio::time::timeout(remaining_until(deadline), semaphore.acquire_owned()) => {
                 match acquired {
@@ -578,7 +568,7 @@ fn ai_error_to_app(err: &AiError) -> AppError {
 /// Availability report for hosts with no wired AI engine.
 fn no_engine_availability(settings: &nagori_core::AiSettings) -> AiAvailabilityReport {
     let status = if settings.enabled {
-        PerActionStatus::OsUnavailable
+        PerActionStatus::CapabilityMismatch
     } else {
         PerActionStatus::DisabledBySettings
     };
@@ -592,7 +582,6 @@ fn no_engine_availability(settings: &nagori_core::AiSettings) -> AiAvailabilityR
         .collect();
     AiAvailabilityReport {
         generated_at: OffsetDateTime::now_utc(),
-        provider: settings.provider,
         overall_status: if settings.enabled {
             AiOverallStatus::Unavailable
         } else {

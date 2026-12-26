@@ -312,12 +312,11 @@ pub fn default_ai_engine() -> Option<Arc<dyn AiActionEngine>> {
         AppleEmbedderBackend, AppleFoundationBackend, AppleTranslateBackend,
         preferred_embedding_language,
     };
-    use nagori_core::AiProviderKind;
 
     // Pin the embedder to the user's preferred language: `NLContextualEmbedding`
     // uses different (incompatible) models per language group, so a single model
     // keeps the semantic index coherent.
-    let engine = AiEngine::builder(AiProviderKind::AppleNative)
+    let engine = AiEngine::builder()
         .text_generator(Arc::new(AppleFoundationBackend::new()))
         .translator(Arc::new(AppleTranslateBackend::new()))
         .embedder(Arc::new(AppleEmbedderBackend::new(

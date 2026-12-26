@@ -487,9 +487,6 @@ export const de: Messages = {
       enabled: 'KI-Aktionen aktivieren',
       enabledHelp:
         'Modellgestützte Aktionen wie Zusammenfassen laufen vollständig auf dem Gerät über Apple Intelligence. Standardmäßig aus.',
-      provider: 'Anbieter',
-      providerDisabled: 'Keiner',
-      providerApple: 'Apple (auf dem Gerät)',
       allowStreaming: 'Ergebnisse beim Erzeugen streamen',
       allowStreamingHelp:
         'Teilausgabe anzeigen, während das Modell schreibt. Ausschalten, um nur das Endergebnis zu zeigen.',
@@ -518,7 +515,6 @@ export const de: Messages = {
       statusDisabled: 'Aus',
       statusChecking: 'Wird geprüft …',
       statusUnknown: 'Konnte nicht geprüft werden',
-      statusNoProvider: 'Wählen Sie einen Anbieter, um KI-Aktionen zu nutzen',
       indexEnable: 'Index aktivieren',
     },
     capture: {

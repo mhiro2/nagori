@@ -48,6 +48,7 @@ pub(crate) const MIGRATIONS: &[(i64, Migration)] = &[
         113,
         Migration::Sql(FOLD_SENSITIVE_BLOCK_INTO_SECRET_HANDLING),
     ),
+    (114, Migration::Sql(DROP_AI_PROVIDER_CHOICE)),
 ];
 
 /// Highest schema version supported by this binary. [`apply_migrations`]
@@ -842,6 +843,25 @@ SET value = json_remove(
              ELSE json_replace(value, '$.secret_handling', 'block')
         END,
         '$.block_sensitive_captures'),
+    revision = revision + 1
+WHERE key = 'app'
+  AND json_valid(value);
+";
+
+/// AI actions used to need a provider on top of their switch, and the switch
+/// alone ran nothing. The choice is gone, so a history whose switch was on
+/// without the on-device provider has it turned off: an update must not be what
+/// starts AI. Two settings that nothing read go away with it.
+const DROP_AI_PROVIDER_CHOICE: &str = r"
+UPDATE settings
+SET value = json_remove(
+        CASE WHEN json_extract(value, '$.ai.provider') IS 'apple_native'
+             THEN value
+             ELSE json_replace(value, '$.ai.enabled', json('false'))
+        END,
+        '$.ai.provider',
+        '$.ai.onboarding_dismissed',
+        '$.ai.allow_openai_fallback_prompt'),
     revision = revision + 1
 WHERE key = 'app'
   AND json_valid(value);

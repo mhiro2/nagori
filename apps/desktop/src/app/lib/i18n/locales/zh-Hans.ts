@@ -440,9 +440,6 @@ export const zhHans: Messages = {
     ai: {
       enabled: '启用 AI 操作',
       enabledHelp: '总结等基于模型的操作通过 Apple Intelligence 完全在设备上运行。默认关闭。',
-      provider: '提供方',
-      providerDisabled: '不使用',
-      providerApple: 'Apple（设备端）',
       allowStreaming: '在生成时流式显示结果',
       allowStreamingHelp: '在模型生成时显示部分输出。关闭后仅显示最终结果。',
       semanticIndex: '语义搜索索引',
@@ -470,7 +467,6 @@ export const zhHans: Messages = {
       statusDisabled: '已关闭',
       statusChecking: '正在检查…',
       statusUnknown: '无法检查',
-      statusNoProvider: '请选择提供方以使用 AI 操作',
       indexEnable: '启用索引',
     },
     capture: {

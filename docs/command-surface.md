@@ -58,7 +58,7 @@ deleted; nothing leaves the machine.
 | `get_capabilities` | palette + settings | Per-OS capability matrix. |
 | `last_hotkey_failure` | palette + settings | Cached hotkey-registration failure. |
 | `palette_shortcut_bound` | settings | Whether the palette shortcut is bound now, which decides whether the tray icon may be hidden. |
-| `get_ai_availability` | palette + settings | Point-in-time AI provider status. |
+| `get_ai_availability` | palette + settings | Which AI actions can run right now, and why not. |
 | `get_semantic_index_status` | settings | Semantic index build progress. |
 | `cli_install_status` | settings | Whether the CLI is linked onto `PATH`. |
 | `get_entry_label` | palette | An entry's user-given name and aliases, for the name editor. |

@@ -272,7 +272,6 @@
     if (remediation !== undefined) return remediation;
     switch (entry?.status) {
       case 'disabled_by_settings':
-      case 'not_configured':
         return t.actionMenu.aiDisabled;
       case 'asset_missing':
         return t.actionMenu.aiPreparing;
@@ -320,7 +319,7 @@
   // One descriptor per AI text action, gated by its own availability.
   // Empty on hosts with no AI backend (today non-macOS) so the menu shows
   // only quick actions — no dead AI buttons, no "unavailable" footnote. An
-  // action the user has turned off (or never set up) in Settings is left out
+  // action the user has turned off in Settings is left out
   // too; one that is only getting ready, or failing for now, stays listed
   // with its reason.
   // The settings already say which actions are turned off, so those rows are
@@ -330,21 +329,13 @@
   const offInSettings = (action: AiTextActionId): boolean => {
     const ai = settingsState.settings?.ai;
     if (ai === undefined) return false;
-    return (
-      !ai.enabled ||
-      ai.provider === 'disabled' ||
-      (ai.allowedActions.length > 0 && !ai.allowedActions.includes(action))
-    );
+    return !ai.enabled || (ai.allowedActions.length > 0 && !ai.allowedActions.includes(action));
   };
   const aiActionList = $derived(
     aiActionsSupported()
       ? AI_ACTION_IDS.flatMap((action) => {
           const entry = availability?.actions.find((e) => e.action === action);
-          if (
-            offInSettings(action) ||
-            entry?.status === 'disabled_by_settings' ||
-            entry?.status === 'not_configured'
-          ) {
+          if (offInSettings(action) || entry?.status === 'disabled_by_settings') {
             return [];
           }
           return [
@@ -1298,7 +1289,7 @@
   });
 
   // Probe AI availability each time the inspector opens so the AI buttons
-  // reflect the live Apple Intelligence / provider state (disabled + reason).
+  // reflect the live Apple Intelligence state (disabled + reason).
   // Skipped where AI has no backend: the actions are hidden there, so the
   // probe would only ever report "unavailable" to a list nobody renders.
   $effect(() => {

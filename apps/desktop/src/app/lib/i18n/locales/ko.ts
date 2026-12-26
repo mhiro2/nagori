@@ -463,9 +463,6 @@ export const ko: Messages = {
       enabled: 'AI 동작 사용',
       enabledHelp:
         '요약 같은 모델 기반 동작은 Apple Intelligence를 통해 기기에서 실행됩니다. 기본값은 꺼짐입니다.',
-      provider: '공급자',
-      providerDisabled: '없음',
-      providerApple: 'Apple(온디바이스)',
       allowStreaming: '생성되는 대로 결과 스트리밍',
       allowStreamingHelp:
         '모델이 작성하는 동안 부분 출력을 표시합니다. 끄면 최종 결과만 표시합니다.',
@@ -494,7 +491,6 @@ export const ko: Messages = {
       statusDisabled: '꺼짐',
       statusChecking: '확인 중…',
       statusUnknown: '확인할 수 없음',
-      statusNoProvider: 'AI 동작을 사용하려면 공급자를 선택하세요',
       indexEnable: '인덱스 사용',
     },
     capture: {

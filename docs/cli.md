@@ -185,8 +185,7 @@ up waiting. Neither prompts; the confirmation lives on the GUI surfaces.
 ### `nagori quick <action> <id>`
 
 Run a deterministic on-device quick action against an entry. These never touch a
-language model and are always available regardless of the AI provider
-configuration. Actions: `format-json`, `extract-tasks`, `redact-secrets`,
+language model and are always available, whether or not AI is on. Actions: `format-json`, `extract-tasks`, `redact-secrets`,
 `summarize-first-sentence`. `Secret` entries are blocked unless the action is
 `redact-secrets`; `Private` entries are redacted first.
 

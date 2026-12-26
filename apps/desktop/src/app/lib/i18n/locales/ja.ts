@@ -465,9 +465,6 @@ export const ja: Messages = {
       enabled: 'AI アクションを有効化',
       enabledHelp:
         '要約などのモデル連携アクションは Apple Intelligence によりデバイス上で実行されます。既定では無効です。',
-      provider: 'プロバイダ',
-      providerDisabled: '使用しない',
-      providerApple: 'Apple（オンデバイス）',
       allowStreaming: '生成中の結果をストリーミング表示',
       allowStreamingHelp:
         'モデルの生成中に途中経過を表示します。オフにすると最終結果のみ表示します。',
@@ -496,7 +493,6 @@ export const ja: Messages = {
       statusDisabled: 'オフ',
       statusChecking: '確認中…',
       statusUnknown: '確認できませんでした',
-      statusNoProvider: 'AI アクションを使うにはプロバイダを選択してください',
       indexEnable: 'インデックスを有効にする',
     },
     capture: {
