@@ -201,9 +201,8 @@ entries are blocked; `Private` entries are redacted before the model sees them.
 `translate` requires `--to <lang>` (a BCP-47 / ISO code such as `ja`, `en`, or
 `zh-Hans`); `--from <lang>` is optional and the source is auto-detected when
 omitted, e.g. `nagori ai translate <id> --to ja`. On-device translation uses the
-Apple Translation framework, which needs the desktop app-bundle runtime context,
-so the headless CLI path is available but live translation is exercised in the
-app.
+Apple Translation framework, which only answers inside an app bundle, so it
+needs the desktop app running; a standalone daemon times out.
 
 ### `nagori doctor`
 

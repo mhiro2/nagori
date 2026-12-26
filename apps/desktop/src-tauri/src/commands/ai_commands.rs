@@ -57,7 +57,8 @@ pub(crate) const AI_DONE: &str = "done";
 pub(crate) const AI_CANCELLED: &str = "cancelled";
 pub(crate) const AI_ERROR: &str = "error";
 
-/// Starts a streaming AI action. Returns the request id immediately; the run's
+/// Starts a streaming AI action. `target_language` is the BCP-47 tag to
+/// translate into. Returns the request id immediately; the run's
 /// messages arrive on `on_event`, and the run can be cancelled with
 /// [`cancel_ai_action`].
 ///
@@ -71,12 +72,20 @@ pub async fn start_ai_action(
     state: State<'_, AppState>,
     action: AiActionId,
     entry_id: String,
+    target_language: Option<String>,
     on_event: Channel<serde_json::Value>,
 ) -> CommandResult<String> {
     let id = parse_entry_id(&entry_id)?;
     let run = state
         .runtime
-        .start_ai_action(id, action, AiRequestOptions::default())
+        .start_ai_action(
+            id,
+            action,
+            AiRequestOptions {
+                target_language,
+                ..AiRequestOptions::default()
+            },
+        )
         .await?;
     let request_id_str = run.request_id.to_string();
     let emit = move |kind: &str, payload: serde_json::Value| {

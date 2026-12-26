@@ -406,12 +406,16 @@ export type Messages = {
     // Labels for the streaming, model-backed AI actions (one button each).
     aiActions: {
       Summarize: string;
+      Translate: string;
       Rewrite: string;
       FormatMarkdown: string;
       ExtractTasks: string;
       ExplainCode: string;
     };
     // Pill shown beside AI actions in the single, unified action list.
+    // Heads the list of languages shown for the translate action.
+    translateTo: string;
+    translationLanguageMissing: string;
     aiBadge: string;
     aiCancel: string;
     aiUnavailable: string;
@@ -1297,11 +1301,15 @@ export const en: Messages = {
     },
     aiActions: {
       Summarize: 'Summarize',
+      Translate: 'Translate',
       Rewrite: 'Rewrite',
       FormatMarkdown: 'Format as Markdown',
       ExtractTasks: 'Organize tasks',
       ExplainCode: 'Explain code',
     },
+    translateTo: 'Translate to',
+    translationLanguageMissing:
+      'macOS does not have a language needed for this translation. Download it under System Settings → General → Language & Region → Translation Languages.',
     aiBadge: 'AI',
     aiCancel: 'Cancel',
     aiUnavailable: 'AI actions are unavailable right now.',

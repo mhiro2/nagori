@@ -558,8 +558,7 @@ quick actions above keep working unchanged.
 - Your prompts and the clipboard text they carry stay on-device.
 - The **models and language assets** are downloaded and managed by
   macOS, not by Nagori: Apple Intelligence downloads its text model,
-  the Translation framework downloads per-language packs the first
-  time a pair is used, and `NLContextualEmbedding` downloads its
+  the translation languages are downloaded by you in System Settings, and `NLContextualEmbedding` downloads its
   embedding assets on first use. Those downloads are OS-driven, reach
   Apple's servers, and are outside Nagori's control.
 - The **Settings → Advanced → Updates → Check for updates

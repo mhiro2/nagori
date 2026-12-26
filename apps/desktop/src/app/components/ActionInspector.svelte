@@ -16,7 +16,7 @@
     updateEntryText,
   } from '../lib/commands';
   import { describeError, isCancelledError } from '../lib/errors';
-  import { messages } from '../lib/i18n/index.svelte';
+  import { i18nState, messages, SUPPORTED_LOCALES } from '../lib/i18n/index.svelte';
   import { isImeComposing, menuStepChord } from '../lib/keybindings';
   import { MAX_TEXT_ENTRY_SIZE_BYTES } from '../lib/limits';
   import { isTauri } from '../lib/tauri';
@@ -28,7 +28,9 @@
     utf8ByteLength,
   } from '../lib/templateFields';
   import type {
+    AiActionId,
     AiAvailability,
+    AiErrorEvent,
     AiStreamEvent,
     ContentKind,
     DirectAction,
@@ -92,12 +94,10 @@
     'RedactSecrets',
   ];
 
-  // The streaming, model-backed text actions, in capability-matrix order.
-  // `Translate` is omitted: it needs a target-language picker and is CLI-only
-  // for now.
-  type AiTextActionId = 'Summarize' | 'Rewrite' | 'FormatMarkdown' | 'ExtractTasks' | 'ExplainCode';
-  const AI_ACTION_IDS: readonly AiTextActionId[] = [
+  // The streaming, model-backed actions, in the order they are listed.
+  const AI_ACTION_IDS: readonly AiActionId[] = [
     'Summarize',
+    'Translate',
     'Rewrite',
     'FormatMarkdown',
     'ExtractTasks',
@@ -173,7 +173,7 @@
   let aiText = $state('');
   let aiStreaming = $state(false);
   // Which AI action is currently streaming, for the inline spinner.
-  let aiPendingAction = $state<AiTextActionId | undefined>(undefined);
+  let aiPendingAction = $state<AiActionId | undefined>(undefined);
   // Brief "Done" flash when an AI run completes, mirroring copy/save feedback.
   let doneFlash = $state(false);
   let doneFlashTimer: ReturnType<typeof setTimeout> | undefined;
@@ -326,7 +326,7 @@
   // left out from the first frame rather than shown as *checking* and then
   // pulled when the availability probe answers (which would shift the rows
   // above them). Mirrors the daemon's own settings gate.
-  const offInSettings = (action: AiTextActionId): boolean => {
+  const offInSettings = (action: AiActionId): boolean => {
     const ai = settingsState.settings?.ai;
     if (ai === undefined) return false;
     return !ai.enabled || (ai.allowedActions.length > 0 && !ai.allowedActions.includes(action));
@@ -383,6 +383,7 @@
   // re-target effects so both leave the same clean slate.
   const resetRun = (): void => {
     runToken += 1;
+    languageAsked = false;
     cancelRequested = false;
     leaveEditAndNaming();
     namingBusy = false;
@@ -466,7 +467,19 @@
     }
   };
 
-  const runAiAction = async (action: AiTextActionId): Promise<void> => {
+  // Translating asks for the language first: the menu lists the languages in
+  // place of the actions, the one Nagori is shown in on top.
+  let languageAsked = $state(false);
+  // Turned off meanwhile, the actions come back and say why.
+  const pickingLanguage = $derived(
+    languageAsked && aiActionList.some((item) => item.action === 'Translate' && item.available),
+  );
+  const translationTargets = $derived([
+    i18nState.locale,
+    ...SUPPORTED_LOCALES.filter((locale) => locale !== i18nState.locale),
+  ]);
+
+  const runAiAction = async (action: AiActionId, targetLanguage?: string): Promise<void> => {
     const entry = aiActionList.find((item) => item.action === action);
     if (!target || !isTauri() || busy || !entry?.available) return;
     // Fence the startup window the same way `run` does: closing, re-targeting,
@@ -488,7 +501,7 @@
       earlyAiEvents = [];
       // The run's messages come on a channel created with this call, so none
       // can be missed between starting the run and listening for it.
-      const id = await startAiAction(action, target.id, routeAiEvent);
+      const id = await startAiAction(action, target.id, routeAiEvent, targetLanguage);
       // Superseded while the backend was spinning up (the inspector was closed
       // or re-targeted before the id arrived): cancel the orphaned backend run
       // so it doesn't stream into a now-stale request, and don't adopt its id.
@@ -935,7 +948,10 @@
         // AI-availability hint, so it wins when both apply.
         reason: target && !applies ? inapplicableReason(target.kind) : item.reason,
         pending: aiPendingAction === item.action,
-        run: () => void runAiAction(item.action),
+        run: () => {
+          if (item.action === 'Translate') languageAsked = true;
+          else void runAiAction(item.action);
+        },
       };
     }),
   ]);
@@ -976,7 +992,7 @@
   // A reason the note under the list already gives is not repeated on every
   // row it applies to.
   const listReason = $derived(aiUnavailableReason);
-  const menuItems = $derived(
+  const actionItems = $derived(
     pickerItems.map((item) =>
       Object.assign({}, item, {
         icon: iconFor(item.key),
@@ -988,6 +1004,18 @@
       }),
     ),
   );
+  const languageItems = $derived(
+    translationTargets.map((locale) => ({
+      key: `translate-${locale}`,
+      label: t.locales[locale],
+      icon: 'sparkle' as const,
+      isAi: false,
+      disabled: busy,
+      pending: false,
+      run: () => void runAiAction('Translate', locale),
+    })),
+  );
+  const menuItems = $derived(pickingLanguage ? languageItems : actionItems);
 
   // Copy/save failures keep the result intact and can be retried independently.
   // Fence feedback by both run and attempt so a late completion cannot update
@@ -1154,7 +1182,7 @@
   const onEscape = (): void => {
     if (aiStreaming) cancelAi();
     else if (direct) onClose();
-    else if (working) backToMenu();
+    else if (working || pickingLanguage) backToMenu();
     else onClose();
   };
 
@@ -1312,6 +1340,13 @@
   // in `earlyAiEvents`.
   const isActiveRequest = (id: string): boolean => aiRequestId !== undefined && id === aiRequestId;
 
+  // Why a run failed, in the user's language where the reason is a known one.
+  // For a translation a missing asset is always the language itself.
+  const aiErrorText = ({ code, message, remediation }: AiErrorEvent): string =>
+    aiPendingAction === 'Translate' && code === 'asset_missing'
+      ? t.actionMenu.translationLanguageMissing
+      : ((remediation ? t.actionMenu.aiRemediation[remediation] : undefined) ?? message);
+
   const applyAiEvent = (event: AiStreamEvent): void => {
     switch (event.kind) {
       case 'delta':
@@ -1332,7 +1367,7 @@
         flashDone();
         break;
       case 'error':
-        runError = event.payload.message;
+        runError = aiErrorText(event.payload);
         aiStreaming = false;
         aiRequestId = undefined;
         aiPendingAction = undefined;
@@ -1367,6 +1402,7 @@
   $effect(() => {
     if (!open) return;
     const inWork = working;
+    void pickingLanguage;
     void panelEl;
     void (async () => {
       await tick();
@@ -1478,7 +1514,9 @@
     data-view={working ? 'work' : 'menu'}
     role="dialog"
     aria-labelledby={working ? 'action-inspector-title' : undefined}
-    aria-label={working ? undefined : t.actionMenu.title}
+    aria-label={
+      working ? undefined : pickingLanguage ? t.actionMenu.translateTo : t.actionMenu.title
+    }
     tabindex="-1"
     bind:this={panelEl}
     onkeydown={(e) => {
@@ -1610,6 +1648,9 @@
         </div>
       </div>
     {:else}
+      {#if pickingLanguage}
+        <p class="menu-title" data-testid="translate-to">{t.actionMenu.translateTo}</p>
+      {/if}
       <div class="menu-list">
         <ActionPicker items={menuItems} aiBadge={t.actionMenu.aiBadge} />
       </div>
@@ -1649,6 +1690,13 @@
     min-height: 0;
     overflow-y: auto;
     padding: 0.375rem;
+  }
+  .menu-title {
+    margin: 0;
+    padding: 0.625rem 1rem 0.125rem;
+    color: var(--muted, rgba(255, 255, 255, 0.6));
+    font-size: 12px;
+    font-weight: 600;
   }
   .action-menu .ai-reason,
   .action-menu .hint {

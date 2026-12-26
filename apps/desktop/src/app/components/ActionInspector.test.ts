@@ -84,9 +84,10 @@ const REVIEW =
 const namedPin = (overrides: Partial<SearchResultDto> = {}): SearchResultDto =>
   sample({ pinned: true, label: 'レビュー依頼', ...overrides });
 
-// The streaming text actions the inspector surfaces (Translate is CLI-only).
+// The streaming text actions the inspector surfaces.
 const TEXT_ACTIONS: AiActionId[] = [
   'Summarize',
+  'Translate',
   'Rewrite',
   'FormatMarkdown',
   'ExtractTasks',
@@ -296,7 +297,7 @@ describe('ActionInspector', () => {
     });
     await flush(); // let the availability probe resolve
     await user.click(getByTestId('ai-Summarize'));
-    expect(startAiAction).toHaveBeenCalledWith('Summarize', 'abc', expect.any(Function));
+    expect(startAiAction).toHaveBeenCalledWith('Summarize', 'abc', expect.any(Function), undefined);
     await flush(); // let startAiAction resolve so aiRequestId is set
 
     aiEvent({ kind: 'delta', payload: { requestId: 'req-1', seq: 0, text: 'Hello ' } });
@@ -320,7 +321,84 @@ describe('ActionInspector', () => {
     });
     await flush(); // let the availability probe resolve
     await user.click(getByTestId('ai-Rewrite'));
-    expect(startAiAction).toHaveBeenCalledWith('Rewrite', 'xyz', expect.any(Function));
+    expect(startAiAction).toHaveBeenCalledWith('Rewrite', 'xyz', expect.any(Function), undefined);
+  });
+
+  it('asks for the language before translating, the one Nagori is shown in first', async () => {
+    const user = userEvent.setup();
+    vi.mocked(startAiAction).mockResolvedValue('req-3');
+    const { getByTestId, queryByTestId } = render(ActionInspector, {
+      props: { open: true, target: sample({ id: 'abc' }), onClose: () => {} },
+    });
+    await flush();
+    await user.click(getByTestId('ai-Translate'));
+    expect(startAiAction).not.toHaveBeenCalled();
+    expect(getByTestId('translate-to')).toBeTruthy();
+    expect(queryByTestId('ai-Summarize')).toBeNull();
+    await flush();
+    expect(document.activeElement).toBe(getByTestId('translate-en'));
+
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(startAiAction).toHaveBeenCalledWith('Translate', 'abc', expect.any(Function), 'ja');
+    await flush();
+    expect(getByTestId('action-inspector').dataset.view).toBe('work');
+  });
+
+  it('drops the languages when translating is turned off meanwhile', async () => {
+    const user = userEvent.setup();
+    const { getByTestId, queryByTestId } = render(ActionInspector, {
+      props: { open: true, target: sample(), onClose: () => {} },
+    });
+    await flush();
+    await user.click(getByTestId('ai-Translate'));
+    settingsState.settings = {
+      ai: { enabled: false, allowedActions: [] },
+    } as unknown as NonNullable<typeof settingsState.settings>;
+    try {
+      await flush();
+      expect(queryByTestId('translate-to')).toBeNull();
+      expect(getByTestId('action-inspector').contains(document.activeElement)).toBe(true);
+    } finally {
+      settingsState.settings = undefined;
+    }
+  });
+
+  it('steps back from the languages to the action they belong to', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const { getByTestId, queryByTestId } = render(ActionInspector, {
+      props: { open: true, target: sample(), onClose },
+    });
+    await flush();
+    await user.click(getByTestId('ai-Translate'));
+    await flush();
+    await user.keyboard('{Escape}');
+    await flush();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(queryByTestId('translate-to')).toBeNull();
+    expect(document.activeElement).toBe(getByTestId('ai-Translate'));
+  });
+
+  it('says where to get a language macOS does not have yet', async () => {
+    const user = userEvent.setup();
+    vi.mocked(startAiAction).mockResolvedValue('req-4');
+    const { getByTestId, findByText } = render(ActionInspector, {
+      props: { open: true, target: sample(), onClose: () => {} },
+    });
+    await flush();
+    await user.click(getByTestId('ai-Translate'));
+    await user.click(getByTestId('translate-ko'));
+    await flush();
+    aiEvent({
+      kind: 'error',
+      payload: {
+        requestId: 'req-4',
+        code: 'asset_missing',
+        message: 'internal wording',
+        remediation: 'ai.unavailable.asset_missing',
+      },
+    });
+    expect(await findByText(/Translation Languages/)).toBeTruthy();
   });
 
   it('disables the AI button with a reason when it is unavailable', async () => {
