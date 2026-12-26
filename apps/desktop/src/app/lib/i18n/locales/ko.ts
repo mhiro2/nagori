@@ -498,6 +498,17 @@ export const ko: Messages = {
       indexEnable: '인덱스 사용',
     },
     capture: {
+      captureKinds: '캡처 대상',
+      captureKindsHelp: '끈 종류는 기록에 남기지 않습니다.',
+      captureKindOptions: {
+        text: '텍스트',
+        url: 'URL',
+        code: '코드',
+        image: '이미지',
+        fileList: '파일',
+        richText: '서식 있는 텍스트',
+        unknown: '알 수 없음',
+      },
       enabled: '기록 저장',
       autoPaste: '자동 붙여넣기',
       autoPasteHelp: '선택한 항목을 사용 중이던 앱에 붙여넣습니다.',
@@ -510,12 +521,15 @@ export const ko: Messages = {
     },
     retention: {
       maxCount: '최대 개수',
+      section: '기록 보관',
+      sectionHelp:
+        '한도를 넘은 항목은 이미 저장된 것도 포함해 오래된 순서로 지웁니다. 고정한 항목은 남습니다.',
       maxDays: '보존 기간(일)',
       maxDaysPlaceholder: '0 = 무제한',
-      maxDaysHelp: '0으로 설정하면 항목을 무기한 보존합니다.',
+      maxDaysHelp: '0이면 기간 제한 없음',
       maxTotalBytes: '전체 저장 용량 제한',
       maxTotalBytesPlaceholder: '0 = 무제한',
-      maxTotalBytesHelp: '고정된 항목은 이 제한에 포함되지 않으며 제한 때문에 삭제되지 않습니다.',
+      maxTotalBytesHelp: '0이면 제한 없음. 고정한 항목은 세지 않습니다.',
       pasteDelayMs: '붙여넣기 지연(ms)',
     },
     privacy: {
@@ -571,23 +585,12 @@ export const ko: Messages = {
       appDenylistPatternsHelp:
         '한 줄에 부분 문자열 하나씩 입력합니다. 소스 앱 이름, 번들 ID, 실행 파일 경로 중 하나라도 포함되면 캡처되지 않습니다(대소문자 구분 없음). 프리셋에 없는 앱(Dashlane / LastPass / 사내 도구 등)을 차단하고 싶을 때 여기에 추가하세요.',
       appDenylistUnsupported:
-        '현재 데스크톱 세션은 최상위 앱 정보를 제공하지 않으므로 앱별 차단이 동작하지 않습니다. 아래의 정규식 차단 목록이나 캡처 종류로 캡처 범위를 제한하세요.',
+        '현재 데스크톱 세션은 최상위 앱 정보를 제공하지 않으므로 앱별 차단이 동작하지 않습니다. 아래의 ‘제외할 패턴’이나 일반의 ‘캡처 대상’으로 캡처 범위를 제한하세요.',
       regexDenylistHelp:
         '한 줄에 하나의 패턴(예: INTERNAL-\\d+). 일치하는 내용은 기록에 저장되지 않습니다. 각 패턴은 256바이트(UTF-8) 이하, 이스케이프하지 않은 ( ) 중첩은 최대 3단계까지 유지하세요. 복잡한 규칙은 그룹을 중첩하지 말고 여러 줄로 나눠 작성합니다.',
       otpDetection: '일회용 코드 감지',
       otpDetectionHelp:
         '6~8자리 숫자로만 된 항목을 일회용 코드로 보고, 아래 민감한 정보 설정과 관계없이 저장하지 않습니다.',
-      captureKinds: '캡처 대상',
-      captureKindsHelp: '끈 종류는 기록에 남기지 않습니다.',
-      captureKindOptions: {
-        text: '텍스트',
-        url: 'URL',
-        code: '코드',
-        image: '이미지',
-        fileList: '파일',
-        richText: '서식 있는 텍스트',
-        unknown: '알 수 없음',
-      },
       storeFullWarning:
         '비밀 정보를 복사한 그대로 암호화하지 않고 저장합니다. 파일이나 백업을 읽을 수 있는 사람은 그 내용도 읽을 수 있습니다.',
       storeFullConfirm: {
@@ -599,7 +602,7 @@ export const ko: Messages = {
       },
       permanentDeleteOnDelete: '삭제한 항목을 즉시 디스크에서 지우기',
       permanentDeleteOnDeleteHelp:
-        '활성화하면 항목을 삭제하는 즉시 디스크에서도 지웁니다. 비활성화하면 삭제한 항목이 목록에서는 바로 사라지지만, 디스크에서는 잠시 후 정기 정리 작업에서 지워집니다. Secret 항목은 설정과 관계없이 항상 즉시 지워집니다.',
+        '활성화하면 항목을 삭제하는 즉시 디스크에서도 지웁니다. 비활성화하면 삭제한 항목이 목록에서는 바로 사라지지만, 디스크에서는 잠시 후 정기 정리 작업에서 지워집니다. Secret 항목은 설정과 관계없이 항상 즉시 지워집니다. 백업 등에 남은 사본은 지워지지 않습니다.',
       purgeDeletedRunning: '지우는 중…',
       purgeDeletedDone: '삭제된 항목 {count}개를 디스크에서 지웠습니다.',
       cloudSyncTitle: '데이터 폴더가 동기화 폴더 안에 있습니다',
@@ -623,7 +626,7 @@ export const ko: Messages = {
         'API 키, 비밀번호 설정값, 개인 키, 신용카드 번호처럼 정해진 형식의 정보를 감지합니다.',
       exclusionSectionHelp:
         '새로 복사하는 내용에 적용됩니다. 이미 저장된 항목은 삭제할 때까지 남습니다.',
-      deletionSection: '보관 기간과 삭제',
+      deletionSection: '기록 지우기',
       deletionSectionHelp:
         '삭제한 항목은 목록에서 바로 사라집니다. 비밀 정보가 포함된 항목은 디스크에서도 바로 지우고, 나머지는 아래에서 달리 설정하지 않으면 조금 뒤에 지웁니다.',
       purgeDeletedLabel: '삭제된 항목을 디스크에서 지우기',

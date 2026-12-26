@@ -475,6 +475,17 @@ export const zhHant: Messages = {
       indexEnable: '啟用索引',
     },
     capture: {
+      captureKinds: '擷取類型',
+      captureKindsHelp: '關閉的類型不會儲存。',
+      captureKindOptions: {
+        text: '文字',
+        url: 'URL',
+        code: '程式碼',
+        image: '圖片',
+        fileList: '檔案',
+        richText: '格式化文字',
+        unknown: '未知',
+      },
       enabled: '記錄歷史',
       autoPaste: '自動貼上',
       autoPasteHelp: '將所選項目貼到正在使用的 App 中。',
@@ -487,12 +498,14 @@ export const zhHant: Messages = {
     },
     retention: {
       maxCount: '最大數量',
+      section: '歷史記錄保留',
+      sectionHelp: '超出上限的項目（包括已儲存的）將從最舊的開始刪除。釘選的項目一律保留。',
       maxDays: '保留天數',
       maxDaysPlaceholder: '0 = 不限',
-      maxDaysHelp: '設為 0 時將永久保留項目。',
+      maxDaysHelp: '0 表示不限期',
       maxTotalBytes: '總儲存上限',
       maxTotalBytesPlaceholder: '0 = 不限',
-      maxTotalBytesHelp: '釘選的項目不計入此上限，也不會因此被刪除。',
+      maxTotalBytesHelp: '0 表示不限。釘選的項目不計入。',
       pasteDelayMs: '貼上延遲（ms）',
     },
     privacy: {
@@ -546,23 +559,12 @@ export const zhHant: Messages = {
       appDenylistPatternsHelp:
         '每行一個子字串。當來源應用程式名稱、Bundle ID 或執行檔路徑包含其中任一項時不會被擷取(不分大小寫)。可用於封鎖預設之外的應用程式,例如 Dashlane、LastPass、公司內部工具等。',
       appDenylistUnsupported:
-        '目前的桌面工作階段不會公開最前景的應用程式,因此依應用程式封鎖無法生效。請改用下方的正規表示式拒絕清單或「擷取類型」來限制擷取範圍。',
+        '目前的桌面工作階段不會公開最前景的應用程式,因此依應用程式封鎖無法生效。請改用下方的「要排除的模式」或「一般」中的「擷取類型」來限制擷取範圍。',
       regexDenylistHelp:
         '每行一個樣式（例如 INTERNAL-\\d+）。符合的內容不會進入歷史紀錄。每個樣式長度應在 256 位元組（UTF-8）以內，未跳脫的 ( ) 巢狀不超過 3 層；複雜規則請拆成多行，而不是巢狀分組。',
       otpDetection: '偵測一次性驗證碼',
       otpDetectionHelp:
         '將僅由 6～8 位數字組成的項目視為一次性驗證碼，無論下方機密資訊如何設定，都不會儲存。',
-      captureKinds: '擷取類型',
-      captureKindsHelp: '關閉的類型不會儲存。',
-      captureKindOptions: {
-        text: '文字',
-        url: 'URL',
-        code: '程式碼',
-        image: '圖片',
-        fileList: '檔案',
-        richText: '格式化文字',
-        unknown: '未知',
-      },
       storeFullWarning:
         '機密資訊會依複製時的原樣儲存，不加密。能讀取你的檔案或其備份的人也能讀到這些內容。',
       storeFullConfirm: {
@@ -574,7 +576,7 @@ export const zhHant: Messages = {
       },
       permanentDeleteOnDelete: '刪除項目後立即從磁碟清除',
       permanentDeleteOnDeleteHelp:
-        '啟用後，刪除項目時會立即從磁碟清除。停用時，刪除的項目會立刻從清單中消失，但要稍後在定期清理時才從磁碟清除。Secret 項目一律立即清除。',
+        '啟用後，刪除項目時會立即從磁碟清除。停用時，刪除的項目會立刻從清單中消失，但要稍後在定期清理時才從磁碟清除。Secret 項目一律立即清除。備份中的副本不受影響。',
       purgeDeletedRunning: '正在清除…',
       purgeDeletedDone: '已從磁碟清除 {count} 個已刪除項目。',
       cloudSyncTitle: '資料夾位於同步資料夾內',
@@ -595,7 +597,7 @@ export const zhHant: Messages = {
       sensitiveSectionHelp:
         '偵測具有固定格式的資訊，例如 API 金鑰、密碼設定值、私密金鑰和信用卡號碼。',
       exclusionSectionHelp: '適用於新複製的內容。已儲存的項目會保留，直到你將其刪除。',
-      deletionSection: '保留與刪除',
+      deletionSection: '清除歷史記錄',
       deletionSectionHelp:
         '刪除的項目會立即從清單中消失。包含機密資訊的項目也會立即從磁碟清除；其他項目除非在下方另行設定，否則會稍後清除。',
       purgeDeletedLabel: '從磁碟清除已刪除的項目',

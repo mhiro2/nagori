@@ -29,13 +29,11 @@
   import { TAURI_EVENTS, currentWindowLabel, isTauri, subscribe } from '../lib/tauri';
   import { applyAppearance } from '../lib/theme';
   import {
-    CONTENT_KINDS,
     type Appearance,
     type AppDenyRule,
     type AppSettings,
     type Capability,
     type CliInstallStatus,
-    type ContentKind,
     type LocaleSetting,
     type PaletteHotkeyAction,
     type PlatformCapabilities,
@@ -131,15 +129,6 @@
     if (!settings) return;
     settings.appearance = next;
     applyAppearance(next);
-    scheduleSave(0);
-  };
-
-  const toggleCaptureKind = (kind: ContentKind, enabled: boolean): void => {
-    if (!settings) return;
-    const next = new Set(settings.captureKinds);
-    if (enabled) next.add(kind);
-    else next.delete(kind);
-    settings.captureKinds = CONTENT_KINDS.filter((candidate) => next.has(candidate));
     scheduleSave(0);
   };
 
@@ -1299,6 +1288,7 @@
                 {capabilities}
                 {paletteHotkeyFailed}
                 {t}
+                debounceNumberMs={DEBOUNCE_NUMBER_MS}
                 {scheduleSave}
                 onGrantAccessibility={() => void grantAccessibility()}
               />
@@ -1338,12 +1328,10 @@
                 {purgeDeletedBusy}
                 {purgeDeletedStatus}
                 {purgeDeletedStatusKind}
-                debounceNumberMs={DEBOUNCE_NUMBER_MS}
                 debounceTextareaMs={DEBOUNCE_TEXTAREA_MS}
                 {scheduleSave}
                 {onPasswordManagerPresetToggle}
                 {describeRegexError}
-                {toggleCaptureKind}
                 {runPurgeDeletedEntries}
               />
             {:else if activeTab === 'ai'}

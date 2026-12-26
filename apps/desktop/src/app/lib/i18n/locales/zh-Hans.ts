@@ -474,6 +474,17 @@ export const zhHans: Messages = {
       indexEnable: '启用索引',
     },
     capture: {
+      captureKinds: '捕获类型',
+      captureKindsHelp: '关闭的类型不会保存。',
+      captureKindOptions: {
+        text: '文本',
+        url: 'URL',
+        code: '代码',
+        image: '图片',
+        fileList: '文件',
+        richText: '富文本',
+        unknown: '未知',
+      },
       enabled: '记录历史',
       autoPaste: '自动粘贴',
       autoPasteHelp: '将所选项目粘贴到正在使用的应用中。',
@@ -486,12 +497,14 @@ export const zhHans: Messages = {
     },
     retention: {
       maxCount: '最大数量',
+      section: '历史记录保留',
+      sectionHelp: '超出上限的项目（包括已保存的）将从最旧的开始删除。固定的项目始终保留。',
       maxDays: '保留天数',
       maxDaysPlaceholder: '0 = 无限制',
-      maxDaysHelp: '设置为 0 时将永久保留条目。',
+      maxDaysHelp: '0 表示不限期',
       maxTotalBytes: '总存储上限',
       maxTotalBytesPlaceholder: '0 = 无限制',
-      maxTotalBytesHelp: '固定条目不计入此上限，也不会因此被删除。',
+      maxTotalBytesHelp: '0 表示不限。固定的项目不计入。',
       pasteDelayMs: '粘贴延迟（ms）',
     },
     privacy: {
@@ -545,23 +558,12 @@ export const zhHans: Messages = {
       appDenylistPatternsHelp:
         '每行填写一个子串。来源应用名、Bundle ID 或可执行文件路径中包含任意一项时不会被捕获(不区分大小写)。可用于屏蔽预设以外的应用,例如 Dashlane、LastPass、公司内部工具等。',
       appDenylistUnsupported:
-        '当前桌面会话不暴露前台应用,按应用屏蔽将无法生效。请使用下方的正则拒绝列表或“捕获类型”来限定捕获范围。',
+        '当前桌面会话不暴露前台应用,按应用屏蔽将无法生效。请使用下方的“要排除的模式”或“常规”中的“捕获类型”来限定捕获范围。',
       regexDenylistHelp:
         '每行填写一个正则（例如 INTERNAL-\\d+）。匹配到的内容不会进入历史记录。单个正则应不超过 256 字节（UTF-8），未转义的 ( ) 嵌套不超过 3 层；复杂规则请拆成多行，而不是嵌套分组。',
       otpDetection: '检测一次性验证码',
       otpDetectionHelp:
         '将仅由 6～8 位数字组成的项目视为一次性验证码，无论下方机密信息如何设置，都不会保存。',
-      captureKinds: '捕获类型',
-      captureKindsHelp: '关闭的类型不会保存。',
-      captureKindOptions: {
-        text: '文本',
-        url: 'URL',
-        code: '代码',
-        image: '图片',
-        fileList: '文件',
-        richText: '富文本',
-        unknown: '未知',
-      },
       storeFullWarning:
         '机密信息会按复制时的原样保存，不加密。能读取你的文件或其备份的人也能读到这些内容。',
       storeFullConfirm: {
@@ -573,7 +575,7 @@ export const zhHans: Messages = {
       },
       permanentDeleteOnDelete: '删除条目后立即从磁盘清除',
       permanentDeleteOnDeleteHelp:
-        '启用后，删除条目时会立即从磁盘清除。禁用时，删除的条目会立刻从列表中消失，但要稍后在定期清理中才从磁盘清除。Secret 条目始终立即清除。',
+        '启用后，删除条目时会立即从磁盘清除。禁用时，删除的条目会立刻从列表中消失，但要稍后在定期清理中才从磁盘清除。Secret 条目始终立即清除。备份中的副本不受影响。',
       purgeDeletedRunning: '正在清除…',
       purgeDeletedDone: '已从磁盘清除 {count} 个已删除条目。',
       cloudSyncTitle: '数据文件夹位于同步文件夹内',
@@ -593,7 +595,7 @@ export const zhHans: Messages = {
       sensitiveSection: '机密信息的处理',
       sensitiveSectionHelp: '检测具有固定格式的信息，例如 API 密钥、密码设置值、私钥和信用卡号。',
       exclusionSectionHelp: '适用于新复制的内容。已保存的项目会保留，直到你将其删除。',
-      deletionSection: '保留与删除',
+      deletionSection: '清除历史记录',
       deletionSectionHelp:
         '删除的项目会立即从列表中消失。包含机密信息的项目也会立即从磁盘清除；其他项目除非在下方另行设置，否则会稍后清除。',
       purgeDeletedLabel: '从磁盘清除已删除的项目',

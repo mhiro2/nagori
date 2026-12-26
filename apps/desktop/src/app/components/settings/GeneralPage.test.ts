@@ -18,6 +18,7 @@ const settings = (overrides: Partial<AppSettings> = {}): AppSettings =>
   ({
     globalHotkey: 'Cmd+Shift+V',
     captureEnabled: true,
+    captureKinds: ['text'],
     autoPasteEnabled: true,
     pasteFormatDefault: 'preserve',
     autoLaunch: false,
@@ -57,6 +58,7 @@ const renderPage = (
       settings: props.settings ?? settings(),
       capabilities: props.capabilities ?? macos,
       paletteHotkeyFailed: false,
+      debounceNumberMs: 0,
       t: en,
       scheduleSave: vi.fn(),
       onGrantAccessibility: onGrant,
