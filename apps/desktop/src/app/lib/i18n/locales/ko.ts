@@ -509,8 +509,7 @@ export const ko: Messages = {
       hotkey: '전역 단축키',
     },
     retention: {
-      legend: '보존',
-      maxCount: '최대 항목 수',
+      maxCount: '최대 개수',
       maxDays: '보존 기간(일)',
       maxDaysPlaceholder: '0 = 무제한',
       maxDaysHelp: '0으로 설정하면 항목을 무기한 보존합니다.',
@@ -529,17 +528,38 @@ export const ko: Messages = {
       exclusionErrors: (count) => `오류 ${count.toLocaleString('ko')}개`,
       exclusionEdit: '편집',
       exclusionDone: '닫기',
-      secretHandling: 'API 키·개인 키 등',
-      secretHandlingHelp: '비밀로 판정된 내용을 저장하는 방법입니다.',
+      secretHandling: '감지했을 때 저장 방법',
       secretHandlingOptions: {
         block: '저장하지 않음',
         store_redacted: '마스킹하여 저장(기본값)',
         store_full: '그대로 저장',
       },
       secretHandlingDescriptions: {
-        block: '기록에 아무것도 남기지 않습니다.',
-        store_redacted: '비밀 부분을 마스킹으로 바꿔 저장합니다. 원래 값은 남지 않습니다.',
-        store_full: '원래 값을 저장하고 목록과 미리보기에서만 가립니다.',
+        block: '복사한 항목 전체를 기록에 남기지 않습니다.',
+        store_redacted:
+          '감지한 부분을 가려서 저장합니다. 가린 부분만 남는 항목은 저장하지 않습니다.',
+        store_full: '원래 내용을 저장하고 목록과 미리보기에서는 가립니다.',
+      },
+      secretDetection: {
+        label: '감지할 수 있는 정보',
+        items: [
+          'API 키·액세스 토큰(AWS, GitHub)',
+          '비밀번호나 토큰이 들어 있는 설정값(password=…, api_key: …)',
+          '로그인 토큰(JWT)',
+          '개인 키(PEM, PuTTY 형식)',
+          '신용카드 번호',
+        ],
+        note: '모든 민감한 정보를 감지할 수 있는 것은 아닙니다. 단독으로 적힌 비밀번호, 이름, 주소, 전화번호, 이메일 주소는 감지하지 않습니다.',
+        images: '이미지 속 텍스트에서 발견되면 어떤 저장 방법이든 이미지는 남기고 표시를 가립니다.',
+      },
+      secretExamples: {
+        label: '예시로 비교',
+        copied: '복사한 내용(가상의 예):',
+        option: '저장 방법',
+        stored: '기록에 남는 내용',
+        nothing: '남지 않음',
+        maskedOnScreen: '화면에서는 가림',
+        note: '어떤 저장 방법이든 기록은 암호화되지 않습니다.',
       },
       appDenylistPasswordManagers: '비밀번호 관리자 차단',
       appDenylistPasswordManagersHelp:
@@ -556,9 +576,9 @@ export const ko: Messages = {
         '한 줄에 하나의 패턴(예: INTERNAL-\\d+). 일치하는 내용은 기록에 저장되지 않습니다. 각 패턴은 256바이트(UTF-8) 이하, 이스케이프하지 않은 ( ) 중첩은 최대 3단계까지 유지하세요. 복잡한 규칙은 그룹을 중첩하지 말고 여러 줄로 나눠 작성합니다.',
       otpDetection: '일회용 코드 감지',
       otpDetectionHelp:
-        '6~8자리 숫자로만 이루어진 항목을 일회용 코드로 간주하여, API 키 저장 방법 설정과 관계없이 기록에 남기지 않습니다.',
+        '6~8자리 숫자로만 된 항목을 일회용 코드로 보고, 아래 민감한 정보 설정과 관계없이 저장하지 않습니다.',
       captureKinds: '캡처 대상',
-      captureKindsHelp: '꺼진 종류는 보안 정보 분류 전에 제외됩니다.',
+      captureKindsHelp: '끈 종류는 기록에 남기지 않습니다.',
       captureKindOptions: {
         text: '텍스트',
         url: 'URL',
@@ -569,7 +589,7 @@ export const ko: Messages = {
         unknown: '알 수 없음',
       },
       storeFullWarning:
-        "경고: '그대로 저장'을 선택하면 API 키, JWT, 개인 키와 같은 비밀이 로컬 SQLite DB에 평문으로 남습니다. DB는 암호화되어 있지 않으므로 홈 디렉터리에 접근할 수 있는 모든 주체(백업, 동기화 클라이언트, 악성코드 등)가 비밀을 복원할 수 있습니다. 위험을 충분히 이해하지 못했다면 '마스킹하여 저장'을 권장합니다.",
+        '비밀 정보를 복사한 그대로 암호화하지 않고 저장합니다. 파일이나 백업을 읽을 수 있는 사람은 그 내용도 읽을 수 있습니다.',
       storeFullConfirm: {
         title: '비밀을 평문으로 저장하시겠습니까?',
         body: 'API 키·토큰·개인 키 등을 마스킹이나 암호화 없이 복사한 그대로 저장합니다.',
@@ -597,9 +617,15 @@ export const ko: Messages = {
           '정규식 구문 오류: {error}. 리터럴 메타 문자를 \\\\로 이스케이프하거나 패턴을 수정하세요.',
         empty: '빈 항목입니다. 빈 줄을 제거하거나 패턴을 입력하세요.',
       },
-      recordingSection: '기록 대상과 민감한 정보',
-      exclusionSection: '제외할 앱과 패턴',
-      deletionSection: '삭제',
+      exclusionSection: '기록하지 않는 대상',
+      sensitiveSection: '민감한 정보 처리',
+      sensitiveSectionHelp:
+        'API 키, 비밀번호 설정값, 개인 키, 신용카드 번호처럼 정해진 형식의 정보를 감지합니다.',
+      exclusionSectionHelp:
+        '새로 복사하는 내용에 적용됩니다. 이미 저장된 항목은 삭제할 때까지 남습니다.',
+      deletionSection: '보관 기간과 삭제',
+      deletionSectionHelp:
+        '삭제한 항목은 목록에서 바로 사라집니다. 비밀 정보가 포함된 항목은 디스크에서도 바로 지우고, 나머지는 아래에서 달리 설정하지 않으면 조금 뒤에 지웁니다.',
       purgeDeletedLabel: '삭제된 항목을 디스크에서 지우기',
       purgeDeletedButton: '지금 지우기',
       appDenylistPatternsShort: '한 줄에 하나씩 앱 이름, 번들 ID 또는 경로 일부를 입력합니다.',

@@ -545,3 +545,36 @@ fn assess_semantic_texts_scans_derived_projections_for_matches() {
         "a rule matching only the normalized projection must still refuse"
     );
 }
+
+#[test]
+fn detects_what_the_privacy_settings_list_and_nothing_they_rule_out() {
+    // The settings page names these formats, and says the others are not
+    // detected (`settings.privacy.secretDetection`). Keep the two in step.
+    let classifier = SensitivityClassifier::try_new(AppSettings::default()).unwrap();
+    let sensitivity = |text: &str| {
+        classifier
+            .classify(&EntryFactory::from_text(text))
+            .sensitivity
+    };
+    for listed in [
+        "key AKIAIOSFODNN7EXAMPLE",
+        "ghp_abcdefghijklmnopqrstuvwxyz123456",
+        "password=sample12345",
+        "api_key: sample12345",
+        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlLXNhbXBsZQ",
+        "-----BEGIN PRIVATE KEY-----",
+        "PuTTY-User-Key-File-3: ssh-ed25519",
+        "4111 1111 1111 1111",
+    ] {
+        assert_eq!(sensitivity(listed), Sensitivity::Secret, "{listed}");
+    }
+    for ruled_out in [
+        "correct-Horse7battery",
+        "Hanako Yamada",
+        "1-2-3 Marunouchi, Chiyoda-ku, Tokyo",
+        "+81 90-0000-0000",
+        "hanako@example.com",
+    ] {
+        assert_eq!(sensitivity(ruled_out), Sensitivity::Public, "{ruled_out}");
+    }
+}

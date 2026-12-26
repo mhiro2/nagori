@@ -910,12 +910,12 @@ describe('SettingsView', () => {
     vi.mocked(updateSettings).mockResolvedValue();
     const { findByRole, findByLabelText, getByText, queryByText } = render(SettingsView);
     await fireEvent.click(await findByRole('tab', { name: 'Privacy' }));
-    const masked = 'Replaces the secret part with a mask; the original value is not kept.';
-    const nothing = 'Leaves nothing in the history.';
+    const masked = /^Saves the item with the detected part masked/;
+    const nothing = 'Leaves the whole item out of the history.';
     expect(getByText(masked)).toBeTruthy();
     expect(queryByText(nothing)).toBeNull();
 
-    const select = await findByLabelText('API keys, private keys and similar');
+    const select = await findByLabelText('When detected');
     await fireEvent.change(select, { target: { value: 'block' } });
     expect(getByText(nothing)).toBeTruthy();
     expect(queryByText(masked)).toBeNull();

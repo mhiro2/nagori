@@ -61,8 +61,8 @@ contract.
   (about 0.07% of 8-digit codes). When off, that check is skipped and such
   a clip is classified on its other signals only — typically `Public`,
   stored as-is. Turning it off does not affect the other detectors above.
-- The default handling for **API keys, private keys and similar** is `Store masked`: matched
-  clips land in SQLite with the secret replaced by `[REDACTED]`
+- **Settings → Privacy → When detected** decides what a match leaves behind. The
+  default is `Store masked`: matched clips land in SQLite with the secret replaced by `[REDACTED]`
   (a credit-card number keeps its last four digits, e.g.
   `[REDACTED ••••1111]`, so you can still tell which card it was),
   and the content hash, normalized text, and search tokens are all
@@ -89,9 +89,18 @@ contract.
   is what your backup tooling needs before snapshotting the data
   directory, otherwise the copy silently loses the last-N captures
   that haven't been written through yet.
+- Not detected: a password on its own, vendor keys without a telling name beside
+  them, and personal details such as names, addresses, phone numbers and email
+  addresses. The settings page lists what is and is not covered.
+- Text recognised in an image is checked too, but the choice above does not
+  apply to it: the image stays in the history, masked as a secret, also under
+  `Don't store`.
 - Up to v0.7.0 a separate **Never store sensitive information** switch sat
   above this choice. A history that had it on is moved to `Don't store` on
   upgrade, whatever was picked underneath.
+
+Excluding an app or a pattern applies to new copies and does not delete what is
+already in the history.
 
 ## Delete and purge semantics
 
@@ -108,7 +117,7 @@ that every byte disappeared immediately:
   on disk until the next maintenance sweep.
 - **Settings → Privacy → Delete entries permanently** makes normal Delete use
   the immediate hard-delete path for every sensitivity level.
-- **Settings → Privacy → Purge deleted entries now** physically removes all
+- **Settings → Privacy → Erase deleted items from disk** physically removes all
   tombstoned rows on demand. The maintenance loop runs the same purge
   periodically.
 - Clear-on-quit, retention-by-age, retention-by-count, and total-byte-budget
@@ -144,7 +153,7 @@ that every byte disappeared immediately:
 ## App denylist
 
 The privacy panel exposes two controls under
-**Settings → Privacy → App denylist**:
+**Settings → Privacy → Apps to exclude**:
 
 ### Block password managers (preset, default ON)
 

@@ -533,8 +533,7 @@ export const de: Messages = {
       hotkey: 'Globaler Hotkey',
     },
     retention: {
-      legend: 'Aufbewahrung',
-      maxCount: 'Maximale Einträge',
+      maxCount: 'Höchstzahl',
       maxDays: 'Aufbewahrung (Tage)',
       maxDaysPlaceholder: '0 = unbegrenzt',
       maxDaysHelp: 'Auf 0 setzen, um Einträge unbegrenzt zu behalten.',
@@ -555,18 +554,39 @@ export const de: Messages = {
       exclusionErrors: (count) => `${count.toLocaleString('de')} Fehler`,
       exclusionEdit: 'Bearbeiten',
       exclusionDone: 'Fertig',
-      secretHandling: 'API-Schlüssel, private Schlüssel u. Ä.',
-      secretHandlingHelp: 'Wie als geheim erkannte Inhalte gespeichert werden.',
+      secretHandling: 'Wenn etwas erkannt wird',
       secretHandlingOptions: {
         block: 'Nicht speichern',
         store_redacted: 'Maskiert speichern (Standard)',
         store_full: 'Unverändert speichern',
       },
       secretHandlingDescriptions: {
-        block: 'Im Verlauf bleibt nichts zurück.',
+        block: 'Der ganze Eintrag kommt nicht in den Verlauf.',
         store_redacted:
-          'Ersetzt den geheimen Teil durch eine Maske; der Originalwert wird nicht behalten.',
-        store_full: 'Behält den Originalwert und blendet ihn nur in Liste und Vorschau aus.',
+          'Speichert den Eintrag mit maskierter Fundstelle. Bleibt sonst nichts übrig, wird er nicht gespeichert.',
+        store_full: 'Speichert das Original und maskiert es in Liste und Vorschau.',
+      },
+      secretDetection: {
+        label: 'Was erkannt wird',
+        items: [
+          'API-Schlüssel und Zugriffstoken (AWS, GitHub)',
+          'Angaben mit Passwort, Token oder Schlüssel (password=…, api_key: …)',
+          'Anmeldetoken (JWT)',
+          'Private Schlüssel (PEM, PuTTY)',
+          'Kreditkartennummern',
+        ],
+        note: 'Nicht alle sensiblen Informationen lassen sich erkennen. Einzelne Passwörter, Namen, Adressen, Telefonnummern und E-Mail-Adressen werden nicht erkannt.',
+        images:
+          'Wird etwas im Text eines Bildes gefunden, bleibt das Bild bei jeder Auswahl erhalten, wird aber verborgen.',
+      },
+      secretExamples: {
+        label: 'An einem Beispiel vergleichen',
+        copied: 'Kopiert (erfunden):',
+        option: 'Auswahl',
+        stored: 'Bleibt im Verlauf',
+        nothing: 'Nichts',
+        maskedOnScreen: 'in der Anzeige maskiert',
+        note: 'Der Verlauf wird bei keiner Auswahl verschlüsselt.',
       },
       appDenylistPasswordManagers: 'Passwortmanager blockieren',
       appDenylistPasswordManagersHelp:
@@ -583,9 +603,9 @@ export const de: Messages = {
         'Ein Muster pro Zeile (z. B. INTERNAL-\\d+). Treffer landen nicht im Verlauf. Jedes Muster sollte unter 256 Byte (UTF-8) lang sein und maximal 3 Ebenen unmaskierter ( )-Klammern enthalten – komplexe Regeln bitte auf mehrere Zeilen aufteilen, statt Gruppen zu verschachteln.',
       otpDetection: 'Einmalcodes erkennen',
       otpDetectionHelp:
-        'Behandelt einen Eintrag, der nur aus einer 6- bis 8-stelligen Zahl besteht, als Einmalcode und speichert ihn nie, unabhängig von der Einstellung für API-Schlüssel.',
+        'Behandelt einen Eintrag, der nur aus 6 bis 8 Ziffern besteht, als Einmalcode und speichert ihn nie, unabhängig von der Auswahl unten für sensible Informationen.',
       captureKinds: 'Erfassungsarten',
-      captureKindsHelp: 'Deaktivierte Arten werden vor der Geheimnis-Klassifikation ausgefiltert.',
+      captureKindsHelp: 'Abgewählte Arten werden nicht gespeichert.',
       captureKindOptions: {
         text: 'Text',
         url: 'URL',
@@ -596,7 +616,7 @@ export const de: Messages = {
         unknown: 'Unbekannt',
       },
       storeFullWarning:
-        'Warnung: „Unverändert speichern“ behält API-Schlüssel, JWTs und private Schlüssel im lokalen SQLite-DB. Die Datenbank ist nicht im Ruhezustand verschlüsselt – jeder mit Lesezugriff auf Ihr Home-Verzeichnis (Backups, Sync-Clients, Schadsoftware) kann die Geheimnisse wiederherstellen. Wählen Sie „Maskiert speichern“, sofern Sie das Risiko nicht eingeschätzt haben.',
+        'Geheimnisse werden unverschlüsselt gespeichert, so wie sie kopiert wurden. Wer deine Dateien oder deren Backups lesen kann, kann auch sie lesen.',
       storeFullConfirm: {
         title: 'Geheimnisse im Klartext speichern?',
         body: 'API-Schlüssel, Tokens und private Schlüssel werden ohne Maskierung und Verschlüsselung so gespeichert, wie sie kopiert wurden.',
@@ -625,9 +645,15 @@ export const de: Messages = {
           'ungültige Regex-Syntax: {error}. Maskieren Sie wörtliche Metazeichen mit \\\\ oder schreiben Sie das Muster um.',
         empty: 'leerer Eintrag – entfernen Sie die leere Zeile oder schreiben Sie ein Muster.',
       },
-      recordingSection: 'Was aufgezeichnet wird',
-      exclusionSection: 'Ausgeschlossene Apps und Muster',
-      deletionSection: 'Löschen',
+      exclusionSection: 'Was nicht aufgezeichnet wird',
+      sensitiveSection: 'Umgang mit sensiblen Informationen',
+      sensitiveSectionHelp:
+        'Erkennt Informationen in bekannten Formaten, etwa API-Schlüssel, Passwortangaben, private Schlüssel und Kreditkartennummern.',
+      exclusionSectionHelp:
+        'Gilt für neue Kopien. Bereits gespeicherte Einträge bleiben, bis du sie löschst.',
+      deletionSection: 'Aufbewahrung und Löschen',
+      deletionSectionHelp:
+        'Gelöschte Einträge verschwinden sofort aus der Liste. Einträge mit Geheimnissen werden auch sofort vom Datenträger entfernt, die übrigen etwas später, sofern du unten nichts anderes wählst.',
       purgeDeletedLabel: 'Gelöschte Elemente vom Datenträger entfernen',
       purgeDeletedButton: 'Jetzt entfernen',
       appDenylistPatternsShort: 'Pro Zeile ein App-Name, eine Bundle-ID oder ein Pfadteil.',

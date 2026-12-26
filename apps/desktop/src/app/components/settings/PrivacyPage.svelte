@@ -14,6 +14,7 @@
   } from '../../lib/types';
   import { bytesToMib, mibToBytes } from './bytes';
   import ExclusionListRow from './ExclusionListRow.svelte';
+  import SecretHandlingExamples from './SecretHandlingExamples.svelte';
   import SettingsCallout from './SettingsCallout.svelte';
   import SettingsMore from './SettingsMore.svelte';
   import SettingsRow from './SettingsRow.svelte';
@@ -144,75 +145,10 @@
   </SettingsCallout>
 {/if}
 
-<SettingsSection title={t.settings.privacy.recordingSection}>
-  <fieldset class="kinds">
-    <legend class="kinds-legend">
-      <span class="label">{t.settings.privacy.captureKinds}</span>
-      <span class="description">{t.settings.privacy.captureKindsHelp}</span>
-    </legend>
-    <div class="kind-grid">
-      {#each CONTENT_KINDS as kind (kind)}
-        <label class="kind">
-          <input
-            type="checkbox"
-            checked={settings.captureKinds.includes(kind)}
-            onchange={(e) => toggleCaptureKind(kind, (e.target as HTMLInputElement).checked)}
-          />
-          {t.settings.privacy.captureKindOptions[kind]}
-        </label>
-      {/each}
-    </div>
-  </fieldset>
-
-  <SettingsRow
-    label={t.settings.privacy.secretHandling}
-    description={t.settings.privacy.secretHandlingHelp}
-    controlId={ids.secretHandling}
-    testId="secret-handling-row"
-  >
-    {#snippet children({ descriptionId })}
-      <select
-        id={ids.secretHandling}
-        value={settings.secretHandling}
-        aria-describedby="{descriptionId} {ids.secretHandling}-notes"
-        onchange={onSecretHandlingChange}
-      >
-        {#each SECRET_HANDLINGS as handling (handling)}
-          <option value={handling}>{t.settings.privacy.secretHandlingOptions[handling]}</option>
-        {/each}
-      </select>
-    {/snippet}
-    {#snippet below()}
-      <!-- What the picked option leaves in the history; the others are a
-           pick away, so their descriptions stay out of the way. -->
-      <p class="handling-note" id="{ids.secretHandling}-notes">
-        {t.settings.privacy.secretHandlingDescriptions[settings.secretHandling]}
-      </p>
-      {#if settings.secretHandling === 'store_full'}
-        <SettingsCallout tone="danger" role="alert">
-          <p>{t.settings.privacy.storeFullWarning}</p>
-        </SettingsCallout>
-      {/if}
-    {/snippet}
-  </SettingsRow>
-
-  <SettingsRow
-    label={t.settings.privacy.otpDetection}
-    description={t.settings.privacy.otpDetectionHelp}
-    controlId={ids.otp}
-  >
-    {#snippet children({ descriptionId })}
-      <SettingsToggle
-        id={ids.otp}
-        bind:checked={settings.otpDetection}
-        describedby={descriptionId}
-        onchange={() => scheduleSave(0)}
-      />
-    {/snippet}
-  </SettingsRow>
-</SettingsSection>
-
-<SettingsSection title={t.settings.privacy.exclusionSection}>
+<SettingsSection
+  title={t.settings.privacy.exclusionSection}
+  description={t.settings.privacy.exclusionSectionHelp}
+>
   {#if denylistDisabled}
     <div class="group-note">
       <SettingsCallout tone="info" role="status">
@@ -334,16 +270,94 @@
       {/if}
     {/snippet}
   </ExclusionListRow>
+
+  <SettingsRow
+    label={t.settings.privacy.otpDetection}
+    description={t.settings.privacy.otpDetectionHelp}
+    controlId={ids.otp}
+  >
+    {#snippet children({ descriptionId })}
+      <SettingsToggle
+        id={ids.otp}
+        bind:checked={settings.otpDetection}
+        describedby={descriptionId}
+        onchange={() => scheduleSave(0)}
+      />
+    {/snippet}
+  </SettingsRow>
+
+  <fieldset class="kinds">
+    <legend class="kinds-legend">
+      <span class="label">{t.settings.privacy.captureKinds}</span>
+      <span class="description">{t.settings.privacy.captureKindsHelp}</span>
+    </legend>
+    <div class="kind-grid">
+      {#each CONTENT_KINDS as kind (kind)}
+        <label class="kind">
+          <input
+            type="checkbox"
+            checked={settings.captureKinds.includes(kind)}
+            onchange={(e) => toggleCaptureKind(kind, (e.target as HTMLInputElement).checked)}
+          />
+          {t.settings.privacy.captureKindOptions[kind]}
+        </label>
+      {/each}
+    </div>
+  </fieldset>
 </SettingsSection>
 
-<SettingsSection title={t.settings.retention.legend}>
+<SettingsSection
+  title={t.settings.privacy.sensitiveSection}
+  description={t.settings.privacy.sensitiveSectionHelp}
+>
+  <SettingsRow
+    label={t.settings.privacy.secretHandling}
+    controlId={ids.secretHandling}
+    testId="secret-handling-row"
+  >
+    <select
+      id={ids.secretHandling}
+      value={settings.secretHandling}
+      aria-describedby="{ids.secretHandling}-notes"
+      onchange={onSecretHandlingChange}
+    >
+      {#each SECRET_HANDLINGS as handling (handling)}
+        <option value={handling}>{t.settings.privacy.secretHandlingOptions[handling]}</option>
+      {/each}
+    </select>
+    {#snippet below()}
+      <!-- What the picked option leaves in the history; the others are a pick
+           away, so their descriptions stay out of the way. -->
+      <p class="handling-note" id="{ids.secretHandling}-notes">
+        {t.settings.privacy.secretHandlingDescriptions[settings.secretHandling]}
+      </p>
+      {#if settings.secretHandling === 'store_full'}
+        <SettingsCallout tone="danger" role="alert">
+          <p>{t.settings.privacy.storeFullWarning}</p>
+        </SettingsCallout>
+      {/if}
+      <SettingsMore
+        label={t.settings.privacy.secretDetection.label}
+        testId="secret-detection"
+        items={t.settings.privacy.secretDetection.items}
+        text={[t.settings.privacy.secretDetection.note, t.settings.privacy.secretDetection.images]}
+      />
+      <SecretHandlingExamples options={SECRET_HANDLINGS} {t} />
+    {/snippet}
+  </SettingsRow>
+</SettingsSection>
+
+<SettingsSection
+  title={t.settings.privacy.deletionSection}
+  description={t.settings.privacy.deletionSectionHelp}
+>
   <SettingsRow label={t.settings.retention.maxCount} controlId={ids.maxCount}>
     <input
       id={ids.maxCount}
       class="wide"
       type="number"
-      min="0"
-      step="100"
+      min="1"
+      step="1"
       bind:value={settings.historyRetentionCount}
       oninput={() => scheduleSave(debounceNumberMs)}
     />
@@ -395,9 +409,7 @@
       <span class="unit">{t.settings.unitMib}</span>
     {/snippet}
   </SettingsRow>
-</SettingsSection>
 
-<SettingsSection title={t.settings.privacy.deletionSection}>
   <SettingsRow label={t.settings.privacy.permanentDeleteOnDelete} controlId={ids.permanentDelete}>
     <SettingsToggle
       id={ids.permanentDelete}
