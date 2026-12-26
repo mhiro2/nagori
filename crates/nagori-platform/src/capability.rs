@@ -212,7 +212,7 @@ pub const NO_TEXT_RECOGNIZER_REASON: &str =
 /// Shared by the platform reports and the runtime's capability
 /// reconciliation so the copy stays identical across the static matrix
 /// and the live runtime value.
-pub const NO_AI_ENGINE_REASON: &str = "no model-backed AI backend is wired for this platform yet";
+pub const NO_AI_ENGINE_REASON: &str = "AI actions such as summarize and translate are not available on this platform yet; actions that need no model still work";
 
 /// Capability report for targets nagori does not build for.
 ///

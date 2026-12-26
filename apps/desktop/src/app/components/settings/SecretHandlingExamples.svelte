@@ -50,10 +50,6 @@
 </SettingsMore>
 
 <style>
-  p {
-    margin: 0;
-    line-height: 1.45;
-  }
   table {
     width: 100%;
     margin: 0.85rem 0;

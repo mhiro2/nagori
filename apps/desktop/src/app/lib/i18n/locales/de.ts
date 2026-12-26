@@ -488,38 +488,68 @@ export const de: Messages = {
       pasteSection: 'Einfügen',
     },
     ai: {
-      enabled: 'KI-Aktionen aktivieren',
-      enabledHelp:
-        'Modellgestützte Aktionen wie Zusammenfassen laufen vollständig auf dem Gerät über Apple Intelligence. Standardmäßig aus.',
+      enabled: 'KI-Aktionen',
+      enabledHelp: 'Fasst kopierten Text zusammen, übersetzt ihn oder schreibt ihn um.',
+      usage: {
+        label: 'So geht’s',
+        open: (keys) =>
+          `Wähle einen Text im Verlauf und öffne die Aktionen mit ${keys} oder per Rechtsklick.`,
+        openByMenu: (menu) =>
+          `Klicke mit der rechten Maustaste auf einen Text im Verlauf und wähle „${menu}“.`,
+        actions: {
+          Summarize: 'einen langen Text kürzen',
+          Translate: 'in eine andere Sprache übertragen',
+          Rewrite: 'die Formulierung verbessern',
+        },
+      },
+      dataHandling: {
+        label: 'Umgang mit deinen Daten',
+        items: [
+          'Die KI läuft auf diesem Mac.',
+          'Kopierter Text wird nirgendwohin gesendet.',
+          'Benötigte Modelle und Sprachdaten werden von Apple geladen.',
+          'Beim Übersetzen können Nutzungsdaten ohne den Text an Apple gehen.',
+        ],
+      },
+      otherSection: 'Weiteres',
+      advanced: 'Erweiterte Einstellungen',
       allowStreaming: 'Ergebnisse beim Erzeugen streamen',
       allowStreamingHelp:
         'Teilausgabe anzeigen, während das Modell schreibt. Ausschalten, um nur das Endergebnis zu zeigen.',
-      semanticIndex: 'Semantischer Suchindex',
-      semanticIndexHelp:
-        'Erzeugt geräteseitige Embeddings, damit die Suche nach Bedeutung statt nur nach Text trifft. Nutzt ein geräteseitiges Apple-Embedding-Modell (macOS); standardmäßig aus.',
-      semanticIndexAcPowerOnly: 'Nur bei Netzstrom indizieren',
-      semanticIndexAcPowerOnlyHelp:
-        'Pausiert das Embedding im Hintergrund im Akkubetrieb, um Strom zu sparen. Ausschalten, um auch im Akkubetrieb zu indizieren.',
+      semanticIndex: 'Index für die Suche nach Bedeutung',
+      semanticIndexHelp: 'Wird noch von keiner Suche verwendet. Es wird nur der Index erstellt.',
+      semanticIndexStorage:
+        'Speichert auf diesem Gerät aus deinen Einträgen berechnete Zahlenwerte in der lokalen Datenbank. Ausschalten stoppt den Aufbau; bereits Erstelltes bleibt.',
+      semanticIndexAcPowerOnly: 'Nur bei Netzstrom erstellen',
+      semanticIndexAcPowerOnlyHelp: 'Wartet im Akkubetrieb, um Strom zu sparen.',
       imageTextIndex: 'Text in Bildern durchsuchen',
-      imageTextIndexHelp:
-        'Erkennt Text in Bildern im Hintergrund auf diesem Gerät, damit Bildschirmfotos über den gezeigten Text gefunden werden. Geheim wirkender Text wird geschwärzt und das Bild maskiert. Beim Ausschalten wird der erkannte Text gelöscht.',
+      imageTextIndexHelp: 'Findet Bildschirmfotos im Verlauf anhand des Textes darin.',
+      imageTextIndexDetails: (extract) => [
+        'Unabhängig von KI-Aktionen. Der Text wird auf diesem Mac erkannt.',
+        'Vertraulich wirkender Text wird maskiert gespeichert und sein Bild verborgen.',
+        'Beim Ausschalten wird der erkannte Text gelöscht; die Bilder bleiben.',
+        `„${extract}“ in den Aktionen eines Bildes funktioniert in jedem Fall.`,
+      ],
       semanticIndexRebuild: 'Index neu aufbauen',
       semanticIndexStatus: 'Indexstatus',
       semanticIndexProgress: ({ percent, indexed, total, pending }) =>
         `${percent} % (${indexed.toLocaleString('de')} / ${total.toLocaleString('de')}, noch ${pending.toLocaleString('de')})`,
       semanticIndexStateReady: 'Aktuell',
       semanticIndexStateIndexing: 'Wird indiziert …',
-      semanticIndexStatePaused: 'Pausiert (Akkubetrieb)',
-      semanticIndexStateUnavailable: 'Embedding-Modell nicht verfügbar',
+      semanticIndexStatePaused: 'Wartet auf Netzstrom',
+      semanticIndexStateUnavailable:
+        'Erstellen derzeit nicht möglich. Das Modell auf dem Gerät fehlt eventuell oder wird noch geladen.',
       semanticIndexStateUnsupported: 'Auf diesem Gerät nicht unterstützt',
-      semanticIndexStateDisabled: 'Aus',
-      status: 'Verfügbarkeit',
+      textActions: 'Zusammenfassen und umschreiben',
+      textActionsHelp: 'Aktiviere Apple Intelligence in den Systemeinstellungen.',
       statusAvailable: 'Verfügbar',
+      statusSupported: 'Unterstützt',
       statusUnavailable: 'Nicht verfügbar',
+      statusUnsupported: 'Auf diesem Mac nicht unterstützt',
+      statusNeedsSetup: 'Einrichtung nötig',
       statusDisabled: 'Aus',
       statusChecking: 'Wird geprüft …',
       statusUnknown: 'Konnte nicht geprüft werden',
-      indexEnable: 'Index aktivieren',
     },
     capture: {
       captureKinds: 'Erfassungsarten',

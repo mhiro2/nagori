@@ -301,7 +301,7 @@ export const ja: Messages = {
     aiActions: {
       Summarize: '要約',
       Translate: '翻訳',
-      Rewrite: '書き直し',
+      Rewrite: '書き換え',
       FormatMarkdown: 'Markdown 整形',
       ExtractTasks: 'タスクを整理',
       ExplainCode: 'コード解説',
@@ -466,38 +466,67 @@ export const ja: Messages = {
       pasteSection: 'ペースト',
     },
     ai: {
-      enabled: 'AI アクションを有効化',
-      enabledHelp:
-        '要約などのモデル連携アクションは Apple Intelligence によりデバイス上で実行されます。既定では無効です。',
+      enabled: 'AI アクション',
+      enabledHelp: 'コピーした文章を要約・翻訳・書き換えできます。',
+      usage: {
+        label: '使い方',
+        open: (keys) =>
+          `履歴から文章を選び、${keys} でアクションを開きます。右クリックからも開けます。`,
+        openByMenu: (menu) => `履歴の文章を右クリックし、「${menu}」を選びます。`,
+        actions: {
+          Summarize: '長い文章を短くまとめる',
+          Translate: '別の言語に翻訳する',
+          Rewrite: '文章の表現を整える',
+        },
+      },
+      dataHandling: {
+        label: 'データの取り扱い',
+        items: [
+          'AI の処理はこの Mac 内で行います。',
+          'コピーした本文は外部に送信しません。',
+          '必要なモデルや言語データは Apple からダウンロードします。',
+          '翻訳では、本文を含まない利用状況が Apple に送られることがあります。',
+        ],
+      },
+      otherSection: 'その他',
+      advanced: '詳細設定',
       allowStreaming: '生成中の結果をストリーミング表示',
       allowStreamingHelp:
         'モデルの生成中に途中経過を表示します。オフにすると最終結果のみ表示します。',
-      semanticIndex: 'セマンティック検索インデックス',
-      semanticIndexHelp:
-        'オンデバイスの埋め込みを作成し、本文だけでなく意味でも検索できるようにします。Apple のオンデバイス埋め込みモデル (macOS) を使用し、既定はオフです。',
-      semanticIndexAcPowerOnly: '電源接続中のみインデックスを作成',
-      semanticIndexAcPowerOnlyHelp:
-        'バッテリー駆動中はバックグラウンドの埋め込み生成を一時停止して節電します。オフにするとバッテリー駆動中も作成します。',
+      semanticIndex: '意味検索用の索引',
+      semanticIndexHelp: 'まだどの検索にも使われません。索引を作成するだけです。',
+      semanticIndexStorage:
+        '項目の内容からこの端末内で計算した数値データを、端末内のデータベースに保存します。オフにすると作成を止めますが、作成済みの索引は残ります。',
+      semanticIndexAcPowerOnly: '電源接続中のみ作成する',
+      semanticIndexAcPowerOnlyHelp: 'バッテリー駆動中は作成を待ち、節電します。',
       imageTextIndex: '画像内の文字を検索',
-      imageTextIndexHelp:
-        '画像内の文字をこの端末上でバックグラウンド認識し、スクリーンショットを写っている文字で探せるようにします。機密情報らしい文字は伏せ字にし、その画像はマスクします。オフにすると認識した文字を消去します。',
-      semanticIndexRebuild: 'インデックスを再構築',
-      semanticIndexStatus: 'インデックスの状態',
+      imageTextIndexHelp: 'スクリーンショットに写っている文字でも履歴を検索できます。',
+      imageTextIndexDetails: (extract) => [
+        'AI アクションとは別の機能で、文字はこの Mac 内で認識します。',
+        '機密情報らしい文字は伏せ字で保存し、その画像も隠します。',
+        'オフにすると認識した文字を消去します。元の画像は残ります。',
+        `画像のアクションの「${extract}」は、オフでも使えます。`,
+      ],
+      semanticIndexRebuild: '索引を作り直す',
+      semanticIndexStatus: '索引の状態',
       semanticIndexProgress: ({ percent, indexed, total, pending }) =>
         `${percent}%（${indexed.toLocaleString('ja')} / ${total.toLocaleString('ja')}、残り${pending.toLocaleString('ja')}件）`,
       semanticIndexStateReady: '最新の状態',
-      semanticIndexStateIndexing: 'インデックス作成中…',
-      semanticIndexStatePaused: '一時停止（バッテリー駆動中）',
-      semanticIndexStateUnavailable: '埋め込みモデルを利用できません',
+      semanticIndexStateIndexing: '索引を作成中…',
+      semanticIndexStatePaused: '電源の接続を待っています',
+      semanticIndexStateUnavailable:
+        'いまは作成できません。端末内のモデルがないか、ダウンロード中の可能性があります',
       semanticIndexStateUnsupported: 'このデバイスでは非対応',
-      semanticIndexStateDisabled: 'オフ',
-      status: '利用可否',
+      textActions: '要約・書き換え',
+      textActionsHelp: 'システム設定で Apple Intelligence をオンにしてください。',
       statusAvailable: '利用可能',
+      statusSupported: '対応',
       statusUnavailable: '利用不可',
+      statusUnsupported: 'この Mac では非対応',
+      statusNeedsSetup: '要設定',
       statusDisabled: 'オフ',
       statusChecking: '確認中…',
       statusUnknown: '確認できませんでした',
-      indexEnable: 'インデックスを有効にする',
     },
     capture: {
       captureKinds: '取り込み対象',

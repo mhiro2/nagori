@@ -464,38 +464,67 @@ export const ko: Messages = {
       pasteSection: '붙여넣기',
     },
     ai: {
-      enabled: 'AI 동작 사용',
-      enabledHelp:
-        '요약 같은 모델 기반 동작은 Apple Intelligence를 통해 기기에서 실행됩니다. 기본값은 꺼짐입니다.',
+      enabled: 'AI 동작',
+      enabledHelp: '복사한 글을 요약·번역·고쳐 쓰기할 수 있습니다.',
+      usage: {
+        label: '사용 방법',
+        open: (keys) =>
+          `기록에서 글을 선택하고 ${keys}로 작업을 엽니다. 오른쪽 클릭으로도 열 수 있습니다.`,
+        openByMenu: (menu) => `기록의 글을 오른쪽 클릭하고 ‘${menu}’을(를) 선택합니다.`,
+        actions: {
+          Summarize: '긴 글을 짧게 정리',
+          Translate: '다른 언어로 번역',
+          Rewrite: '표현을 다듬기',
+        },
+      },
+      dataHandling: {
+        label: '데이터 처리 방식',
+        items: [
+          'AI는 이 Mac에서 실행됩니다.',
+          '복사한 글은 외부로 전송되지 않습니다.',
+          '필요한 모델과 언어 데이터는 Apple에서 다운로드합니다.',
+          '번역 시 글을 포함하지 않는 사용 정보가 Apple에 전송될 수 있습니다.',
+        ],
+      },
+      otherSection: '기타',
+      advanced: '고급 설정',
       allowStreaming: '생성되는 대로 결과 스트리밍',
       allowStreamingHelp:
         '모델이 작성하는 동안 부분 출력을 표시합니다. 끄면 최종 결과만 표시합니다.',
-      semanticIndex: '시맨틱 검색 인덱스',
-      semanticIndexHelp:
-        '온디바이스 임베딩을 만들어 텍스트뿐 아니라 의미로도 검색할 수 있게 합니다. Apple의 온디바이스 임베딩 모델(macOS)을 사용하며 기본값은 꺼짐입니다.',
-      semanticIndexAcPowerOnly: 'AC 전원 연결 시에만 인덱싱',
-      semanticIndexAcPowerOnlyHelp:
-        '배터리 사용 중에는 백그라운드 임베딩을 일시 중지하여 전력을 아낍니다. 끄면 배터리에서도 인덱싱합니다.',
+      semanticIndex: '의미 검색용 색인',
+      semanticIndexHelp: '아직 어떤 검색에도 쓰이지 않습니다. 색인만 만듭니다.',
+      semanticIndexStorage:
+        '항목 내용을 바탕으로 이 기기에서 계산한 수치 데이터를 로컬 데이터베이스에 저장합니다. 끄면 만들기를 멈추지만 이미 만든 색인은 남습니다.',
+      semanticIndexAcPowerOnly: '전원 연결 시에만 만들기',
+      semanticIndexAcPowerOnlyHelp: '배터리 사용 중에는 만들지 않고 기다려 전력을 아낍니다.',
       imageTextIndex: '이미지 속 텍스트 검색',
-      imageTextIndexHelp:
-        '이 기기에서 이미지 속 텍스트를 백그라운드로 인식해 스크린샷을 보이는 텍스트로 찾을 수 있게 합니다. 비밀로 보이는 텍스트는 가리고 해당 이미지는 마스킹합니다. 끄면 인식한 텍스트를 지웁니다.',
-      semanticIndexRebuild: '인덱스 다시 만들기',
-      semanticIndexStatus: '인덱스 상태',
+      imageTextIndexHelp: '스크린샷에 찍힌 글자로도 기록을 검색할 수 있습니다.',
+      imageTextIndexDetails: (extract) => [
+        'AI 작업과는 별개이며, 글자는 이 Mac에서 인식합니다.',
+        '민감해 보이는 글자는 가려서 저장하고 그 이미지도 숨깁니다.',
+        '끄면 인식한 글자를 지웁니다. 원본 이미지는 남습니다.',
+        `이미지 작업의 ‘${extract}’은(는) 꺼져 있어도 쓸 수 있습니다.`,
+      ],
+      semanticIndexRebuild: '색인 다시 만들기',
+      semanticIndexStatus: '색인 상태',
       semanticIndexProgress: ({ percent, indexed, total, pending }) =>
         `${percent}% (${indexed.toLocaleString('ko')} / ${total.toLocaleString('ko')}, ${pending.toLocaleString('ko')}개 대기 중)`,
       semanticIndexStateReady: '최신 상태',
-      semanticIndexStateIndexing: '인덱싱 중…',
-      semanticIndexStatePaused: '일시 중지됨(배터리 사용 중)',
-      semanticIndexStateUnavailable: '임베딩 모델을 사용할 수 없음',
+      semanticIndexStateIndexing: '색인을 만드는 중…',
+      semanticIndexStatePaused: '전원 연결을 기다리는 중',
+      semanticIndexStateUnavailable:
+        '지금은 만들 수 없습니다. 기기의 모델이 없거나 아직 다운로드 중일 수 있습니다.',
       semanticIndexStateUnsupported: '이 기기에서 지원되지 않음',
-      semanticIndexStateDisabled: '꺼짐',
-      status: '사용 가능 여부',
+      textActions: '요약·고쳐 쓰기',
+      textActionsHelp: '시스템 설정에서 Apple Intelligence를 켜세요.',
       statusAvailable: '사용 가능',
+      statusSupported: '지원',
       statusUnavailable: '사용 불가',
+      statusUnsupported: '이 Mac에서 지원되지 않음',
+      statusNeedsSetup: '설정 필요',
       statusDisabled: '꺼짐',
       statusChecking: '확인 중…',
       statusUnknown: '확인할 수 없음',
-      indexEnable: '인덱스 사용',
     },
     capture: {
       captureKinds: '캡처 대상',

@@ -165,7 +165,10 @@ confirm the host.
   extract tasks, redact secrets.
 - **AI actions** (macOS, off by default) use Apple's on-device models:
   summarize, translate, rewrite, reformat Markdown, extract tasks, explain
-  code.
+  code. Turn them on under **Settings → AI**; there is nothing else to choose.
+  All but Translate need Apple Intelligence, and Translate needs its languages
+  on the Mac (System Settings → General → Language & Region → Translation
+  Languages).
 - **Text in images** (macOS) extracts the text of a screenshot on the device.
 
 A result is saved to the history only when you ask for it. Linux is an
