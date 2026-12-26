@@ -177,7 +177,13 @@ uses `write_plain`. An entry without a stored set falls back to `write_entry`.
 **Combined copy.** `copy_entries_combined` admits the selection before it reads
 anything: ids are de-duplicated, capped at `MAX_COMBINED_COPY_ENTRIES`, and
 bodies are appended to one buffer that is checked against
-`MAX_ENTRY_SIZE_BYTES`. Peak memory is one buffer and one entry. The joined
+`MAX_ENTRY_SIZE_BYTES`. Peak memory is one buffer and one entry. The caller names each entry with the
+content hash its row carried, and the copy, the paste and their preview are all
+refused (`entries_changed`) if one of them is gone, masked or edited by then: a
+join of what is left would paste something else than the user picked, with no
+sign of it. Entries a join never takes (images, files, masked ones) are the
+caller's to leave out and report; rows for those carry no hash, so nothing
+derived from a protected body reaches the webview. The joined
 text is stored only after the clipboard write landed, so a dropped copy leaves
 no history row.
 

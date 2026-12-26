@@ -1,8 +1,21 @@
-import type { EntryPreviewDto, SearchResultDto } from '../lib/types';
+import type { CombinePart, EntryPreviewDto, SearchResultDto } from '../lib/types';
 
 // Shared builders for the backend DTOs most specs construct. Defaults are a
 // plain public text entry; tests override the fields they assert on (many
 // keep a local one-liner wrapper to bake in their own preview text).
+
+// Mirrors the daemon: only rows a combined copy takes carry a body hash.
+const contentHash = ({
+  id = 'entry-id',
+  kind = 'text',
+  sensitivity = 'Public',
+}: Partial<SearchResultDto>): Pick<SearchResultDto, 'contentHash'> =>
+  kind !== 'image' && kind !== 'fileList' && ['Public', 'Unknown'].includes(sensitivity)
+    ? { contentHash: `hash-${id}` }
+    : {};
+
+// The part of a combined copy naming a `sampleSearchResult` row.
+export const samplePart = (id: string): CombinePart => ({ id, contentHash: `hash-${id}` });
 
 export const sampleSearchResult = (overrides: Partial<SearchResultDto> = {}): SearchResultDto => ({
   id: 'entry-id',
@@ -14,6 +27,7 @@ export const sampleSearchResult = (overrides: Partial<SearchResultDto> = {}): Se
   sensitivity: 'Public',
   rankReasons: ['Recent'],
   representationSummary: [],
+  ...contentHash(overrides),
   ...overrides,
 });
 

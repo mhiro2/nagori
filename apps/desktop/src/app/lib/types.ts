@@ -150,6 +150,9 @@ export type SearchResultDto = {
   createdAt: string;
   pinned: boolean;
   sensitivity: Sensitivity;
+  // Hash of the body behind the row, on rows a combined copy takes. Absent on
+  // the rest: images, files and masked entries.
+  contentHash?: string;
   rankReasons: RankReason[];
   sourceAppName?: string;
   // Canonical code language id (`json`, `rust`, …) for `code` rows, detected
@@ -346,6 +349,10 @@ export type SearchFilters = {
   createdAfter?: string;
   createdBefore?: string;
 };
+
+// One entry of a combined copy / paste, with the `contentHash` its row carried:
+// the daemon refuses the join once the entry is gone, masked or edited.
+export type CombinePart = { id: string; contentHash: string };
 
 // What goes between the bodies of a combined copy / paste.
 export type CombineSeparator = 'newline' | 'blank_line' | 'space';

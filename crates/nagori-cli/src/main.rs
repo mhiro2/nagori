@@ -616,6 +616,7 @@ fn exit_code_for(err: &anyhow::Error) -> u8 {
             | AppError::Ai(_)
             | AppError::Paste { .. }
             | AppError::Conflict(_)
+            | AppError::EntriesChanged
             | AppError::Configuration(_) => 8,
         };
     }

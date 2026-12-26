@@ -1396,6 +1396,14 @@ describe('Palette', () => {
     });
   });
 
+  it('takes a held Enter for one press', async () => {
+    searchState.results = [resultRow('a', 'alpha')];
+    const { getByRole } = render(Palette);
+    await fireEvent.keyDown(getByRole('combobox'), { key: 'Enter' });
+    await fireEvent.keyDown(getByRole('combobox'), { key: 'Enter', repeat: true });
+    expect(confirmSelection).toHaveBeenCalledTimes(1);
+  });
+
   it('pastes the row a pointer click lands on, by its id', async () => {
     searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
     const { getAllByRole } = render(Palette);

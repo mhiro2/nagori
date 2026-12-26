@@ -36,6 +36,18 @@ describe('toggleMultiSelect', () => {
   });
 });
 
+describe('a change noted for a selection', () => {
+  it('goes with the last row taken out by hand', () => {
+    toggleMultiSelect('a');
+    toggleMultiSelect('b');
+    multiSelectState.changed = true;
+    toggleMultiSelect('a');
+    expect(multiSelectState.changed).toBe(true);
+    toggleMultiSelect('b');
+    expect(multiSelectState.changed).toBe(false);
+  });
+});
+
 describe('rangeSelectMulti', () => {
   it('extends the set from the anchor to the target inclusive, in list order', () => {
     toggleMultiSelect('a'); // anchor = a

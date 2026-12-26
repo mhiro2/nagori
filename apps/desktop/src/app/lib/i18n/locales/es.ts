@@ -50,6 +50,8 @@ export const es: Messages = {
         tooLarge:
           'Unidas, estas entradas superan el límite de tamaño de un elemento. Selecciona menos.',
       },
+      changed:
+        'Un elemento seleccionado se editó, se ocultó o se eliminó, así que no se copió ni se pegó nada. Revisa la selección e inténtalo de nuevo.',
       truncated: (n) =>
         `Se muestran los primeros ${n.toLocaleString('es')} caracteres; copiar y pegar unen el texto completo.`,
       loading: 'Cargando el texto unido…',

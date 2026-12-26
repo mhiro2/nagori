@@ -127,7 +127,10 @@ pastes the joined text and `Cmd+Enter` copies it. Either way the joined text is
 also saved to the history as a new entry.
 
 Images, files and masked entries are left out of the joined text. A selection
-of only those can be deleted but not joined. Up to 100 entries can be selected.
+of only those can be deleted but not joined. If a selected entry is edited,
+masked or deleted before you copy or paste, nothing is copied: the palette says
+so, and the next press uses the selection as it is now. Up to 100 entries can be
+selected.
 
 ## Keep the palette open
 

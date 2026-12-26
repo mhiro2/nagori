@@ -10,7 +10,11 @@ import { messages } from '../lib/i18n/index.svelte';
 import { isTauri } from '../lib/tauri';
 import type { SearchFilters, SearchMode, SearchRequest, SearchResultDto } from '../lib/types';
 import { currentFilters, filterChoice } from './searchFilters.svelte';
-import { multiSelectState, reconcileMultiSelect } from './searchMultiSelect.svelte';
+import {
+  multiSelectState,
+  noteSelectionChanges,
+  reconcileMultiSelect,
+} from './searchMultiSelect.svelte';
 import { settingsState } from './settings.svelte';
 
 const fallbackFixture = (): SearchResultDto[] => [
@@ -232,10 +236,14 @@ export const historyTopIndex = (): number => {
 // opens while the multi-selection holds a pin, which folding would silently
 // drop from the selection. With no history to show it stays open, or the pins
 // would be out of reach behind an empty list.
+//
+// `searchedAnew` marks a list for another query or filters than the one on
+// screen (see `noteSelectionChanges`).
 export const applyResults = (
   incoming: SearchResultDto[],
   query: string,
   sectioned = false,
+  searchedAnew = false,
 ): void => {
   const pinned = sectioned ? incoming.filter((r) => r.pinned) : [];
   const history = sectioned ? incoming.filter((r) => !r.pinned) : incoming;
@@ -271,6 +279,7 @@ export const applyResults = (
   const sameRows =
     results.length === searchState.results.length &&
     results.every((r, i) => r.id === searchState.results[i]?.id);
+  noteSelectionChanges(searchState.results, results, searchedAnew);
   searchState.results = results;
   searchState.pinned = pinned;
   searchState.pinnedExpanded = expanded;
@@ -507,7 +516,8 @@ const executeSearch = async (request: SearchRequest): Promise<void> => {
     // writing these now-stale results — even briefly — would let the user act
     // on the wrong list before the queued search overwrites it.
     if (isFreshest(ticket)) {
-      applyResults(response.results, request.query, pinnedSection);
+      const scope = searchScope(request.query, filters);
+      applyResults(response.results, request.query, pinnedSection, scope !== appliedScope);
       applied = { version: ticket, request: sent };
       searchState.more = historyResultCount() >= RESULT_PAGE_SIZE;
       searchState.truncated = false;
@@ -516,7 +526,6 @@ const executeSearch = async (request: SearchRequest): Promise<void> => {
       // Widening to the full history replaces the result set for the same
       // query + filters, so it counts as a new result set too.
       const fullHistory = request.mode === 'Exact';
-      const scope = searchScope(request.query, filters);
       if (scope !== appliedScope || fullHistory !== searchState.fullHistory) {
         searchState.resultScopeVersion += 1;
       }

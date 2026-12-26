@@ -43,6 +43,7 @@ async fn capture_once_invalidates_attached_search_cache() {
             image_width: None,
             image_height: None,
             label: None,
+            content_hash: None,
         }],
     );
     assert_eq!(cache.lock().unwrap().len(), 1);

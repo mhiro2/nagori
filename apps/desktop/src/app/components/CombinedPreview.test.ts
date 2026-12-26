@@ -15,7 +15,7 @@ import {
   resetCombinedPreview,
 } from '../stores/combine.svelte';
 import { settingsState } from '../stores/settings.svelte';
-import { sampleSearchResult } from '../test-helpers/fixtures';
+import { samplePart, sampleSearchResult } from '../test-helpers/fixtures';
 import CombinedPreview from './CombinedPreview.svelte';
 
 const row = (id: string, overrides: Partial<SearchResultDto> = {}): SearchResultDto =>
@@ -46,7 +46,7 @@ describe('CombinedPreview', () => {
       answer({ text: 'fn main() {\n    run();\n}\nnote' }),
     );
     const rows = [row('a'), row('b')];
-    await refreshCombinedPreview(rows.map((r) => r.id));
+    await refreshCombinedPreview(rows);
     const { getByTestId } = render(CombinedPreview, { props: { rows } });
     expect(getByTestId('combined-preview-text').textContent).toBe(
       'fn main() {\n    run();\n}\nnote',
@@ -57,19 +57,22 @@ describe('CombinedPreview', () => {
   it('asks again with the new order and separator', async () => {
     vi.mocked(previewEntriesCombined).mockResolvedValue(answer());
     const rows = [row('a'), row('b')];
-    await refreshCombinedPreview(rows.map((r) => r.id));
+    await refreshCombinedPreview(rows);
     const { getByTestId } = render(CombinedPreview, { props: { rows } });
     await fireEvent.click(getByTestId('combine-order'));
     await fireEvent.click(getByTestId('combine-separator-space'));
     expect(getByTestId('combine-order').getAttribute('aria-pressed')).toBe('true');
-    await refreshCombinedPreview(rows.map((r) => r.id));
-    expect(previewEntriesCombined).toHaveBeenLastCalledWith(['b', 'a'], 'space');
+    await refreshCombinedPreview(rows);
+    expect(previewEntriesCombined).toHaveBeenLastCalledWith(
+      [samplePart('b'), samplePart('a')],
+      'space',
+    );
   });
 
   it('says the preview is cut short', async () => {
     vi.mocked(previewEntriesCombined).mockResolvedValue(answer({ text: 'abc', truncated: true }));
     const rows = [row('a'), row('b')];
-    await refreshCombinedPreview(rows.map((r) => r.id));
+    await refreshCombinedPreview(rows);
     const { getByTestId } = render(CombinedPreview, { props: { rows } });
     expect(getByTestId('combined-preview-truncated').textContent).toContain('3');
   });
@@ -87,32 +90,44 @@ describe('CombinedPreview', () => {
   it('warns when the join would be refused for size', async () => {
     vi.mocked(previewEntriesCombined).mockResolvedValue(answer({ overLimit: true }));
     const rows = [row('a'), row('b')];
-    await refreshCombinedPreview(rows.map((r) => r.id));
+    await refreshCombinedPreview(rows);
     const { getByTestId } = render(CombinedPreview, { props: { rows } });
     expect(getByTestId('combined-preview-blocked').textContent).toContain('size limit');
   });
 
   it('asks again once the settings change', async () => {
     vi.mocked(previewEntriesCombined).mockResolvedValue(answer({ overLimit: true }));
-    await refreshCombinedPreview(['a', 'b']);
+    await refreshCombinedPreview([row('a'), row('b')]);
     settingsState.settings = { revision: 2 } as AppSettings;
     vi.mocked(previewEntriesCombined).mockResolvedValue(answer({ overLimit: false }));
-    await refreshCombinedPreview(['a', 'b']);
+    await refreshCombinedPreview([row('a'), row('b')]);
     expect(previewEntriesCombined).toHaveBeenCalledTimes(2);
     settingsState.settings = undefined;
   });
 
-  it('asks again for the same selection after the list refreshes', async () => {
-    vi.mocked(previewEntriesCombined).mockResolvedValue(answer({ overLimit: true }));
-    await refreshCombinedPreview(['a', 'b']);
+  it('asks again once a selected body changed, showing nothing of the old join', async () => {
+    vi.mocked(previewEntriesCombined).mockResolvedValue(answer());
+    await refreshCombinedPreview([row('a'), row('b')]);
+    await refreshCombinedPreview([row('a'), row('b')]);
+    expect(previewEntriesCombined).toHaveBeenCalledTimes(1);
     vi.mocked(previewEntriesCombined).mockResolvedValue(answer({ text: 'shorter' }));
-    const pending = refreshCombinedPreview(['a', 'b'], true);
-    // The previous answer stays on hand while the new one is on its way.
-    const { getByTestId } = render(CombinedPreview, { props: { rows: [row('a'), row('b')] } });
-    expect(getByTestId('combined-preview-text').textContent).toBe('a\nb');
+    const edited = [row('a'), row('b', { contentHash: 'edited' })];
+    const pending = refreshCombinedPreview(edited);
+    const { getByTestId, queryByTestId } = render(CombinedPreview, { props: { rows: edited } });
+    expect(queryByTestId('combined-preview-text')).toBeNull();
     await pending;
     expect(previewEntriesCombined).toHaveBeenCalledTimes(2);
-    expect(getByTestId('combined-preview-text').textContent).toBe('shorter');
+    await vi.waitFor(() =>
+      expect(getByTestId('combined-preview-text').textContent).toBe('shorter'),
+    );
+  });
+
+  it('asks again after a failed answer', async () => {
+    vi.mocked(previewEntriesCombined).mockRejectedValueOnce(new Error('busy'));
+    await refreshCombinedPreview([row('a'), row('b')]);
+    vi.mocked(previewEntriesCombined).mockResolvedValue(answer());
+    await refreshCombinedPreview([row('a'), row('b')]);
+    expect(previewEntriesCombined).toHaveBeenCalledTimes(2);
   });
 
   it('drops a slow answer for an older selection', async () => {
@@ -120,8 +135,8 @@ describe('CombinedPreview', () => {
     vi.mocked(previewEntriesCombined)
       .mockImplementationOnce(() => old.promise)
       .mockResolvedValueOnce(answer({ text: 'new' }));
-    const stale = refreshCombinedPreview(['a', 'b']);
-    await refreshCombinedPreview(['a', 'c']);
+    const stale = refreshCombinedPreview([row('a'), row('b')]);
+    await refreshCombinedPreview([row('a'), row('c')]);
     old.resolve(answer({ text: 'old' }));
     await stale;
     const { getByTestId } = render(CombinedPreview, { props: { rows: [row('a'), row('c')] } });

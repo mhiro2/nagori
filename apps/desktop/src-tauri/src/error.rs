@@ -71,11 +71,15 @@ impl From<AppError> for CommandError {
         // Routine, self-resolving variants log at debug so they don't drown
         // the warn stream: `NotFound` races a retention sweep (the palette
         // clicks a row a sweep just removed), `Conflict` is retry-by-design
-        // (the settings compare-and-swap), and `InvalidInput` is validated
-        // user input the UI already surfaces. Everything else stays at warn.
+        // (the settings compare-and-swap), `EntriesChanged` races a change to
+        // a selected entry, and `InvalidInput` is validated user input the UI
+        // already surfaces. Everything else stays at warn.
         if matches!(
             err,
-            AppError::NotFound | AppError::Conflict(_) | AppError::InvalidInput(_)
+            AppError::NotFound
+                | AppError::Conflict(_)
+                | AppError::InvalidInput(_)
+                | AppError::EntriesChanged
         ) {
             tracing::debug!(error = %err, "command_error");
         } else {
@@ -106,6 +110,7 @@ const fn error_code(err: &AppError) -> &'static str {
         AppError::Unsupported(_) => "unsupported",
         AppError::Configuration(_) => "configuration_error",
         AppError::Conflict(_) => "settings_conflict",
+        AppError::EntriesChanged => "entries_changed",
         AppError::Paste { .. } => "paste_error",
     }
 }
@@ -124,6 +129,7 @@ fn user_message(err: &AppError) -> String {
         AppError::Ai(_) => "AI action failed.".to_owned(),
         AppError::Policy(_) => "Action blocked by policy.".to_owned(),
         AppError::NotFound => "Not found.".to_owned(),
+        AppError::EntriesChanged => "A selected entry changed or is gone.".to_owned(),
         // Configuration errors mean the desktop was built with a
         // platform-adapter wiring gap (clipboard / paste left unset on a
         // production path). The detail isn't actionable for the user —

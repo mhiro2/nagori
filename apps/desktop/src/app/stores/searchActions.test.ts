@@ -11,6 +11,7 @@ vi.mock('../lib/commands', async () => {
 
 import {
   copyEntriesCombined,
+  currentPaletteSession,
   copyEntryFromPalette,
   copyEntryInPalette,
   deleteEntries,
@@ -28,7 +29,7 @@ import {
 import { messages } from '../lib/i18n/index.svelte';
 import { isTauri } from '../lib/tauri';
 import type { PasteOption, SearchResponse, SearchResultDto } from '../lib/types';
-import { sampleSearchResult } from '../test-helpers/fixtures';
+import { samplePart, sampleSearchResult } from '../test-helpers/fixtures';
 import {
   combineState,
   refreshCombinedPreview,
@@ -69,7 +70,12 @@ import {
 import { clearFilters, setDatePreset, togglePinnedOnly } from './searchFilters.svelte';
 import { clearMultiSelect, multiSelectState, toggleMultiSelect } from './searchMultiSelect.svelte';
 import { refreshCurrent, resetSearchPagesForTest } from './searchPages.svelte';
-import { resetSearchRuntimeForTest, runQuery, searchState } from './searchQuery.svelte';
+import {
+  applyResults,
+  resetSearchRuntimeForTest,
+  runQuery,
+  searchState,
+} from './searchQuery.svelte';
 import { selectNext } from './searchSelection';
 
 const result = (overrides: Partial<SearchResultDto> = {}): SearchResultDto =>
@@ -113,6 +119,14 @@ const settleOnFilteredQuery = (): void => {
   searchState.appliedQuery = 'needle';
   togglePinnedOnly();
 };
+
+const listing = (results: SearchResultDto[]) => ({
+  results,
+  totalCandidates: results.length,
+  searchElapsedMs: 0,
+  summaryElapsedMs: 0,
+  totalElapsedMs: 0,
+});
 
 const refreshReturning = (...ids: string[]): void => {
   vi.mocked(searchClipboard).mockResolvedValue({
@@ -539,7 +553,11 @@ describe('multi-select bulk actions', () => {
     toggleMultiSelect('a');
     vi.mocked(copyEntriesCombined).mockResolvedValue();
     await copyMultiSelection();
-    expect(copyEntriesCombined).toHaveBeenCalledWith(['a', 'c'], 'newline', undefined);
+    expect(copyEntriesCombined).toHaveBeenCalledWith(
+      [samplePart('a'), samplePart('c')],
+      'newline',
+      undefined,
+    );
   });
 
   it('joins in the chosen order with the chosen separator', async () => {
@@ -550,7 +568,11 @@ describe('multi-select bulk actions', () => {
     setCombineSeparator('blank_line');
     vi.mocked(copyEntriesCombined).mockResolvedValue();
     await copyMultiSelection();
-    expect(copyEntriesCombined).toHaveBeenCalledWith(['c', 'a'], 'blank_line', undefined);
+    expect(copyEntriesCombined).toHaveBeenCalledWith(
+      [samplePart('c'), samplePart('a')],
+      'blank_line',
+      undefined,
+    );
   });
 
   it('drops a combined paste whose selection changed while it waited', async () => {
@@ -581,8 +603,44 @@ describe('multi-select bulk actions', () => {
     toggleMultiSelect('a');
     vi.mocked(pasteEntriesCombined).mockResolvedValue();
     await pasteMultiSelection();
-    expect(pasteEntriesCombined).toHaveBeenCalledWith(['a', 'b'], 'newline', undefined);
+    expect(pasteEntriesCombined).toHaveBeenCalledWith(
+      [samplePart('a'), samplePart('b')],
+      'newline',
+      undefined,
+    );
     expect(multiSelectState.selected.size).toBe(0);
+  });
+
+  it('pastes what was confirmed even if the list changes before the call goes out', async () => {
+    const session = Promise.withResolvers<number | null>();
+    vi.mocked(currentPaletteSession).mockReturnValueOnce(session.promise);
+    takeReopenMode();
+    searchState.results = [result({ id: 'a' }), result({ id: 'b' })];
+    toggleMultiSelect('a');
+    toggleMultiSelect('b');
+    vi.mocked(pasteEntriesCombined).mockResolvedValue();
+    const running = pasteMultiSelection();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(pasteEntriesCombined).not.toHaveBeenCalled();
+    searchState.results = [result({ id: 'a' }), result({ id: 'b', contentHash: 'edited' })];
+    setCombineSeparator('blank_line');
+    session.resolve(null);
+    await running;
+    expect(pasteEntriesCombined).toHaveBeenCalledWith(
+      [samplePart('a'), samplePart('b')],
+      'newline',
+      undefined,
+    );
+  });
+
+  it('stops every press made before the user was told of a change', async () => {
+    applyResults([result({ id: 'a' }), result({ id: 'b' })], '');
+    toggleMultiSelect('a');
+    toggleMultiSelect('b');
+    applyResults([result({ id: 'a' }), result({ id: 'b', contentHash: 'edited' })], '');
+    await Promise.all([pasteMultiSelection(), pasteMultiSelection()]);
+    expect(pasteEntriesCombined).not.toHaveBeenCalled();
+    expect(searchState.errorMessage).toBe(messages().palette.combine.changed);
   });
 
   it('refuses to join a selection with nothing joinable, in the user language', async () => {
@@ -615,11 +673,136 @@ describe('multi-select bulk actions', () => {
       included: 2,
       overLimit: true,
     });
-    await refreshCombinedPreview(['a', 'b']);
+    await refreshCombinedPreview([result({ id: 'a' }), result({ id: 'b' })]);
     await pasteMultiSelection();
     expect(pasteEntriesCombined).not.toHaveBeenCalled();
     expect(searchState.errorMessage).toBe(messages().palette.combine.blocked.tooLarge);
     resetCombinedPreview();
+  });
+
+  it('leaves rows a join never takes out of what it asks for', async () => {
+    searchState.results = [
+      result({ id: 'a' }),
+      result({ id: 'img', kind: 'image' }),
+      result({ id: 'secret', sensitivity: 'Secret' }),
+      result({ id: 'b' }),
+    ];
+    for (const id of ['a', 'img', 'secret', 'b']) toggleMultiSelect(id);
+    vi.mocked(pasteEntriesCombined).mockResolvedValue();
+    await pasteMultiSelection();
+    expect(pasteEntriesCombined).toHaveBeenCalledWith(
+      [samplePart('a'), samplePart('b')],
+      'newline',
+      undefined,
+    );
+  });
+
+  describe.each([
+    ['copy', copyMultiSelection, copyEntriesCombined],
+    ['paste', pasteMultiSelection, pasteEntriesCombined],
+  ] as const)(
+    'a combined %s of entries that changed since they were selected',
+    (_, run, command) => {
+      it.each([
+        ['was deleted', [result({ id: 'a' })]],
+        ['was masked', [result({ id: 'a' }), result({ id: 'b', sensitivity: 'Secret' })]],
+        ['was edited', [result({ id: 'a' }), result({ id: 'b', contentHash: 'edited' })]],
+      ])('stops once when an entry %s, then runs on what is shown', async (_change, after) => {
+        vi.mocked(command).mockResolvedValue();
+        applyResults([result({ id: 'a' }), result({ id: 'b' })], '');
+        toggleMultiSelect('a');
+        toggleMultiSelect('b');
+        applyResults(after, '');
+
+        await run();
+        expect(command).not.toHaveBeenCalled();
+        expect(searchState.errorMessage).toBe(messages().palette.combine.changed);
+        expect(multiSelectState.selected.has('a')).toBe(true);
+
+        await run();
+        expect(command).toHaveBeenCalledTimes(1);
+      });
+
+      it('runs when only an entry it leaves out went away', async () => {
+        vi.mocked(command).mockResolvedValue();
+        applyResults([result({ id: 'a' }), result({ id: 'img', kind: 'image' })], '');
+        toggleMultiSelect('a');
+        toggleMultiSelect('img');
+        applyResults([result({ id: 'a' })], '');
+        await run();
+        expect(command).toHaveBeenCalledTimes(1);
+      });
+
+      it('says so when every selected entry is gone', async () => {
+        applyResults([result({ id: 'a' }), result({ id: 'other' })], '');
+        toggleMultiSelect('a');
+        applyResults([result({ id: 'other' })], '');
+        await run();
+        expect(command).not.toHaveBeenCalled();
+        expect(searchState.errorMessage).toBe(messages().palette.combine.changed);
+      });
+
+      it('goes ahead with rows picked after every selected entry was gone', async () => {
+        applyResults([result({ id: 'a' }), result({ id: 'b' })], '');
+        toggleMultiSelect('a');
+        applyResults([result({ id: 'b' })], '');
+        toggleMultiSelect('b');
+        vi.mocked(command).mockResolvedValue();
+        await run();
+        expect(command).toHaveBeenCalledOnce();
+      });
+
+      it('stops once when the daemon finds the change first', async () => {
+        applyResults([result({ id: 'a' }), result({ id: 'b' })], '');
+        toggleMultiSelect('a');
+        toggleMultiSelect('b');
+        vi.mocked(command).mockRejectedValueOnce({
+          code: 'entries_changed',
+          message: 'changed',
+          recoverable: true,
+        });
+        vi.mocked(searchClipboard).mockResolvedValue(
+          listing([result({ id: 'a' }), result({ id: 'b', contentHash: 'edited' })]),
+        );
+        await run();
+        expect(searchState.errorMessage).toBe(messages().palette.combine.changed);
+        expect(multiSelectState.selected.size).toBe(2);
+
+        vi.mocked(command).mockResolvedValue();
+        await run();
+        expect(command).toHaveBeenLastCalledWith(
+          [samplePart('a'), { id: 'b', contentHash: 'edited' }],
+          'newline',
+          undefined,
+        );
+      });
+    },
+  );
+
+  it('still tells of a change found after a copy failed for another reason', async () => {
+    applyResults([result({ id: 'a' }), result({ id: 'b' })], '');
+    toggleMultiSelect('a');
+    toggleMultiSelect('b');
+    vi.mocked(copyEntriesCombined).mockRejectedValueOnce(new Error('clipboard busy'));
+    vi.mocked(searchClipboard).mockResolvedValue(listing([result({ id: 'a' })]));
+    await copyMultiSelection();
+    vi.mocked(copyEntriesCombined).mockClear();
+    await copyMultiSelection();
+    expect(copyEntriesCombined).not.toHaveBeenCalled();
+    expect(searchState.errorMessage).toBe(messages().palette.combine.changed);
+  });
+
+  it('does not take filtering a selected entry out, or deleting it, for a change', async () => {
+    applyResults([result({ id: 'a' }), result({ id: 'b' }), result({ id: 'c' })], '');
+    for (const id of ['a', 'b', 'c']) toggleMultiSelect(id);
+    applyResults([result({ id: 'a' }), result({ id: 'b' })], 'typed', false, true);
+    expect(multiSelectState.changed).toBe(false);
+
+    vi.mocked(deleteEntry).mockResolvedValue();
+    vi.mocked(searchClipboard).mockResolvedValue(listing([result({ id: 'a' })]));
+    await deleteEntryById('b');
+    expect([...multiSelectState.selected]).toEqual(['a']);
+    expect(multiSelectState.changed).toBe(false);
   });
 
   it('keeps a new showing’s selection when an earlier combined paste succeeds late', async () => {
@@ -869,14 +1052,22 @@ describe('explicit-target context-menu wrappers', () => {
     toggleMultiSelect('x');
     vi.mocked(copyEntriesCombined).mockResolvedValue();
     await copyEntriesByIds(['a', 'b']);
-    expect(copyEntriesCombined).toHaveBeenCalledWith(['a', 'b'], 'newline', undefined);
+    expect(copyEntriesCombined).toHaveBeenCalledWith(
+      [samplePart('a'), samplePart('b')],
+      'newline',
+      undefined,
+    );
   });
 
   it('pasteEntriesByIds pastes exactly the given ids joined', async () => {
     searchState.results = [result({ id: 'a' }), result({ id: 'b' })];
     vi.mocked(pasteEntriesCombined).mockResolvedValue();
     await pasteEntriesByIds(['a', 'b']);
-    expect(pasteEntriesCombined).toHaveBeenCalledWith(['a', 'b'], 'newline', undefined);
+    expect(pasteEntriesCombined).toHaveBeenCalledWith(
+      [samplePart('a'), samplePart('b')],
+      'newline',
+      undefined,
+    );
   });
 
   it('deleteEntriesByIds bulk-deletes the given ids and clears the multi-selection', async () => {

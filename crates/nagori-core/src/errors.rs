@@ -49,6 +49,11 @@ pub enum AppError {
     /// hard failure. Used by the settings compare-and-swap save path.
     #[error("conflict: {0}")]
     Conflict(String),
+    /// An entry picked for a combined copy is gone, turned sensitive or holds
+    /// another body than when it was picked. Nothing was written; the caller
+    /// refreshes its list and lets the user look again.
+    #[error("a selected entry changed or is gone")]
+    EntriesChanged,
     /// Auto-paste (synthetic Cmd/Ctrl+V) failed. Carries a classified
     /// [`PasteFailureReason`] alongside the diagnostic message so surfaces can
     /// render a targeted hint instead of a raw string. The clipboard write

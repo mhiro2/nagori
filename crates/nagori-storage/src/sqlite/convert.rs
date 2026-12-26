@@ -3,7 +3,7 @@ use std::str::FromStr;
 use nagori_core::{
     AppError, ClipboardContent, ClipboardEntry, ContentHash, ContentKind, EntryId, EntryLifecycle,
     EntryMetadata, HashAlgorithm, Result, SearchCandidate, SearchDocument, Sensitivity, SourceApp,
-    TextMatch,
+    TextMatch, joins_as_text,
 };
 use nagori_search::normalize_text;
 use rusqlite::Row;
@@ -151,6 +151,12 @@ pub(crate) fn row_to_candidate(row: &Row<'_>) -> rusqlite::Result<SearchCandidat
     } else {
         preview
     };
+    let sensitivity = parse_sensitivity_strict(&row.get::<_, String>("sensitivity")?)?;
+    let content_hash = if joins_as_text(content_kind, sensitivity) {
+        Some(row.get("content_hash")?)
+    } else {
+        None
+    };
     Ok(SearchCandidate {
         entry_id,
         text_match,
@@ -161,11 +167,12 @@ pub(crate) fn row_to_candidate(row: &Row<'_>) -> rusqlite::Result<SearchCandidat
         created_at: parse_time(&row.get::<_, String>("created_at")?)?,
         use_count: row.get("use_count")?,
         pinned: row.get::<_, i64>("pinned")? != 0,
-        sensitivity: parse_sensitivity_strict(&row.get::<_, String>("sensitivity")?)?,
+        sensitivity,
         source_app_name: row.get("source_app_name")?,
         image_width,
         image_height,
         label: row.get("label")?,
+        content_hash,
         label_match,
     })
 }

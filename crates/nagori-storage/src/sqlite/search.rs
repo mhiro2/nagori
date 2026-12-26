@@ -106,6 +106,9 @@ const MATCH_WINDOW_SQL: &str = "WITH src AS MATERIALIZED (
 /// its preview, leaving room for whitespace runs that `make_preview` collapses.
 const FALLBACK_PREVIEW_OVERSCAN: usize = 4;
 
+/// Characters of a stored content hash (SHA-256 in hex).
+const CONTENT_HASH_CHARS: usize = 64;
+
 /// Build the bounded projection shared by every candidate query.
 ///
 /// `normalized_text` is consulted by `SQLite` only for its character count and
@@ -139,6 +142,7 @@ fn candidate_columns_with_label(text_match_sql: &str, label_match_sql: &str) -> 
     format!(
         "e.id, e.content_kind, e.created_at, e.use_count, e.pinned,
          e.sensitivity,
+         substr(e.content_hash, 1, {CONTENT_HASH_CHARS}) AS content_hash,
          substr(e.source_app_name, 1, {CANDIDATE_METADATA_MAX_CHARS}) AS source_app_name,
          substr(ltrim(COALESCE(d.preview, CASE WHEN e.sensitivity NOT IN ('secret', 'blocked') THEN {FALLBACK_PLAIN_TEXT_SQL} END, ''), char(32, 9, 10, 13)), 1, {fallback_scan_chars}) AS preview,
          d.entry_id IS NULL AS preview_is_fallback,

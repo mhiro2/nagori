@@ -287,6 +287,10 @@ pub struct SearchResultDto {
     /// User-given name, shown ahead of the preview.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// Hash of the body behind this row, for rows a combined copy takes; sent
+    /// back with the copy (see `nagori_core::CombinePart`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content_hash: Option<String>,
     pub representation_summary: Vec<RepresentationSummaryDto>,
     /// Basename-first file summary for `FileList` rows; absent for other kinds
     /// and for sensitive file lists (which fall back to the redacted preview).
@@ -316,6 +320,7 @@ impl From<SearchResult> for SearchResultDto {
             image_width: value.image_width,
             image_height: value.image_height,
             label: value.label,
+            content_hash: value.content_hash,
             representation_summary: Vec::new(),
             file_summary: None,
         }
@@ -650,6 +655,7 @@ mod tests {
             image_width: None,
             image_height: None,
             label: None,
+            content_hash: None,
         };
         let dto = SearchResultDto::from(result);
         assert_eq!(dto.preview, nagori_core::BLOCKED_PREVIEW_PLACEHOLDER);

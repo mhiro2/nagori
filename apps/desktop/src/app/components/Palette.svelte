@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
 
   import {
     alignPaletteToPointer,
@@ -230,38 +230,38 @@
       ? []
       : searchState.results.filter((r) => multiSelectState.selected.has(r.id)),
   );
-  const selectedIds = $derived(selectedRows.map((r) => r.id));
   const selectionCounts = $derived(combineCounts(selectedRows));
   // Why the combined paste / copy cannot run, in the footer's words.
   const selectionBlocked = $derived.by(() => {
-    const block = combineBlock(selectionCounts, combinedPreviewFor(selectedIds));
+    const block = combineBlock(selectionCounts, combinedPreviewFor(selectedRows));
     return block === undefined ? undefined : t.palette.combine.blocked[block];
   });
+  // Whether a copy / paste key is about the multi-selection. Still so when the
+  // selected rows all left the list: the key was meant for them, and must not
+  // paste the highlighted row instead.
+  const actsOnSelection = (): boolean =>
+    multiSelectState.selected.size > 0 || multiSelectState.changed;
   // The daemon's preview of the join follows the selection, its order and
   // separator, whether or not the pane is showing: the footer needs to know
   // when the join is too large. With nothing selected, the preview and any
   // message a bulk action left about the old selection are dropped.
-  // A refreshed list (an edited body, a capture landing) asks again even for
-  // the same selection, since a selected entry's text may have changed.
+  // A refreshed list asks again when a selected entry's text changed, or the
+  // last answer failed.
   // Like the single preview, nothing is joined while the palette is hidden:
   // hiding drops the join, and showing again asks for it afresh.
-  let previewedResults = searchState.results;
   $effect(() => {
-    const ids = selectedIds;
-    const results = searchState.results;
+    const rows = selectedRows;
     void combineState.reversed;
     void combineState.separator;
     void settingsState.settings?.revision;
     if (!previewActive) return;
-    if (ids.length === 0) {
+    if (rows.length === 0) {
       resetCombinedPreview();
       clearBulkActionError();
-      previewedResults = results;
       return;
     }
-    const refreshed = results !== previewedResults;
-    previewedResults = results;
-    void refreshCombinedPreview(ids, refreshed);
+    // Untracked: a failed answer must not ask again by itself.
+    untrack(() => void refreshCombinedPreview(rows));
   });
 
   // Focus model: the search input is a combobox that keeps focus while typing,
@@ -809,6 +809,14 @@
     )
       return;
     event.preventDefault();
+    // A key held down is one press. Its repeats would act on whatever the
+    // first one left highlighted: a combined paste that stopped because its
+    // entries are gone must not go on to paste another row.
+    if (
+      event.repeat &&
+      (action === 'confirm' || action === 'confirm-alternate-format' || action === 'copy')
+    )
+      return;
     switch (action) {
       // Plain navigation ends a keyboard range: coming back to its moving end
       // and pressing Shift again starts a new range there.
@@ -834,17 +842,17 @@
         // `previewExpanded` as well so a stale flag from an unmounted pane
         // can never wedge the palette's paste shut.
         if (previewExpanded && previewEnterOpensUrl) break;
-        if (multiSelectState.selected.size > 0) void pasteMultiSelection();
+        if (actsOnSelection()) void pasteMultiSelection();
         else void confirmSelection();
         break;
       case 'confirm-alternate-format':
         // A combined paste is plain text already, so the alternate format is
         // the same paste.
-        if (multiSelectState.selected.size > 0) void pasteMultiSelection();
+        if (actsOnSelection()) void pasteMultiSelection();
         else void confirmSelectionWithAlternateFormat();
         break;
       case 'copy':
-        if (multiSelectState.selected.size > 0) void copyMultiSelection();
+        if (actsOnSelection()) void copyMultiSelection();
         else void copySelection();
         break;
       case 'open-actions':

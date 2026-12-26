@@ -11,7 +11,7 @@ import {
   pinEntry as pinEntryCmd,
   previewEntry as previewEntryCmd,
 } from '../lib/commands';
-import { describeError, isCancelledError } from '../lib/errors';
+import { describeError, isCancelledError, isEntriesChangedError } from '../lib/errors';
 import { messages } from '../lib/i18n/index.svelte';
 import { isTauri } from '../lib/tauri';
 import type { PasteFormat, PasteOption, SearchResultDto } from '../lib/types';
@@ -20,7 +20,7 @@ import {
   combineCounts,
   combinedPreviewFor,
   combineState,
-  orderForCombine,
+  combineParts,
 } from './combine.svelte';
 import { showFormatNotice } from './formatNotice';
 import {
@@ -37,7 +37,12 @@ import {
   pasteFormatPickerGeneration,
   pasteFormatPickerState,
 } from './pasteFormatPicker.svelte';
-import { clearMultiSelect, multiSelectState } from './searchMultiSelect.svelte';
+import {
+  clearMultiSelect,
+  multiSelectState,
+  takeSelectionChanged,
+  toggleMultiSelect,
+} from './searchMultiSelect.svelte';
 import { refreshCurrent, settleActedRows } from './searchPages.svelte';
 import {
   anchoredSelectionId,
@@ -274,6 +279,12 @@ export const togglePinAt = async (index: number): Promise<void> => {
   await applyPinToggle(target);
 };
 
+// An entry the user deleted leaves the selection with it, so it does not count
+// as one that went missing.
+const deselect = (id: string): void => {
+  if (multiSelectState.selected.has(id)) toggleMultiSelect(id);
+};
+
 export const deleteSelection = async (): Promise<void> => {
   if (!isTauri()) return;
   // Delete is destructive, so it especially must target the typed query's
@@ -287,6 +298,7 @@ export const deleteSelection = async (): Promise<void> => {
     searchState.errorMessage = describeError(err);
     return;
   }
+  deselect(target.id);
   await refreshCurrent([target.id]);
 };
 
@@ -331,14 +343,18 @@ const refreshPreservingError = async (
   searchState.errorMessage = capturedError;
 };
 
+const listedRows = (ids: readonly string[]): SearchResultDto[] => {
+  const wanted = new Set(ids);
+  return searchState.results.filter((r) => wanted.has(r.id));
+};
+
 /// Why the combined copy / paste of `ids` cannot run, in the user's language:
 /// nothing listed among them can be joined, or (once the preview says so) the
 /// join would exceed the entry limit. `undefined` when it can run. The daemon
 /// refuses both as well; checking here keeps its English error off screen.
 export const combineBlockedMessage = (ids: readonly string[]): string | undefined => {
-  const listed = new Set(ids);
-  const rows = searchState.results.filter((r) => listed.has(r.id));
-  const block = combineBlock(combineCounts(rows), combinedPreviewFor(ids));
+  const rows = listedRows(ids);
+  const block = combineBlock(combineCounts(rows), combinedPreviewFor(rows));
   return block === undefined ? undefined : messages().palette.combine.blocked[block];
 };
 
@@ -358,18 +374,29 @@ export const clearBulkActionError = (): void => {
   bulkActionError = undefined;
 };
 
-// `blockedBy` names why the action cannot run for these ids; it then leaves
-// the selection and the list as they are and only says so.
+// How often a combined action stopped to say that its entries changed.
+let changesTold = 0;
+
 /// Settle any pending search, then hand back the multi-selection as it stood
 /// when the key was pressed, in list order. The selection is read before the
 /// wait as well: if it changed meanwhile (a row ticked, or a refresh dropped
 /// one), the action is dropped with a note rather than run on a selection the
 /// user did not confirm. `undefined` when there is nothing to act on.
-const settledMultiSelection = async (): Promise<string[] | undefined> => {
+/// `joins` marks an action that takes the entries' text: it also stops when an
+/// entry was deleted, masked or edited since it was selected.
+const settledMultiSelection = async (joins: boolean): Promise<string[] | undefined> => {
   const pressed = orderedMultiSelection();
-  if (pressed.length === 0) return undefined;
+  const told = changesTold;
+  if (pressed.length === 0 && !multiSelectState.changed) return undefined;
   if (!(await settleForAction())) return undefined;
   const ids = orderedMultiSelection();
+  // A press made before the user was told of a change stops with the one that
+  // tells them.
+  if (joins && (takeSelectionChanged() || told !== changesTold)) {
+    changesTold += 1;
+    showBulkActionError(messages().palette.combine.changed);
+    return undefined;
+  }
   if (ids.length !== pressed.length || ids.some((id, i) => id !== pressed[i])) {
     showBulkActionError(messages().palette.selectionChanged);
     return undefined;
@@ -377,16 +404,21 @@ const settledMultiSelection = async (): Promise<string[] | undefined> => {
   return ids;
 };
 
+// `blockedBy` names why the action cannot run for these ids; it then leaves
+// the selection and the list as they are and only says so.
 const runBulkAction = async (
   perform: (ids: string[]) => Promise<unknown>,
-  blockedBy?: (ids: readonly string[]) => string | undefined,
+  {
+    joins = false,
+    blockedBy,
+  }: { joins?: boolean; blockedBy?: (ids: readonly string[]) => string | undefined } = {},
 ): Promise<void> => {
   if (!isTauri()) return;
   // Settle any pending/in-flight search first: the multi-selection is
   // reconciled against the result list, so flushing keeps the bulk copy/delete
   // scoped to the entries visible for the query the user actually typed. Bail
   // if the results could not be settled rather than acting on a stale set.
-  const ids = await settledMultiSelection();
+  const ids = await settledMultiSelection(joins);
   if (ids === undefined) return;
   const blocked = blockedBy?.(ids);
   if (blocked !== undefined) {
@@ -395,6 +427,7 @@ const runBulkAction = async (
   }
   const queryBeforeAction = searchState.query;
   let actionError: string | undefined;
+  let toldOfChange = false;
   try {
     await perform(ids);
   } catch (err) {
@@ -402,16 +435,31 @@ const runBulkAction = async (
     // there is nothing to report or refresh.
     if (isCancelledError(err)) return;
     actionError = describeError(err);
+    toldOfChange = isEntriesChangedError(err);
   }
   if (actionError === undefined) clearMultiSelect();
   bulkActionError = actionError;
+  await refreshAfterBulkAction(actionError, queryBeforeAction, ids, toldOfChange);
+};
+
+// Bring the rows an action was about up to date, keeping its error on screen.
+// `toldOfChange` when that error said that the entries changed: what this read
+// then finds changed does not stop the next try as well. After any other
+// error a change is news.
+const refreshAfterBulkAction = async (
+  actionError: string | undefined,
+  queryBeforeAction: string,
+  ids: readonly string[],
+  toldOfChange: boolean,
+): Promise<void> => {
   await refreshPreservingError(actionError, queryBeforeAction, ids);
+  if (toldOfChange) takeSelectionChanged();
 };
 
 // The combined copy / paste join the selection in the chosen order with the
 // chosen separator (see `combine.svelte`).
 const copyCombined = (ids: string[]): Promise<void> =>
-  copyEntriesCombinedCmd(orderForCombine(ids), combineState.separator, showingNumber());
+  copyEntriesCombinedCmd(combineParts(listedRows(ids)), combineState.separator, showingNumber());
 
 // Joined like the combined copy, then pasted into the app the palette came
 // from. Ends the palette session like a single paste, so the selection is
@@ -424,10 +472,12 @@ const pasteCombined = async (ids: string[]): Promise<void> => {
   }
   cancelPendingQuery();
   const showing = currentShowing();
+  // Taken now, not when the call goes out: what was on screen is what was
+  // confirmed, and the daemon refuses it if an entry changes in between.
+  const parts = combineParts(listedRows(ids));
+  const { separator } = combineState;
   try {
-    await runSessionEndingAction((session) =>
-      pasteEntriesCombinedCmd(orderForCombine(ids), combineState.separator, session),
-    );
+    await runSessionEndingAction((session) => pasteEntriesCombinedCmd(parts, separator, session));
     clearPasteDiagnostics();
     // A success that comes back once the palette was shown again belongs to
     // the earlier showing; the selection on screen now is a new one.
@@ -435,15 +485,18 @@ const pasteCombined = async (ids: string[]): Promise<void> => {
   } catch (err) {
     reportSessionEndingFailure(err);
     if (searchState.errorMessage !== undefined) bulkActionError = searchState.errorMessage;
+    if (isEntriesChangedError(err)) {
+      await refreshAfterBulkAction(searchState.errorMessage, searchState.query, ids, true);
+    }
   }
 };
 
 export const copyMultiSelection = (): Promise<void> =>
-  runBulkAction(copyCombined, combineBlockedMessage);
+  runBulkAction(copyCombined, { joins: true, blockedBy: combineBlockedMessage });
 
 export const pasteMultiSelection = async (): Promise<void> => {
   if (!isTauri()) return;
-  const ids = await settledMultiSelection();
+  const ids = await settledMultiSelection(true);
   if (ids === undefined) return;
   await pasteCombined(ids);
 };
@@ -520,6 +573,7 @@ export const deleteEntryById = async (id: string): Promise<void> => {
     searchState.errorMessage = describeError(err);
     return;
   }
+  deselect(id);
   await refreshCurrent([id]);
 };
 
@@ -544,13 +598,18 @@ const menuTargetsChanged = (ids: readonly string[]): string | undefined => {
   return ids.every((id) => listed.has(id)) ? undefined : messages().palette.selectionChanged;
 };
 
+// The same for an action that takes the rows' text, which must also still be
+// the one the menu was opened on.
+const joinTargetsChanged = (ids: readonly string[]): string | undefined =>
+  takeSelectionChanged() ? messages().palette.combine.changed : menuTargetsChanged(ids);
+
 const runBulkActionOnIds = async (
   ids: string[],
   perform: (ids: string[]) => Promise<unknown>,
   blockedBy?: (ids: readonly string[]) => string | undefined,
 ): Promise<void> => {
   if (!isTauri() || ids.length === 0) return;
-  const blocked = menuTargetsChanged(ids) ?? blockedBy?.(ids);
+  const blocked = (blockedBy ?? menuTargetsChanged)(ids);
   if (blocked !== undefined) {
     showBulkActionError(blocked);
     return;
@@ -558,6 +617,7 @@ const runBulkActionOnIds = async (
   cancelPendingQuery();
   const queryBeforeAction = searchState.query;
   let actionError: string | undefined;
+  let toldOfChange = false;
   try {
     await perform(ids);
   } catch (err) {
@@ -565,18 +625,23 @@ const runBulkActionOnIds = async (
     // there is nothing to report or refresh.
     if (isCancelledError(err)) return;
     actionError = describeError(err);
+    toldOfChange = isEntriesChangedError(err);
   }
   if (actionError === undefined) clearMultiSelect();
   bulkActionError = actionError;
-  await refreshPreservingError(actionError, queryBeforeAction, ids);
+  await refreshAfterBulkAction(actionError, queryBeforeAction, ids, toldOfChange);
 };
 
 export const copyEntriesByIds = (ids: string[]): Promise<void> =>
-  runBulkActionOnIds(ids, copyCombined, combineBlockedMessage);
+  runBulkActionOnIds(
+    ids,
+    copyCombined,
+    (targets) => joinTargetsChanged(targets) ?? combineBlockedMessage(targets),
+  );
 
 export const pasteEntriesByIds = async (ids: string[]): Promise<void> => {
   if (!isTauri() || ids.length === 0) return;
-  const changed = menuTargetsChanged(ids);
+  const changed = joinTargetsChanged(ids);
   if (changed !== undefined) {
     showBulkActionError(changed);
     return;

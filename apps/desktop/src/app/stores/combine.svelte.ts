@@ -8,6 +8,7 @@ import { isTauri } from '../lib/tauri';
 import type {
   CombineBlock,
   CombinedPreview,
+  CombinePart,
   CombineSeparator,
   SearchResultDto,
 } from '../lib/types';
@@ -32,24 +33,28 @@ export const toggleCombineOrder = (): void => {
   combineState.reversed = !combineState.reversed;
 };
 
-/// `ids` in list order, turned around when the join runs bottom-up.
-export const orderForCombine = (ids: readonly string[]): string[] =>
-  combineState.reversed ? ids.toReversed() : [...ids];
+/// Whether the combined copy takes this row. The daemon hashes the body of
+/// exactly those rows: text-like content that is safe to output by default.
+type JoinRow = Pick<SearchResultDto, 'id' | 'contentHash'>;
 
-/// Whether the daemon joins this row: text-like content that is safe to
-/// output by default. Mirrors `combinable_text` and
-/// `is_text_safe_for_default_output`; the daemon stays the authority and skips
-/// the rest, which the palette reports as left out.
-export const isCombinable = (row: Pick<SearchResultDto, 'kind' | 'sensitivity'>): boolean =>
-  (row.kind === 'text' || row.kind === 'url' || row.kind === 'code' || row.kind === 'richText') &&
-  (row.sensitivity === 'Public' || row.sensitivity === 'Unknown');
+const isCombinable = (row: Pick<JoinRow, 'contentHash'>): boolean => row.contentHash !== undefined;
+
+/// What the combined copy of `rows` (in list order) is made of, in the order it
+/// goes in. Rows the join never takes are left out here, and shown as such; the
+/// daemon refuses the copy if any of the parts is not what the row showed.
+export const combineParts = (rows: readonly JoinRow[]): CombinePart[] => {
+  const parts = rows.flatMap(({ id, contentHash }) =>
+    contentHash === undefined ? [] : [{ id, contentHash }],
+  );
+  return combineState.reversed ? parts.toReversed() : parts;
+};
 
 /// How a selection splits for the combined copy / paste: everything selected
 /// (what a bulk delete acts on), the rows the join takes, and the rest.
 export type CombineCounts = { selected: number; combinable: number; leftOut: number };
 
 export const combineCounts = (
-  rows: readonly Pick<SearchResultDto, 'kind' | 'sensitivity'>[],
+  rows: readonly Pick<SearchResultDto, 'contentHash'>[],
 ): CombineCounts => {
   const combinable = rows.filter(isCombinable).length;
   return { selected: rows.length, combinable, leftOut: rows.length - combinable };
@@ -75,48 +80,46 @@ export const combinedPreviewState = $state<CombinedPreviewState>({
 // The settings revision is part of the key: any settings change (the size
 // limit, how secrets are handled) can change what the daemon would join or
 // how it is redacted.
-const previewKey = (ids: readonly string[]): string =>
-  `${settingsState.settings?.revision ?? ''}\0${combineState.separator}\0${orderForCombine(ids).join('\0')}`;
+const previewKey = (parts: readonly CombinePart[]): string =>
+  JSON.stringify([
+    settingsState.settings?.revision,
+    combineState.separator,
+    parts.map((part) => [part.id, part.contentHash]),
+  ]);
 
 let previewTicket = 0;
 
-/// Ask the daemon what joining `ids` (in list order) would produce, unless
-/// the preview on hand already answers this selection, order and separator.
-/// `force` asks again for the same key — the list was refreshed, so a body may
-/// have been edited — keeping the preview on hand until the answer arrives.
-export const refreshCombinedPreview = async (
-  ids: readonly string[],
-  force = false,
-): Promise<void> => {
-  const key = previewKey(ids);
-  if (key === combinedPreviewState.key && !force) return;
-  const sameKey = key === combinedPreviewState.key;
+/// Ask the daemon what joining `rows` (in list order) would produce, unless the
+/// preview on hand (or on its way) already answers these bodies, order and
+/// separator. One that failed is asked for again.
+export const refreshCombinedPreview = async (rows: readonly JoinRow[]): Promise<void> => {
+  const parts = combineParts(rows);
+  const key = previewKey(parts);
+  if (key === combinedPreviewState.key && combinedPreviewState.errorMessage === undefined) return;
   const ticket = ++previewTicket;
   combinedPreviewState.key = key;
   combinedPreviewState.errorMessage = undefined;
-  if (!sameKey) combinedPreviewState.preview = undefined;
-  if (ids.length === 0 || !isTauri()) {
-    combinedPreviewState.preview = undefined;
+  combinedPreviewState.preview = undefined;
+  if (parts.length === 0 || !isTauri()) {
     combinedPreviewState.loading = false;
     return;
   }
   combinedPreviewState.loading = true;
   try {
-    const preview = await previewEntriesCombined(orderForCombine(ids), combineState.separator);
+    const preview = await previewEntriesCombined(parts, combineState.separator);
     if (ticket === previewTicket) combinedPreviewState.preview = preview;
   } catch (err) {
-    if (ticket !== previewTicket) return;
-    combinedPreviewState.preview = undefined;
-    combinedPreviewState.errorMessage = describeError(err);
+    if (ticket === previewTicket) combinedPreviewState.errorMessage = describeError(err);
   } finally {
     if (ticket === previewTicket) combinedPreviewState.loading = false;
   }
 };
 
-/// The preview for `ids` in list order, once it has arrived (the previous
-/// answer for the same key while a refresh of it is on its way).
-export const combinedPreviewFor = (ids: readonly string[]): CombinedPreview | undefined =>
-  combinedPreviewState.key === previewKey(ids) ? combinedPreviewState.preview : undefined;
+/// The preview for `rows` in list order, once it has arrived.
+export const combinedPreviewFor = (rows: readonly JoinRow[]): CombinedPreview | undefined =>
+  combinedPreviewState.key === previewKey(combineParts(rows))
+    ? combinedPreviewState.preview
+    : undefined;
 
 export const resetCombinedPreview = (): void => {
   previewTicket += 1;

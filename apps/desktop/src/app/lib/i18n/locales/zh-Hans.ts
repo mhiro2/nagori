@@ -43,6 +43,7 @@ export const zhHans: Messages = {
         nothing: '所选内容都无法合并：图片、文件和已遮盖的条目不包含在内。',
         tooLarge: '合并后超过单个条目的大小上限。请减少选择。',
       },
+      changed: '所选项目已被编辑、遮盖或删除，因此未复制或粘贴任何内容。请检查所选内容后重试。',
       truncated: (n) => `仅显示前 ${n.toLocaleString('zh-Hans')} 个字符；复制和粘贴会合并全文。`,
       loading: '正在加载合并结果…',
     },

@@ -16,6 +16,11 @@ export const isSettingsConflict = (err: unknown): boolean =>
 export const isCancelledError = (err: unknown): boolean =>
   err !== null && typeof err === 'object' && 'code' in err && err.code === 'cancelled';
 
+// True for the backend `entries_changed` CommandError: an entry of a combined
+// copy is gone, masked or edited since its row was read, and nothing was copied.
+export const isEntriesChangedError = (err: unknown): boolean =>
+  err !== null && typeof err === 'object' && 'code' in err && err.code === 'entries_changed';
+
 // True for the backend `not_found` CommandError: what the command named is gone.
 export const isNotFoundError = (err: unknown): boolean =>
   err !== null && typeof err === 'object' && 'code' in err && err.code === 'not_found';
@@ -40,6 +45,8 @@ export const describeError = (err: unknown): string => {
         return t.policy;
       case 'not_found':
         return t.notFound;
+      case 'entries_changed':
+        return messages().palette.combine.changed;
       case 'internal_error':
         // `internal_error` is the one variant whose backend message is built
         // from raw OS detail — absolute paths (`install_cli`), updater feed

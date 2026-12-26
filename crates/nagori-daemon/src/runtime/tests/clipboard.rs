@@ -2,14 +2,14 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use nagori_core::{
-    ClipboardEntry, CombineSeparator, EntryId, EntryRepository, PasteFormat, Result,
-    SettingsRepository,
+    AppError, ClipboardEntry, CombinePart, CombineSeparator, EntryId, EntryRepository, PasteFormat,
+    Result, SettingsRepository,
 };
 use nagori_ipc::{GetEntryRequest, IpcRequest, IpcResponse, ListPinnedRequest};
 
 use super::super::*;
 use super::{
-    CountingPaste, add_file_list_entry, add_image_entry, runtime_with_memory_clipboard,
+    CountingPaste, add_file_list_entry, add_image_entry, parts_of, runtime_with_memory_clipboard,
     runtime_with_paste,
 };
 
@@ -548,7 +548,10 @@ async fn copy_entries_combined_joins_in_order_and_collapses_duplicates() {
     // selection set or a hand-built IPC request must not double the text (nor
     // eat the byte budget twice).
     runtime
-        .copy_entries_combined(&[first, second, first], CombineSeparator::Newline)
+        .copy_entries_combined(
+            &parts_of(&runtime, &[first, second, first]).await,
+            CombineSeparator::Newline,
+        )
         .await
         .expect("combined copy should succeed");
 
@@ -568,13 +571,19 @@ async fn copy_entries_combined_joins_in_the_given_order_with_the_chosen_separato
         .expect("add second");
 
     runtime
-        .copy_entries_combined(&[second, first], CombineSeparator::BlankLine)
+        .copy_entries_combined(
+            &parts_of(&runtime, &[second, first]).await,
+            CombineSeparator::BlankLine,
+        )
         .await
         .expect("combined copy should succeed");
     assert_eq!(clipboard.current_text().as_deref(), Some("beta\n\nalpha"));
 
     runtime
-        .copy_entries_combined(&[first, second], CombineSeparator::Space)
+        .copy_entries_combined(
+            &parts_of(&runtime, &[first, second]).await,
+            CombineSeparator::Space,
+        )
         .await
         .expect("combined copy should succeed");
     assert_eq!(clipboard.current_text().as_deref(), Some("alpha beta"));
@@ -591,7 +600,10 @@ async fn preview_entries_combined_shows_the_join_without_writing_anything() {
     let before = runtime.list_recent(100).await.expect("list recent").len();
 
     let preview = runtime
-        .preview_entries_combined(&[note, code], CombineSeparator::BlankLine)
+        .preview_entries_combined(
+            &parts_of(&runtime, &[note, code]).await,
+            CombineSeparator::BlankLine,
+        )
         .await
         .expect("preview");
 
@@ -625,7 +637,10 @@ async fn preview_entries_combined_cuts_a_long_join() {
         .expect("add second");
 
     let preview = runtime
-        .preview_entries_combined(&[first, second], CombineSeparator::Newline)
+        .preview_entries_combined(
+            &parts_of(&runtime, &[first, second]).await,
+            CombineSeparator::Newline,
+        )
         .await
         .expect("preview");
 
@@ -649,7 +664,10 @@ async fn preview_entries_combined_flags_a_join_over_the_entry_limit() {
         .expect("add second");
 
     let preview = runtime
-        .preview_entries_combined(&[first, second], CombineSeparator::Newline)
+        .preview_entries_combined(
+            &parts_of(&runtime, &[first, second]).await,
+            CombineSeparator::Newline,
+        )
         .await
         .expect("preview");
 
@@ -719,7 +737,7 @@ async fn preview_entries_combined_redacts_the_join_under_store_redacted() {
     let before = history_footprint(&runtime).await;
 
     let preview = runtime
-        .preview_entries_combined(&ids, CombineSeparator::Space)
+        .preview_entries_combined(&parts_of(&runtime, &ids).await, CombineSeparator::Space)
         .await
         .expect("preview");
 
@@ -738,7 +756,7 @@ async fn preview_entries_combined_redacts_the_join_under_store_full_though_the_c
     let before = history_footprint(&runtime).await;
 
     let preview = runtime
-        .preview_entries_combined(&ids, CombineSeparator::Space)
+        .preview_entries_combined(&parts_of(&runtime, &ids).await, CombineSeparator::Space)
         .await
         .expect("preview");
 
@@ -748,7 +766,7 @@ async fn preview_entries_combined_redacts_the_join_under_store_full_though_the_c
     assert_eq!(history_footprint(&runtime).await, before);
 
     runtime
-        .copy_entries_combined(&ids, CombineSeparator::Space)
+        .copy_entries_combined(&parts_of(&runtime, &ids).await, CombineSeparator::Space)
         .await
         .expect("copy");
     assert!(
@@ -768,7 +786,7 @@ async fn preview_entries_combined_refuses_the_join_under_block_without_side_effe
     let before = history_footprint(&runtime).await;
 
     let err = runtime
-        .preview_entries_combined(&ids, CombineSeparator::Space)
+        .preview_entries_combined(&parts_of(&runtime, &ids).await, CombineSeparator::Space)
         .await
         .expect_err("the join is refused by policy");
 
@@ -792,7 +810,10 @@ async fn preview_entries_combined_shows_a_long_sensitive_join_past_the_list_exce
     set_secret_handling(&runtime, nagori_core::SecretHandling::StoreFull).await;
 
     let preview = runtime
-        .preview_entries_combined(&[first, second], CombineSeparator::Space)
+        .preview_entries_combined(
+            &parts_of(&runtime, &[first, second]).await,
+            CombineSeparator::Space,
+        )
         .await
         .expect("preview");
 
@@ -822,7 +843,10 @@ async fn copy_entries_combined_refuses_over_budget_without_touching_db_or_clipbo
     let before = runtime.list_recent(100).await.expect("list recent").len();
 
     let err = runtime
-        .copy_entries_combined(&[first, second], CombineSeparator::Newline)
+        .copy_entries_combined(
+            &parts_of(&runtime, &[first, second]).await,
+            CombineSeparator::Newline,
+        )
         .await
         .expect_err("an over-budget join must be refused");
 
@@ -861,7 +885,10 @@ async fn copy_entries_combined_refuses_a_join_that_would_not_fit_the_transport()
     let before = runtime.list_recent(100).await.expect("list recent").len();
 
     let err = runtime
-        .copy_entries_combined(&[first, second], CombineSeparator::Newline)
+        .copy_entries_combined(
+            &parts_of(&runtime, &[first, second]).await,
+            CombineSeparator::Newline,
+        )
         .await
         .expect_err("a join over the transport ceiling must be refused");
 
@@ -903,7 +930,7 @@ async fn copy_entries_combined_caps_the_selection_before_reading_bodies() {
     }
 
     let err = runtime
-        .copy_entries_combined(&ids, CombineSeparator::Newline)
+        .copy_entries_combined(&parts_of(&runtime, &ids).await, CombineSeparator::Newline)
         .await
         .expect_err("an oversized selection must be refused");
 
@@ -914,12 +941,40 @@ async fn copy_entries_combined_caps_the_selection_before_reading_bodies() {
     assert_eq!(clipboard.current_text(), None);
 }
 
+/// Assert that a combined copy and its preview both refuse `parts` as changed,
+/// with the clipboard and the history left alone.
+async fn assert_join_refused(
+    runtime: &NagoriRuntime,
+    clipboard: &MemoryClipboard,
+    parts: &[CombinePart],
+) {
+    let before = runtime.list_recent(100).await.expect("list recent").len();
+    let copy = runtime
+        .copy_entries_combined(parts, CombineSeparator::Newline)
+        .await
+        .expect_err("the copy must be refused");
+    assert!(matches!(copy, AppError::EntriesChanged), "got {copy:?}");
+    let preview = runtime
+        .preview_entries_combined(parts, CombineSeparator::Newline)
+        .await
+        .expect_err("the preview must be refused");
+    assert!(
+        matches!(preview, AppError::EntriesChanged),
+        "got {preview:?}"
+    );
+    assert_eq!(clipboard.current_text(), None);
+    assert_eq!(
+        runtime.list_recent(100).await.expect("list recent").len(),
+        before,
+        "no combined row may be stored",
+    );
+}
+
 #[tokio::test]
-async fn copy_entries_combined_skips_sensitive_and_non_text_rows() {
-    // Bulk copy must not concatenate a body the single-row path would have
-    // dropped to preview-only, and image / file-list rows have no text to
-    // contribute. A mixed selection must copy only the public text rows,
-    // in selection order, without failing on the rows it skips.
+async fn copy_entries_combined_refuses_a_row_it_never_joins() {
+    // The caller leaves these rows out; naming one anyway must not put a
+    // secret body (or a silently shorter join) on the clipboard, wherever in
+    // the selection it sits.
     let (runtime, clipboard) = runtime_with_memory_clipboard();
     let public = runtime
         .add_text("public body".to_owned())
@@ -931,51 +986,37 @@ async fn copy_entries_combined_skips_sensitive_and_non_text_rows() {
         .expect("add secret");
     let image = add_image_entry(&runtime).await;
     let files = add_file_list_entry(&runtime).await;
-    let second_public = runtime
-        .add_text("second body".to_owned())
-        .await
-        .expect("add second public");
 
-    runtime
-        .copy_entries_combined(
-            &[public, image, secret, files, second_public],
-            CombineSeparator::Newline,
-        )
-        .await
-        .expect("combined copy should succeed");
-
-    let combined = clipboard.current_text().expect("clipboard text");
-    assert_eq!(combined, "public body\nsecond body",);
-    assert!(
-        !combined.contains("ghp_abcdefghijklmnopqrstuvwxyz123456"),
-        "a secret body must never be joined into a bulk copy: {combined:?}",
-    );
+    for left_out in [secret, image, files] {
+        let parts = parts_of(&runtime, &[public, left_out]).await;
+        assert_join_refused(&runtime, &clipboard, &parts).await;
+    }
 }
 
 #[tokio::test]
-async fn copy_entries_combined_refuses_a_selection_with_no_copyable_text() {
-    // Live rows without a text body and ids that have vanished both
-    // contribute nothing; a selection made only of those is refused without
-    // touching the clipboard or storing a combined row.
+async fn copy_entries_combined_refuses_an_entry_deleted_since_it_was_picked() {
     let (runtime, clipboard) = runtime_with_memory_clipboard();
-    let image = add_image_entry(&runtime).await;
-    let files = add_file_list_entry(&runtime).await;
-    let before = runtime.list_recent(100).await.expect("list recent").len();
+    let kept = runtime.add_text("kept".to_owned()).await.expect("add kept");
+    let gone = runtime.add_text("gone".to_owned()).await.expect("add gone");
+    let parts = parts_of(&runtime, &[kept, gone]).await;
+    runtime.delete_entry(gone).await.expect("delete entry");
 
-    for selection in [vec![image, files], vec![EntryId::new()]] {
-        let err = runtime
-            .copy_entries_combined(&selection, CombineSeparator::Newline)
-            .await
-            .expect_err("a selection with no copyable text must be refused");
-        assert!(
-            matches!(err, nagori_core::AppError::InvalidInput(_)),
-            "expected InvalidInput error, got {err:?}",
-        );
-    }
-    assert_eq!(clipboard.current_text(), None);
-    assert_eq!(
-        runtime.list_recent(100).await.expect("list recent").len(),
-        before,
-        "no combined row may be stored",
-    );
+    assert_join_refused(&runtime, &clipboard, &parts).await;
+}
+
+#[tokio::test]
+async fn copy_entries_combined_refuses_an_entry_whose_body_changed_since_it_was_picked() {
+    let (runtime, clipboard) = runtime_with_memory_clipboard();
+    let kept = runtime.add_text("kept".to_owned()).await.expect("add kept");
+    let edited = runtime
+        .add_text("before".to_owned())
+        .await
+        .expect("add edited");
+    let parts = parts_of(&runtime, &[kept, edited]).await;
+    runtime
+        .update_entry_text(edited, "after".to_owned())
+        .await
+        .expect("edit entry");
+
+    assert_join_refused(&runtime, &clipboard, &parts).await;
 }

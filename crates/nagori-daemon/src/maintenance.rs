@@ -364,6 +364,7 @@ mod tests {
                 image_width: None,
                 image_height: None,
                 label: None,
+                content_hash: None,
             }],
         );
         cache

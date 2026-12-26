@@ -61,6 +61,7 @@ export type Messages = {
       leftOut: CountFormatter;
       // Why the combined copy / paste is unavailable for the selection.
       blocked: Record<CombineBlock, string>;
+      changed: string;
       // The preview shows only the start of a long join.
       truncated: CountFormatter;
       loading: string;
@@ -1034,6 +1035,8 @@ export const en: Messages = {
         nothing: 'Nothing selected can be joined: images, files and masked entries are left out.',
         tooLarge: 'Joined, these entries exceed the size limit for one item. Select fewer.',
       },
+      changed:
+        'A selected item was edited, masked or deleted, so nothing was copied or pasted. Check the selection and try again.',
       truncated: (n) =>
         `Showing the first ${n.toLocaleString('en')} characters; copy and paste join the full text.`,
       loading: 'Loading the joined text…',
