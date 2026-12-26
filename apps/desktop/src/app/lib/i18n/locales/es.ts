@@ -40,6 +40,7 @@ export const es: Messages = {
     },
     combine: {
       title: (n) => `Uniendo ${n.toLocaleString('es')}`,
+      result: 'Resultado',
       orderList: 'Orden de la lista',
       orderReversed: 'Invertido',
       separator: 'Separador',

@@ -40,6 +40,7 @@ export const de: Messages = {
     },
     combine: {
       title: (n) => `${n.toLocaleString('de')} zusammenfügen`,
+      result: 'Ergebnis',
       orderList: 'Listenreihenfolge',
       orderReversed: 'Umgekehrt',
       separator: 'Trennzeichen',

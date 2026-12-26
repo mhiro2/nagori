@@ -262,7 +262,7 @@
       </button>
     </div>
   {/if}
-  <div class="status-row">
+  <div class="status-row" class:selecting={selectedCount > 0}>
     <span class="left">
       <button
         type="button"
@@ -369,6 +369,24 @@
             </span>
           </button>
         {/if}
+        {#if onOpenPreview}
+          <!-- The joined text is not beside the list: the way to read it. It
+               keeps its label in the compact footer, as nothing else there
+               says the text can be checked first. -->
+          <button
+            type="button"
+            class="hint-button labelled"
+            data-testid="status-open-preview"
+            aria-expanded={previewExpanded}
+            onclick={onOpenPreview}
+          >
+            {#if shortcut('open-preview')}<kbd>{shortcut('open-preview')}</kbd>{/if}<span
+              class="label"
+            >
+              {t.palette.combine.result}
+            </span>
+          </button>
+        {/if}
         {#if onCopySelection}
           <button
             type="button"
@@ -472,7 +490,7 @@
   .status.compact .actions {
     gap: 0.4rem;
   }
-  .status.compact .hint-button:not(.primary-hint) .label,
+  .status.compact .hint-button:not(.primary-hint, .labelled) .label,
   .status.compact .hint:not(.primary-hint) .label {
     display: none;
   }
@@ -481,6 +499,12 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
+  }
+  /* With rows selected, what is taken and left out is read whole: when it does
+     not fit beside the buttons they move to a line of their own. */
+  .status-row.selecting {
+    flex-wrap: wrap;
+    row-gap: 0.35rem;
   }
   .left,
   .actions,
@@ -497,6 +521,12 @@
   .actions {
     flex: none;
     gap: 0.75rem;
+  }
+  .status-row.selecting .actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: auto;
   }
   .summary {
     flex: 0 1 auto;

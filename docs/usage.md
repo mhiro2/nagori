@@ -126,10 +126,12 @@ Selected rows are numbered in the order they will be joined, which follows the
 list whatever order you picked them in. A dash marks one the joined text leaves
 out.
 
-The preview shows the joined text as it will be pasted. There you can reverse
-the order and pick the separator: new line, blank line or space. **Enter**
-pastes the joined text and `Cmd+Enter` copies it. Either way the joined text is
-also saved to the history as a new entry.
+The preview shows the joined text as it will be pasted. In the layouts without
+a preview beside the list, **Joined text** at the bottom (or `Cmd+E`) opens it,
+and closing it keeps the selection. There you can reverse the order and pick the
+separator: new line, blank line or space. **Enter** pastes the joined text and
+`Cmd+Enter` copies it. Either way the joined text is also saved to the history
+as a new entry.
 
 Images, files and masked entries are left out of the joined text. A selection
 of only those can be deleted but not joined. If a selected entry is edited,

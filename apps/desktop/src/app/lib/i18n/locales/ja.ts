@@ -37,6 +37,7 @@ export const ja: Messages = {
     },
     combine: {
       title: (n: number): string => `${n.toLocaleString('ja')} 件を結合`,
+      result: '結合結果',
       orderList: '表示順',
       orderReversed: '逆順',
       separator: '区切り',

@@ -40,6 +40,7 @@ export const fr: Messages = {
     },
     combine: {
       title: (n) => `Assemblage de ${n.toLocaleString('fr')}`,
+      result: 'Résultat',
       orderList: 'Ordre de la liste',
       orderReversed: 'Inversé',
       separator: 'Séparateur',

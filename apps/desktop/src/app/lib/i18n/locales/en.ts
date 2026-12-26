@@ -77,6 +77,7 @@ export type Messages = {
     // copy produces and the controls for its order and separator.
     combine: {
       title: CountFormatter;
+      result: string;
       orderList: string;
       orderReversed: string;
       separator: string;
@@ -1063,6 +1064,7 @@ export const en: Messages = {
     },
     combine: {
       title: (n) => `Joining ${n.toLocaleString('en')}`,
+      result: 'Joined text',
       orderList: 'List order',
       orderReversed: 'Reversed',
       separator: 'Separator',
