@@ -126,10 +126,14 @@ Selected rows are numbered in the order they will be joined, which follows the
 list whatever order you picked them in. A dash marks one the joined text leaves
 out.
 
-The preview shows the joined text as it will be pasted. In the layouts without
-a preview beside the list, **Joined text** at the bottom (or `Cmd+E`) opens it,
-and closing it keeps the selection. There you can reverse the order and pick the
-separator: new line, blank line or space. **Enter** pastes the joined text and
+The preview shows the joined text as it will be pasted. In **Compact** it opens
+beside the list as soon as you select a joinable row, if there is room.
+**Joined text** at the bottom (or `Cmd+E`) toggles it in layouts without a
+permanent preview. Closing it keeps the selection and it stays closed as you
+add or remove rows until you clear the selection or reopen it yourself.
+
+In the preview you can reverse the order and pick a new line, blank line or
+space as the separator. **Enter** pastes the joined text and
 `Cmd+Enter` copies it. Either way the joined text is also saved to the history
 as a new entry.
 
@@ -156,12 +160,21 @@ The hotkey brings an open palette back to the keyboard. Closing it with
 
 **Settings → Appearance → Palette layout** offers three layouts: list and
 preview side by side, the list alone at full width, or **Compact**, a narrow
-list that opens the preview beside it only on request.
+list that opens the preview beside it once you stop on a row.
 
 In the compact layout the list stays where it is on screen. The preview opens
 level with the highlighted row, on the right or, near the right edge of the
-screen, on the left, and is as large as its content needs. When neither side
-has room it opens over the list.
+screen, on the left, and is as large as its content needs.
+
+- It opens by itself when the pointer or the arrow keys rest on a row, and goes
+  shortly after the pointer leaves the palette. Move into it to scroll, mark or
+  copy text; it stays while text is marked in it.
+- `Cmd+E` or the button at the bottom opens it at once and keeps it open, along
+  with the highlighted row, until you press either again or `Escape`. Either
+  also closes one that opened by itself.
+- The single-item preview stays closed for masked entries, during selection, or
+  where neither side of the list has room. `Cmd+E` still opens it; without room
+  it covers the list.
 
 The preview shows images with zoom and pan in the expanded view, and the head
 and tail of long text. A web address opens in the browser only after you

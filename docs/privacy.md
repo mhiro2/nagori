@@ -451,6 +451,10 @@ settings and capture resumes.
 
 ## Preview thumbnails and external URL open
 
+- The preview the compact layout opens by itself only reads the local history.
+  It never opens for a masked or blocked entry, closes when its entry becomes
+  one, and by itself opens no address, fetches nothing and leaves the clipboard
+  alone.
 - Image entries get a 512px cached thumbnail under
   `entry_thumbnails` so the preview pane stays responsive on
   multi-megabyte screenshots. File lists that carried an image

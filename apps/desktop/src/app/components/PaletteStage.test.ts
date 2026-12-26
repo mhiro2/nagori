@@ -25,6 +25,7 @@ const props = {
   content: 'a' as unknown,
   sizing,
   onNoRoom: vi.fn(),
+  onMoved: vi.fn(),
   children: text('list'),
   preview: text('preview'),
 };

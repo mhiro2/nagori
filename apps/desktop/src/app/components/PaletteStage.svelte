@@ -42,6 +42,8 @@
     inert?: boolean;
     // Neither side of the list has room for it.
     onNoRoom: () => void;
+    // The window rests in another place, where there may be room.
+    onMoved: () => void;
     children: Snippet;
     preview: Snippet;
   };
@@ -56,6 +58,7 @@
     sizing,
     inert = false,
     onNoRoom,
+    onMoved,
     children,
     preview,
   }: Props = $props();
@@ -144,6 +147,7 @@
       window.clearTimeout(settling);
       settling = window.setTimeout(() => {
         if (wanted) void readRoom();
+        onMoved();
       }, MOVE_SETTLE_MS);
     });
     return () => {
@@ -155,12 +159,13 @@
   // Everything painted, as the backend wants it: clicks anywhere else go to
   // what is behind the window. Hiding the palette makes the backend forget
   // them, so they are sent again whenever it takes the focus.
+  const bridge = $derived(placement && bridgeBetween(listHeight, placement));
   const regions = $derived.by(() => {
     if (!staged || listHeight === 0) return [];
     const boxes: (Box | undefined)[] = [
       { left: 0, top: 0, width: COMPACT_LIST_WIDTH, height: listHeight },
       placement,
-      placement && bridgeBetween(listHeight, placement),
+      bridge,
     ];
     return boxes.flatMap((box) =>
       box === undefined
@@ -210,6 +215,16 @@
   data-testid="palette-stage"
 >
   {@render children()}
+  {#if bridge}
+    <!-- The way across the gap: the pointer on it has not left. -->
+    <div
+      class="bridge"
+      style:left="{STAGE_INSETS.left + bridge.left}px"
+      style:top="{STAGE_INSETS.top + bridge.top}px"
+      style:width="{bridge.width}px"
+      style:height="{bridge.height}px"
+    ></div>
+  {/if}
   {#if wanted}
     <!-- Laid out unseen until its body has landed and it is known where it
          goes, so it never shows at one size and then another. -->
@@ -279,6 +294,9 @@
   }
   .floating-card.unplaced {
     visibility: hidden;
+  }
+  .bridge {
+    position: absolute;
   }
   .floating-card > :global(.preview-pane),
   .floating-card > :global(.combined-preview) {
