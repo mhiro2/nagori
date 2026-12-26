@@ -118,8 +118,9 @@ text*. With auto-paste off, the same list copies (*Copy as…*).
   highlighted row. This works from an empty search box or the focused list;
   with text typed, it selects text in the search box instead.
 - **Mouse:** use the checkbox on a hovered row, or **Select** in the
-  right-click menu. A plain click on a row then clears the selection and
-  selects that row, without copying it.
+  right-click menu. While rows are selected, a click on a row adds it or takes
+  it out, without copying it; its pin button still pins and unpins. Once none
+  are left, a click pastes again.
 
 Selected rows are numbered in the order they will be joined, which follows the
 list whatever order you picked them in. A dash marks one the joined text leaves
