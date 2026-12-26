@@ -729,6 +729,8 @@ export const fr: Messages = {
     },
     updates: {
       legend: 'Mises à jour',
+      currentVersion: 'Version actuelle',
+      currentVersionUnavailable: 'Non disponible',
       autoCheck: 'Vérifier automatiquement les mises à jour',
       channel: 'Canal',
       checkNow: 'Vérifier',

@@ -368,6 +368,12 @@ export const openUrlExternal = (entryId: string, url: string): Promise<void> =>
 export const previewEntry = (entryId: string): Promise<void> =>
   invoke('preview_entry', { entryId });
 
+// Version of the running build (from the bundle's own config). Not an app
+// command: every window with `core:default` may read it, and it never touches
+// the network. After an update is installed it keeps naming the old version
+// until the restart.
+export const getAppVersion = (): Promise<string> => invoke('plugin:app|version');
+
 export const checkForUpdates = (): Promise<UpdateInfo | null> => invoke('check_for_updates');
 
 // Opens the GitHub release page for `version` in the default browser. The

@@ -700,6 +700,8 @@ export const ko: Messages = {
     },
     updates: {
       legend: '업데이트',
+      currentVersion: '현재 버전',
+      currentVersionUnavailable: '확인할 수 없음',
       autoCheck: '자동으로 업데이트 확인',
       channel: '채널',
       checkNow: '지금 확인',

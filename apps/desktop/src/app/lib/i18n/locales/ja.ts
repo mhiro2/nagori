@@ -705,6 +705,8 @@ export const ja: Messages = {
     },
     updates: {
       legend: 'アップデート',
+      currentVersion: '現在のバージョン',
+      currentVersionUnavailable: '取得できません',
       autoCheck: '自動でアップデートを確認',
       channel: 'チャネル',
       checkNow: '今すぐ確認',

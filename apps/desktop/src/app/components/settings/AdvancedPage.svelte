@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+
+  import { getAppVersion } from '../../lib/commands';
   import type { Messages } from '../../lib/i18n/locales/en';
   import type {
     AppSettings,
@@ -79,6 +82,17 @@
     pasteDelay: `${uid}-paste-delay`,
   };
 
+  // `undefined` while the answer is on its way, `null` when it failed. Update
+  // checks do not depend on it.
+  let appVersion = $state<string | null | undefined>(undefined);
+  onMount(async () => {
+    try {
+      appVersion = await getAppVersion();
+    } catch {
+      appVersion = null;
+    }
+  });
+
   const updateInstallStatus = $derived.by((): string => {
     const updates = t.settings.updates;
     if (updateInstallProgress?.phase === 'installing') return updates.installingUpdate;
@@ -94,6 +108,12 @@
 </script>
 
 <SettingsSection title={t.settings.updates.legend}>
+  <SettingsRow label={t.settings.updates.currentVersion}>
+    <span class="version" data-testid="current-version">
+      {appVersion === null ? t.settings.updates.currentVersionUnavailable : (appVersion ?? '')}
+    </span>
+  </SettingsRow>
+
   <SettingsRow label={t.settings.updates.autoCheck} controlId={ids.autoCheck}>
     <SettingsToggle
       id={ids.autoCheck}
@@ -244,6 +264,12 @@
   }
   .error {
     color: var(--danger);
+  }
+  .version {
+    color: var(--muted);
+    font-size: 0.9286rem;
+    user-select: text;
+    -webkit-user-select: text;
   }
   .update-status,
   .install {
