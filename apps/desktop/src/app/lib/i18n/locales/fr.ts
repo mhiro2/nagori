@@ -187,6 +187,8 @@ export const fr: Messages = {
       previous: 'Correspondance précédente',
       next: 'Correspondance suivante',
     },
+    selectedCharacters: (n) =>
+      n === 1 ? '1 caractère sélectionné' : `${n.toLocaleString('fr')} caractères sélectionnés`,
     details: 'Détails',
     truncated: 'Aperçu tronqué.',
     truncation: {

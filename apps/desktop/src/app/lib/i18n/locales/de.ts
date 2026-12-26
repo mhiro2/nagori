@@ -188,6 +188,8 @@ export const de: Messages = {
       previous: 'Vorheriger Treffer',
       next: 'Nächster Treffer',
     },
+    selectedCharacters: (n) =>
+      n === 1 ? '1 Zeichen ausgewählt' : `${n.toLocaleString('de')} Zeichen ausgewählt`,
     details: 'Details',
     truncated: 'Vorschau gekürzt.',
     truncation: {

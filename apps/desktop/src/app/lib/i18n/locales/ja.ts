@@ -174,6 +174,7 @@ export const ja: Messages = {
       previous: '前の一致',
       next: '次の一致',
     },
+    selectedCharacters: (n) => `選択 ${n.toLocaleString('ja')}文字`,
     details: '詳細',
     truncated: 'プレビューは途中まで表示しています。',
     truncation: {

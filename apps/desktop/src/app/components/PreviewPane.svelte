@@ -25,6 +25,7 @@
   import PreviewBodyText from './PreviewBodyText.svelte';
   import PreviewBodyUrl from './PreviewBodyUrl.svelte';
   import PreviewUrlConfirmDialog from './PreviewUrlConfirmDialog.svelte';
+  import SelectionCount from './SelectionCount.svelte';
   import SourceAppIcon from './SourceAppIcon.svelte';
 
   // Renderer-side mirror of the backend `URL_SCHEME_ALLOWLIST`. The
@@ -431,6 +432,7 @@
       <span class="head-label">
         <span class="head-glyph"><Icon name={headIcon} size={16} /></span>
         <span class="kind" data-testid="preview-kind">{headLabel}</span>
+        <SelectionCount root={bodyWrapEl} />
       </span>
       <span class="head-right">
         {#if privacy && (item.sensitivity === 'Secret' || item.sensitivity === 'Blocked')}

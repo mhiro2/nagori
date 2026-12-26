@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,6 +73,31 @@ describe('PreviewPane text selection', () => {
     mark(container);
     await rerender({ ...props(), ...change });
     expect(marked()).toBe('');
+  });
+});
+
+describe('PreviewPane selection count', () => {
+  it('counts the marked text, not the trimmed entry, and only while some is marked', async () => {
+    const text = '👨‍👩‍👧 first line';
+    const { container, findByTestId, queryByTestId } = render(PreviewPane, {
+      props: {
+        item: sampleItem({ preview: text }),
+        preview: samplePreview({
+          previewText: text,
+          body: { type: 'text', text },
+          metadata: { truncated: true, charCount: 90_000 },
+        }),
+        loading: false,
+        errorMessage: undefined,
+      },
+    });
+    expect(queryByTestId('preview-selection-count')).toBeNull();
+    window.getSelection()?.selectAllChildren(container.querySelector('.body') as Element);
+    expect((await findByTestId('preview-selection-count')).textContent?.trim()).toBe(
+      '12 characters selected',
+    );
+    window.getSelection()?.removeAllRanges();
+    await waitFor(() => expect(queryByTestId('preview-selection-count')).toBeNull());
   });
 });
 

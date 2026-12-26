@@ -162,6 +162,7 @@ export const zhHans: Messages = {
       previous: '上一个匹配',
       next: '下一个匹配',
     },
+    selectedCharacters: (n) => `已选 ${n.toLocaleString('zh-Hans')} 个字符`,
     details: '详细信息',
     truncated: '预览已截断。',
     truncation: {
