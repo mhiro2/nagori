@@ -685,7 +685,7 @@ export const zhHant: Messages = {
         last: '上次移動到的位置',
       },
       paletteLayout: '面板配置',
-      paletteLayoutCompactNote: '需要時向右展開',
+      paletteLayoutCompactNote: '需要時在旁邊顯示預覽',
       paletteLayoutOptions: {
         split: '清單 + 預覽',
         list_only: '僅清單（寬）',

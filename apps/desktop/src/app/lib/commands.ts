@@ -3,6 +3,7 @@
 
 import { Channel } from '@tauri-apps/api/core';
 
+import type { Edges } from './previewPlacement';
 import { invoke } from './tauri';
 import type {
   AiActionId,
@@ -112,11 +113,22 @@ export const setPaletteKeptOpen = (session: number | undefined, kept: boolean): 
 export const palettePlacedAtPointer = (session: number): Promise<boolean> =>
   invoke('palette_placed_at_pointer', { session });
 
-// Size the palette window to `width` logical pixels. `recenter` centres it in
-// its monitor's work area; otherwise it keeps its left edge (moving left only
-// to stay on screen), so a pane opening on the right leaves the list in place.
-export const fitPaletteWidth = (width: number, recenter: boolean): Promise<void> =>
-  invoke('fit_palette_width', { width, recenter });
+// Size the palette to `width` logical pixels, with `insets` of clear space
+// around it. `recenter` places it as a showing opens it; otherwise it keeps its
+// left edge (moving left only to stay on screen).
+export const fitPaletteWidth = (width: number, recenter: boolean, insets: Edges): Promise<void> =>
+  invoke('fit_palette_width', { width, recenter, insets });
+
+// Logical pixels between the palette and the edges of the screen's work area;
+// `null` where the platform does not say where the window is.
+export const paletteRoom = (): Promise<Edges | null> => invoke('palette_room');
+
+// The areas the palette painted, in logical pixels from the window's top-left
+// corner. Clicks elsewhere in the window go to what is behind it; an empty list
+// makes all of it solid again.
+export const setPaletteRegions = (
+  regions: { x: number; y: number; width: number; height: number }[],
+): Promise<void> => invoke('set_palette_regions', { regions });
 
 // The palette clipboard commands name the showing they were sent from
 // (`session`, see `currentShowing`): the backend drops one whose showing is no

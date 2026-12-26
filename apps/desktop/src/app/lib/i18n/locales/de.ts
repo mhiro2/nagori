@@ -754,7 +754,7 @@ export const de: Messages = {
         last: 'Zuletzt verschobene Position',
       },
       paletteLayout: 'Palettenlayout',
-      paletteLayoutCompactNote: 'Wird bei Bedarf nach rechts breiter',
+      paletteLayoutCompactNote: 'Öffnet die Vorschau bei Bedarf daneben',
       paletteLayoutOptions: {
         split: 'Liste und Vorschau',
         list_only: 'Nur Liste (breit)',

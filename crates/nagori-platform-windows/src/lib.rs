@@ -16,6 +16,8 @@ pub use clipboard::WindowsClipboard;
 pub use hotkey::WindowsHotkeyManager;
 pub use paste::WindowsPasteController;
 pub use permissions::WindowsPermissionChecker;
+#[cfg(windows)]
+pub use window::mouse_button_held;
 pub use window::{ForegroundChange, WindowsWindowBehavior, observe_foreground_changes};
 
 // Windows has no OS-provided Quick-Look-equivalent overlay (`IPreviewHandler`

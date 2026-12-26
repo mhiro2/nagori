@@ -125,6 +125,14 @@ export const TAURI_EVENTS = {
   // payload; unlike `blur`, it also fires for a palette kept open. Keep in
   // lockstep with `PALETTE_HIDDEN_EVENT` in `src-tauri/src/lib.rs`.
   paletteHidden: 'nagori://palette_hidden',
+  // Compact layout: the pointer moved onto what the palette painted, or off
+  // it into the clear space around it. Off it the window hears nothing of the
+  // pointer itself. Payload: `boolean`. Keep in lockstep with
+  // `PALETTE_POINTER_EVENT` in `src-tauri/src/lib.rs`.
+  palettePointer: 'nagori://palette_pointer',
+  // Compact layout: the palette window moved. No payload. Keep in lockstep
+  // with `PALETTE_MOVED_EVENT` in `src-tauri/src/lib.rs`.
+  paletteMoved: 'nagori://palette_moved',
   // The permissions window saw the permission change; refresh our copy.
   permissionsChanged: 'nagori://permissions_changed',
   // Progress of a user-confirmed `install_update` run, sent to the settings

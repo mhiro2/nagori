@@ -134,7 +134,9 @@ Shows, hides, or focuses a window. No data effect.
 | `open_palette` | internal | Snapshot the frontmost app, show/focus the palette. A palette kept open is only focused again, its paste target re-read. |
 | `close_palette` | palette | Hide the palette, clear the frontmost snapshot. |
 | `fit_palette_height` | palette | Size the palette to the height its content asks for at the configured number of visible rows, clamped to the monitor's work area, and re-centre it. |
-| `fit_palette_width` | palette | Set the palette width; re-centre it or keep its left edge. |
+| `fit_palette_width` | palette | Set the palette width and the clear space around it (compact layout); re-centre it or keep its left edge. |
+| `palette_room` | palette | Distances from the palette to the edges of the screen's work area, for placing a preview beside it. |
+| `set_palette_regions` | palette | The areas the palette painted in its window; clicks elsewhere in the window go to what is behind it (compact layout). |
 | `align_palette_to_pointer` | palette | Shift a showing placed at the pointer so that the pointer is over the measured row, within the work area. Ignored for an earlier showing. |
 | `drag_palette` | palette | Start dragging the current showing with the mouse. |
 | `toggle_palette` | internal | Toggle palette visibility (hotkey / tray). A palette kept open and not focused is focused instead of hidden. |

@@ -63,6 +63,7 @@ windows-sys = { version = "0.101", features = [
 
 [target."cfg(target_os = \"linux\")".dependencies]
 nagori-platform-linux = { path = "../../../crates/nagori-platform-linux" }
+gtk = "0.19"
 
 [dev-dependencies]
 image = { workspace = true }

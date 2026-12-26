@@ -466,10 +466,10 @@
     flex-direction: column;
     gap: 14px;
     width: 300px;
-    max-width: calc(100vw - 24px);
+    max-width: calc(100vw - var(--stage-left, 0px) - var(--stage-right, 0px) - 24px);
     /* Never taller than the window below the search field: in a short
        window the panel scrolls instead of being cut off by the palette. */
-    max-height: calc(100vh - 5.5rem);
+    max-height: calc(100vh - var(--stage-top, 0px) - var(--stage-bottom, 0px) - 5.5rem);
     overflow-y: auto;
     padding: 14px;
     border: 1px solid var(--palette-frame-border);

@@ -723,7 +723,7 @@ export const ko: Messages = {
         last: '마지막으로 옮긴 위치',
       },
       paletteLayout: '팔레트 레이아웃',
-      paletteLayoutCompactNote: '필요할 때 오른쪽으로 넓어집니다',
+      paletteLayoutCompactNote: '필요할 때 옆에 미리 보기를 엽니다',
       paletteLayoutOptions: {
         split: '목록 + 미리보기',
         list_only: '목록만 (넓게)',

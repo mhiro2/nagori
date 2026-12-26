@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-palette-room"
+description = "Enables the palette_room command without any pre-configured scope."
+commands.allow = ["palette_room"]
+
+[[permission]]
+identifier = "deny-palette-room"
+description = "Denies the palette_room command without any pre-configured scope."
+commands.deny = ["palette_room"]

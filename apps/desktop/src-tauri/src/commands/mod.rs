@@ -10,6 +10,7 @@ use crate::error::CommandError;
 pub mod ai_commands;
 pub mod entry_commands;
 pub mod installer;
+pub mod palette_stage;
 pub mod paste_commands;
 pub mod preview;
 pub mod settings_commands;

@@ -215,10 +215,14 @@
       top = y;
       return;
     }
-    const maxLeft = window.innerWidth - el.offsetWidth - EDGE_MARGIN;
-    const maxTop = window.innerHeight - el.offsetHeight - EDGE_MARGIN;
-    left = Math.max(EDGE_MARGIN, Math.min(x, maxLeft));
-    top = Math.max(EDGE_MARGIN, Math.min(y, maxTop));
+    // The palette fills the window except in the compact layout, where it is
+    // the frame the menu is laid out in.
+    const frame = el.closest('.stage.staged > .palette')?.getBoundingClientRect();
+    const { width, height } = frame ?? { width: window.innerWidth, height: window.innerHeight };
+    const maxLeft = width - el.offsetWidth - EDGE_MARGIN;
+    const maxTop = height - el.offsetHeight - EDGE_MARGIN;
+    left = Math.max(EDGE_MARGIN, Math.min(x - (frame?.left ?? 0), maxLeft));
+    top = Math.max(EDGE_MARGIN, Math.min(y - (frame?.top ?? 0), maxTop));
   });
 
   const itemButtons = (): HTMLButtonElement[] =>
@@ -378,10 +382,10 @@
     flex-direction: column;
     gap: 1px;
     min-width: 184px;
-    max-width: min(288px, calc(100vw - 12px));
+    max-width: min(288px, calc(100% - 12px));
     /* Never taller than the window: a long menu in a short (compact)
        palette scrolls instead of running off the bottom. */
-    max-height: calc(100vh - 12px);
+    max-height: calc(100% - 12px);
     overflow-y: auto;
     padding: 5px;
     border: 1px solid var(--palette-frame-border);

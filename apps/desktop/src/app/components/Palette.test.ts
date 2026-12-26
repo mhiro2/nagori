@@ -141,9 +141,12 @@ import {
   closePalette,
   fitPaletteHeight,
   fitPaletteWidth,
+  paletteRoom,
+  setPaletteRegions,
   openSettingsWindow,
   previewEntriesCombined,
 } from '../lib/commands';
+import { type Edges, STAGE_INSETS } from '../lib/previewPlacement';
 import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
 import type { EntryPreviewDto, PlatformCapabilities, SearchResultDto } from '../lib/types';
 import { capabilitiesState, quickLookAvailable } from '../stores/capabilities.svelte';
@@ -336,6 +339,19 @@ const compactSettings = (): void => {
     paletteHotkeys: { 'open-preview': 'Alt+e' },
   } as unknown as NonNullable<typeof settingsState.settings>;
 };
+
+// Lets the answers of mocked commands land and what follows from them render.
+const settled = async (): Promise<void> => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await tick();
+};
+const togglePreview = async (): Promise<void> => {
+  await fireEvent.keyDown(document.querySelector('[role="combobox"]')!, { key: 'e', altKey: true });
+  await settled();
+};
+// The compact layout's preview.
+const card = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>('[data-testid="floating-preview"]');
 
 // Settings holding only the given palette keys.
 // Marks the whole body shown in the preview, as a pointer drag would.
@@ -1418,137 +1434,226 @@ describe('Palette', () => {
   });
 
   describe('compact layout', () => {
+    beforeEach(() => {
+      vi.mocked(isTauri).mockReturnValue(true);
+      vi.mocked(fitPaletteWidth).mockClear();
+      vi.mocked(paletteRoom).mockClear();
+    });
     afterEach(() => {
       vi.mocked(isTauri).mockReturnValue(false);
     });
 
-    it('shows the list alone and widens to the right for the preview', async () => {
-      vi.mocked(isTauri).mockReturnValue(true);
+    it('shows the list alone and the preview beside it without resizing the window', async () => {
       const item = resultRow('r1', 'alpha');
       vi.mocked(currentSelection).mockReturnValue(item);
       searchState.results = [item];
       compactSettings();
       const { container, getByRole } = render(Palette);
-      await tick();
-      expect(container.querySelector('.preview-pane')).toBeNull();
-      expect(fitPaletteWidth).toHaveBeenLastCalledWith(480, false);
+      await settled();
+      expect(card()).toBeNull();
+      expect(fitPaletteWidth).toHaveBeenCalledExactlyOnceWith(480, false, STAGE_INSETS);
 
-      await fireEvent.keyDown(getByRole('combobox'), { key: 'e', altKey: true });
-      await tick();
-      expect(container.querySelector('.preview-pane')).toBeTruthy();
-      expect(fitPaletteWidth).toHaveBeenLastCalledWith(800, false);
+      await togglePreview();
+      expect(card()?.dataset['side']).toBe('right');
+      expect(card()?.querySelector('.preview-pane')).toBeTruthy();
+      // The list's card holds the list and nothing else.
+      expect(container.querySelector('.palette .preview-pane')).toBeNull();
+      expect(container.querySelector('.palette .result-list')).toBeTruthy();
 
-      // Escape folds the pane before it would close the palette.
+      // Escape closes the preview before it would close the palette.
       await fireEvent.keyDown(getByRole('combobox'), { key: 'Escape' });
-      await tick();
-      expect(container.querySelector('.preview-pane')).toBeNull();
-      expect(fitPaletteWidth).toHaveBeenLastCalledWith(480, false);
+      await settled();
+      expect(card()).toBeNull();
       expect(closePalette).not.toHaveBeenCalled();
+      expect(fitPaletteWidth).toHaveBeenCalledOnce();
+    });
+
+    it('reports what it painted, so clicks beside it reach what is behind', async () => {
+      const item = resultRow('r1', 'alpha');
+      vi.mocked(currentSelection).mockReturnValue(item);
+      searchState.results = [item];
+      compactSettings();
+      const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(580);
+      render(Palette);
+      await settled();
+      const list = { x: STAGE_INSETS.left, y: STAGE_INSETS.top, width: 480, height: 580 };
+      expect(setPaletteRegions).toHaveBeenLastCalledWith([list]);
+      await togglePreview();
+      const regions = vi.mocked(setPaletteRegions).mock.lastCall?.[0] ?? [];
+      expect(regions).toHaveLength(3);
+      expect(regions[1]).toMatchObject({ x: STAGE_INSETS.left + 492, width: 360 });
+      // The gap between them belongs to the palette where they face each other.
+      expect(regions[2]).toMatchObject({ x: STAGE_INSETS.left + 480, width: 12 });
+      await togglePreview();
+      expect(setPaletteRegions).toHaveBeenLastCalledWith([list]);
+      // The backend forgets them when it hides the window.
+      vi.mocked(setPaletteRegions).mockClear();
+      window.dispatchEvent(new Event('focus'));
+      expect(setPaletteRegions).toHaveBeenCalledWith([list]);
+      height.mockRestore();
+    });
+
+    it('opens on the left without room on the right, and asks again after a move', async () => {
+      const room = { left: 700, top: 200, right: 60, bottom: 200 };
+      vi.mocked(paletteRoom).mockResolvedValueOnce(room);
+      const moved: ((payload: never) => void)[] = [];
+      vi.mocked(subscribe).mockImplementation((event, handler) => {
+        if (event === TAURI_EVENTS.paletteMoved) moved.push(handler);
+        return () => {};
+      });
+      const item = resultRow('r1', 'alpha');
+      vi.mocked(currentSelection).mockReturnValue(item);
+      searchState.results = [item];
+      compactSettings();
+      render(Palette);
+      await togglePreview();
+      expect(card()?.dataset['side']).toBe('left');
+
+      // Dragged to the other edge: placed again once the window rests.
+      vi.mocked(paletteRoom).mockResolvedValueOnce({ ...room, left: 60, right: 700 });
+      for (const handler of [...moved, ...moved]) handler(undefined as never);
+      await vi.waitFor(() => expect(card()?.dataset['side']).toBe('right'));
+      expect(paletteRoom).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows the preview over the list when neither side has room', async () => {
+      const cramped = { left: 100, top: 200, right: 100, bottom: 200 };
+      vi.mocked(paletteRoom).mockResolvedValueOnce(cramped);
+      const item = resultRow('r1', 'alpha');
+      vi.mocked(currentSelection).mockReturnValue(item);
+      searchState.results = [item];
+      compactSettings();
+      const { container } = render(Palette);
+      await togglePreview();
+      expect(card()).toBeNull();
+      expect(container.querySelector('.palette .body.preview-only .preview-pane')).toBeTruthy();
+      await togglePreview();
+      expect(container.querySelector('.preview-pane')).toBeNull();
+      expect(container.querySelector('.result-list')).toBeTruthy();
+    });
+
+    it('drops an answer about the room for a preview closed meanwhile', async () => {
+      const answer = Promise.withResolvers<Edges>();
+      vi.mocked(paletteRoom).mockReturnValueOnce(answer.promise);
+      const item = resultRow('r1', 'alpha');
+      vi.mocked(currentSelection).mockReturnValue(item);
+      searchState.results = [item];
+      compactSettings();
+      const { container } = render(Palette);
+      await togglePreview();
+      // Not shown before it is known where it fits.
+      expect(card()).toBeNull();
+      await togglePreview();
+      answer.resolve({ left: 0, top: 0, right: 0, bottom: 0 });
+      await settled();
+      expect(card()).toBeNull();
+      expect(container.querySelector('.result-list')).toBeTruthy();
     });
 
     it('opens the joined text only on request and keeps the selection when it closes', async () => {
-      vi.mocked(isTauri).mockReturnValue(true);
       searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
       compactSettings();
       const { getByTestId, queryByTestId } = render(Palette);
       toggleMultiSelect('a');
       toggleMultiSelect('b');
-      await tick();
-      // Selecting leaves the list and the window as they were.
+      await settled();
+      // Selecting leaves the list as it was.
       expect(queryByTestId('combined-preview')).toBeNull();
-      expect(fitPaletteWidth).toHaveBeenLastCalledWith(480, false);
 
       const open = getByTestId('status-open-preview');
       expect(open.getAttribute('aria-expanded')).toBe('false');
       await fireEvent.click(open);
-      expect(getByTestId('combined-preview')).toBeTruthy();
-      expect(fitPaletteWidth).toHaveBeenLastCalledWith(800, false);
+      await settled();
+      expect(card()?.querySelector('[data-testid="combined-preview"]')).toBeTruthy();
 
       await fireEvent.click(getByTestId('status-open-preview'));
+      await settled();
       expect(queryByTestId('combined-preview')).toBeNull();
-      expect(fitPaletteWidth).toHaveBeenLastCalledWith(480, false);
       expect(multiSelectState.selected.size).toBe(2);
     });
 
-    it('closes a pane opened for the joined text with the selection, but not one open before', async () => {
-      vi.mocked(isTauri).mockReturnValue(true);
+    it.each([
+      ['beside the list', 800],
+      ['over it, without room', 100],
+    ])('closes joined text opened %s along with the selection', async (_, side) => {
+      const room = { left: side, top: 200, right: side, bottom: 200 };
+      vi.mocked(paletteRoom).mockResolvedValueOnce(room);
       const item = resultRow('a', 'alpha');
       vi.mocked(currentSelection).mockReturnValue(item);
       searchState.results = [item];
       compactSettings();
-      const { container, getByRole, getByTestId } = render(Palette);
-      const press = async (): Promise<void> => {
-        await fireEvent.keyDown(getByRole('combobox'), { key: 'e', altKey: true });
-        await tick();
-      };
+      const { container, getByTestId } = render(Palette);
       toggleMultiSelect('a');
-      await press();
+      await togglePreview();
       expect(getByTestId('combined-preview')).toBeTruthy();
       clearMultiSelect();
-      await tick();
-      await tick();
+      await settled();
       expect(container.querySelector('.preview-pane')).toBeNull();
-      expect(fitPaletteWidth).toHaveBeenLastCalledWith(480, false);
+      expect(container.querySelector('.result-list')).toBeTruthy();
+    });
 
-      await press();
+    it('keeps a preview that was open before the selection', async () => {
+      const item = resultRow('a', 'alpha');
+      vi.mocked(currentSelection).mockReturnValue(item);
+      searchState.results = [item];
+      compactSettings();
+      const { getByTestId } = render(Palette);
+      await togglePreview();
       toggleMultiSelect('a');
-      await tick();
+      await settled();
       expect(getByTestId('combined-preview')).toBeTruthy();
       clearMultiSelect();
-      await tick();
-      await tick();
-      expect(container.querySelector('.preview-pane')).toBeTruthy();
+      await settled();
+      expect(card()?.querySelector('.preview-pane')).toBeTruthy();
     });
 
     it('hands focus back when Escape ends the selection under a footer button', async () => {
-      vi.mocked(isTauri).mockReturnValue(true);
       searchState.results = [resultRow('a', 'alpha')];
       compactSettings();
       const { getByRole, getByTestId } = render(Palette);
       toggleMultiSelect('a');
-      await tick();
+      await settled();
       const open = getByTestId('status-open-preview');
       open.focus();
       await fireEvent.keyDown(open, { key: 'Escape' });
-      await tick();
+      await settled();
       expect(multiSelectState.selected.size).toBe(0);
       expect(document.activeElement).toBe(getByRole('combobox'));
     });
 
-    it('keeps the pane header button for the full-width preview and focus on close', async () => {
-      vi.mocked(isTauri).mockReturnValue(true);
+    it('keeps the preview header button for the full-width preview and focus on close', async () => {
       const item = resultRow('r1', 'alpha');
       vi.mocked(currentSelection).mockReturnValue(item);
       searchState.results = [item];
       compactSettings();
-      const { container, getByRole, getByTestId } = render(Palette);
-      await fireEvent.keyDown(getByRole('combobox'), { key: 'e', altKey: true });
-      await tick();
-      // The pane's own button opens the full-width view, not a pane toggle.
+      const { container, getByTestId } = render(Palette);
+      await togglePreview();
+      // The preview's own button opens the full-width view, not a toggle.
       await fireEvent.click(getByTestId('preview-expand'));
-      await tick();
-      expect(container.querySelector('.body.preview-only')).toBeTruthy();
-      // Closing the side pane from the footer while it holds focus hands focus on.
+      await settled();
+      expect(container.querySelector('.palette .body.preview-only')).toBeTruthy();
+      expect(card()).toBeNull();
       await fireEvent.click(getByTestId('preview-expand'));
-      await tick();
+      await settled();
+      expect(card()).toBeTruthy();
+      // Closing it from the footer while it holds focus hands focus on.
       const footer = getByTestId('status-open-preview');
       footer.focus();
       await fireEvent.click(footer);
-      await tick();
-      expect(container.querySelector('.preview-pane')).toBeNull();
+      await settled();
+      expect(card()).toBeNull();
       expect(document.activeElement).not.toBe(document.body);
     });
 
     it('starts every showing with the list alone, centred', async () => {
-      vi.mocked(isTauri).mockReturnValue(true);
       searchState.results = [resultRow('a', 'alpha')];
       compactSettings();
-      const { getByRole } = render(Palette);
-      await fireEvent.keyDown(getByRole('combobox'), { key: 'e', altKey: true });
-      await tick();
+      render(Palette);
+      await togglePreview();
       window.dispatchEvent(new Event('focus'));
-      await tick();
-      expect(fitPaletteWidth).toHaveBeenLastCalledWith(480, true);
+      await settled();
+      expect(card()).toBeNull();
+      expect(fitPaletteWidth).toHaveBeenLastCalledWith(480, true, STAGE_INSETS);
     });
   });
 

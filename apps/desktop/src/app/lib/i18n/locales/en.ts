@@ -1744,7 +1744,7 @@ export const en: Messages = {
         last: 'Where you last moved it',
       },
       paletteLayout: 'Palette layout',
-      paletteLayoutCompactNote: 'Widens to the right when needed',
+      paletteLayoutCompactNote: 'Opens the preview beside it when needed',
       paletteLayoutOptions: {
         split: 'List and preview',
         list_only: 'List only (wide)',

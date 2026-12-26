@@ -29,6 +29,13 @@ pub unsafe fn join_active_space(raw: *mut std::ffi::c_void) {
     window.setCollectionBehavior(behavior);
 }
 
+/// Whether any mouse button is down right now, in whichever app it was
+/// pressed.
+#[must_use]
+pub fn mouse_button_held() -> bool {
+    objc2_app_kit::NSEvent::pressedMouseButtons() != 0
+}
+
 /// Thread-safety notes for the `AppKit` calls used here.
 ///
 /// `NSWorkspace::sharedWorkspace`, `frontmostApplication`, and

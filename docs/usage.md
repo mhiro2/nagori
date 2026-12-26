@@ -156,7 +156,11 @@ The hotkey brings an open palette back to the keyboard. Closing it with
 
 **Settings → Appearance → Palette layout** offers three layouts: list and
 preview side by side, the list alone at full width, or **Compact**, a narrow
-list that opens the preview to its right only on request.
+list that opens the preview beside it only on request.
+
+In the compact layout the list stays where it is on screen. The preview opens
+level with the highlighted row, on the right or, near the right edge of the
+screen, on the left. When neither side has room it opens over the list.
 
 The preview shows images with zoom and pan in the expanded view, and the head
 and tail of long text. A web address opens in the browser only after you

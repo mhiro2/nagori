@@ -756,7 +756,7 @@ export const fr: Messages = {
         last: 'Dernière position déplacée',
       },
       paletteLayout: 'Disposition de la palette',
-      paletteLayoutCompactNote: 'S’élargit vers la droite au besoin',
+      paletteLayoutCompactNote: 'Ouvre l’aperçu à côté au besoin',
       paletteLayoutOptions: {
         split: 'Liste et aperçu',
         list_only: 'Liste seule (large)',

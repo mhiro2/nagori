@@ -725,7 +725,7 @@ export const ja: Messages = {
         last: '前回の位置',
       },
       paletteLayout: 'パレットのレイアウト',
-      paletteLayoutCompactNote: '必要なときに右へ広がります',
+      paletteLayoutCompactNote: '必要なときに、横にプレビューを表示します',
       paletteLayoutOptions: {
         split: '一覧＋プレビュー',
         list_only: '一覧のみ（ワイド）',

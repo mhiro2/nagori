@@ -33,6 +33,22 @@ pub struct WindowsWindowBehavior;
 /// pending forever.
 const WINDOW_OP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 
+/// Whether any mouse button is down right now, in whichever app it was
+/// pressed.
+#[cfg(windows)]
+#[must_use]
+pub fn mouse_button_held() -> bool {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+    };
+
+    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
+        .into_iter()
+        // SAFETY: `GetAsyncKeyState` takes a virtual-key code by value and
+        // touches no memory of ours. The sign bit is the current state.
+        .any(|key| unsafe { GetAsyncKeyState(i32::from(key)) } < 0)
+}
+
 impl WindowsWindowBehavior {
     #[must_use]
     pub const fn new() -> Self {

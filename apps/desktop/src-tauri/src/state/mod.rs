@@ -9,6 +9,8 @@ use nagori_platform::{ClipboardReader, PreviewController, WindowBehavior};
 use nagori_platform_native::{NativeRuntimeOptions, build_native_runtime};
 use nagori_storage::SqliteStore;
 
+use crate::commands::palette_stage::PaletteStage;
+
 mod clear_on_quit;
 mod palette_place;
 mod restart_handoff;
@@ -112,6 +114,9 @@ pub struct AppState {
     /// Where the user last dragged the palette on each monitor, for
     /// `PalettePosition::Last`.
     pub palette_places: palette_place::PalettePlaces,
+    /// The clear space around the compact layout's list and what is painted
+    /// in it.
+    pub palette_stage: PaletteStage,
     /// Single-instance lock over the data directory, held for the whole
     /// process lifetime. Two desktop instances (or a desktop instance plus a
     /// standalone daemon) owning the same store would double-capture the
@@ -372,6 +377,7 @@ impl AppState {
             inflight_search: InflightSearch::default(),
             palette_pointer_anchor: Mutex::new(None),
             palette_places: palette_place::PalettePlaces::default(),
+            palette_stage: PaletteStage::default(),
             // Set by `try_new_at` for real launches; `build`-only callers
             // (tests, in-memory stores) own no on-disk directory to lock.
             instance_lock: None,

@@ -684,7 +684,7 @@ export const zhHans: Messages = {
         last: '上次移动到的位置',
       },
       paletteLayout: '面板布局',
-      paletteLayoutCompactNote: '需要时向右展开',
+      paletteLayoutCompactNote: '需要时在旁边显示预览',
       paletteLayoutOptions: {
         split: '列表 + 预览',
         list_only: '仅列表（宽）',
