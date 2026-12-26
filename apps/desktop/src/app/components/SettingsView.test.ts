@@ -1,5 +1,4 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
-import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../lib/tauri', async () => (await import('../test-helpers/moduleMocks')).tauriMock());
@@ -85,7 +84,6 @@ const baseSettings = (): AppSettings => ({
   showInMenuBar: true,
   clearOnQuit: false,
   permanentDeleteOnDelete: false,
-  blockSensitiveCaptures: false,
   otpDetection: true,
   autoUpdateCheck: true,
   updateChannel: 'stable',
@@ -908,93 +906,21 @@ describe('SettingsView', () => {
     expect(sent?.secretHandling).toBe('store_full');
   });
 
-  it('hides the per-secret choice while sensitive information is blocked outright', async () => {
+  it('says what the picked handling leaves in the history, and only that', async () => {
     vi.mocked(updateSettings).mockResolvedValue();
-    const { findByRole, findByLabelText, queryByTestId, getByText, queryByText } =
-      render(SettingsView);
+    const { findByRole, findByLabelText, getByText, queryByText } = render(SettingsView);
     await fireEvent.click(await findByRole('tab', { name: 'Privacy' }));
-    // Off: the choice is shown with what the picked option leaves behind,
-    // and only that one.
-    expect(queryByTestId('secret-handling-row')).toBeTruthy();
-    expect(
-      getByText('Replaces the secret part with a mask; the original value is not kept.'),
-    ).toBeTruthy();
-    expect(queryByText('Leaves nothing in the history.')).toBeNull();
+    const masked = 'Replaces the secret part with a mask; the original value is not kept.';
+    const nothing = 'Leaves nothing in the history.';
+    expect(getByText(masked)).toBeTruthy();
+    expect(queryByText(nothing)).toBeNull();
 
-    const block = (await findByLabelText('Never store sensitive information')) as HTMLInputElement;
-    await fireEvent.click(block);
-    await waitFor(() => expect(queryByTestId('secret-handling-row')).toBeNull());
+    const select = await findByLabelText('API keys, private keys and similar');
+    await fireEvent.change(select, { target: { value: 'block' } });
+    expect(getByText(nothing)).toBeTruthy();
+    expect(queryByText(masked)).toBeNull();
     await waitFor(() => expect(updateSettings).toHaveBeenCalled());
-    expect(vi.mocked(updateSettings).mock.calls.at(-1)?.[0]?.blockSensitiveCaptures).toBe(true);
-  });
-
-  it('asks before an unblock would start storing secrets as is', async () => {
-    vi.mocked(getSettings).mockResolvedValueOnce({
-      ...baseSettings(),
-      blockSensitiveCaptures: true,
-      secretHandling: 'store_full',
-    });
-    vi.mocked(updateSettings).mockResolvedValue();
-    const { findByRole, findByLabelText, getByTestId, queryByRole, queryByTestId } =
-      render(SettingsView);
-    await fireEvent.click(await findByRole('tab', { name: 'Privacy' }));
-    const block = (await findByLabelText('Never store sensitive information')) as HTMLInputElement;
-
-    await fireEvent.click(block);
-    await findByRole('alertdialog');
-    // Still blocked while the question is open, and cancelling keeps it so.
-    expect(block.checked).toBe(true);
-    await fireEvent.click(getByTestId('store-full-confirm-cancel'));
-    await waitFor(() => expect(queryByRole('alertdialog')).toBeNull());
-    expect(block.checked).toBe(true);
-    expect(queryByTestId('secret-handling-row')).toBeNull();
-    expect(updateSettings).not.toHaveBeenCalled();
-
-    await fireEvent.click(block);
-    await findByRole('alertdialog');
-    await fireEvent.click(getByTestId('store-full-confirm-accept'));
-    await waitFor(() => expect(updateSettings).toHaveBeenCalled());
-    const sent = vi.mocked(updateSettings).mock.calls.at(-1)?.[0];
-    expect(sent?.blockSensitiveCaptures).toBe(false);
-    expect(sent?.secretHandling).toBe('store_full');
-  });
-
-  it('never mixes a local unblock with a remote store-as-is choice', async () => {
-    // The user unblocks (with "store masked" picked) while another client
-    // switches to "store as is" with the block still on. Neither change alone
-    // stores secrets in full, so the merge must not combine them.
-    let resolveFirst!: () => void;
-    vi.mocked(updateSettings)
-      .mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            resolveFirst = resolve;
-          }),
-      )
-      .mockResolvedValue();
-    vi.mocked(getSettings).mockResolvedValueOnce({
-      ...baseSettings(),
-      blockSensitiveCaptures: true,
-      secretHandling: 'store_redacted',
-    });
-    const events = captureSettingsChangedHandler();
-    const { findByRole, findByLabelText } = render(SettingsView);
-    await fireEvent.click(await findByRole('tab', { name: 'Privacy' }));
-    const block = (await findByLabelText('Never store sensitive information')) as HTMLInputElement;
-    await fireEvent.click(block);
-    await waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
-
-    events.fire({ ...baseSettings(), blockSensitiveCaptures: true, secretHandling: 'store_full' });
-    resolveFirst();
-    // The local pair is kept whole: unblocked, with "store masked".
-    const select = (await findByLabelText(
-      'API keys, private keys and similar',
-    )) as HTMLSelectElement;
-    expect(select.value).toBe('store_redacted');
-    await tick();
-    for (const [sent] of vi.mocked(updateSettings).mock.calls) {
-      expect(!sent.blockSensitiveCaptures && sent.secretHandling === 'store_full').toBe(false);
-    }
+    expect(vi.mocked(updateSettings).mock.calls.at(-1)?.[0]?.secretHandling).toBe('block');
   });
 
   it('keeps regex errors in sight after the pattern editor is closed', async () => {

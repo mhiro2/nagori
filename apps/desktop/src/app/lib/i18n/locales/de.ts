@@ -568,11 +568,6 @@ export const de: Messages = {
           'Ersetzt den geheimen Teil durch eine Maske; der Originalwert wird nicht behalten.',
         store_full: 'Behält den Originalwert und blendet ihn nur in Liste und Vorschau aus.',
       },
-      blockSensitiveCaptures: 'Vertrauliche Informationen nie speichern',
-      blockSensitiveCapturesHelp:
-        'Wenn aktiv, landen private Inhalte und API-Schlüssel nie im Verlauf.',
-      storeFullUnblockBody:
-        'Da API-Schlüssel u. Ä. auf „Unverändert speichern“ stehen, werden sie nach dem Ausschalten so gespeichert, wie sie kopiert wurden.',
       appDenylistPasswordManagers: 'Passwortmanager blockieren',
       appDenylistPasswordManagersHelp:
         'Verwirft Erfassungen aus den mitgelieferten Passwortmanagern (1Password, Bitwarden, KeePassXC, Apple Passwords) anhand exakter App-Identifier. Die Preset-Einträge sind fest und nicht editierbar. Empfohlen — lass die Option an, sofern du nicht aktiv aus einem Passwortmanager über die Zwischenablage einfügen musst. Unter macOS werden auch Kopien aus den Chrome-Erweiterungen von 1Password, Bitwarden und LastPass verworfen, wenn der Browser sie als Quelle ausweist.',

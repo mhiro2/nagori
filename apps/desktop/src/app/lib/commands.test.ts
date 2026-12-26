@@ -54,7 +54,6 @@ const baseSettings = (): AppSettings => ({
   showInMenuBar: true,
   clearOnQuit: false,
   permanentDeleteOnDelete: false,
-  blockSensitiveCaptures: false,
   otpDetection: true,
   autoUpdateCheck: true,
   updateChannel: 'stable',

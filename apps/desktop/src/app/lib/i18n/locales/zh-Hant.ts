@@ -518,10 +518,6 @@ export const zhHant: Messages = {
         store_redacted: '將機密部分替換為遮罩後儲存，不保留原始值。',
         store_full: '儲存原始值，僅在清單和預覽中隱藏。',
       },
-      blockSensitiveCaptures: '絕不儲存敏感資訊',
-      blockSensitiveCapturesHelp: '開啟後，私密內容和 API 金鑰都不會留在歷史記錄中。',
-      storeFullUnblockBody:
-        '由於「API 金鑰、私密金鑰等」設為「原樣儲存」，關閉後 API 金鑰等將依複製時的原樣以明文儲存。',
       appDenylistPasswordManagers: '封鎖密碼管理器',
       appDenylistPasswordManagersHelp:
         '使用精確的應用程式識別碼封鎖內建預設(1Password、Bitwarden、KeePassXC、Apple Passwords)的複製。預設內容為固定,無法編輯。除非你需要透過剪貼簿從密碼管理器貼上,否則建議保持開啟。在 macOS 上，若瀏覽器能識別複製來源，也會封鎖來自 1Password、Bitwarden 與 LastPass Chrome 擴充功能的複製。',

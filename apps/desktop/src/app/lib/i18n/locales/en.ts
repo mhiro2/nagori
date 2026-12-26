@@ -696,11 +696,8 @@ export type Messages = {
         store_redacted: string;
         store_full: string;
       };
-      blockSensitiveCaptures: string;
-      blockSensitiveCapturesHelp: string;
       // Confirmation body when turning the block off would start storing
       // secrets in full under the current choice.
-      storeFullUnblockBody: string;
       otpDetection: string;
       otpDetectionHelp: string;
       captureKinds: string;
@@ -1534,11 +1531,6 @@ export const en: Messages = {
         store_redacted: 'Replaces the secret part with a mask; the original value is not kept.',
         store_full: 'Keeps the original value and only hides it in the list and preview.',
       },
-      blockSensitiveCaptures: 'Never store sensitive information',
-      blockSensitiveCapturesHelp:
-        'When on, private content and API keys are never kept in the history.',
-      storeFullUnblockBody:
-        'API keys and similar are set to Store as is, so turning this off saves them exactly as copied.',
       appDenylistPasswordManagers: 'Block password managers',
       appDenylistPasswordManagersHelp:
         'Drops captures from bundled password managers (1Password, Bitwarden, KeePassXC, Apple Passwords) by exact app identifier. The preset is fixed; recommended on unless you actively copy from a password manager via the clipboard. On macOS, copies from the 1Password, Bitwarden, and LastPass Chrome extensions are also dropped when the browser identifies them as the source.',

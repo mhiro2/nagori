@@ -711,7 +711,7 @@ struct SecureRecovery {
 /// per-rule — built-in Secret classification, and a copy from a
 /// password-manager browser extension (which the user sees come from their
 /// browser, so its absence would otherwise look like a lost copy):
-/// `entry_blocked` / `sensitive_blocked` stem from the user's own
+/// `entry_blocked` stems from the user's own
 /// denylist/regex/opt-in settings and are not notified.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CaptureSkipKind {
@@ -1579,24 +1579,6 @@ where
                 .audit
                 .record(
                     "entry_blocked",
-                    Some(entry.id),
-                    Some(&reason_tokens(&classification.reasons).join(",")),
-                )
-                .await;
-            self.note_capture_drop(CaptureEventCategory::Policy);
-            return Ok(Admission::Dropped);
-        }
-        if settings.block_sensitive_captures
-            && matches!(
-                classification.sensitivity,
-                Sensitivity::Private | Sensitivity::Secret
-            )
-        {
-            info!(sensitivity = ?classification.sensitivity, "sensitive_blocked");
-            let _ = self
-                .audit
-                .record(
-                    "sensitive_blocked",
                     Some(entry.id),
                     Some(&reason_tokens(&classification.reasons).join(",")),
                 )

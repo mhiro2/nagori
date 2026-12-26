@@ -509,7 +509,7 @@ impl From<SecretHandlingDto> for SecretHandling {
 ///
 /// The fields backing a privacy decision (`capture_kinds`,
 /// `capture_enabled`, `cli_ipc_enabled`,
-/// the two denylists, `secret_handling`, `block_sensitive_captures`,
+/// the two denylists, `secret_handling`,
 /// `otp_detection`, the retention budgets, `clear_on_quit`,
 /// `permanent_delete_on_delete`, `auto_update_check`) deliberately carry
 /// **no**
@@ -560,7 +560,6 @@ pub struct AppSettingsDto {
     pub show_in_menu_bar: bool,
     pub clear_on_quit: bool,
     pub permanent_delete_on_delete: bool,
-    pub block_sensitive_captures: bool,
     pub otp_detection: bool,
     pub auto_update_check: bool,
     #[serde(default)]
@@ -659,7 +658,6 @@ impl From<AppSettings> for AppSettingsDto {
             show_in_menu_bar: value.show_in_menu_bar,
             clear_on_quit: value.clear_on_quit,
             permanent_delete_on_delete: value.permanent_delete_on_delete,
-            block_sensitive_captures: value.block_sensitive_captures,
             otp_detection: value.otp_detection,
             auto_update_check: value.auto_update_check,
             update_channel: value.update_channel.into(),
@@ -703,7 +701,6 @@ impl From<AppSettingsDto> for AppSettings {
             show_in_menu_bar: value.show_in_menu_bar,
             clear_on_quit: value.clear_on_quit,
             permanent_delete_on_delete: value.permanent_delete_on_delete,
-            block_sensitive_captures: value.block_sensitive_captures,
             otp_detection: value.otp_detection,
             auto_update_check: value.auto_update_check,
             update_channel: value.update_channel.into(),
@@ -787,7 +784,6 @@ mod tests {
             show_in_menu_bar: false,
             clear_on_quit: true,
             permanent_delete_on_delete: true,
-            block_sensitive_captures: true,
             otp_detection: false,
             auto_update_check: false,
             update_channel: UpdateChannel::Stable,
@@ -859,7 +855,6 @@ mod tests {
             "appDenylist",
             "regexDenylist",
             "secretHandling",
-            "blockSensitiveCaptures",
             "otpDetection",
             "historyRetentionCount",
             "clearOnQuit",

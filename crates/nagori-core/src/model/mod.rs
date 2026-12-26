@@ -348,7 +348,6 @@ pub fn safe_preview_str(sensitivity: Sensitivity, preview: &str) -> String {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SensitivityReason {
-    PasswordManagerSource,
     ApiKeyPattern,
     CreditCardPattern,
     PrivateKeyPattern,
@@ -369,7 +368,6 @@ impl SensitivityReason {
     #[must_use]
     pub const fn token(&self) -> &'static str {
         match self {
-            Self::PasswordManagerSource => "password_manager_source",
             Self::ApiKeyPattern => "api_key_pattern",
             Self::CreditCardPattern => "credit_card_pattern",
             Self::PrivateKeyPattern => "private_key_pattern",

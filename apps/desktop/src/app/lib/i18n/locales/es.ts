@@ -569,11 +569,6 @@ export const es: Messages = {
           'Sustituye la parte secreta por una máscara; el valor original no se conserva.',
         store_full: 'Conserva el valor original y solo lo oculta en la lista y la vista previa.',
       },
-      blockSensitiveCaptures: 'No guardar nunca información sensible',
-      blockSensitiveCapturesHelp:
-        'Si está activado, el contenido privado y las claves de API nunca quedan en el historial.',
-      storeFullUnblockBody:
-        'Como las claves de API y similares están en «Guardar tal cual», al desactivarlo se guardarán tal como se copiaron.',
       appDenylistPasswordManagers: 'Bloquear gestores de contraseñas',
       appDenylistPasswordManagersHelp:
         'Descarta las capturas de los gestores de contraseñas incluidos (1Password, Bitwarden, KeePassXC, Apple Passwords) usando identificadores exactos de app. El preset es fijo y no editable. Recomendado; déjalo activado salvo que necesites pegar activamente desde un gestor de contraseñas vía el portapapeles. En macOS también se descartan las copias de las extensiones de Chrome de 1Password, Bitwarden y LastPass cuando el navegador las identifica como origen.',

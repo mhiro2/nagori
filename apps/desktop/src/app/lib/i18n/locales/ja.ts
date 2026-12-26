@@ -544,10 +544,6 @@ export const ja: Messages = {
         store_redacted: '機密の部分を伏せ字に置き換えて保存します。元の値は残りません。',
         store_full: '元の値を保存し、一覧とプレビューでは伏せて表示します。',
       },
-      blockSensitiveCaptures: '機密情報を一切保存しない',
-      blockSensitiveCapturesHelp: 'オンにすると、プライベートな内容や API キーを履歴に残しません。',
-      storeFullUnblockBody:
-        '「API キー・秘密鍵など」が「そのまま保存」のため、オフにすると API キーなどがコピーしたまま平文で保存されます。',
       appDenylistPasswordManagers: 'パスワードマネージャをブロック',
       appDenylistPasswordManagersHelp:
         '同梱プリセット（1Password / Bitwarden / KeePassXC / Apple Passwords）からのコピーを正確なアプリ識別子で除外します。プリセットの内容は固定で編集できません。クリップボード経由でこれらから貼り付ける必要がない限り、有効のままにしておくことを推奨します。macOS では、1Password・Bitwarden・LastPass の Chrome 拡張からのコピーも、コピー元を識別できる場合に除外します。',

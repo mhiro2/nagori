@@ -536,7 +536,6 @@ export type AppSettings = {
   showInMenuBar: boolean;
   clearOnQuit: boolean;
   permanentDeleteOnDelete: boolean;
-  blockSensitiveCaptures: boolean;
   otpDetection: boolean;
   autoUpdateCheck: boolean;
   updateChannel: UpdateChannel;

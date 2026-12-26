@@ -173,16 +173,10 @@ impl SensitivityClassifier {
             reasons.push(SensitivityReason::Oversized);
         }
 
-        // The legacy hardcoded substring heuristic ("1password" /
-        // "bitwarden" / "keepass" / "password" in the source text)
-        // used to push `PasswordManagerSource` unconditionally.
-        // It now lives on the user-controllable `app_denylist`
-        // preset (`password_manager_preset_rules`) instead, so
-        // toggling "Block password managers" off in Settings
-        // actually disables the block. Without this change the
-        // toggle would be cosmetic — apps named "PasswordSafe"
-        // etc. would still be blocked by the broad substring
-        // even after the user cleared every rule.
+        // Password managers are matched by the user-controllable
+        // `app_denylist` preset (`password_manager_preset_rules`) and by
+        // nothing else, so switching "Block password managers" off in
+        // Settings really turns the block off.
         if let Some(source) = &entry.metadata.source
             && self.source_denylisted(source)
         {
@@ -514,37 +508,26 @@ impl SensitivityClassifier {
 /// capture-time `classify` and the indexer's `assess_semantic_text` so the
 /// two can never drift on how a reason maps to a severity.
 fn sensitivity_from_reasons(reasons: &[SensitivityReason]) -> Sensitivity {
-    if reasons.iter().any(|reason| {
-        matches!(
-            reason,
+    let mut verdict = Sensitivity::Public;
+    for reason in reasons {
+        match reason {
+            // UserRegex matches drop the entry entirely — the privacy UI
+            // promises "Captures matching any pattern are dropped", so a
+            // user who configures `regex_denylist` must never see that
+            // text persisted to SQLite (even as a redacted body). A detected
+            // one-time code is dropped the same way, whatever the secret
+            // handling: the setting promises codes are not kept, and "store as
+            // is" must not turn into keeping the raw code.
             SensitivityReason::SourceAppDenylist
-                | SensitivityReason::Oversized
-                | SensitivityReason::UserRegex
-                | SensitivityReason::OneTimePasswordPattern
-        )
-    }) {
-        // UserRegex matches drop the entry entirely — the privacy UI
-        // promises "Captures matching any pattern are dropped", so a
-        // user who configures `regex_denylist` must never see that
-        // text persisted to SQLite (even as a redacted body). A detected
-        // one-time code is dropped the same way, whatever the secret
-        // handling: the setting promises codes are not kept, and "store as
-        // is" must not turn into keeping the raw code.
-        Sensitivity::Blocked
-    } else if reasons.iter().any(|reason| {
-        matches!(
-            reason,
+            | SensitivityReason::Oversized
+            | SensitivityReason::UserRegex
+            | SensitivityReason::OneTimePasswordPattern => return Sensitivity::Blocked,
             SensitivityReason::PrivateKeyPattern
-                | SensitivityReason::ApiKeyPattern
-                | SensitivityReason::CreditCardPattern
-        )
-    }) {
-        Sensitivity::Secret
-    } else if !reasons.is_empty() {
-        Sensitivity::Private
-    } else {
-        Sensitivity::Public
+            | SensitivityReason::ApiKeyPattern
+            | SensitivityReason::CreditCardPattern => verdict = Sensitivity::Secret,
+        }
     }
+    verdict
 }
 
 /// Match a single [`AppDenyRule`] against the observed `SourceApp`.

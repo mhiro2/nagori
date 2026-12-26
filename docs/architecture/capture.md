@@ -35,8 +35,6 @@ ClipboardReader.current_sequence_with_max()
   → SensitivityClassifier.classify()       (built-in detectors +
                                             app_denylist + user regexes)
         ├─ Blocked → audit + drop
-        ├─ Private / Secret with block_sensitive_captures on
-        │            → audit + drop
         └─ otherwise → take redacted preview
   → SecretHandling
         ├─ Block         → audit + drop

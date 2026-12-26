@@ -541,10 +541,6 @@ export const ko: Messages = {
         store_redacted: '비밀 부분을 마스킹으로 바꿔 저장합니다. 원래 값은 남지 않습니다.',
         store_full: '원래 값을 저장하고 목록과 미리보기에서만 가립니다.',
       },
-      blockSensitiveCaptures: '민감한 정보는 절대 저장하지 않음',
-      blockSensitiveCapturesHelp: '켜면 비공개 내용과 API 키를 기록에 남기지 않습니다.',
-      storeFullUnblockBody:
-        '“API 키·개인 키 등”이 “그대로 저장”으로 설정되어 있어, 끄면 API 키 등이 복사한 그대로 평문으로 저장됩니다.',
       appDenylistPasswordManagers: '비밀번호 관리자 차단',
       appDenylistPasswordManagersHelp:
         '번들 프리셋(1Password, Bitwarden, KeePassXC, Apple Passwords)에서의 복사를 정확한 앱 식별자로 차단합니다. 프리셋 내용은 고정되어 편집할 수 없습니다. 비밀번호 관리자에서 클립보드로 붙여넣을 일이 없다면 켜둔 채로 두는 것을 권장합니다. macOS에서는 브라우저가 출처를 식별할 수 있으면 1Password, Bitwarden, LastPass Chrome 확장 프로그램에서의 복사도 차단합니다.',

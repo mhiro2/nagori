@@ -40,6 +40,14 @@ Decisions behind the detectors:
 - `StoreFull` keeps the original and needs a confirmation.
 - `Block` stores nothing.
 
+It is the only setting about what a `Secret` leaves behind. The switch it
+replaced (`block_sensitive_captures`) is folded in by a migration that reads
+anything but a plain `false` as on, and a settings payload still carrying the
+key is refused: ignoring it would store what its sender asked not to keep.
+
+No detector yields `Private`. The level stays in the model as a stored label
+with its own protections (masked, never expanded, joined or edited).
+
 Alternatives such as HTML or RTF still hold the raw secret, so a `Secret` entry
 keeps only its primary body.
 

@@ -405,7 +405,6 @@ pub const REQUIRED_PRIVACY_KEYS: &[&str] = &[
     "capture_enabled",
     "cli_ipc_enabled",
     "secret_handling",
-    "block_sensitive_captures",
     "history_retention_count",
     "history_retention_days",
     "max_total_bytes",
@@ -413,6 +412,14 @@ pub const REQUIRED_PRIVACY_KEYS: &[&str] = &[
     "permanent_delete_on_delete",
     "auto_update_check",
 ];
+
+/// Settings that used to narrow what is stored and have since been folded into
+/// another one. Unknown keys are otherwise ignored, but a caller still sending
+/// one of these asked for a protection this build would silently not apply, so
+/// [`AppSettings::from_complete_value`] refuses the blob. Stored settings are
+/// migrated before they are read and never carry them.
+const RETIRED_PRIVACY_KEYS: &[(&str, &str)] =
+    &[("block_sensitive_captures", "secret_handling = \"block\"")];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -521,14 +528,9 @@ pub struct AppSettings {
     /// of writing a tombstone for the maintenance loop to reclaim later.
     #[serde(default)]
     pub permanent_delete_on_delete: bool,
-    /// When `true`, captures classified as `Private` or `Secret` are refused
-    /// storage entirely. This is stricter than `secret_handling=block` because
-    /// it also covers the Private tier.
-    #[serde(default)]
-    pub block_sensitive_captures: bool,
     /// Gates the digit-only 6–8 character OTP heuristic in the classifier.
     /// When `true` (the default), a clip whose entire trimmed body is a run of
-    /// 6–8 ASCII digits is flagged `OneTimePasswordPattern` → `Secret`; when
+    /// 6–8 ASCII digits is flagged `OneTimePasswordPattern` → `Blocked`; when
     /// `false`, that heuristic is skipped so such bodies classify on their
     /// other signals only. A dedicated `default_otp_detection` fn keeps the
     /// default `true` so upgrading an install whose persisted JSON predates
@@ -995,6 +997,14 @@ impl AppSettings {
             return Err(AppError::InvalidInput(format!(
                 "settings blob is missing privacy fields ({}); refusing to substitute defaults",
                 missing.join(", ")
+            )));
+        }
+        if let Some((key, instead)) = RETIRED_PRIVACY_KEYS
+            .iter()
+            .find(|(key, _)| object.contains_key(*key))
+        {
+            return Err(AppError::InvalidInput(format!(
+                "settings blob carries the retired field {key}; use {instead} instead"
             )));
         }
         let settings: Self = serde_json::from_value(value).map_err(|err| {
@@ -1484,7 +1494,6 @@ impl Default for AppSettings {
             show_in_menu_bar: default_show_in_menu_bar(),
             clear_on_quit: false,
             permanent_delete_on_delete: false,
-            block_sensitive_captures: false,
             otp_detection: default_otp_detection(),
             auto_update_check: default_auto_update_check(),
             update_channel: UpdateChannel::default(),
@@ -2048,7 +2057,7 @@ mod tests {
             history_retention_count: 42,
             history_retention_days: Some(9),
             clear_on_quit: true,
-            block_sensitive_captures: true,
+            secret_handling: SecretHandling::Block,
             palette_layout: PaletteLayout::Compact,
             ..AppSettings::default()
         })
@@ -2069,7 +2078,7 @@ mod tests {
         assert_eq!(settings.history_retention_count, 42);
         assert_eq!(settings.history_retention_days, Some(9));
         assert!(settings.clear_on_quit);
-        assert!(settings.block_sensitive_captures);
+        assert_eq!(settings.secret_handling, SecretHandling::Block);
         assert_eq!(settings.palette_layout, PaletteLayout::Compact);
         let written = serde_json::to_value(&settings).expect("settings serialize");
         for key in [
@@ -2106,6 +2115,20 @@ mod tests {
                 "a blob missing `{key}` must fail the read"
             );
         }
+    }
+
+    #[test]
+    fn a_blob_with_a_retired_privacy_field_is_refused_rather_than_ignored() {
+        // An old script asking for "never store" beside "store as is" must not
+        // end up storing secrets because its first wish is no longer known.
+        let mut value = serde_json::to_value(AppSettings {
+            secret_handling: SecretHandling::StoreFull,
+            ..AppSettings::default()
+        })
+        .expect("settings serialize");
+        value["block_sensitive_captures"] = serde_json::json!(true);
+        let err = AppSettings::from_complete_value(value).expect_err("the retired key is refused");
+        assert!(err.to_string().contains("secret_handling"), "{err}");
     }
 
     #[test]
@@ -2147,7 +2170,7 @@ mod tests {
     fn a_complete_blob_round_trips_through_the_strict_read() {
         let settings = AppSettings {
             regex_denylist: vec!["secret".to_owned()],
-            block_sensitive_captures: true,
+            secret_handling: SecretHandling::Block,
             ..AppSettings::default()
         };
         let raw = serde_json::to_string(&settings).expect("settings serialize");
