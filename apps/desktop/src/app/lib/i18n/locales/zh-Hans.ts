@@ -1,3 +1,4 @@
+import { joinCounts } from '../joinCounts';
 import type { Messages } from './en';
 
 export const zhHans: Messages = {
@@ -25,8 +26,12 @@ export const zhHans: Messages = {
     selectionLeftList: '所选条目已不在列表中，因此未执行任何操作。请重新选择条目。',
     selectionChanged: '执行前选择已变化，因此未执行任何操作。请重新选择。',
     multiSelect: {
+      start: '多选',
       add: '加入选择',
       remove: '移出选择',
+      order: (n) => `合并内容中的第 ${n.toLocaleString('zh-Hans')} 项`,
+      notJoined: '不包含在合并内容中',
+      rangeStart: '范围选择的起点',
     },
     combine: {
       title: (n) => `合并 ${n.toLocaleString('zh-Hans')} 个`,
@@ -38,7 +43,13 @@ export const zhHans: Messages = {
         blank_line: '空行',
         space: '空格',
       },
-      leftOut: (n) => `不包含图片、文件或已遮盖的 ${n.toLocaleString('zh-Hans')} 个条目`,
+      leftOut: ({ images, files, masked, other }) =>
+        `不包含 ${joinCounts('zh-Hans', '、', [
+          [images, '{n} 个图片'],
+          [files, '{n} 个文件项目'],
+          [masked, '{n} 个已遮盖项目'],
+          [other, '{n} 个其他项目'],
+        ])}`,
       blocked: {
         nothing: '所选内容都无法合并：图片、文件和已遮盖的条目不包含在内。',
         tooLarge: '合并后超过单个条目的大小上限。请减少选择。',
@@ -65,9 +76,9 @@ export const zhHans: Messages = {
     },
     hints: {
       paste: '粘贴',
-      pasteCombined: (n) => `一起粘贴（${n.toLocaleString('zh-Hans')}）`,
-      copyCombinedAndReturn: (n) => `一起复制并返回（${n.toLocaleString('zh-Hans')}）`,
-      copyCombined: (n) => `一起复制（${n.toLocaleString('zh-Hans')}）`,
+      pasteCombined: (n) => `粘贴 ${n.toLocaleString('zh-Hans')} 项`,
+      copyCombinedAndReturn: (n) => `复制 ${n.toLocaleString('zh-Hans')} 项并返回`,
+      copyCombined: (n) => `复制 ${n.toLocaleString('zh-Hans')} 项`,
       actions: '操作',
       settings: '设置',
       preview: '预览',
@@ -226,7 +237,6 @@ export const zhHans: Messages = {
     combinedCopyHint: '复制的内容会合并后保存为新项目',
     clearSelection: '取消选择',
     selectionLimit: (n) => `一次最多可选择 ${n.toLocaleString('zh-Hans')} 个条目`,
-    selectionLeftOut: (n) => `${n.toLocaleString('zh-Hans')} 个不包含`,
     selectionCleared: '已取消选择',
     autoPasteOff: '自动粘贴已关闭 — 尚未允许',
     autoPasteOffShort: '⚠ 自动粘贴已关闭',

@@ -1,3 +1,4 @@
+import { joinCounts } from '../joinCounts';
 import type { Messages } from './en';
 
 export const fr: Messages = {
@@ -30,8 +31,12 @@ export const fr: Messages = {
     selectionChanged:
       'La sélection a changé avant l’exécution, rien n’a donc été fait. Sélectionnez de nouveau.',
     multiSelect: {
+      start: 'Sélection multiple',
       add: 'Sélectionner',
       remove: 'Retirer de la sélection',
+      order: (n) => `Numéro ${n.toLocaleString('fr')} dans le texte réuni`,
+      notJoined: 'Absent du texte réuni',
+      rangeStart: 'Début de la plage',
     },
     combine: {
       title: (n) => `Assemblage de ${n.toLocaleString('fr')}`,
@@ -43,7 +48,13 @@ export const fr: Messages = {
         blank_line: 'Ligne vide',
         space: 'Espace',
       },
-      leftOut: (n) => `${n.toLocaleString('fr')} exclus (images, fichiers ou éléments masqués)`,
+      leftOut: ({ images, files, masked, other }) =>
+        `Non inclus : ${joinCounts('fr', ', ', [
+          [images, '{n} image', '{n} images'],
+          [files, '{n} élément fichier', '{n} éléments fichier'],
+          [masked, '{n} élément masqué', '{n} éléments masqués'],
+          [other, '{n} autre élément', '{n} autres éléments'],
+        ])}`,
       blocked: {
         nothing:
           'Rien de la sélection ne peut être assemblé : images, fichiers et éléments masqués sont exclus.',
@@ -75,9 +86,14 @@ export const fr: Messages = {
     },
     hints: {
       paste: 'Coller',
-      pasteCombined: (n) => `Coller ensemble (${n.toLocaleString('fr')})`,
-      copyCombinedAndReturn: (n) => `Copier ensemble et revenir (${n.toLocaleString('fr')})`,
-      copyCombined: (n) => `Copier ensemble (${n.toLocaleString('fr')})`,
+      pasteCombined: (n) =>
+        n === 1 ? 'Coller 1 élément' : `Coller ${n.toLocaleString('fr')} éléments`,
+      copyCombinedAndReturn: (n) =>
+        n === 1
+          ? 'Copier 1 élément et revenir'
+          : `Copier ${n.toLocaleString('fr')} éléments et revenir`,
+      copyCombined: (n) =>
+        n === 1 ? 'Copier 1 élément' : `Copier ${n.toLocaleString('fr')} éléments`,
       actions: 'Actions',
       settings: 'Paramètres',
       preview: 'Aperçu',
@@ -254,7 +270,6 @@ export const fr: Messages = {
     combinedCopyHint: 'Les lignes copiées sont réunies et enregistrées comme nouvel élément',
     clearSelection: 'Effacer la sélection',
     selectionLimit: (n) => `Jusqu’à ${n.toLocaleString('fr')} éléments sélectionnables à la fois`,
-    selectionLeftOut: (n) => `${n.toLocaleString('fr')} exclus`,
     selectionCleared: 'Sélection effacée',
     autoPasteOff: 'Collage automatique désactivé — non autorisé',
     autoPasteOffShort: '⚠ Collage automatique désactivé',

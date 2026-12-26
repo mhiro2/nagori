@@ -1,3 +1,4 @@
+import { joinCounts } from '../joinCounts';
 import type { Messages } from './en';
 
 export const ko: Messages = {
@@ -26,8 +27,12 @@ export const ko: Messages = {
     selectionLeftList: '선택한 항목이 목록에서 사라져 실행하지 않았습니다. 항목을 다시 선택하세요.',
     selectionChanged: '실행 전에 선택이 바뀌어 실행하지 않았습니다. 다시 선택하세요.',
     multiSelect: {
+      start: '여러 개 선택',
       add: '선택에 추가',
       remove: '선택 해제',
+      order: (n) => `합친 내용의 ${n.toLocaleString('ko')}번째`,
+      notJoined: '합친 내용에 포함되지 않음',
+      rangeStart: '범위 선택 시작점',
     },
     combine: {
       title: (n) => `${n.toLocaleString('ko')}개 합치기`,
@@ -39,7 +44,13 @@ export const ko: Messages = {
         blank_line: '빈 줄',
         space: '공백',
       },
-      leftOut: (n) => `이미지·파일·가려진 항목 ${n.toLocaleString('ko')}개는 제외됩니다`,
+      leftOut: ({ images, files, masked, other }) =>
+        `${joinCounts('ko', ', ', [
+          [images, '이미지 {n}개'],
+          [files, '파일 {n}개'],
+          [masked, '가려진 항목 {n}개'],
+          [other, '기타 {n}개'],
+        ])} 제외`,
       blocked: {
         nothing: '합칠 수 있는 항목이 없습니다. 이미지·파일·가려진 항목은 합칠 수 없습니다.',
         tooLarge: '합치면 항목 하나의 크기 한도를 넘습니다. 선택을 줄이세요.',
@@ -70,9 +81,9 @@ export const ko: Messages = {
     },
     hints: {
       paste: '붙여넣기',
-      pasteCombined: (n) => `한꺼번에 붙여넣기 (${n.toLocaleString('ko')})`,
-      copyCombinedAndReturn: (n) => `한꺼번에 복사하고 돌아가기 (${n.toLocaleString('ko')})`,
-      copyCombined: (n) => `한꺼번에 복사 (${n.toLocaleString('ko')})`,
+      pasteCombined: (n) => `${n.toLocaleString('ko')}개 붙여넣기`,
+      copyCombinedAndReturn: (n) => `${n.toLocaleString('ko')}개 복사하고 돌아가기`,
+      copyCombined: (n) => `${n.toLocaleString('ko')}개 복사`,
       actions: '동작',
       settings: '설정',
       preview: '미리보기',
@@ -237,7 +248,6 @@ export const ko: Messages = {
     combinedCopyHint: '복사한 내용은 합쳐서 새 항목으로 저장됩니다',
     clearSelection: '선택 해제',
     selectionLimit: (n) => `한 번에 최대 ${n.toLocaleString('ko')}개까지 선택할 수 있습니다`,
-    selectionLeftOut: (n) => `${n.toLocaleString('ko')}개 제외`,
     selectionCleared: '선택 해제됨',
     autoPasteOff: '자동 붙여넣기 꺼짐 — 허용 안 됨',
     autoPasteOffShort: '⚠ 자동 붙여넣기 꺼짐',

@@ -148,7 +148,12 @@ import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
 import type { EntryPreviewDto, PlatformCapabilities, SearchResultDto } from '../lib/types';
 import { capabilitiesState, quickLookAvailable } from '../stores/capabilities.svelte';
 import { captureSkippedState, recordCaptureSkip } from '../stores/captureSkipped.svelte';
-import { combinedPreviewState, resetCombinedPreview } from '../stores/combine.svelte';
+import {
+  combinedPreviewState,
+  combineState,
+  resetCombinedPreview,
+  toggleCombineOrder,
+} from '../stores/combine.svelte';
 import { keepOpenState, releaseKeepOpen, setKeepOpen } from '../stores/paletteKeepOpen.svelte';
 import {
   isPaletteSessionCurrent,
@@ -557,7 +562,7 @@ describe('Palette', () => {
       expect(copyMultiSelection).not.toHaveBeenCalled();
       expect(pasteMultiSelection).not.toHaveBeenCalled();
       expect(confirmSelection).not.toHaveBeenCalled();
-      expect(getByTestId('status-paste-selection').textContent).toContain('Paste together (2)');
+      expect(getByTestId('status-paste-selection').textContent).toContain('Paste 2 items');
     });
 
     it('keeps a row selected before the range started', async () => {
@@ -598,6 +603,28 @@ describe('Palette', () => {
       await fireEvent.click(getAllByTestId('row-multi-toggle')[2]!);
       expect(selectedIds()).toEqual(['c']);
       expect(confirmSelection).not.toHaveBeenCalled();
+    });
+
+    it('numbers the selected rows in the order they will be joined', async () => {
+      searchState.results = [
+        resultRow('a', 'alpha'),
+        sampleSearchResult({ id: 'img', kind: 'image' }),
+        resultRow('b', 'bravo'),
+        resultRow('c', 'charlie'),
+      ];
+      const { getAllByTestId } = render(Palette);
+      onTestFinished(() => {
+        if (combineState.reversed) toggleCombineOrder();
+      });
+      // Picked out of order: the list order is what counts.
+      for (const id of ['c', 'img', 'a', 'b']) toggleMultiSelect(id);
+      const marks = (): (string | undefined)[] =>
+        getAllByTestId('row-multi-toggle').map((box) => box.textContent?.trim());
+      await tick();
+      expect(marks()).toEqual(['1', '–', '2', '3']);
+      toggleCombineOrder();
+      await tick();
+      expect(marks()).toEqual(['3', '–', '2', '1']);
     });
 
     it('shows the combined preview full width when the side pane is off', async () => {

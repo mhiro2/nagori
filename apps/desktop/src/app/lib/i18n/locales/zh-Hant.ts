@@ -1,3 +1,4 @@
+import { joinCounts } from '../joinCounts';
 import type { Messages } from './en';
 
 export const zhHant: Messages = {
@@ -25,8 +26,12 @@ export const zhHant: Messages = {
     selectionLeftList: '所選項目已不在清單中，因此未執行任何動作。請重新選擇項目。',
     selectionChanged: '執行前選取已變更，因此未執行任何動作。請重新選取。',
     multiSelect: {
+      start: '多選',
       add: '加入選取',
       remove: '移出選取',
+      order: (n) => `合併內容中的第 ${n.toLocaleString('zh-Hant')} 項`,
+      notJoined: '不包含在合併內容中',
+      rangeStart: '範圍選取的起點',
     },
     combine: {
       title: (n) => `合併 ${n.toLocaleString('zh-Hant')} 個`,
@@ -38,7 +43,13 @@ export const zhHant: Messages = {
         blank_line: '空行',
         space: '空格',
       },
-      leftOut: (n) => `不包含圖片、檔案或已遮蔽的 ${n.toLocaleString('zh-Hant')} 個項目`,
+      leftOut: ({ images, files, masked, other }) =>
+        `不包含 ${joinCounts('zh-Hant', '、', [
+          [images, '{n} 個圖片'],
+          [files, '{n} 個檔案項目'],
+          [masked, '{n} 個已遮蔽項目'],
+          [other, '{n} 個其他項目'],
+        ])}`,
       blocked: {
         nothing: '所選內容都無法合併：圖片、檔案和已遮蔽的項目不包含在內。',
         tooLarge: '合併後超過單一項目的大小上限。請減少選取。',
@@ -65,9 +76,9 @@ export const zhHant: Messages = {
     },
     hints: {
       paste: '貼上',
-      pasteCombined: (n) => `一起貼上（${n.toLocaleString('zh-Hant')}）`,
-      copyCombinedAndReturn: (n) => `一起拷貝並返回（${n.toLocaleString('zh-Hant')}）`,
-      copyCombined: (n) => `一起拷貝（${n.toLocaleString('zh-Hant')}）`,
+      pasteCombined: (n) => `貼上 ${n.toLocaleString('zh-Hant')} 項`,
+      copyCombinedAndReturn: (n) => `拷貝 ${n.toLocaleString('zh-Hant')} 項並返回`,
+      copyCombined: (n) => `拷貝 ${n.toLocaleString('zh-Hant')} 項`,
       actions: '動作',
       settings: '設定',
       preview: '預覽',
@@ -226,7 +237,6 @@ export const zhHant: Messages = {
     combinedCopyHint: '複製的內容會合併後儲存為新項目',
     clearSelection: '取消選取',
     selectionLimit: (n) => `一次最多可選取 ${n.toLocaleString('zh-Hant')} 個項目`,
-    selectionLeftOut: (n) => `${n.toLocaleString('zh-Hant')} 個不包含`,
     selectionCleared: '已取消選取',
     autoPasteOff: '自動貼上已關閉 — 尚未允許',
     autoPasteOffShort: '⚠ 自動貼上已關閉',

@@ -22,6 +22,12 @@
     onContextMenu?: (index: number, event: MouseEvent) => void;
     onToggleMulti?: (index: number) => void;
     multiSelected?: ReadonlySet<string>;
+    // Place of each joined row in the combined copy / paste, by entry id.
+    joinOrder?: ReadonlyMap<string, number>;
+    // The row a Shift+click extends the selection from.
+    rangeStart?: string | undefined;
+    // Keys that toggle the highlighted row's selection, for its checkbox.
+    multiToggleKeys?: string | undefined;
     emptyMessage?: string;
     // The action inspector owns the right column: the list becomes a reference
     // surface (selected row lifted, the rest receded) rather than a live,
@@ -77,6 +83,9 @@
     onContextMenu,
     onToggleMulti,
     multiSelected,
+    joinOrder,
+    rangeStart,
+    multiToggleKeys,
     emptyMessage,
     locked = false,
     canLoadMore = false,
@@ -395,6 +404,9 @@
           selected={index === selectedIndex}
           marked={multiSelected?.has(item.id) ?? false}
           multiActive={(multiSelected?.size ?? 0) > 0}
+          joinPosition={joinOrder?.get(item.id)}
+          rangeStart={item.id === rangeStart}
+          {multiToggleKeys}
           {compact}
           query={appliedQuery}
           {locked}

@@ -121,6 +121,10 @@ text*. With auto-paste off, the same list copies (*Copy as…*).
   right-click menu. A plain click on a row then clears the selection and
   selects that row, without copying it.
 
+Selected rows are numbered in the order they will be joined, which follows the
+list whatever order you picked them in. A dash marks one the joined text leaves
+out.
+
 The preview shows the joined text as it will be pasted. There you can reverse
 the order and pick the separator: new line, blank line or space. **Enter**
 pastes the joined text and `Cmd+Enter` copies it. Either way the joined text is

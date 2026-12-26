@@ -74,6 +74,13 @@
     // Some row is multi-selected. Only then does the row reserve the leading
     // checkbox column, so the content gets that width back otherwise.
     multiActive?: boolean | undefined;
+    // Where the multi-selected row goes in the combined copy / paste, from 1.
+    // `undefined` on a selected row means the join leaves it out.
+    joinPosition?: number | undefined;
+    // The row a Shift+click extends the multi-selection from.
+    rangeStart?: boolean | undefined;
+    // Keys that toggle the highlighted row's selection.
+    multiToggleKeys?: string | undefined;
     // The row's checkbox was clicked: add the row to the multi-selection or
     // take it out, without pasting. Before any row is selected the checkbox
     // shows over the source icon of the hovered row, so a mouse user finds
@@ -97,10 +104,38 @@
     locked = false,
     compact = false,
     multiActive = false,
+    joinPosition,
+    rangeStart = false,
+    multiToggleKeys,
     onToggleMulti = () => {},
   }: Props = $props();
 
   const t = $derived(messages());
+
+  // What the checkbox does, and what being selected means for this row.
+  const multiAction = $derived(
+    marked
+      ? t.palette.multiSelect.remove
+      : multiActive
+        ? t.palette.multiSelect.add
+        : t.palette.multiSelect.start,
+  );
+  const multiState = $derived(
+    marked
+      ? [
+          joinPosition === undefined
+            ? t.palette.multiSelect.notJoined
+            : t.palette.multiSelect.order(joinPosition),
+          ...(rangeStart ? [t.palette.multiSelect.rangeStart] : []),
+        ]
+      : [],
+  );
+  const multiStateId = $props.id();
+  const multiTooltip = $derived(
+    [multiToggleKeys ? `${multiAction} (${multiToggleKeys})` : multiAction, ...multiState].join(
+      ' · ',
+    ),
+  );
 
   // Code keeps to its first line with text on it, so the row reads like the
   // top of the snippet rather than the whole body squeezed onto one line.
@@ -215,17 +250,22 @@
     type="button"
     class="multi-toggle"
     class:on={marked}
+    class:left-out={marked && joinPosition === undefined}
+    class:range-start={marked && rangeStart}
     data-testid="row-multi-toggle"
     disabled={locked}
     tabindex="-1"
     aria-pressed={marked}
-    aria-label={marked ? t.palette.multiSelect.remove : t.palette.multiSelect.add}
-    {@attach tooltip(() => (marked ? t.palette.multiSelect.remove : t.palette.multiSelect.add))}
+    aria-label={multiAction}
+    {@attach tooltip(() => multiTooltip)}
     onmousemove={(event) => onHover(index, event)}
     onclick={() => onToggleMulti(index)}
   >
-    {#if marked}<Icon name="check" size={12} />{/if}
+    {#if marked}{joinPosition ?? '–'}{/if}
   </button>
+  {#if multiState.length > 0}
+    <span hidden id={multiStateId}>{multiState.join(', ')}</span>
+  {/if}
   <button
     type="button"
     class="result-item"
@@ -237,6 +277,7 @@
     aria-posinset={total === undefined ? undefined : index + 1}
     aria-setsize={total}
     aria-label={fileAria}
+    aria-describedby={multiState.length > 0 ? multiStateId : undefined}
     tabindex={selected ? 0 : -1}
     data-kind={item.kind}
     data-sensitivity={item.sensitivity}
@@ -511,8 +552,11 @@
   .result-row.selected:hover:not(.locked):not(.multi) .lead {
     visibility: hidden;
   }
+  /* Wide enough for the row's place in the joined text (up to 100). */
   .result-row.multi .multi-toggle {
     position: static;
+    width: 22px;
+    height: 18px;
     flex: none;
     align-self: center;
     margin-left: 0.5rem;
@@ -526,6 +570,33 @@
   .multi-toggle.on {
     border-color: var(--accent, #6c8dff);
     background: var(--accent, #6c8dff);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  /* Selected, but not part of the joined text: a dash in an open box. */
+  .multi-toggle.left-out {
+    background: transparent;
+    color: var(--fg, #f5f5f5);
+  }
+  /* A second outline marks where a Shift+click extends from. */
+  .multi-toggle.range-start {
+    outline: 1.5px solid var(--accent, #6c8dff);
+    outline-offset: 2px;
+  }
+  /* While rows are selected the highlight alone could pass for one of them, so
+     the cursor's row also carries a bar at its edge. */
+  .result-row.multi.selected::before {
+    content: '';
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 0;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--fg, #f5f5f5);
   }
   /* The leading column: one 24px slot for the picture, swatch, source-app
      icon, or kind glyph, so the text always starts at the same x. */

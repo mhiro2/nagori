@@ -83,7 +83,9 @@ describe('CombinedPreview', () => {
     });
     expect(getByTestId('combined-preview').getAttribute('aria-label')).toBe('Joining 0');
     expect(getByTestId('combined-preview-blocked').textContent).toContain('images, files');
-    expect(getByTestId('combined-preview-left-out').textContent).toContain('2');
+    expect(getByTestId('combined-preview-left-out').textContent?.trim()).toBe(
+      '1 image, 1 masked item left out',
+    );
     expect(queryByTestId('combine-order')).toBeNull();
   });
 

@@ -1,3 +1,4 @@
+import { joinCounts } from '../joinCounts';
 import type { Messages } from './en';
 
 export const ja: Messages = {
@@ -27,8 +28,12 @@ export const ja: Messages = {
       '選択していた項目が一覧から消えたため、実行しませんでした。項目を選び直してください。',
     selectionChanged: '実行前に選択が変わったため、実行しませんでした。選択し直してください。',
     multiSelect: {
+      start: '複数選択',
       add: '選択に追加',
       remove: '選択から外す',
+      order: (n) => `結合の ${n.toLocaleString('ja')} 番目`,
+      notJoined: '結合には含まれません',
+      rangeStart: '範囲選択の起点',
     },
     combine: {
       title: (n: number): string => `${n.toLocaleString('ja')} 件を結合`,
@@ -40,8 +45,13 @@ export const ja: Messages = {
         blank_line: '空行',
         space: 'スペース',
       },
-      leftOut: (n: number): string =>
-        `画像・ファイル・伏せ字の ${n.toLocaleString('ja')} 件は含まれません`,
+      leftOut: ({ images, files, masked, other }) =>
+        `${joinCounts('ja', '・', [
+          [images, '画像 {n} 件'],
+          [files, 'ファイル {n} 件'],
+          [masked, '伏せ字 {n} 件'],
+          [other, 'その他 {n} 件'],
+        ])}を除外`,
       blocked: {
         nothing: '結合できる項目がありません。画像・ファイル・伏せ字の項目は結合できません。',
         tooLarge: '結合すると 1 項目の上限を超えます。選択を減らしてください。',
@@ -71,10 +81,9 @@ export const ja: Messages = {
     },
     hints: {
       paste: 'ペースト',
-      pasteCombined: (n: number): string => `まとめて貼り付け（${n.toLocaleString('ja')}件）`,
-      copyCombinedAndReturn: (n: number): string =>
-        `まとめてコピーして戻る（${n.toLocaleString('ja')}件）`,
-      copyCombined: (n: number): string => `まとめてコピー（${n.toLocaleString('ja')}件）`,
+      pasteCombined: (n) => `${n.toLocaleString('ja')} 件を貼り付け`,
+      copyCombinedAndReturn: (n) => `${n.toLocaleString('ja')} 件をコピーして戻る`,
+      copyCombined: (n) => `${n.toLocaleString('ja')} 件をコピー`,
       actions: 'アクション',
       settings: '設定',
       preview: 'プレビュー',
@@ -240,7 +249,6 @@ export const ja: Messages = {
     combinedCopyHint: 'コピーした内容はつなげて新しい項目として保存されます',
     clearSelection: '選択を解除',
     selectionLimit: (n: number): string => `一度に選べるのは ${n.toLocaleString('ja')} 件までです`,
-    selectionLeftOut: (n: number): string => `${n.toLocaleString('ja')} 件は対象外`,
     selectionCleared: '選択を解除しました',
     autoPasteOff: '自動ペースト OFF — 未許可',
     autoPasteOffShort: '⚠ 自動ペースト OFF',

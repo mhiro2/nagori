@@ -775,7 +775,26 @@ describe('ResultItem layout', () => {
     expect(container.querySelector('.result-row.multi')).toBeNull();
     await rerender({ ...props, item, multiActive: true, marked: true });
     expect(container.querySelector('.result-row.multi')).toBeTruthy();
-    expect(container.querySelector('.multi-toggle.on svg')).toBeTruthy();
+    expect(container.querySelector('.multi-toggle.on')).toBeTruthy();
+  });
+
+  it('shows where a selected row goes in the joined text, or that it does not', async () => {
+    const item = sample();
+    const selection = { ...props, item, multiActive: true, marked: true };
+    const { getByTestId, getByRole, rerender } = render(ResultItem, {
+      props: { ...selection, joinPosition: 2, rangeStart: true },
+    });
+    const box = getByTestId('row-multi-toggle');
+    const row = getByRole('option');
+    expect(box.textContent?.trim()).toBe('2');
+    expect(box.classList).toContain('range-start');
+    const described = (): string | null | undefined =>
+      document.querySelector(`[id="${row.getAttribute('aria-describedby')}"]`)?.textContent;
+    expect(described()).toBe('Number 2 in the joined text, Range starts here');
+    await rerender({ ...selection, joinPosition: undefined, rangeStart: false });
+    expect(box.textContent?.trim()).toBe('–');
+    expect(box.classList).toContain('left-out');
+    expect(described()).toBe('Not in the joined text');
   });
 
   it('toggles the row into the multi-selection from its checkbox without pasting', async () => {
