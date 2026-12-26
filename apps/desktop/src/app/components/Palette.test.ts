@@ -333,6 +333,11 @@ const firstRow = (container: HTMLElement): HTMLElement =>
 
 // Settings for the compact layout, with `open-preview` on ⌥E.
 const compactSettings = (): void => {
+  // The body of the first row has landed.
+  const first = searchState.results[0];
+  previewState.entryId = first?.id;
+  previewState.sensitivity = first?.sensitivity;
+  previewState.preview = first && sampleEntryPreview({ id: first.id });
   settingsState.settings = {
     paletteRowCount: 8,
     paletteLayout: 'compact',
@@ -351,7 +356,7 @@ const togglePreview = async (): Promise<void> => {
 };
 // The compact layout's preview.
 const card = (): HTMLElement | null =>
-  document.querySelector<HTMLElement>('[data-testid="floating-preview"]');
+  document.querySelector<HTMLElement>('[data-testid="floating-preview"]:not(.unplaced)');
 
 // Settings holding only the given palette keys.
 // Marks the whole body shown in the preview, as a pointer drag would.
@@ -1441,6 +1446,8 @@ describe('Palette', () => {
     });
     afterEach(() => {
       vi.mocked(isTauri).mockReturnValue(false);
+      previewState.entryId = undefined;
+      previewState.preview = undefined;
     });
 
     it('shows the list alone and the preview beside it without resizing the window', async () => {
@@ -1481,7 +1488,7 @@ describe('Palette', () => {
       await togglePreview();
       const regions = vi.mocked(setPaletteRegions).mock.lastCall?.[0] ?? [];
       expect(regions).toHaveLength(3);
-      expect(regions[1]).toMatchObject({ x: STAGE_INSETS.left + 492, width: 360 });
+      expect(regions[1]).toMatchObject({ x: STAGE_INSETS.left + 492, width: 240 });
       // The gap between them belongs to the palette where they face each other.
       expect(regions[2]).toMatchObject({ x: STAGE_INSETS.left + 480, width: 12 });
       await togglePreview();

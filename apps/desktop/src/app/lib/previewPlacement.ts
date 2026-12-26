@@ -53,6 +53,10 @@ export type PlacementRequest = {
 const widthOn = (side: PaneSide, room: Edges): number =>
   Math.min(room[side] - SCREEN_MARGIN, STAGE_INSETS[side] - SHADOW) - PREVIEW_GAP;
 
+/// The widest a preview can be on whichever side has more room.
+export const widestPreview = (room: Edges): number =>
+  Math.floor(Math.max(widthOn('left', room), widthOn('right', room)));
+
 const chooseSide = (width: number, room: Edges, current: PaneSide | undefined): PaneSide => {
   const right = widthOn('right', room);
   const left = widthOn('left', room);
