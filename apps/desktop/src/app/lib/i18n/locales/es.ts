@@ -488,38 +488,67 @@ export const es: Messages = {
       pasteSection: 'Pegado',
     },
     ai: {
-      enabled: 'Habilitar acciones de IA',
-      enabledHelp:
-        'Las acciones con modelo como Resumir se ejecutan totalmente en el dispositivo mediante Apple Intelligence. Desactivado por defecto.',
+      enabled: 'Acciones de IA',
+      enabledHelp: 'Resume, traduce y reescribe el texto que copies.',
+      usage: {
+        label: 'Cómo se usa',
+        open: (keys) =>
+          `Elige un texto del historial y abre las acciones con ${keys} o con el botón derecho.`,
+        openByMenu: (menu) => `Haz clic derecho en un texto del historial y elige «${menu}».`,
+        actions: {
+          Summarize: 'acorta un texto largo',
+          Translate: 'lo pasa a otro idioma',
+          Rewrite: 'mejora la redacción',
+        },
+      },
+      dataHandling: {
+        label: 'Tratamiento de los datos',
+        items: [
+          'La IA se ejecuta en este Mac.',
+          'El texto copiado no se envía a ningún sitio.',
+          'Los modelos y datos de idioma necesarios se descargan de Apple.',
+          'Al traducir, Apple puede recibir datos de uso, sin el texto.',
+        ],
+      },
+      otherSection: 'Otros',
+      advanced: 'Ajustes avanzados',
       allowStreaming: 'Transmitir los resultados a medida que se generan',
       allowStreamingHelp:
         'Muestra la salida parcial mientras el modelo escribe. Desactívalo para ver solo el resultado final.',
-      semanticIndex: 'Índice de búsqueda semántica',
-      semanticIndexHelp:
-        'Crea embeddings en el dispositivo para que la búsqueda coincida por significado, no solo por texto. Usa un modelo de embeddings de Apple en el dispositivo (macOS); desactivado por defecto.',
-      semanticIndexAcPowerOnly: 'Indexar solo con corriente alterna',
-      semanticIndexAcPowerOnlyHelp:
-        'Pausa el embedding en segundo plano con batería para ahorrar energía. Desactívalo para indexar también con batería.',
+      semanticIndex: 'Índice para buscar por significado',
+      semanticIndexHelp: 'Ninguna búsqueda lo usa todavía. Solo crea el índice.',
+      semanticIndexStorage:
+        'Guarda en la base de datos local valores numéricos calculados en este dispositivo a partir de tus elementos. Al desactivarlo se detiene la creación; lo ya creado permanece.',
+      semanticIndexAcPowerOnly: 'Crear solo con corriente',
+      semanticIndexAcPowerOnlyHelp: 'Espera mientras se usa la batería para ahorrar energía.',
       imageTextIndex: 'Buscar texto en imágenes',
-      imageTextIndexHelp:
-        'Reconoce el texto de las imágenes en segundo plano en este dispositivo para encontrar capturas por el texto que muestran. El texto que parece secreto se oculta y su imagen se enmascara. Al desactivarlo se borra el texto reconocido.',
+      imageTextIndexHelp: 'Encuentra capturas de pantalla del historial por el texto que muestran.',
+      imageTextIndexDetails: (extract) => [
+        'Es independiente de las acciones de IA. El texto se reconoce en este Mac.',
+        'El texto que parece confidencial se guarda oculto, y su imagen no se muestra.',
+        'Al desactivarlo se borra el texto reconocido; las imágenes se conservan.',
+        `«${extract}», en las acciones de una imagen, funciona en ambos casos.`,
+      ],
       semanticIndexRebuild: 'Reconstruir índice',
       semanticIndexStatus: 'Estado del índice',
       semanticIndexProgress: ({ percent, indexed, total, pending }) =>
         `${percent}% (${indexed.toLocaleString('es')} / ${total.toLocaleString('es')}, ${pending.toLocaleString('es')} pendientes)`,
       semanticIndexStateReady: 'Actualizado',
       semanticIndexStateIndexing: 'Indexando…',
-      semanticIndexStatePaused: 'En pausa (con batería)',
-      semanticIndexStateUnavailable: 'Modelo de embedding no disponible',
+      semanticIndexStatePaused: 'Esperando la corriente',
+      semanticIndexStateUnavailable:
+        'Ahora no se puede crear. Puede que falte el modelo del dispositivo o que aún se esté descargando.',
       semanticIndexStateUnsupported: 'No compatible con este dispositivo',
-      semanticIndexStateDisabled: 'Desactivado',
-      status: 'Disponibilidad',
+      textActions: 'Resumir y reescribir',
+      textActionsHelp: 'Activa Apple Intelligence en Ajustes del Sistema.',
       statusAvailable: 'Disponible',
+      statusSupported: 'Compatible',
       statusUnavailable: 'No disponible',
+      statusUnsupported: 'No compatible con este Mac',
+      statusNeedsSetup: 'Requiere configuración',
       statusDisabled: 'Desactivado',
       statusChecking: 'Comprobando…',
       statusUnknown: 'No se pudo comprobar',
-      indexEnable: 'Activar el índice',
     },
     capture: {
       captureKinds: 'Tipos de captura',

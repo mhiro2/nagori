@@ -61,11 +61,11 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-  p {
+  .settings-more :global(p) {
     margin: 0.3rem 0 0;
     line-height: 1.45;
   }
-  ul {
+  .settings-more :global(ul) {
     margin: 0.3rem 0 0;
     padding-left: 1.2rem;
     line-height: 1.5;

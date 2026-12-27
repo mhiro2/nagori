@@ -617,14 +617,27 @@ export type Messages = {
     ai: {
       enabled: string;
       enabledHelp: string;
+      usage: {
+        label: string;
+        // `keys`: the shortcut that opens the actions, as it is bound now.
+        open: (keys: string) => string;
+        // With no shortcut bound: through the context menu's `menu` entry.
+        openByMenu: (menu: string) => string;
+        actions: Record<'Summarize' | 'Translate' | 'Rewrite', string>;
+      };
+      otherSection: string;
+      dataHandling: { label: string; items: readonly string[] };
+      advanced: string;
       allowStreaming: string;
       allowStreamingHelp: string;
       semanticIndex: string;
       semanticIndexHelp: string;
+      semanticIndexStorage: string;
       semanticIndexAcPowerOnly: string;
       semanticIndexAcPowerOnlyHelp: string;
       imageTextIndex: string;
       imageTextIndexHelp: string;
+      imageTextIndexDetails: (extract: string) => readonly string[];
       semanticIndexRebuild: string;
       semanticIndexStatus: string;
       // Progress detail shown while the index is still building, so "Indexing…"
@@ -641,18 +654,19 @@ export type Messages = {
       semanticIndexStatePaused: string;
       semanticIndexStateUnavailable: string;
       semanticIndexStateUnsupported: string;
-      semanticIndexStateDisabled: string;
-      status: string;
+      textActions: string;
+      textActionsHelp: string;
       statusAvailable: string;
+      statusSupported: string;
       statusUnavailable: string;
-      statusDisabled: string;
+      statusUnsupported: string;
+      statusNeedsSetup: string;
       // Shown while AI is on but the availability probe has not answered
       // for the current settings yet.
+      statusDisabled: string;
       statusChecking: string;
       // The availability probe failed, so the state is not known.
       statusUnknown: string;
-      // Switch row inside an index section, whose heading names the index.
-      indexEnable: string;
     };
     capture: {
       captureKinds: string;
@@ -1465,38 +1479,67 @@ export const en: Messages = {
       pasteSection: 'Pasting',
     },
     ai: {
-      enabled: 'Enable AI actions',
-      enabledHelp:
-        'Model-backed actions like Summarize run fully on-device via Apple Intelligence. Off by default.',
+      enabled: 'AI actions',
+      enabledHelp: 'Summarize, translate and rewrite text you copied.',
+      usage: {
+        label: 'How to use',
+        open: (keys) =>
+          `Choose text in the history, then open the actions with ${keys} or a right-click.`,
+        openByMenu: (menu) => `Right-click text in the history, then choose “${menu}”.`,
+        actions: {
+          Summarize: 'shorten a long text',
+          Translate: 'turn it into another language',
+          Rewrite: 'polish the wording',
+        },
+      },
+      dataHandling: {
+        label: 'How your data is handled',
+        items: [
+          'AI runs on this Mac.',
+          'The text you copied is not sent anywhere.',
+          'Models and language data it needs are downloaded from Apple.',
+          'Translation may send Apple usage figures, without the text.',
+        ],
+      },
+      otherSection: 'Other',
+      advanced: 'Advanced settings',
       allowStreaming: 'Stream results as they generate',
       allowStreamingHelp:
         'Show partial output while the model writes. Turn off to reveal only the final result.',
-      semanticIndex: 'Semantic search index',
-      semanticIndexHelp:
-        'Build on-device embeddings so search can match by meaning, not just text. Uses an on-device Apple embedding model (macOS); off by default.',
-      semanticIndexAcPowerOnly: 'Index only while on AC power',
-      semanticIndexAcPowerOnlyHelp:
-        'Pause background embedding while on battery to save power. Turn off to index on battery too.',
+      semanticIndex: 'Index for search by meaning',
+      semanticIndexHelp: 'No search uses this yet. It only builds the index.',
+      semanticIndexStorage:
+        'Stores numbers computed on this device from your items in the local database. Turning this off stops building; what is already built stays.',
+      semanticIndexAcPowerOnly: 'Build only while on AC power',
+      semanticIndexAcPowerOnlyHelp: 'Waits while on battery to save power.',
       imageTextIndex: 'Search text in images',
-      imageTextIndexHelp:
-        'Recognizes text in images on this device in the background, so screenshots are found by the text they show. Text that looks secret is redacted and its image is masked. Turning this off erases the recognized text.',
+      imageTextIndexHelp: 'Find screenshots in the history by the text they show.',
+      imageTextIndexDetails: (extract) => [
+        'Separate from AI actions. The text is recognized on this Mac.',
+        'Text that looks sensitive is stored masked, and its image is hidden.',
+        'Turning this off erases the recognized text; the images stay.',
+        `“${extract}” in an image’s actions works either way.`,
+      ],
       semanticIndexRebuild: 'Rebuild index',
       semanticIndexStatus: 'Index status',
       semanticIndexProgress: ({ percent, indexed, total, pending }) =>
         `${percent}% (${indexed.toLocaleString('en')} / ${total.toLocaleString('en')}, ${pending.toLocaleString('en')} pending)`,
       semanticIndexStateReady: 'Up to date',
       semanticIndexStateIndexing: 'Indexing…',
-      semanticIndexStatePaused: 'Paused (on battery)',
-      semanticIndexStateUnavailable: 'Embedding model unavailable',
+      semanticIndexStatePaused: 'Waiting for AC power',
+      semanticIndexStateUnavailable:
+        "Can't build right now. The on-device model may be missing or still downloading.",
       semanticIndexStateUnsupported: 'Not supported on this device',
-      semanticIndexStateDisabled: 'Off',
-      status: 'Availability',
+      textActions: 'Summarize and rewrite',
+      textActionsHelp: 'Turn on Apple Intelligence in System Settings.',
       statusAvailable: 'Available',
+      statusSupported: 'Supported',
       statusUnavailable: 'Unavailable',
+      statusUnsupported: 'Not supported on this Mac',
+      statusNeedsSetup: 'Needs setup',
       statusDisabled: 'Off',
       statusChecking: 'Checking…',
       statusUnknown: 'Could not check',
-      indexEnable: 'Enable the index',
     },
     capture: {
       captureKinds: 'Capture kinds',
