@@ -428,10 +428,16 @@
        with no way for the user to scroll it back; `clip` cannot scroll. */
     overflow: clip;
   }
+  /* The palette paints its own frame, or two cards with clear space around
+     them, so nothing behind it may be painted. */
+  :global(:root[data-window='main']) .app-shell {
+    background: transparent;
+  }
+  /* Over the list: in the compact layout it is not the whole window. */
   .toast-stack {
     position: absolute;
-    bottom: 0.75rem;
-    right: 0.75rem;
+    right: calc(var(--stage-right, 0px) + 0.75rem);
+    bottom: calc(var(--stage-bottom, 0px) + 0.75rem);
     display: flex;
     flex-direction: column;
     gap: 0.5rem;

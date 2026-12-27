@@ -46,6 +46,8 @@ export const commandsMock = (overrides: Record<string, unknown> = {}): Record<st
   fitPaletteHeight: vi.fn(async () => undefined),
   currentPaletteSession: vi.fn(async () => null),
   fitPaletteWidth: vi.fn(async () => undefined),
+  paletteRoom: vi.fn(async () => ({ left: 800, top: 300, right: 800, bottom: 300 })),
+  setPaletteRegions: vi.fn(async () => undefined),
   alignPaletteToPointer: vi.fn(async () => undefined),
   dragPalette: vi.fn(async () => true),
   palettePlacedAtPointer: vi.fn(async () => false),

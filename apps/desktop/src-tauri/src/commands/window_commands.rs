@@ -4,6 +4,7 @@
 use nagori_core::PalettePosition;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
+use super::palette_stage::{self, StageInsets};
 use crate::error::{CommandError, CommandResult};
 use crate::state::AppState;
 
@@ -173,20 +174,33 @@ fn show_main_palette(app: &AppHandle) -> CommandResult<()> {
 /// they press the hotkey, and the two agree in the common single-app-per-screen
 /// case.
 pub(crate) fn recenter_palette_on_cursor_monitor(window: &WebviewWindow) {
-    place_palette_for_open(window, None);
+    place_palette_for_open(window, None, None);
 }
 
 /// Place the palette as a showing opens it — centred on, or at the pointer
 /// within, the monitor under the pointer (see
 /// [`recenter_palette_on_cursor_monitor`]) — optionally resizing it to
-/// `width` logical pixels first, for a layout whose width depends on what it
-/// shows.
-pub(crate) fn place_palette_for_open(window: &WebviewWindow, width: Option<f64>) {
-    let Some((pointer, monitor)) = showing_pointer(window) else {
+/// `width` logical pixels first and giving it the stage `insets` of its
+/// layout, for a layout that differs from the one the window has.
+pub(crate) fn place_palette_for_open(
+    window: &WebviewWindow,
+    width: Option<f64>,
+    insets: Option<StageInsets>,
+) {
+    let geometry = showing_pointer(window).and_then(|(pointer, monitor)| {
+        let geometry = window_geometry(window, &monitor)?;
+        Some((pointer, monitor, geometry))
+    });
+    let Some((pointer, monitor, (area, frame, scale))) = geometry else {
+        // Nothing to place by, but the layout still changes.
+        if let Some(insets) = insets {
+            set_stage(window, insets);
+        }
         return;
     };
-    let Some((area, frame, scale)) = window_geometry(window, &monitor) else {
-        return;
+    let area = match insets {
+        Some(insets) if set_stage(window, insets) => work_area(&monitor, insets),
+        _ => area,
     };
     let target_scale = target_monitor_scale(&monitor, scale);
     // The size the window has on the target monitor: on Windows a window moved
@@ -213,7 +227,7 @@ pub(crate) fn place_palette_for_open(window: &WebviewWindow, width: Option<f64>)
         }
     };
     let target = plan_open(area, current, width.map(|width| width * target_scale), at);
-    apply_frame(window, current, target);
+    apply_frame(window, current, target, target_scale);
 }
 
 /// Where a showing places a window that currently measures `current`: at
@@ -355,6 +369,9 @@ pub fn align_palette_to_pointer(
     if !state.palette_session_is_current(ticket) {
         return Ok(false);
     }
+    // Measured from the window's corner; the geometry is the list's.
+    let insets = palette_stage::insets_of(&window);
+    let (x, y) = (x - insets.left, y - insets.top);
     *state
         .palette_pointer_anchor
         .lock()
@@ -383,7 +400,7 @@ pub fn align_palette_to_pointer(
     );
     let target = fit_at(area, wanted.0, wanted.1, fitted.width, fitted.height);
     // The OS can refuse the move; then the row was not put under the pointer.
-    let applied = apply_frame(&window, fitted, target);
+    let applied = apply_frame(&window, fitted, target, target_scale);
     Ok(applied && lands_at(target, wanted))
 }
 
@@ -476,6 +493,10 @@ pub(crate) fn note_palette_moved(app: &AppHandle) {
     else {
         return;
     };
+    // The room beside the list changed with its place.
+    if state.palette_stage.insets().staged() {
+        let _ = window.emit_to(window.label(), crate::PALETTE_MOVED_EVENT, ());
+    }
     if state.runtime.current_settings().palette_position != PalettePosition::Last
         || !state.palette_moved_by_user()
     {
@@ -552,12 +573,7 @@ pub fn fit_palette_height(window: WebviewWindow, height: f64) -> CommandResult<(
             "palette height must be a positive number",
         ));
     }
-    let monitor = window
-        .current_monitor()
-        .ok()
-        .flatten()
-        .or_else(|| window.primary_monitor().ok().flatten());
-    let Some(monitor) = monitor else {
+    let Some(monitor) = palette_monitor(&window) else {
         return Ok(());
     };
     let centred = !moved_by_user(&window)
@@ -573,7 +589,7 @@ pub fn fit_palette_height(window: WebviewWindow, height: f64) -> CommandResult<(
         place_in_work_area(&window, &monitor, Some(height));
     } else if let Some((area, frame, scale)) = window_geometry(&window, &monitor) {
         let target = fit_at(area, frame.x, frame.y, frame.width, height * scale);
-        apply_frame(&window, frame, target);
+        apply_frame(&window, frame, target, scale);
     }
     Ok(())
 }
@@ -604,10 +620,65 @@ pub(crate) fn fit_centered(area: Rect, width: f64, height: f64) -> Rect {
     }
 }
 
+impl Rect {
+    /// The frame left when `insets` are taken off, at `scale`.
+    fn without(self, insets: StageInsets, scale: f64) -> Self {
+        Self {
+            x: insets.left.mul_add(scale, self.x),
+            y: insets.top.mul_add(scale, self.y),
+            width: (-(insets.left + insets.right)).mul_add(scale, self.width),
+            height: (-(insets.top + insets.bottom)).mul_add(scale, self.height),
+        }
+    }
+
+    /// The frame with `insets` around it, at `scale`.
+    fn with(self, insets: StageInsets, scale: f64) -> Self {
+        Self {
+            x: insets.left.mul_add(-scale, self.x),
+            y: insets.top.mul_add(-scale, self.y),
+            width: (insets.left + insets.right).mul_add(scale, self.width),
+            height: (insets.top + insets.bottom).mul_add(scale, self.height),
+        }
+    }
+}
+
+/// Give the palette the stage of its layout. Returns whether it changed; the
+/// next [`apply_frame`] then sizes the window for it. Read the geometry first:
+/// the window still has the size of the old one.
+fn set_stage(window: &WebviewWindow, insets: StageInsets) -> bool {
+    let changed = window
+        .try_state::<AppState>()
+        .is_some_and(|state| state.palette_stage.set_insets(insets));
+    if changed {
+        palette_stage::dress(window, insets);
+    }
+    changed
+}
+
+/// The part of `monitor` a palette with the stage `insets` may lie in, in the
+/// space [`window_geometry`] reports: its work area, less the clear space
+/// above the list. The stage may hang over every other edge, but macOS moves a
+/// window that reaches into the menu bar back down, and the list with it.
+fn work_area(monitor: &tauri::Monitor, insets: StageInsets) -> Rect {
+    let area = monitor.work_area();
+    let scale = monitor.scale_factor();
+    #[cfg(not(target_os = "windows"))]
+    let (unit, top) = (scale, insets.top);
+    #[cfg(target_os = "windows")]
+    let (unit, top) = (1.0, insets.top * scale);
+    Rect {
+        x: f64::from(area.position.x) / unit,
+        y: f64::from(area.position.y) / unit + top,
+        width: f64::from(area.size.width) / unit,
+        height: f64::from(area.size.height) / unit - top,
+    }
+}
+
 /// The monitor's work area and the window's frame in the space `set_position`
 /// takes on this platform (logical points on macOS / GTK, physical pixels on
 /// Windows — see [`recenter_palette_on_cursor_monitor`]), plus the factor
-/// that turns a logical size the frontend asks for into that space. `None`
+/// that turns a logical size the frontend asks for into that space. On a stage
+/// the frame is the list's, which is what the user sees and places. `None`
 /// when a probe fails or the window reports a degenerate size: a window that
 /// hasn't been realized yet (notably GTK before the first map) can, and
 /// placing off that would scatter the palette, so callers leave it be.
@@ -617,51 +688,61 @@ fn window_geometry(window: &WebviewWindow, monitor: &tauri::Monitor) -> Option<(
         return None;
     }
     let position = window.outer_position().ok()?;
-    let work_area = monitor.work_area();
+    let insets = palette_stage::insets_of(window);
+    // The window's logical size is invariant across monitors, so on macOS and
+    // GTK it is derived from its own scale, whatever the monitor's.
+    let window_scale = window
+        .scale_factor()
+        .unwrap_or_else(|_| monitor.scale_factor());
     #[cfg(not(target_os = "windows"))]
-    {
-        // The window's logical size is invariant across monitors, so derive
-        // it from its current physical size and scale; the monitor's logical
-        // bounds come from its own scale.
-        let monitor_scale = monitor.scale_factor();
-        let window_scale = window.scale_factor().unwrap_or(monitor_scale);
-        let area = Rect {
-            x: f64::from(work_area.position.x) / monitor_scale,
-            y: f64::from(work_area.position.y) / monitor_scale,
-            width: f64::from(work_area.size.width) / monitor_scale,
-            height: f64::from(work_area.size.height) / monitor_scale,
-        };
-        let frame = Rect {
-            x: f64::from(position.x) / window_scale,
-            y: f64::from(position.y) / window_scale,
-            width: f64::from(size.width) / window_scale,
-            height: f64::from(size.height) / window_scale,
-        };
-        Some((area, frame, 1.0))
-    }
+    let (unit, scale) = (window_scale, 1.0);
     #[cfg(target_os = "windows")]
-    {
-        let area = Rect {
-            x: f64::from(work_area.position.x),
-            y: f64::from(work_area.position.y),
-            width: f64::from(work_area.size.width),
-            height: f64::from(work_area.size.height),
-        };
-        let frame = Rect {
-            x: f64::from(position.x),
-            y: f64::from(position.y),
-            width: f64::from(size.width),
-            height: f64::from(size.height),
-        };
-        Some((area, frame, window.scale_factor().unwrap_or(1.0)))
-    }
+    let (unit, scale) = (1.0, window_scale);
+    let frame = Rect {
+        x: f64::from(position.x) / unit,
+        y: f64::from(position.y) / unit,
+        width: f64::from(size.width) / unit,
+        height: f64::from(size.height) / unit,
+    };
+    Some((
+        work_area(monitor, insets),
+        frame.without(insets, scale),
+        scale,
+    ))
+}
+
+/// The pointer in logical pixels from the window's top-left corner, stage
+/// included, with the window's logical size.
+#[cfg(not(target_os = "linux"))]
+pub(super) fn pointer_in_window(window: &WebviewWindow) -> Option<(f64, f64, f64, f64)> {
+    let pointer = read_pointer(window)?;
+    let position = window.outer_position().ok()?;
+    let size = window.outer_size().ok()?;
+    let window_scale = window.scale_factor().ok()?;
+    #[cfg(target_os = "macos")]
+    let scale = 1.0;
+    #[cfg(target_os = "windows")]
+    let scale = window_scale;
+    let origin_unit = window_scale / scale;
+    Some((
+        (pointer.0 - f64::from(position.x) / origin_unit) / scale,
+        (pointer.1 - f64::from(position.y) / origin_unit) / scale,
+        f64::from(size.width) / window_scale,
+        f64::from(size.height) / window_scale,
+    ))
 }
 
 /// Move and resize `window` to `target`, in the space [`window_geometry`]
-/// reports. The size is only set when it changes, so a plain re-centre never
-/// fights a size the user dragged.
-fn apply_frame(window: &WebviewWindow, current: Rect, target: Rect) -> bool {
-    let resized = needs_resize(current, target);
+/// reports, with `scale` the factor that turns logical lengths into it there.
+/// The size is only set when it or the stage changes, so a plain re-centre
+/// never fights a size the user dragged.
+fn apply_frame(window: &WebviewWindow, current: Rect, target: Rect, scale: f64) -> bool {
+    let stage_changed = window.label() == "main"
+        && window
+            .try_state::<AppState>()
+            .is_some_and(|state| state.palette_stage.take_resize_due());
+    let resized = stage_changed || needs_resize(current, target);
+    let target = target.with(palette_stage::insets_of(window), scale);
     #[cfg(not(target_os = "windows"))]
     {
         let sized = !resized
@@ -704,7 +785,7 @@ fn place_in_work_area(window: &WebviewWindow, monitor: &tauri::Monitor, height: 
     };
     let wanted_height = height.map_or(frame.height, |h| h * scale);
     let target = fit_centered(area, frame.width, wanted_height);
-    apply_frame(window, frame, target);
+    apply_frame(window, frame, target, scale);
 }
 
 /// Resize `frame` to `width` keeping its left edge, so content laid out from
@@ -721,36 +802,88 @@ pub(crate) fn resize_from_left(area: Rect, frame: Rect, width: f64) -> Rect {
     }
 }
 
-/// Set the palette's width to `width` logical pixels. With `recenter` the
-/// palette is placed again as a showing opens it (centred, or at the pointer)
-/// — a fresh showing, or leaving the compact layout — unless the user dragged
-/// this showing; otherwise it keeps its left edge, so a pane opening on the
-/// right never moves the list (the compact layout).
+/// Set the palette's width to `width` logical pixels, with `insets` of clear
+/// space around it (see `palette_stage`). With `recenter` the palette is
+/// placed again as a showing opens it (centred, or at the pointer) — a fresh
+/// showing, or another layout — unless the user dragged this showing;
+/// otherwise it keeps its left edge.
 #[allow(clippy::needless_pass_by_value)]
 #[tauri::command]
-pub fn fit_palette_width(window: WebviewWindow, width: f64, recenter: bool) -> CommandResult<()> {
+pub fn fit_palette_width(
+    window: WebviewWindow,
+    width: f64,
+    recenter: bool,
+    insets: StageInsets,
+) -> CommandResult<()> {
     if !width.is_finite() || width <= 0.0 {
         return Err(CommandError::invalid_input(
             "palette width must be a positive number",
         ));
     }
+    if !insets.is_valid() {
+        return Err(CommandError::invalid_input(
+            "palette insets must be lengths",
+        ));
+    }
     if recenter && !moved_by_user(&window) {
-        place_palette_for_open(&window, Some(width));
+        place_palette_for_open(&window, Some(width), Some(insets));
         return Ok(());
     }
-    let Some(monitor) = window
+    let Some(monitor) = palette_monitor(&window) else {
+        return Ok(());
+    };
+    let Some((_, frame, scale)) = window_geometry(&window, &monitor) else {
+        return Ok(());
+    };
+    set_stage(&window, insets);
+    let target = resize_from_left(work_area(&monitor, insets), frame, width * scale);
+    apply_frame(&window, frame, target, scale);
+    Ok(())
+}
+
+/// The monitor the palette is on, else the primary one.
+fn palette_monitor(window: &WebviewWindow) -> Option<tauri::Monitor> {
+    window
         .current_monitor()
         .ok()
         .flatten()
         .or_else(|| window.primary_monitor().ok().flatten())
-    else {
-        return Ok(());
-    };
-    let Some((area, frame, scale)) = window_geometry(&window, &monitor) else {
-        return Ok(());
-    };
-    apply_frame(&window, frame, resize_from_left(area, frame, width * scale));
-    Ok(())
+}
+
+/// Logical pixels between the palette's edges and those of the work area it is
+/// on; negative where it hangs over one.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct PaletteRoom {
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+}
+
+/// See [`PaletteRoom`]; `area` and `frame` in units of `scale` per logical
+/// pixel.
+fn room_around(area: Rect, frame: Rect, scale: f64) -> PaletteRoom {
+    PaletteRoom {
+        left: (frame.x - area.x) / scale,
+        top: (frame.y - area.y) / scale,
+        right: (area.x + area.width - frame.x - frame.width) / scale,
+        bottom: (area.y + area.height - frame.y - frame.height) / scale,
+    }
+}
+
+/// How much of the screen is left around the list, which is what a preview
+/// beside it has to fit in. `None` when the platform does not say where the
+/// window is (Wayland): the palette then goes by its window alone.
+#[allow(clippy::needless_pass_by_value)]
+#[tauri::command]
+pub fn palette_room(window: WebviewWindow) -> Option<PaletteRoom> {
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        return None;
+    }
+    let (_, frame, scale) = window_geometry(&window, &palette_monitor(&window)?)?;
+    let area = work_area(&palette_monitor(&window)?, StageInsets::default());
+    Some(room_around(area, frame, scale))
 }
 
 pub(super) fn hide_main_palette(app: &AppHandle) -> CommandResult<()> {
@@ -766,6 +899,7 @@ pub(super) fn hide_main_palette(app: &AppHandle) -> CommandResult<()> {
 /// next opening searches afresh.
 pub(crate) fn hide_palette_window(window: &WebviewWindow) -> tauri::Result<()> {
     window.hide()?;
+    palette_stage::forget_regions(window);
     if let Some(state) = window.try_state::<AppState>() {
         state.runtime.close_search_session();
     }
@@ -914,7 +1048,8 @@ pub fn close_settings(window: WebviewWindow) -> CommandResult<()> {
 #[cfg(test)]
 mod placement_tests {
     use super::{
-        Rect, fit_at, fit_centered, lands_at, needs_resize, plan_open, rescale, resize_from_left,
+        PaletteRoom, Rect, StageInsets, fit_at, fit_centered, lands_at, needs_resize, plan_open,
+        rescale, resize_from_left, room_around,
     };
 
     const AREA: Rect = Rect {
@@ -1034,6 +1169,56 @@ mod placement_tests {
         width: 400.0,
         height: 480.0,
     };
+
+    const STAGE: StageInsets = StageInsets {
+        left: 500.0,
+        top: 12.0,
+        right: 500.0,
+        bottom: 200.0,
+    };
+
+    #[test]
+    fn a_stage_goes_around_the_list_without_moving_it() {
+        for scale in [1.0, 1.5, 2.0] {
+            let window = FRAME.with(STAGE, scale);
+            let close = |a: f64, b: f64| (a - b).abs() < f64::EPSILON;
+            assert!(close((FRAME.x - window.x) / scale, 500.0));
+            assert!(close((FRAME.y - window.y) / scale, 12.0));
+            assert!(close((window.width - FRAME.width) / scale, 1000.0));
+            assert!(close((window.height - FRAME.height) / scale, 212.0));
+            assert_eq!(window.without(STAGE, scale), FRAME);
+        }
+        assert_eq!(FRAME.with(StageInsets::default(), 2.0), FRAME);
+    }
+
+    #[test]
+    fn room_is_measured_from_the_list_in_logical_pixels() {
+        // A display left of the primary one, at twice the scale.
+        let area = Rect {
+            x: -2880.0,
+            y: 50.0,
+            width: 2880.0,
+            height: 1700.0,
+        };
+        let frame = Rect {
+            x: -2680.0,
+            y: 250.0,
+            width: 960.0,
+            height: 1000.0,
+        };
+        assert_eq!(
+            room_around(area, frame, 2.0),
+            PaletteRoom {
+                left: 100.0,
+                top: 100.0,
+                right: 860.0,
+                bottom: 250.0,
+            }
+        );
+        // Pushed past an edge by hand.
+        let hanging = Rect { x: -900.0, ..frame };
+        assert!((room_around(area, hanging, 2.0).right + 30.0).abs() < f64::EPSILON);
+    }
 
     #[test]
     fn widens_to_the_right_keeping_the_left_edge() {

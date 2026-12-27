@@ -22,6 +22,7 @@
     yieldsToTextField,
   } from '../lib/keybindings';
   import { ROW_HEIGHT_PX } from '../lib/listWindow';
+  import { COMPACT_LIST_WIDTH, NO_INSETS, STAGE_INSETS } from '../lib/previewPlacement';
   import { offersPasteFormatChoice } from '../lib/representations';
   import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
   import { clearTextSelectionIn, textSelectionIn } from '../lib/textSelection';
@@ -145,6 +146,7 @@
   import FilterChips from './FilterChips.svelte';
   import FilterMenu from './FilterMenu.svelte';
   import Icon from './Icon.svelte';
+  import PaletteStage from './PaletteStage.svelte';
   import PasteFormatPicker from './PasteFormatPicker.svelte';
   import PreviewPane from './PreviewPane.svelte';
   import { resultOptionId } from './ResultItem.svelte';
@@ -591,51 +593,66 @@
   // measured yet" (and jsdom), which keeps the wide layout.
   const NARROW_PALETTE_WIDTH = 680;
   let paletteWidth = $state(0);
+  let paletteHeight = $state(0);
   let paletteEl: HTMLElement | undefined = $state();
   let bodyEl: HTMLDivElement | undefined = $state();
-  // The compact layout keeps a narrow list and widens the window to the
-  // right for the preview only while it is asked for (the open-preview chord
-  // or the footer toggle). Selecting rows does not widen it: the pane shows
-  // the joined text when it is open, and the footer says what a paste takes
-  // when it is not. The list keeps its width and the window its left edge, so
-  // opening the pane never moves what the user is looking at.
-  // The list alone matches the window's minimum width (`tauri.conf.json`), so
-  // the window is never held wider than the layout asked for.
-  const COMPACT_LIST_WIDTH = 480;
-  const COMPACT_PANE_WIDTH = 320;
+  // Everything the palette draws: the list and, in the compact layout, the
+  // preview floating beside it.
+  let rootEl: HTMLDivElement | undefined = $state();
+  // The compact layout is a narrow list with the preview as a card of its own
+  // beside it (see `PaletteStage`), only while it is asked for (the
+  // open-preview chord or the footer toggle). Selecting rows does not open it:
+  // it shows the joined text when it is open, and the footer says what a paste
+  // takes when it is not.
   // The split layout's width (`tauri.conf.json`), restored on leaving compact.
   const SPLIT_WIDTH = 740;
   const compactLayout = $derived(settingsState.settings?.paletteLayout === 'compact');
   let sidePaneOpen = $state(false);
+  // The preview takes the whole palette, in place of the list.
+  let previewExpanded = $state(false);
   // The pane was opened to read the joined text, so it closes along with the
   // selection instead of staying as a preview nobody asked for.
   let paneOpenedForSelection = false;
   $effect(() => {
     if (multiSelectState.selected.size > 0 || !paneOpenedForSelection) return;
-    void setSidePaneOpen(false);
+    // Without room beside the list it opened over it.
+    void setSidePaneOpen(false).then(() => setPreviewExpanded(false));
   });
   const compactPaneOpen = $derived(compactLayout && sidePaneOpen);
   const narrow = $derived(
     !compactLayout && paletteWidth > 0 && paletteWidth < NARROW_PALETTE_WIDTH,
   );
+  // The preview as a column of the palette itself.
   const showPreviewPane = $derived(
-    compactLayout
-      ? compactPaneOpen
-      : settingsState.settings?.paletteLayout !== 'list_only' && !narrow,
+    !compactLayout && settingsState.settings?.paletteLayout !== 'list_only' && !narrow,
   );
-  const compactWidth = (): number =>
-    COMPACT_LIST_WIDTH + (compactPaneOpen ? COMPACT_PANE_WIDTH : 0);
-  // The width last asked of the window in the compact layout; `undefined`
-  // while the split layout owns it.
-  let fittedWidth: number | undefined;
+  const previewShown = $derived(showPreviewPane || compactPaneOpen || previewExpanded);
+  const fitCompact = (recenter: boolean): Promise<void> =>
+    fitPaletteWidth(COMPACT_LIST_WIDTH, recenter, STAGE_INSETS);
+  // Whether the window was last fitted for the compact layout. The split
+  // layout's own width is the window's to begin with.
+  let fittedCompact = false;
   $effect(() => {
-    if (!isTauri()) return;
-    const width = compactLayout ? compactWidth() : undefined;
-    if (width === fittedWidth) return;
-    fittedWidth = width;
-    if (width === undefined) void fitPaletteWidth(SPLIT_WIDTH, true);
-    else void fitPaletteWidth(width, false);
+    if (!isTauri() || compactLayout === fittedCompact) return;
+    fittedCompact = compactLayout;
+    if (compactLayout) void fitCompact(false);
+    else void fitPaletteWidth(SPLIT_WIDTH, true, NO_INSETS);
   });
+  const FLOATING_SIZE = { width: 360, height: 420 };
+  // The middle of the highlighted row, kept within the rows in view: that is
+  // where a preview scrolled away from its row stays.
+  const selectedRowCenter = (): number => {
+    const row = paletteEl?.querySelector('.result-item.selected')?.getBoundingClientRect();
+    const list = paletteEl?.querySelector('.result-list')?.getBoundingClientRect();
+    if (!paletteEl || !row || !list) return 0;
+    const middle = Math.max(list.top, Math.min(row.top + row.height / 2, list.bottom));
+    return middle - paletteEl.getBoundingClientRect().top;
+  };
+  // No room on either side of the list: the preview opens over it instead.
+  const openPreviewOverList = (): void => {
+    sidePaneOpen = false;
+    void setPreviewExpanded(true);
+  };
   const paletteRowCount = $derived(settingsState.settings?.paletteRowCount ?? 12);
   // The "visible rows" setting is a height: the window grows or shrinks so the
   // list shows that many rows (`ROW_HEIGHT_PX` each, matching `.result-list`'s
@@ -676,7 +693,6 @@
       ? `${label} (${formatBinding(binding, capabilitiesState.capabilities?.platform)})`
       : label;
   });
-  let previewExpanded = $state(false);
   // The list is unmounted while the preview is expanded or empty, so there is
   // no option to point at then.
   const activeDescendantId = $derived(
@@ -697,14 +713,13 @@
   // preview's flag on the pane being mounted so a stale value from an
   // unmounted pane can never wedge the palette's keyboard shut.
   const confirmDialogOpen = $derived(
-    clearConfirmOpen ||
-      (previewUrlConfirmOpen && (showPreviewPane || previewExpanded) && !actionsOpen),
+    clearConfirmOpen || (previewUrlConfirmOpen && previewShown && !actionsOpen),
   );
 
   // The whole body of a truncated preview is read in the full-width preview,
   // so loading it from the side pane opens that view as well.
   const openFullBody = (id: string): void => {
-    previewExpanded = true;
+    void setPreviewExpanded(true);
     void expandPreview(id);
   };
 
@@ -722,7 +737,7 @@
     change();
     await tick();
     if (!(focused instanceof HTMLElement) || focused.isConnected) return;
-    const remaining = paletteEl?.querySelector<HTMLButtonElement>(
+    const remaining = rootEl?.querySelector<HTMLButtonElement>(
       '[data-testid="preview-expand"], [data-testid="status-open-preview"]',
     );
     if (remaining) remaining.focus();
@@ -823,7 +838,7 @@
     // Copying marked text is the browser's own doing: leave the chord to it.
     if (
       isCopyTextChord(event, capabilitiesState.capabilities?.platform) &&
-      textSelectionIn(paletteEl) !== undefined
+      textSelectionIn(rootEl) !== undefined
     )
       return;
     // Space activates a focused result just like Enter, without consuming
@@ -1125,7 +1140,7 @@
       // The shortcut from another app focuses the window, not a control. Text
       // still marked in the preview keeps its selection, which focusing the
       // search box would drop.
-      if (document.activeElement === document.body && textSelectionIn(paletteEl) === undefined)
+      if (document.activeElement === document.body && textSelectionIn(rootEl) === undefined)
         searchBox?.focus();
       return;
     }
@@ -1172,14 +1187,14 @@
     fitToRows(paletteRowCount, true);
     if (compactLayout && isTauri()) {
       // Every showing starts with the list alone, centred like the split
-      // layout; the pane opens to the right from there. A full-width preview
+      // layout; the preview opens beside it from there. A full-width preview
       // left open would hide the list behind a different entry now that the
       // cursor is back at the top.
       sidePaneOpen = false;
       paneOpenedForSelection = false;
       previewExpanded = false;
-      fittedWidth = compactWidth();
-      listed = Promise.all([listed, fitPaletteWidth(fittedWidth, true)]);
+      fittedCompact = true;
+      listed = Promise.all([listed, fitCompact(true)]);
     }
     const atPointer = isTauri() ? placedAtPointer(showing) : Promise.resolve(false);
     void atPointer.then((at) => at || settlePlacement(showing));
@@ -1204,7 +1219,7 @@
   // read until it shows again.
   const stopPreviews = (): void => {
     previewActive = false;
-    clearTextSelectionIn(paletteEl);
+    clearTextSelectionIn(rootEl);
     resetPreview();
     resetCombinedPreview();
   };
@@ -1241,195 +1256,218 @@
   });
 </script>
 
-<section
-  class="palette"
-  class:narrow
-  style="--palette-row-count: {paletteRowCount}; --palette-row-height: {ROW_HEIGHT_PX}px"
-  bind:clientWidth={paletteWidth}
-  bind:this={paletteEl}
->
-  <SearchBox
-    bind:this={searchBox}
-    value={searchState.query}
-    onInput={handleInput}
-    listboxId={RESULT_LISTBOX_ID}
-    {activeDescendantId}
-    onDragStart={() => void startDrag()}
+{#snippet previewContent()}
+  {#if selectedRows.length > 0}
+    <CombinedPreview rows={selectedRows} />
+  {:else}
+    <PreviewPane
+      item={selected}
+      preview={previewMatchesSelection ? previewState.preview : undefined}
+      loading={previewMatchesSelection ? previewState.loadingVisible : false}
+      errorMessage={previewMatchesSelection ? previewState.errorMessage : undefined}
+      expanded={previewExpanded}
+      tight={paletteRowCount <= 4}
+      expandedLoading={previewState.expandedLoading}
+      expandedErrorMessage={previewState.expandedErrorMessage}
+      onExpandBody={openFullBody}
+      onRetry={() => void retryPreview()}
+      onCopy={
+        multiSelectState.selected.size > 0 ? undefined : (id: string) => copyEntryKeepingPalette(id)
+      }
+      onToggleExpand={() => void setPreviewExpanded(!previewExpanded)}
+      onEdit={multiSelectState.selected.size > 0 ? undefined : openActionsWith}
+      bind:enterOpensUrl={previewEnterOpensUrl}
+      bind:urlConfirmOpen={previewUrlConfirmOpen}
+      query={searchState.appliedQuery}
+      bindings={paletteBindings}
+    />
+  {/if}
+{/snippet}
+
+<div class="root" bind:this={rootEl}>
+  <PaletteStage
+    staged={compactLayout}
+    listHeight={paletteHeight}
+    open={compactPaneOpen && !previewExpanded}
+    rowCenter={selectedRowCenter}
+    anchorKey={selected?.id ?? ''}
+    size={FLOATING_SIZE}
+    inert={clearConfirmOpen || pasteFormatPickerState.open}
+    onNoRoom={openPreviewOverList}
+    preview={previewContent}
   >
-    {#snippet trailing()}
-      <button
-        type="button"
-        class="header-tool keep-open"
-        class:active={keepOpenState.kept}
-        data-testid="palette-keep-open"
-        aria-label={t.palette.hints.keepOpen}
-        aria-pressed={keepOpenState.kept}
-        {@attach tooltip(() => keepOpenTooltip)}
-        onclick={() => void toggleKeepOpen()}
+    <section
+      class="palette"
+      class:narrow
+      inert={compactPaneOpen && previewUrlConfirmOpen}
+      style="--palette-row-count: {paletteRowCount}; --palette-row-height: {ROW_HEIGHT_PX}px"
+      bind:clientWidth={paletteWidth}
+      bind:offsetHeight={paletteHeight}
+      bind:this={paletteEl}
+    >
+      <SearchBox
+        bind:this={searchBox}
+        value={searchState.query}
+        onInput={handleInput}
+        listboxId={RESULT_LISTBOX_ID}
+        {activeDescendantId}
+        onDragStart={() => void startDrag()}
       >
-        <Icon name="keep-open" size={18} />
-      </button>
-      <FilterMenu compact={compactLayout} />
-      <button
-        type="button"
-        class="header-tool"
-        data-testid="palette-open-settings"
-        aria-label={t.palette.hints.settings}
-        {@attach tooltip(() => t.palette.hints.settings)}
-        onclick={openSettings}
+        {#snippet trailing()}
+          <button
+            type="button"
+            class="header-tool keep-open"
+            class:active={keepOpenState.kept}
+            data-testid="palette-keep-open"
+            aria-label={t.palette.hints.keepOpen}
+            aria-pressed={keepOpenState.kept}
+            {@attach tooltip(() => keepOpenTooltip)}
+            onclick={() => void toggleKeepOpen()}
+          >
+            <Icon name="keep-open" size={18} />
+          </button>
+          <FilterMenu compact={compactLayout} />
+          <button
+            type="button"
+            class="header-tool"
+            data-testid="palette-open-settings"
+            aria-label={t.palette.hints.settings}
+            {@attach tooltip(() => t.palette.hints.settings)}
+            onclick={openSettings}
+          >
+            <Icon name="settings" size={18} />
+          </button>
+        {/snippet}
+      </SearchBox>
+      <FilterChips onEmptied={() => searchBox?.focus()} />
+      <div
+        bind:this={bodyEl}
+        class="body"
+        class:single-column={!showPreviewPane && !previewExpanded}
+        class:preview-only={previewExpanded}
       >
-        <Icon name="settings" size={18} />
-      </button>
-    {/snippet}
-  </SearchBox>
-  <FilterChips onEmptied={() => searchBox?.focus()} />
-  <div
-    bind:this={bodyEl}
-    class="body"
-    class:single-column={!showPreviewPane && !previewExpanded}
-    class:compact={compactLayout}
-    style:--compact-list-width="{COMPACT_LIST_WIDTH}px"
-    class:preview-only={previewExpanded}
-  >
-    {#if !previewExpanded}
-      {#if searchState.results.length === 0}
-        <SearchEmptyState
-          query={searchState.query}
-          filtered={hasActiveFilters()}
-          loading={searchState.loading}
-          errorMessage={searchState.errorMessage}
-          capturePaused={!captureEnabled()}
-          canSearchFullHistory={canSearchFullHistory()}
-          fullHistory={searchState.fullHistory}
-          onRetry={() => void runQuery(searchState.query)}
-          onClearSearch={clearSearch}
-          onSearchFullHistory={startFullHistorySearch}
-        />
-      {:else}
-        <ResultList
-          bind:this={resultList}
-          items={searchState.results}
-          selectedIndex={searchState.selectedIndex}
-          appliedQuery={searchState.appliedQuery}
-          multiSelected={multiSelectState.selected}
-          {joinOrder}
-          rangeStart={multiSelectState.anchor}
-          {multiToggleKeys}
-          locked={actionsOpen}
-          onSelect={handleSelect}
-          onConfirm={handleConfirm}
-          onTogglePin={handleTogglePin}
-          onContextMenu={handleContextMenu}
-          onToggleMulti={handleToggleMulti}
-          canLoadMore={canLoadMoreResults()}
-          limitReached={resultLimitReached()}
-          paged={searchState.paged}
-          loadFailed={searchState.pageFailed}
-          onLoadMore={() => void loadMoreResults()}
-          onVisibleRows={noteVisibleRows}
-          canSearchFullHistory={canSearchFullHistory()}
-          onSearchFullHistory={startFullHistorySearch}
-          listboxId={RESULT_LISTBOX_ID}
-          compact={showPreviewPane}
-          pinnedCount={searchState.pinned.length}
-          pinnedExpanded={searchState.pinnedExpanded}
-          pinnedShown={visiblePinnedCount()}
-          onShowAllPins={handleShowAllPins}
-          pinnedCapped={searchState.pinned.length >= MAX_LISTED_PINS}
-          pinnedHeld={pinnedSectionHeld()}
-          onTogglePinned={handleTogglePinned}
-        />
-      {/if}
-    {/if}
-    <!-- With the side pane hidden (turned off, or a narrow window) the
+        {#if !previewExpanded}
+          {#if searchState.results.length === 0}
+            <SearchEmptyState
+              query={searchState.query}
+              filtered={hasActiveFilters()}
+              loading={searchState.loading}
+              errorMessage={searchState.errorMessage}
+              capturePaused={!captureEnabled()}
+              canSearchFullHistory={canSearchFullHistory()}
+              fullHistory={searchState.fullHistory}
+              onRetry={() => void runQuery(searchState.query)}
+              onClearSearch={clearSearch}
+              onSearchFullHistory={startFullHistorySearch}
+            />
+          {:else}
+            <ResultList
+              bind:this={resultList}
+              items={searchState.results}
+              selectedIndex={searchState.selectedIndex}
+              appliedQuery={searchState.appliedQuery}
+              multiSelected={multiSelectState.selected}
+              {joinOrder}
+              rangeStart={multiSelectState.anchor}
+              {multiToggleKeys}
+              locked={actionsOpen}
+              onSelect={handleSelect}
+              onConfirm={handleConfirm}
+              onTogglePin={handleTogglePin}
+              onContextMenu={handleContextMenu}
+              onToggleMulti={handleToggleMulti}
+              canLoadMore={canLoadMoreResults()}
+              limitReached={resultLimitReached()}
+              paged={searchState.paged}
+              loadFailed={searchState.pageFailed}
+              onLoadMore={() => void loadMoreResults()}
+              onVisibleRows={noteVisibleRows}
+              canSearchFullHistory={canSearchFullHistory()}
+              onSearchFullHistory={startFullHistorySearch}
+              listboxId={RESULT_LISTBOX_ID}
+              compact={showPreviewPane}
+              pinnedCount={searchState.pinned.length}
+              pinnedExpanded={searchState.pinnedExpanded}
+              pinnedShown={visiblePinnedCount()}
+              onShowAllPins={handleShowAllPins}
+              pinnedCapped={searchState.pinned.length >= MAX_LISTED_PINS}
+              pinnedHeld={pinnedSectionHeld()}
+              onTogglePinned={handleTogglePinned}
+            />
+          {/if}
+        {/if}
+        <!-- With the side pane hidden (turned off, or a narrow window) the
          open-preview chord shows the combined preview full width instead. -->
-    {#if selectedRows.length > 0 && (showPreviewPane || previewExpanded)}
-      <CombinedPreview rows={selectedRows} />
-    {:else if showPreviewPane || previewExpanded}
-      <PreviewPane
-        item={selected}
-        preview={previewMatchesSelection ? previewState.preview : undefined}
-        loading={previewMatchesSelection ? previewState.loadingVisible : false}
-        errorMessage={previewMatchesSelection ? previewState.errorMessage : undefined}
-        expanded={previewExpanded}
-        tight={paletteRowCount <= 4}
-        expandedLoading={previewState.expandedLoading}
-        expandedErrorMessage={previewState.expandedErrorMessage}
-        onExpandBody={openFullBody}
-        onRetry={() => void retryPreview()}
-        onCopy={
-          multiSelectState.selected.size > 0
-            ? undefined
-            : (id: string) => copyEntryKeepingPalette(id)
-        }
-        onToggleExpand={() => void setPreviewExpanded(!previewExpanded)}
-        onEdit={multiSelectState.selected.size > 0 ? undefined : openActionsWith}
-        bind:enterOpensUrl={previewEnterOpensUrl}
-        bind:urlConfirmOpen={previewUrlConfirmOpen}
-        query={searchState.appliedQuery}
-        bindings={paletteBindings}
-      />
-    {/if}
-  </div>
-  <!-- Kept mounted (it renders nothing while closed) so that toggling `open`
+        {#if showPreviewPane || previewExpanded}
+          {@render previewContent()}
+        {/if}
+      </div>
+      <!-- Kept mounted (it renders nothing while closed) so that toggling `open`
        off can cancel any in-flight AI run and reset its work area. Placed on
        the palette rather than in the body: the menu anchors over the footer
        and the work view covers the whole frame. -->
-  <ActionInspector
-    open={actionsOpen}
-    target={selected}
-    sourceText={previewMatchesSelection ? previewState.preview?.previewText : undefined}
-    sourceTruncated={previewMatchesSelection && previewState.preview?.metadata.truncated === true}
-    matchesToggle={matchesActionsToggle}
-    startWith={actionsStart}
-    onClose={() => void closeActions()}
-  />
-  {#if clearConfirmOpen}
-    <ClearHistoryConfirmDialog
-      labels={t.palette.clearHistory}
-      onCleared={afterClearHistory}
-      onClose={() => (clearConfirmOpen = false)}
-    />
-  {/if}
-  {#if pasteFormatPickerState.open}
-    <PasteFormatPicker />
-  {/if}
-  {#if entryContextMenuState.open}
-    <EntryContextMenu onOpenActions={openActionsForEntry} />
-  {/if}
-  <p class="sr-only" role="status" data-testid="palette-announcer">{announcement}</p>
-  <StatusBar
-    entryCount={searchState.results.length}
-    fullHistory={searchState.fullHistory && searchState.results.length > 0}
-    loading={searchState.loading}
-    errorMessage={searchState.errorMessage ?? settingsState.errorMessage}
-    selectedCount={multiSelectState.selected.size}
-    selectionLimit={multiSelectState.limitReached ? MAX_MULTI_SELECTION : undefined}
-    bindings={paletteBindings}
-    enterOpensUrl={previewExpanded && previewEnterOpensUrl}
-    onOpenActions={toggleActions}
-    onPasteSelection={pasteSelectionFromBar}
-    selectionLeftOut={selectionCounts.leftOut}
-    combinableCount={selectionCounts.combinable}
-    combineBlocked={selectionBlocked}
-    explainBlocked={!showPreviewPane && !previewExpanded}
-    onCopySelection={() => void copySelectionFromBar()}
-    onClearSelection={clearSelectionFromBar}
-    onOpenPreview={
-      compactLayout || !showPreviewPane || previewExpanded
-        ? () => void togglePreviewFromControl()
-        : undefined
-    }
-    previewExpanded={previewExpanded || compactPaneOpen}
-    compact={compactLayout}
-  />
-</section>
+      <ActionInspector
+        open={actionsOpen}
+        target={selected}
+        sourceText={previewMatchesSelection ? previewState.preview?.previewText : undefined}
+        sourceTruncated={
+          previewMatchesSelection && previewState.preview?.metadata.truncated === true
+        }
+        matchesToggle={matchesActionsToggle}
+        startWith={actionsStart}
+        onClose={() => void closeActions()}
+      />
+      {#if clearConfirmOpen}
+        <ClearHistoryConfirmDialog
+          labels={t.palette.clearHistory}
+          onCleared={afterClearHistory}
+          onClose={() => (clearConfirmOpen = false)}
+        />
+      {/if}
+      {#if pasteFormatPickerState.open}
+        <PasteFormatPicker />
+      {/if}
+      {#if entryContextMenuState.open}
+        <EntryContextMenu onOpenActions={openActionsForEntry} />
+      {/if}
+      <p class="sr-only" role="status" data-testid="palette-announcer">{announcement}</p>
+      <StatusBar
+        entryCount={searchState.results.length}
+        fullHistory={searchState.fullHistory && searchState.results.length > 0}
+        loading={searchState.loading}
+        errorMessage={searchState.errorMessage ?? settingsState.errorMessage}
+        selectedCount={multiSelectState.selected.size}
+        selectionLimit={multiSelectState.limitReached ? MAX_MULTI_SELECTION : undefined}
+        bindings={paletteBindings}
+        enterOpensUrl={previewExpanded && previewEnterOpensUrl}
+        onOpenActions={toggleActions}
+        onPasteSelection={pasteSelectionFromBar}
+        selectionLeftOut={selectionCounts.leftOut}
+        combinableCount={selectionCounts.combinable}
+        combineBlocked={selectionBlocked}
+        explainBlocked={!previewShown}
+        onCopySelection={() => void copySelectionFromBar()}
+        onClearSelection={clearSelectionFromBar}
+        onOpenPreview={
+          compactLayout || !showPreviewPane || previewExpanded
+            ? () => void togglePreviewFromControl()
+            : undefined
+        }
+        previewExpanded={previewExpanded || compactPaneOpen}
+        compact={compactLayout}
+      />
+    </section>
+  </PaletteStage>
+</div>
 
 <style>
   /* The window is transparent and undecorated, so the palette draws its own
      frame: rounded corners and a hairline edge that keeps it apart from a dark
      wallpaper. The shared tokens are remapped onto the palette's own surface
      colours for this subtree only, so the Settings window keeps its look. */
+  .root {
+    height: 100%;
+  }
   .palette {
     --bg: var(--palette-bg);
     --fg: var(--palette-fg);
@@ -1479,16 +1517,6 @@
   }
   .body.single-column :global(.result-list) {
     flex: 1;
-  }
-  /* Compact layout: the list keeps its width while the pane opens beside it,
-     and the pane takes whatever the window grew by. */
-  .body.compact:not(.single-column):not(.preview-only) > :global(:first-child) {
-    flex: 0 0 var(--compact-list-width);
-  }
-  .body.compact :global(.preview-pane),
-  .body.compact :global(.combined-preview) {
-    flex: 1 1 auto;
-    min-width: 0;
   }
   .body.preview-only :global(.preview-pane),
   .body.preview-only :global(.combined-preview) {

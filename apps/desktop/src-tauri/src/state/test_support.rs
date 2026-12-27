@@ -75,6 +75,7 @@ where
         inflight_search: super::InflightSearch::default(),
         palette_pointer_anchor: Mutex::new(None),
         palette_places: super::palette_place::PalettePlaces::default(),
+        palette_stage: crate::commands::palette_stage::PaletteStage::default(),
         instance_lock: None,
         clear_on_quit_marker: None,
         restart_handoff: None,

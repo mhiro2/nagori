@@ -74,6 +74,18 @@ pub(crate) const NAVIGATE_EVENT: &str = "nagori://navigate";
 /// literal in lockstep with `TAURI_EVENTS.paletteHidden` in `lib/tauri.ts`.
 pub(crate) const PALETTE_HIDDEN_EVENT: &str = "nagori://palette_hidden";
 
+/// Sent to the palette webview in the compact layout when the pointer moves
+/// onto what the palette painted or off it. Off it the window lets the pointer
+/// through and so hears nothing of it. Payload: `bool`, whether it is on. Keep
+/// the literal in lockstep with `TAURI_EVENTS.palettePointer`.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
+pub(crate) const PALETTE_POINTER_EVENT: &str = "nagori://palette_pointer";
+
+/// Sent to the palette webview in the compact layout when its window moved, so
+/// it looks again at the room around the list. No payload. Keep the literal in
+/// lockstep with `TAURI_EVENTS.paletteMoved`.
+pub(crate) const PALETTE_MOVED_EVENT: &str = "nagori://palette_moved";
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[allow(clippy::too_many_lines)]
 // `generate_context!` embeds the (now per-command) ACL manifest and inlines a
@@ -319,6 +331,8 @@ pub fn run() {
             commands::window_commands::fit_palette_height,
             commands::window_commands::current_palette_session,
             commands::window_commands::fit_palette_width,
+            commands::window_commands::palette_room,
+            commands::palette_stage::set_palette_regions,
             commands::window_commands::drag_palette,
             commands::window_commands::align_palette_to_pointer,
             commands::window_commands::palette_placed_at_pointer,
@@ -1183,6 +1197,8 @@ mod tests {
             ),
             ("settingsChanged", super::SETTINGS_CHANGED_EVENT),
             ("paletteHidden", super::PALETTE_HIDDEN_EVENT),
+            ("palettePointer", super::PALETTE_POINTER_EVENT),
+            ("paletteMoved", super::PALETTE_MOVED_EVENT),
             (
                 "permissionsChanged",
                 crate::permission_assist::PERMISSIONS_CHANGED_EVENT,

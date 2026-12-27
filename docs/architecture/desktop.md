@@ -157,10 +157,39 @@ ignores blur and learns of a real hide from `nagori://palette_hidden`.
   database (`state/palette_place.rs`). A drag otherwise lasts for its showing.
 - *Visible rows* is a height: the palette measures its chrome and asks
   `fit_palette_height` for that plus the rows, clamped to the work area.
-- `paletteLayout` is `split`, `list_only` or `compact`. Compact widens the
-  window to the right for the preview and keeps the list where it is, so
-  opening the pane never moves the rows. Below a measured width of 680px the
-  split layout gives the list the full width.
+- `paletteLayout` is `split`, `list_only` or `compact`. Below a measured width
+  of 680px the split layout gives the list the full width.
+
+#### The compact stage
+
+In the compact layout the list and the preview are two cards in one clear
+window that is larger than both (`commands/palette_stage.rs`,
+`PaletteStage.svelte`). The window already covers every place a preview can
+take, so opening, moving, resizing or switching sides is CSS alone: no OS
+resize to flicker, no list that moves, no pointer events caused by the window
+changing under it. One window rather than two keeps one keyboard focus, one
+text selection and one blur that means "the user left".
+
+- Every place in `window_commands` (centred, at the pointer, remembered,
+  dragged) is the *list's*. The clear space, the same on both sides, is taken
+  off each frame read and added to each frame set.
+- The stage may hang over the left, right and bottom edges of the screen but
+  not the top: macOS moves a window that reaches into the menu bar back down,
+  and the list with it. So a preview never starts above the list.
+- Clicks in the clear space belong to what is behind it. The palette reports
+  what it painted (`set_palette_regions`). GTK takes that as the window's input
+  shape. macOS and Windows can only let the pointer through a whole window, so
+  while the palette is on screen the pointer is compared with those areas every
+  25 ms (100 ms while it is far away) and the switch is made when it crosses an
+  edge. It is never made while a mouse button is down, or a text selection
+  dragged past the card would end there. One look takes under 1 µs, one switch
+  about 12 µs, and nothing runs while the palette is hidden.
+- The room around the list is asked for when a preview opens and when the
+  window has moved (`palette_room`); `lib/previewPlacement` does the rest.
+  Wayland does not tell a window where it is, so there the window's own size
+  is the bound, and the list is taken to be in the middle of the screen.
+- The system shadow keeps the outline it was first drawn for, so the cards
+  draw their own.
 
 ### Keeping a list current
 
