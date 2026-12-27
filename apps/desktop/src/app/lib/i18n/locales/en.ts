@@ -613,9 +613,6 @@ export type Messages = {
     ai: {
       enabled: string;
       enabledHelp: string;
-      provider: string;
-      providerDisabled: string;
-      providerApple: string;
       allowStreaming: string;
       allowStreamingHelp: string;
       semanticIndex: string;
@@ -650,8 +647,6 @@ export type Messages = {
       statusChecking: string;
       // The availability probe failed, so the state is not known.
       statusUnknown: string;
-      // AI is on but no provider is selected, so no action can run.
-      statusNoProvider: string;
       // Switch row inside an index section, whose heading names the index.
       indexEnable: string;
     };
@@ -1465,9 +1460,6 @@ export const en: Messages = {
       enabled: 'Enable AI actions',
       enabledHelp:
         'Model-backed actions like Summarize run fully on-device via Apple Intelligence. Off by default.',
-      provider: 'Provider',
-      providerDisabled: 'None',
-      providerApple: 'Apple (on-device)',
       allowStreaming: 'Stream results as they generate',
       allowStreamingHelp:
         'Show partial output while the model writes. Turn off to reveal only the final result.',
@@ -1496,7 +1488,6 @@ export const en: Messages = {
       statusDisabled: 'Off',
       statusChecking: 'Checking…',
       statusUnknown: 'Could not check',
-      statusNoProvider: 'Choose a provider to use AI actions',
       indexEnable: 'Enable the index',
     },
     capture: {

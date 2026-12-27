@@ -26,10 +26,13 @@ explicit step.
 
 ## Engine
 
-`nagori-ai` knows no provider. `AiEngine` maps `(action, provider)` to a
-backend trait (`TextGenerator`, `Translator` or `Embedder`), and
-`nagori-platform-native` injects the Apple backends on macOS. Other platforms
-have no engine, so AI actions are refused there.
+`nagori-ai` knows no vendor. `AiEngine` maps an action to a backend trait
+(`TextGenerator` or `Translator`), and `nagori-platform-native` injects the
+Apple backends on macOS. Other platforms have no engine, so AI actions are
+refused there. The user chooses whether AI is on, not what runs it: every
+backend that is wired works on the device, and an action whose backend is
+missing fails instead of going anywhere else. Adding a remote backend would
+need consent of its own, so it must not hide behind the existing switch.
 
 The desktop hides AI controls where no engine is wired. It reads the
 `ai_actions` capability (see [Capability

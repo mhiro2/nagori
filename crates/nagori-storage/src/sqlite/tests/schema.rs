@@ -536,8 +536,9 @@ async fn upgrade_raises_only_the_old_default_palette_row_count() {
         assert_eq!(settings.palette_row_count, expected, "stored {stored}");
         assert_eq!(
             revision,
-            // Every settings row moves once more, for the secret handling.
-            if stored == 8 { 3 } else { 2 },
+            // Every settings row moves twice more: for the secret handling and
+            // for the AI provider.
+            if stored == 8 { 4 } else { 3 },
             "only a rewritten row count moves the revision"
         );
     }
@@ -597,7 +598,48 @@ async fn upgrade_keeps_a_history_that_stored_no_secrets_storing_none() {
         let (settings, revision) = store.get_settings_with_revision().await.unwrap();
         assert_eq!(settings.secret_handling, expected, "{switch:?} {handling}");
         assert_eq!(settings.history_retention_count, 42);
-        assert_eq!(revision, 2, "a client holding the old settings re-reads");
+        assert!(revision > 1, "a client holding the old settings re-reads");
+    }
+}
+
+#[tokio::test]
+async fn upgrade_leaves_ai_running_only_where_it_already_ran() {
+    use nagori_core::{AppSettings, SettingsRepository};
+
+    for (provider, enabled, expected) in [
+        (Some("apple_native"), true, true),
+        (Some("apple_native"), false, false),
+        (Some("disabled"), true, false),
+        (Some("open_ai_compatible"), true, false),
+        (None, true, false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db_path = dir.path().join("nagori.sqlite");
+        {
+            let store = SqliteStore::open(&db_path).unwrap();
+            let mut settings = AppSettings::default();
+            settings.ai.enabled = enabled;
+            settings.ai.semantic_index_enabled = true;
+            settings.ai.image_text_index_enabled = true;
+            store.save_settings(settings).await.unwrap();
+            let conn = store.conn().unwrap();
+            if let Some(provider) = provider {
+                conn.execute(
+                    "UPDATE settings SET value = json_set(value, '$.ai.provider', ?1)",
+                    [provider],
+                )
+                .unwrap();
+            }
+            conn.execute_batch("PRAGMA user_version = 113;").unwrap();
+        }
+
+        let store = SqliteStore::open(&db_path).unwrap();
+        let settings = store.get_settings().await.unwrap();
+        assert_eq!(settings.ai.enabled, expected, "{provider:?} {enabled}");
+        assert!(
+            settings.ai.semantic_index_enabled && settings.ai.image_text_index_enabled,
+            "the indexes never depended on the provider"
+        );
     }
 }
 

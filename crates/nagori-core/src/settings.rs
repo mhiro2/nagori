@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 
 use crate::ContentKind;
 use crate::errors::{AppError, Result};
-use crate::model::{AiActionId, AiProviderKind, ContentHash};
+use crate::model::{AiActionId, ContentHash};
 use crate::policy::compile_user_regex;
 
 /// Maximum entries the user can ask retention to keep. Beyond this the
@@ -467,11 +467,7 @@ pub struct AppSettings {
     #[serde(default = "password_manager_preset_rules")]
     pub app_denylist: Vec<AppDenyRule>,
     pub regex_denylist: Vec<String>,
-    /// AI feature configuration. Replaces the former flat `ai_enabled` /
-    /// `ai_provider` / `semantic_search_enabled` triple. Older settings rows
-    /// that still carry those keys deserialize cleanly because unknown fields
-    /// are ignored and the new `ai` namespace falls back to its default
-    /// (`enabled = false`), matching the previous "AI off" behaviour.
+    /// AI feature configuration.
     #[serde(default)]
     pub ai: AiSettings,
     pub cli_ipc_enabled: bool,
@@ -586,19 +582,17 @@ pub struct OnboardingSettings {
 
 /// AI feature configuration.
 ///
-/// Two independent toggles plus a provider family selector: `enabled` is the
-/// master switch for the model-backed AI actions, `semantic_index_enabled`
-/// gates the (separate) semantic search index, and `provider` chooses which
-/// backend family resolves the actions. Quick actions are always available and
-/// are not gated here.
+/// `enabled` is the master switch for the model-backed AI actions;
+/// `semantic_index_enabled` and `image_text_index_enabled` are separate and
+/// work without it. There is no backend to choose: the actions run on what the
+/// platform wires, which is on this device, and are refused where it wires
+/// nothing. Quick actions are always available and are not gated here.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AiSettings {
     /// Master toggle for all model-backed AI actions. Default `false` (opt-in).
     pub enabled: bool,
-    /// Which provider family backs the AI actions. Default `Disabled`.
-    pub provider: AiProviderKind,
-    /// Per-action allow-list. Empty means "all actions the provider supports".
+    /// Per-action allow-list. Empty means "all actions".
     pub allowed_actions: Vec<AiActionId>,
     /// Whether streaming output is surfaced in the UI. Default `true`.
     pub allow_streaming: bool,
@@ -616,27 +610,18 @@ pub struct AiSettings {
     /// Independent of `enabled`: recognition uses the OS text recognizer, not
     /// a language model.
     pub image_text_index_enabled: bool,
-    /// Whether the onboarding banner has been shown and dismissed. Sticky —
-    /// not reset when availability changes, so the user's "later" is honoured.
-    pub onboarding_dismissed: bool,
-    /// Whether to offer an `OpenAI` fallback prompt when the device is not
-    /// eligible for Apple Intelligence. Default `true`.
-    pub allow_openai_fallback_prompt: bool,
 }
 
 impl Default for AiSettings {
     fn default() -> Self {
         Self {
             enabled: false,
-            provider: AiProviderKind::default(),
             allowed_actions: Vec::new(),
             allow_streaming: true,
             request_timeout_ms: 30_000,
             semantic_index_enabled: false,
             semantic_index_ac_power_only: true,
             image_text_index_enabled: false,
-            onboarding_dismissed: false,
-            allow_openai_fallback_prompt: true,
         }
     }
 }

@@ -1043,9 +1043,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn semantic_query_times_out_when_embedding_permit_is_held() {
         use nagori_ai::{AiEngine, MockEmbedder};
-        use nagori_core::{
-            AiProviderKind, AppError, AppSettings, SearchMode, SearchQuery, SettingsRepository,
-        };
+        use nagori_core::{AppError, AppSettings, SearchMode, SearchQuery, SettingsRepository};
         use nagori_platform::MemoryClipboard;
         use nagori_storage::SqliteStore;
 
@@ -1055,7 +1053,7 @@ mod tests {
         store.save_settings(settings).await.unwrap();
         store.semantic_set_meta(compatible_meta()).await.unwrap();
 
-        let engine = AiEngine::builder(AiProviderKind::AppleNative)
+        let engine = AiEngine::builder()
             .embedder(Arc::new(MockEmbedder::with_dimension(8)))
             .build();
         let runtime = NagoriRuntime::builder(store)
@@ -1085,8 +1083,7 @@ mod tests {
     async fn semantic_query_gated_on_metadata_compatibility() {
         use nagori_ai::{AiEngine, EmbeddingInput, MockEmbedder};
         use nagori_core::{
-            AiProviderKind, AppSettings, EntryFactory, EntryRepository, SearchMode, SearchQuery,
-            SettingsRepository,
+            AppSettings, EntryFactory, EntryRepository, SearchMode, SearchQuery, SettingsRepository,
         };
         use nagori_platform::MemoryClipboard;
         use nagori_storage::SqliteStore;
@@ -1118,7 +1115,7 @@ mod tests {
             .await
             .unwrap();
 
-        let engine = AiEngine::builder(AiProviderKind::AppleNative)
+        let engine = AiEngine::builder()
             .embedder(Arc::new(MockEmbedder::with_dimension(8)))
             .build();
         let runtime = NagoriRuntime::builder(store.clone())
@@ -1176,7 +1173,7 @@ mod tests {
     #[tokio::test]
     async fn purge_clears_vectors_built_under_an_incompatible_index_version() {
         use nagori_ai::{AiEngine, MockEmbedder};
-        use nagori_core::{AiProviderKind, EntryFactory, EntryRepository};
+        use nagori_core::{EntryFactory, EntryRepository};
         use nagori_platform::MemoryClipboard;
         use nagori_storage::SqliteStore;
 
@@ -1197,7 +1194,7 @@ mod tests {
         store.semantic_upsert(id, hash, vec![1.0; 8]).await.unwrap();
         assert_eq!(store.semantic_counts().await.unwrap().indexed, 1);
 
-        let engine = AiEngine::builder(AiProviderKind::AppleNative)
+        let engine = AiEngine::builder()
             .embedder(Arc::new(MockEmbedder::with_dimension(8)))
             .build();
         let runtime = NagoriRuntime::builder(store.clone())
@@ -1383,7 +1380,7 @@ mod tests {
     #[tokio::test]
     async fn embed_and_store_refuses_text_the_current_policy_forbids() {
         use nagori_ai::{AiEngine, MockEmbedder};
-        use nagori_core::{AiProviderKind, EntryFactory, EntryRepository};
+        use nagori_core::{EntryFactory, EntryRepository};
         use nagori_platform::MemoryClipboard;
         use nagori_storage::SqliteStore;
 
@@ -1397,7 +1394,7 @@ mod tests {
             .await
             .unwrap();
 
-        let engine = AiEngine::builder(AiProviderKind::AppleNative)
+        let engine = AiEngine::builder()
             .embedder(Arc::new(MockEmbedder::with_dimension(8)))
             .build();
         let runtime = NagoriRuntime::builder(store.clone())
@@ -1458,7 +1455,7 @@ mod tests {
     #[tokio::test]
     async fn embed_and_store_skips_the_model_when_everything_is_refused() {
         use nagori_ai::{AiEngine, MockEmbedder};
-        use nagori_core::{AiProviderKind, EntryFactory, EntryRepository};
+        use nagori_core::{EntryFactory, EntryRepository};
         use nagori_platform::MemoryClipboard;
         use nagori_storage::SqliteStore;
 
@@ -1472,7 +1469,7 @@ mod tests {
             .await
             .unwrap();
 
-        let engine = AiEngine::builder(AiProviderKind::AppleNative)
+        let engine = AiEngine::builder()
             .embedder(Arc::new(MockEmbedder::with_dimension(8)))
             .build();
         let runtime = NagoriRuntime::builder(store.clone())
@@ -1520,8 +1517,8 @@ mod tests {
     async fn embed_and_store_refuses_content_hiding_in_an_alternative_representation() {
         use nagori_ai::{AiEngine, MockEmbedder};
         use nagori_core::{
-            AiProviderKind, EntryFactory, EntryRepository, RepresentationDataRef,
-            RepresentationRole, StoredClipboardRepresentation,
+            EntryFactory, EntryRepository, RepresentationDataRef, RepresentationRole,
+            StoredClipboardRepresentation,
         };
         use nagori_platform::MemoryClipboard;
         use nagori_storage::SqliteStore;
@@ -1546,7 +1543,7 @@ mod tests {
         ];
         store.insert(entry).await.unwrap();
 
-        let engine = AiEngine::builder(AiProviderKind::AppleNative)
+        let engine = AiEngine::builder()
             .embedder(Arc::new(MockEmbedder::with_dimension(8)))
             .build();
         let runtime = NagoriRuntime::builder(store.clone())
@@ -1613,7 +1610,7 @@ mod tests {
     #[tokio::test]
     async fn reconcile_aborts_instead_of_resurrecting_a_stale_policy() {
         use nagori_ai::{AiEngine, MockEmbedder};
-        use nagori_core::{AiProviderKind, SettingsRepository};
+        use nagori_core::SettingsRepository;
         use nagori_platform::MemoryClipboard;
         use nagori_storage::SqliteStore;
 
@@ -1625,7 +1622,7 @@ mod tests {
         };
         store.save_settings(new_policy.clone()).await.unwrap();
 
-        let engine = AiEngine::builder(AiProviderKind::AppleNative)
+        let engine = AiEngine::builder()
             .embedder(Arc::new(MockEmbedder::with_dimension(8)))
             .build();
         let runtime = NagoriRuntime::builder(store.clone())
@@ -1708,7 +1705,7 @@ mod tests {
     #[tokio::test]
     async fn embed_and_store_drops_the_batch_when_settings_change_mid_flight() {
         use nagori_ai::{AiEngine, MockEmbedder};
-        use nagori_core::{AiProviderKind, EntryFactory, EntryRepository};
+        use nagori_core::{EntryFactory, EntryRepository};
         use nagori_platform::MemoryClipboard;
         use nagori_storage::SqliteStore;
 
@@ -1718,7 +1715,7 @@ mod tests {
             .await
             .unwrap();
 
-        let engine = AiEngine::builder(AiProviderKind::AppleNative)
+        let engine = AiEngine::builder()
             .embedder(Arc::new(MockEmbedder::with_dimension(8)))
             .build();
         let runtime = NagoriRuntime::builder(store.clone())
@@ -1924,7 +1921,7 @@ mod tests {
     #[tokio::test]
     async fn embed_and_store_rejects_wrong_dimension_batch() {
         use nagori_ai::{AiEngine, MockEmbedder};
-        use nagori_core::{AiProviderKind, EntryFactory, EntryRepository};
+        use nagori_core::{EntryFactory, EntryRepository};
         use nagori_platform::MemoryClipboard;
         use nagori_storage::SqliteStore;
 
@@ -1934,7 +1931,7 @@ mod tests {
             .await
             .unwrap();
 
-        let engine = AiEngine::builder(AiProviderKind::AppleNative)
+        let engine = AiEngine::builder()
             .embedder(Arc::new(MockEmbedder::with_dimension(8)))
             .build();
         let runtime = NagoriRuntime::builder(store.clone())
@@ -1969,7 +1966,7 @@ mod tests {
     #[tokio::test]
     async fn embed_and_store_aborts_the_batch_on_cancellation() {
         use nagori_ai::{AiEngine, MockEmbedder};
-        use nagori_core::{AiProviderKind, EntryFactory, EntryRepository};
+        use nagori_core::{EntryFactory, EntryRepository};
         use nagori_platform::MemoryClipboard;
         use nagori_storage::SqliteStore;
 
@@ -1983,7 +1980,7 @@ mod tests {
             .await
             .unwrap();
 
-        let engine = AiEngine::builder(AiProviderKind::AppleNative)
+        let engine = AiEngine::builder()
             .embedder(Arc::new(MockEmbedder::with_dimension(8)))
             .build();
         let runtime = NagoriRuntime::builder(store.clone())
@@ -2036,7 +2033,7 @@ mod tests {
     #[tokio::test]
     async fn embed_and_store_matches_reordered_results_by_id() {
         use nagori_ai::{AiEngine, MockEmbedder};
-        use nagori_core::{AiProviderKind, EntryFactory, EntryRepository};
+        use nagori_core::{EntryFactory, EntryRepository};
         use nagori_platform::MemoryClipboard;
         use nagori_storage::SqliteStore;
 
@@ -2050,7 +2047,7 @@ mod tests {
             .await
             .unwrap();
 
-        let engine = AiEngine::builder(AiProviderKind::AppleNative)
+        let engine = AiEngine::builder()
             .embedder(Arc::new(MockEmbedder::with_dimension(8)))
             .build();
         let runtime = NagoriRuntime::builder(store.clone())

@@ -31,15 +31,6 @@ pub async fn run(executor: &Executor, format: OutputFormat) -> Result<()> {
     }
 }
 
-/// Stable label for the configured AI provider family.
-const fn ai_provider_label(provider: nagori_core::AiProviderKind) -> &'static str {
-    match provider {
-        nagori_core::AiProviderKind::Disabled => "disabled",
-        nagori_core::AiProviderKind::AppleNative => "apple-native",
-        nagori_core::AiProviderKind::OpenAiCompatible => "openai-compatible",
-    }
-}
-
 /// Run the host permission checker and collect its rows so the text and
 /// JSON arms render the same probe results. A probe failure degrades to
 /// "no rows" rather than aborting the report, matching the daemon's
@@ -93,7 +84,6 @@ async fn print_local_doctor(
             auto_paste_enabled: settings.auto_paste_enabled,
             ai_enabled: settings.ai.enabled,
             auto_update_check: settings.auto_update_check,
-            ai_provider: ai_provider_label(settings.ai.provider).to_owned(),
             ai_availability: None,
             permissions: statuses
                 .iter()
@@ -124,7 +114,6 @@ async fn print_local_doctor(
     println!("auto_paste_enabled\t{}", settings.auto_paste_enabled);
     println!("ai_enabled\t{}", settings.ai.enabled);
     println!("auto_update_check\t{}", settings.auto_update_check);
-    println!("ai_provider\t{}", ai_provider_label(settings.ai.provider));
     for status in &statuses {
         let suffix = status
             .message

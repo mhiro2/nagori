@@ -61,7 +61,6 @@ impl AiSemaphores {
         match kind {
             BackendKind::TextGeneration => Arc::clone(&self.text_generation),
             BackendKind::Translation => Arc::clone(&self.translation),
-            BackendKind::Embedding => Arc::clone(&self.embedding),
         }
     }
 }
@@ -372,24 +371,23 @@ mod tests {
         // must not share a semaphore: a long text generation may not block a
         // translation or an embedding, and vice versa.
         let semaphores = AiSemaphores::default();
-        let kinds = [
-            BackendKind::TextGeneration,
-            BackendKind::Translation,
-            BackendKind::Embedding,
+        let families = [
+            ("text generation", &semaphores.text_generation),
+            ("translation", &semaphores.translation),
+            ("embedding", &semaphores.embedding),
         ];
-        for held in kinds {
-            let permit = semaphores
-                .for_backend(held)
+        for (held, semaphore) in families {
+            let permit = Arc::clone(semaphore)
                 .try_acquire_owned()
                 .expect("an idle backend grants its permit");
             assert!(
-                semaphores.for_backend(held).try_acquire_owned().is_err(),
-                "a second {held:?} request must wait for the first",
+                Arc::clone(semaphore).try_acquire_owned().is_err(),
+                "a second {held} request must wait for the first",
             );
-            for other in kinds.into_iter().filter(|kind| *kind != held) {
+            for (other, semaphore) in families.into_iter().filter(|(name, _)| *name != held) {
                 assert!(
-                    semaphores.for_backend(other).try_acquire_owned().is_ok(),
-                    "{other:?} must stay available while {held:?} is busy",
+                    Arc::clone(semaphore).try_acquire_owned().is_ok(),
+                    "{other} must stay available while {held} is busy",
                 );
             }
             drop(permit);

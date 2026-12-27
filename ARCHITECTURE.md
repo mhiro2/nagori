@@ -235,7 +235,7 @@ nagori-platform-{macos,windows,linux} ──► nagori-platform ──► nagori
   `state.window.activate_app()`) outside the runtime façade. CLI depends on
   `nagori-ipc` for the wire protocol and on `nagori-daemon` only when running
   as a daemon host.
-- `nagori-ai` depends only on `nagori-core` so providers stay swappable.
+- `nagori-ai` depends only on `nagori-core` so backends stay swappable.
 
 ---
 
@@ -250,7 +250,7 @@ capture:  entry_inserted · capture_skipped · entry_blocked ·
           secret_blocked · secret_redacted_dropped · capture_failed
 search:   runtime_search          (mode · cache_hit · row_count)
 paste:    paste_entry · paste_frontmost      (result_code)
-actions:  quick_action · ai_action_started   (action slug · provider)
+actions:  quick_action · ai_action_started   (action slug)
 desktop:  command_error           (command · error code)
 ```
 

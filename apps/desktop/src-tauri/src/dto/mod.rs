@@ -483,7 +483,6 @@ pub struct AiActionAvailabilityDto {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiAvailabilityDto {
-    pub provider: AiProviderKindDto,
     pub overall_status: AiOverallStatus,
     pub actions: Vec<AiActionAvailabilityDto>,
 }
@@ -491,7 +490,6 @@ pub struct AiAvailabilityDto {
 impl From<AiAvailabilityReport> for AiAvailabilityDto {
     fn from(value: AiAvailabilityReport) -> Self {
         Self {
-            provider: value.provider.into(),
             overall_status: value.overall_status,
             actions: value
                 .per_action

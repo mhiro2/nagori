@@ -1,8 +1,8 @@
-//! The upper-tier [`AiActionEngine`] the daemon drives, plus its provider-bound
+//! The upper-tier [`AiActionEngine`] the daemon drives, plus its
 //! concrete implementation [`AiEngine`].
 //!
-//! The engine resolves an action to a backend family via the `ActionSpec`
-//! table, checks the backend's OS availability, and returns a stream of
+//! The engine resolves an action to a backend family via
+//! [`resolve_backend`], checks the backend's OS availability, and returns a stream of
 //! [`AiEvent`]s. It owns no cancellation state: the caller (the daemon's
 //! request registry, or the CLI's local driver) creates the
 //! [`CancellationToken`] and keeps it, so the engine can stay a thin dispatch
@@ -15,8 +15,8 @@ use async_trait::async_trait;
 use futures::stream::BoxStream;
 use nagori_core::{
     AiActionId, AiActionRequest, AiAvailabilityReport, AiCapability, AiCapabilitySet, AiError,
-    AiErrorCode, AiEvent, AiOverallStatus, AiProviderKind, AiSettings, PerActionAvailability,
-    PerActionStatus, Remediation, RequestId, SemanticIndexAvailability,
+    AiErrorCode, AiEvent, AiOverallStatus, AiSettings, PerActionAvailability, PerActionStatus,
+    Remediation, RequestId, SemanticIndexAvailability,
 };
 use time::OffsetDateTime;
 use tokio_util::sync::CancellationToken;
@@ -45,11 +45,8 @@ pub struct AiActionRun {
 /// availability, and advertises capabilities.
 #[async_trait]
 pub trait AiActionEngine: Send + Sync {
-    /// The provider family this engine resolves actions under.
-    fn provider(&self) -> AiProviderKind;
-
     /// Begins an action, returning its event stream. Synchronous failures
-    /// (unavailable provider, capability mismatch) come back as `Err`;
+    /// (unavailable backend, capability mismatch) come back as `Err`;
     /// mid-stream failures arrive as `Err` items inside [`AiActionRun::events`].
     async fn start(
         &self,
@@ -71,33 +68,20 @@ pub trait AiActionEngine: Send + Sync {
     }
 }
 
-/// A provider-bound engine. Built for exactly one [`AiProviderKind`] with that
-/// provider's backends; the daemon selects which engine to drive based on the
-/// active settings.
-#[derive(Clone)]
+/// An engine over the backends the platform wires. A family that is not wired
+/// reports its actions as a capability mismatch; nothing else takes them over.
+#[derive(Clone, Default)]
 pub struct AiEngine {
-    provider: AiProviderKind,
     text_generator: Option<Arc<dyn TextGenerator>>,
     translator: Option<Arc<dyn Translator>>,
     embedder: Option<Arc<dyn Embedder>>,
 }
 
 impl AiEngine {
-    /// Starts a builder for an engine bound to `provider`.
+    /// Starts a builder for an engine with no backend wired yet.
     #[must_use]
-    pub fn builder(provider: AiProviderKind) -> AiEngineBuilder {
-        AiEngineBuilder {
-            provider,
-            text_generator: None,
-            translator: None,
-            embedder: None,
-        }
-    }
-
-    /// The provider family this engine is wired for.
-    #[must_use]
-    pub const fn provider(&self) -> AiProviderKind {
-        self.provider
+    pub fn builder() -> AiEngineBuilder {
+        AiEngineBuilder::default()
     }
 
     /// Resolves the per-action status used by both `availability` and the
@@ -130,21 +114,10 @@ impl AiEngine {
         if !settings.enabled {
             return (PerActionStatus::DisabledBySettings, None);
         }
-        if settings.provider == AiProviderKind::Disabled {
-            return (PerActionStatus::NotConfigured, None);
-        }
-        if settings.provider != self.provider {
-            // A real provider is selected but it is not this engine's family,
-            // and no backend for it is wired.
-            return (PerActionStatus::CapabilityMismatch, None);
-        }
         if !settings.allowed_actions.is_empty() && !settings.allowed_actions.contains(&action) {
             return (PerActionStatus::DisabledBySettings, None);
         }
-        let Some(kind) = resolve_backend(action, self.provider) else {
-            return (PerActionStatus::CapabilityMismatch, None);
-        };
-        match kind {
+        match resolve_backend(action) {
             BackendKind::TextGeneration => match (self.text_generator.is_some(), tg_availability) {
                 (false, _) | (true, None) => (PerActionStatus::CapabilityMismatch, None),
                 (true, Some(BackendAvailability::Available)) => (PerActionStatus::Available, None),
@@ -163,11 +136,6 @@ impl AiEngine {
                     }
                 }
             }
-            // No `AiActionId` resolves to the embedding backend (semantic
-            // search is driven directly by the daemon, not through `start`),
-            // so this arm is only reachable if a future `ActionSpec` maps an
-            // action here without an embedder wired.
-            BackendKind::Embedding => (PerActionStatus::CapabilityMismatch, None),
         }
     }
 }
@@ -224,32 +192,12 @@ const fn os_unavailable_status(
 
 #[async_trait]
 impl AiActionEngine for AiEngine {
-    fn provider(&self) -> AiProviderKind {
-        self.provider
-    }
-
     async fn start(
         &self,
         req: AiActionRequest,
         cancel: CancellationToken,
     ) -> Result<AiActionRun, AiError> {
-        if self.provider == AiProviderKind::Disabled {
-            return Err(AiError::new(
-                AiErrorCode::Unavailable,
-                "no AI provider configured",
-            ));
-        }
-        let kind = resolve_backend(req.action, self.provider).ok_or_else(|| {
-            AiError::new(
-                AiErrorCode::CapabilityMismatch,
-                format!(
-                    "no backend wired for {:?} under {:?}",
-                    req.action, self.provider
-                ),
-            )
-        })?;
-
-        match kind {
+        match resolve_backend(req.action) {
             BackendKind::TextGeneration => {
                 let backend = self.text_generator.as_ref().ok_or_else(|| {
                     AiError::new(
@@ -300,13 +248,6 @@ impl AiActionEngine for AiEngine {
                 let events = translation_stream(backend, tr_req, cancel);
                 Ok(AiActionRun { request_id, events })
             }
-            BackendKind::Embedding => {
-                let _ = self.embedder.as_ref();
-                Err(AiError::new(
-                    AiErrorCode::CapabilityMismatch,
-                    "embedding is not yet implemented",
-                ))
-            }
         }
     }
 
@@ -352,10 +293,6 @@ impl AiActionEngine for AiEngine {
 
         AiAvailabilityReport {
             generated_at: OffsetDateTime::now_utc(),
-            // Echo the *selected* provider, not this engine's wired family, so a
-            // provider mismatch reads as "you chose X (which has no backend)"
-            // rather than mislabelling every action under this engine's family.
-            provider: settings.provider,
             overall_status,
             per_action,
             semantic_index,
@@ -394,8 +331,8 @@ impl AiActionEngine for AiEngine {
 }
 
 /// Builder for [`AiEngine`].
+#[derive(Default)]
 pub struct AiEngineBuilder {
-    provider: AiProviderKind,
     text_generator: Option<Arc<dyn TextGenerator>>,
     translator: Option<Arc<dyn Translator>>,
     embedder: Option<Arc<dyn Embedder>>,
@@ -423,7 +360,6 @@ impl AiEngineBuilder {
     #[must_use]
     pub fn build(self) -> AiEngine {
         AiEngine {
-            provider: self.provider,
             text_generator: self.text_generator,
             translator: self.translator,
             embedder: self.embedder,
@@ -439,10 +375,9 @@ mod tests {
     use futures::StreamExt;
     use nagori_core::AiRequestOptions;
 
-    fn settings(enabled: bool, provider: AiProviderKind) -> AiSettings {
+    fn settings(enabled: bool) -> AiSettings {
         AiSettings {
             enabled,
-            provider,
             ..AiSettings::default()
         }
     }
@@ -458,13 +393,13 @@ mod tests {
     }
 
     fn apple_engine(backend: MockBackend) -> AiEngine {
-        AiEngine::builder(AiProviderKind::AppleNative)
+        AiEngine::builder()
             .text_generator(Arc::new(backend))
             .build()
     }
 
     fn apple_engine_with_translator(translator: MockTranslator) -> AiEngine {
-        AiEngine::builder(AiProviderKind::AppleNative)
+        AiEngine::builder()
             .text_generator(Arc::new(MockBackend::new()))
             .translator(Arc::new(translator))
             .build()
@@ -611,9 +546,7 @@ mod tests {
     #[tokio::test]
     async fn availability_reports_translate_when_translator_wired() {
         let engine = apple_engine_with_translator(MockTranslator::new());
-        let report = engine
-            .availability(&settings(true, AiProviderKind::AppleNative))
-            .await;
+        let report = engine.availability(&settings(true)).await;
         let translate = report
             .per_action
             .iter()
@@ -641,9 +574,7 @@ mod tests {
     #[tokio::test]
     async fn availability_reports_summarize_available_when_enabled() {
         let engine = apple_engine(MockBackend::new());
-        let report = engine
-            .availability(&settings(true, AiProviderKind::AppleNative))
-            .await;
+        let report = engine.availability(&settings(true)).await;
         assert_eq!(report.overall_status, AiOverallStatus::Available);
         let summarize = report
             .per_action
@@ -676,7 +607,7 @@ mod tests {
         // (The empty-list default — "all actions enabled" — is covered by the
         // summarize/rewrite available test above.)
         let engine = apple_engine(MockBackend::new());
-        let mut settings = settings(true, AiProviderKind::AppleNative);
+        let mut settings = settings(true);
         settings.allowed_actions = vec![AiActionId::Summarize];
         let report = engine.availability(&settings).await;
 
@@ -706,9 +637,7 @@ mod tests {
     #[tokio::test]
     async fn availability_is_disabled_when_master_toggle_off() {
         let engine = apple_engine(MockBackend::new());
-        let report = engine
-            .availability(&settings(false, AiProviderKind::AppleNative))
-            .await;
+        let report = engine.availability(&settings(false)).await;
         assert_eq!(report.overall_status, AiOverallStatus::Disabled);
         assert!(
             report
@@ -723,9 +652,7 @@ mod tests {
         let engine = apple_engine(MockBackend::unavailable(
             BackendUnavailableReason::NotEnabled,
         ));
-        let report = engine
-            .availability(&settings(true, AiProviderKind::AppleNative))
-            .await;
+        let report = engine.availability(&settings(true)).await;
         assert_eq!(report.overall_status, AiOverallStatus::Unavailable);
         let summarize = report
             .per_action

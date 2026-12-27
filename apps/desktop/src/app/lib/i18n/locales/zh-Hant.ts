@@ -441,9 +441,6 @@ export const zhHant: Messages = {
       enabled: '啟用 AI 動作',
       enabledHelp:
         '摘要等以模型為基礎的動作會透過 Apple Intelligence 完全在裝置上執行。預設為關閉。',
-      provider: '提供者',
-      providerDisabled: '不使用',
-      providerApple: 'Apple（裝置端）',
       allowStreaming: '在產生時串流顯示結果',
       allowStreamingHelp: '在模型撰寫時顯示部分輸出。關閉後只顯示最終結果。',
       semanticIndex: '語意搜尋索引',
@@ -471,7 +468,6 @@ export const zhHant: Messages = {
       statusDisabled: '已關閉',
       statusChecking: '正在檢查…',
       statusUnknown: '無法檢查',
-      statusNoProvider: '請選擇提供者以使用 AI 動作',
       indexEnable: '啟用索引',
     },
     capture: {

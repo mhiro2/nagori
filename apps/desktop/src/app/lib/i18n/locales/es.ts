@@ -487,9 +487,6 @@ export const es: Messages = {
       enabled: 'Habilitar acciones de IA',
       enabledHelp:
         'Las acciones con modelo como Resumir se ejecutan totalmente en el dispositivo mediante Apple Intelligence. Desactivado por defecto.',
-      provider: 'Proveedor',
-      providerDisabled: 'Ninguno',
-      providerApple: 'Apple (en el dispositivo)',
       allowStreaming: 'Transmitir los resultados a medida que se generan',
       allowStreamingHelp:
         'Muestra la salida parcial mientras el modelo escribe. Desactívalo para ver solo el resultado final.',
@@ -518,7 +515,6 @@ export const es: Messages = {
       statusDisabled: 'Desactivado',
       statusChecking: 'Comprobando…',
       statusUnknown: 'No se pudo comprobar',
-      statusNoProvider: 'Elige un proveedor para usar las acciones de IA',
       indexEnable: 'Activar el índice',
     },
     capture: {

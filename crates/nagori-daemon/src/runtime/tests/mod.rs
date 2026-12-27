@@ -69,18 +69,17 @@ async fn add_file_list_entry(runtime: &NagoriRuntime) -> EntryId {
         .expect("file-list entry should be inserted")
 }
 
-/// A runtime wired with a `MockBackend`-backed `AppleNative` engine so AI
+/// A runtime wired with a `MockBackend`-backed engine so AI
 /// action paths (gating, redaction, streaming, cancellation) are testable
 /// on any host. The mock echoes the (already redaction-shaped) input back as
 /// `"Summary: <first line>"`, which lets tests assert exactly what the
 /// backend received.
 fn runtime_with_mock_ai() -> (NagoriRuntime, Arc<MemoryClipboard>) {
     use nagori_ai::{AiEngine, MockBackend};
-    use nagori_core::AiProviderKind;
 
     let store = SqliteStore::open_memory().expect("memory store should open");
     let clipboard = Arc::new(MemoryClipboard::new());
-    let engine = AiEngine::builder(AiProviderKind::AppleNative)
+    let engine = AiEngine::builder()
         .text_generator(Arc::new(MockBackend::new()))
         .build();
     let runtime = NagoriRuntime::builder(store)
@@ -90,17 +89,16 @@ fn runtime_with_mock_ai() -> (NagoriRuntime, Arc<MemoryClipboard>) {
     (runtime, clipboard)
 }
 
-/// A runtime whose `AppleNative` engine also wires a `MockTranslator`, so the
+/// A runtime whose engine also wires a `MockTranslator`, so the
 /// translate path (option threading, the translation semaphore, the
 /// non-streaming `Done`) is testable on any host. The mock echoes
 /// `"[<target>] <input>"`.
 fn runtime_with_mock_translator() -> (NagoriRuntime, Arc<MemoryClipboard>) {
     use nagori_ai::{AiEngine, MockBackend, MockTranslator};
-    use nagori_core::AiProviderKind;
 
     let store = SqliteStore::open_memory().expect("memory store should open");
     let clipboard = Arc::new(MemoryClipboard::new());
-    let engine = AiEngine::builder(AiProviderKind::AppleNative)
+    let engine = AiEngine::builder()
         .text_generator(Arc::new(MockBackend::new()))
         .translator(Arc::new(MockTranslator::new()))
         .build();
@@ -111,14 +109,13 @@ fn runtime_with_mock_translator() -> (NagoriRuntime, Arc<MemoryClipboard>) {
     (runtime, clipboard)
 }
 
-/// Enables AI with the `AppleNative` provider plus the given extra settings,
+/// Enables AI plus the given extra settings,
 /// so AI-action tests share one place to flip the master toggle.
 fn ai_enabled_settings(extra: AppSettings) -> AppSettings {
-    use nagori_core::{AiProviderKind, AiSettings};
+    use nagori_core::AiSettings;
     AppSettings {
         ai: AiSettings {
             enabled: true,
-            provider: AiProviderKind::AppleNative,
             ..AiSettings::default()
         },
         ..extra

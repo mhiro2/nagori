@@ -94,7 +94,6 @@ const TEXT_ACTIONS: AiActionId[] = [
 ];
 
 const availability = (actionsAvailable: boolean): AiAvailability => ({
-  provider: actionsAvailable ? 'appleNative' : 'disabled',
   overallStatus: actionsAvailable ? 'available' : 'disabled',
   actions: TEXT_ACTIONS.map((action) => {
     const entry: AiAvailability['actions'][number] = {
@@ -1702,7 +1701,7 @@ describe('ActionInspector', () => {
     // and vanish later, shifting the menu under the pointer.
     vi.mocked(getAiAvailability).mockReturnValue(new Promise(() => {}));
     settingsState.settings = {
-      ai: { enabled: true, provider: 'appleNative', allowedActions: ['Summarize'] },
+      ai: { enabled: true, allowedActions: ['Summarize'] },
     } as unknown as NonNullable<typeof settingsState.settings>;
     const { getByTestId, queryByTestId } = render(ActionInspector, {
       props: { open: true, target: sample(), onClose: () => {} },
@@ -1710,7 +1709,7 @@ describe('ActionInspector', () => {
     expect(getByTestId('ai-Summarize')).toBeTruthy();
     expect(queryByTestId('ai-Rewrite')).toBeNull();
     settingsState.settings = {
-      ai: { enabled: false, provider: 'appleNative', allowedActions: [] },
+      ai: { enabled: false, allowedActions: [] },
     } as unknown as NonNullable<typeof settingsState.settings>;
     await flush();
     expect(queryByTestId('ai-Summarize')).toBeNull();

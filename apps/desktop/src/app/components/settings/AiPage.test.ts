@@ -11,30 +11,27 @@ vi.mock('../../lib/commands', async () =>
 
 import { getAiAvailability } from '../../lib/commands';
 import { en } from '../../lib/i18n/locales/en';
-import type { AiAvailability, AiProviderKind, AiSettings, AppSettings } from '../../lib/types';
+import type { AiAvailability, AiSettings, AppSettings } from '../../lib/types';
 import AiPage from './AiPage.svelte';
 
 const aiSettings = (overrides: Partial<AiSettings> = {}): AiSettings => ({
   enabled: true,
-  provider: 'appleNative',
   allowedActions: [],
   allowStreaming: true,
   requestTimeoutMs: 30000,
   semanticIndexEnabled: false,
   semanticIndexAcPowerOnly: true,
   imageTextIndexEnabled: false,
-  onboardingDismissed: false,
-  allowOpenaiFallbackPrompt: true,
   ...overrides,
 });
 
 // The tab reads only `settings.ai`; the rest of the DTO is irrelevant here.
 const settingsWith = (ai: AiSettings): AppSettings => ({ ai }) as unknown as AppSettings;
 
-const availability = (
-  provider: AiProviderKind,
-  overallStatus: AiAvailability['overallStatus'],
-): AiAvailability => ({ provider, overallStatus, actions: [] });
+const availability = (overallStatus: AiAvailability['overallStatus']): AiAvailability => ({
+  overallStatus,
+  actions: [],
+});
 
 const renderTab = (ai: AiSettings, savedRevision = 0) =>
   render(AiPage, {
@@ -57,18 +54,12 @@ describe('AiPage status line', () => {
     expect(getAiAvailability).not.toHaveBeenCalled();
   });
 
-  it('asks for a provider when AI is on but none is selected', async () => {
-    vi.mocked(getAiAvailability).mockResolvedValue(availability('disabled', 'unavailable'));
-    renderTab(aiSettings({ provider: 'disabled' }));
-    expect(statusText()).toBe(en.settings.ai.statusNoProvider);
-  });
-
   it('shows Checking until the probe answers, then the probed state', async () => {
     const probe = Promise.withResolvers<AiAvailability>();
     vi.mocked(getAiAvailability).mockReturnValue(probe.promise);
     renderTab(aiSettings());
     expect(statusText()).toBe(en.settings.ai.statusChecking);
-    probe.resolve(availability('appleNative', 'available'));
+    probe.resolve(availability('available'));
     await waitFor(() => expect(statusText()).toBe(en.settings.ai.statusAvailable));
   });
 
@@ -81,7 +72,7 @@ describe('AiPage status line', () => {
   it('does not report a probe of the previous settings as off', async () => {
     // The switch was just turned on and its save has not landed: the stored
     // settings still say AI is off.
-    vi.mocked(getAiAvailability).mockResolvedValue(availability('appleNative', 'disabled'));
+    vi.mocked(getAiAvailability).mockResolvedValue(availability('disabled'));
     renderTab(aiSettings());
     await waitFor(() => expect(getAiAvailability).toHaveBeenCalledTimes(1));
     expect(statusText()).toBe(en.settings.ai.statusChecking);

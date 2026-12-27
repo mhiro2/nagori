@@ -272,7 +272,6 @@ pub(crate) fn print_doctor_report(report: &DoctorReport, format: OutputFormat) -
             // updater probe; surface its enablement so operators see at
             // a glance whether anything is allowed to reach the network.
             println!("auto_update_check\t{}", report.auto_update_check);
-            println!("ai_provider\t{}", report.ai_provider);
             for permission in &report.permissions {
                 let suffix = permission
                     .message

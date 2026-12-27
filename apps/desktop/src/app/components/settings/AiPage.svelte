@@ -6,12 +6,7 @@
   } from '../../lib/commands';
   import type { Messages } from '../../lib/i18n/locales/en';
   import { isTauri } from '../../lib/tauri';
-  import type {
-    AiAvailability,
-    AiProviderKind,
-    AppSettings,
-    SemanticIndexStatus,
-  } from '../../lib/types';
+  import type { AiAvailability, AppSettings, SemanticIndexStatus } from '../../lib/types';
   import { imageTextRecognitionSupported } from '../../stores/capabilities.svelte';
   import SettingsRow from './SettingsRow.svelte';
   import SettingsSection from './SettingsSection.svelte';
@@ -33,13 +28,12 @@
   let availabilityFailed = $state(false);
   let semanticStatus = $state<SemanticIndexStatus | undefined>(undefined);
 
-  // Re-probe availability whenever AI is turned on, the provider changes or a
-  // save lands, so the status line reflects the live Apple Intelligence state.
+  // Re-probe availability whenever AI is turned on or a save
+  // lands, so the status line reflects the live Apple Intelligence state.
   // A probe that a newer one has replaced drops its answer.
   let probeSeq = 0;
   $effect(() => {
     const enabled = settings.ai.enabled;
-    void settings.ai.provider;
     void savedRevision;
     probeSeq += 1;
     const seq = probeSeq;
@@ -82,18 +76,13 @@
     return () => clearInterval(timer);
   });
 
-  // The AI switch and the provider are both user choices; the status line
-  // only reports what the probe found for them. A probe that has not answered,
-  // failed, or still describes the previous provider or switch position is
-  // not reported as "off".
+  // The status line only reports what the probe found. A probe that has not
+  // answered, failed, or still describes the previous switch position is not
+  // reported as "off".
   const statusLabel = $derived.by(() => {
     if (!settings.ai.enabled) return t.settings.ai.statusDisabled;
-    if (settings.ai.provider === 'disabled') return t.settings.ai.statusNoProvider;
     if (availabilityFailed) return t.settings.ai.statusUnknown;
-    if (!availability || availability.provider !== settings.ai.provider) {
-      return t.settings.ai.statusChecking;
-    }
-    switch (availability.overallStatus) {
+    switch (availability?.overallStatus) {
       case 'available':
         return t.settings.ai.statusAvailable;
       case 'unavailable':
@@ -134,12 +123,6 @@
     return `(${indexed} / ${total})`;
   });
 
-  const onProviderChange = (event: Event): void => {
-    const value = (event.currentTarget as HTMLSelectElement).value as AiProviderKind;
-    settings.ai.provider = value;
-    scheduleSave(0);
-  };
-
   const onRebuild = (): void => {
     if (!isTauri()) return;
     void rebuildSemanticIndex();
@@ -148,7 +131,6 @@
   const uid = $props.id();
   const ids = {
     enabled: `${uid}-enabled`,
-    provider: `${uid}-provider`,
     streaming: `${uid}-streaming`,
     semantic: `${uid}-semantic`,
     acPower: `${uid}-ac-power`,
@@ -170,12 +152,6 @@
         onchange={() => scheduleSave(0)}
       />
     {/snippet}
-  </SettingsRow>
-  <SettingsRow label={t.settings.ai.provider} controlId={ids.provider}>
-    <select id={ids.provider} value={settings.ai.provider} onchange={onProviderChange}>
-      <option value="disabled">{t.settings.ai.providerDisabled}</option>
-      <option value="appleNative">{t.settings.ai.providerApple}</option>
-    </select>
   </SettingsRow>
   <SettingsRow
     label={t.settings.ai.allowStreaming}

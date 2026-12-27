@@ -1,10 +1,9 @@
 use nagori_core::{
-    AiProviderKind, AppError, AppSettings, ClipboardEntry, EntryId, EntryRepository,
-    IPC_RANK_REASON_BYTES, IPC_ROW_SCALAR_BYTES, IPC_SUMMARY_SCALAR_BYTES, MAX_DTO_LABEL_BYTES,
-    MAX_DTO_LANGUAGE_BYTES, MAX_DTO_MIME_BYTES, MAX_DTO_REPRESENTATION_SUMMARIES,
-    MAX_DTO_SOURCE_APP_NAME_BYTES, MAX_RESPONSE_TEXT_WIRE_BYTES, PREVIEW_MAX_CHARS,
-    RepresentationSummary, Result, SearchQuery, is_text_safe_for_default_output, json_escaped_len,
-    truncate_on_char_boundary,
+    AppError, AppSettings, ClipboardEntry, EntryId, EntryRepository, IPC_RANK_REASON_BYTES,
+    IPC_ROW_SCALAR_BYTES, IPC_SUMMARY_SCALAR_BYTES, MAX_DTO_LABEL_BYTES, MAX_DTO_LANGUAGE_BYTES,
+    MAX_DTO_MIME_BYTES, MAX_DTO_REPRESENTATION_SUMMARIES, MAX_DTO_SOURCE_APP_NAME_BYTES,
+    MAX_RESPONSE_TEXT_WIRE_BYTES, PREVIEW_MAX_CHARS, RepresentationSummary, Result, SearchQuery,
+    is_text_safe_for_default_output, json_escaped_len, truncate_on_char_boundary,
 };
 use nagori_ipc::{
     AddEntryRequest, AiOutputDto, ClearRequest, ClearResponse, CopyEntryRequest,
@@ -291,11 +290,6 @@ impl NagoriRuntime {
                 });
             }
         }
-        let provider_label = match settings.ai.provider {
-            AiProviderKind::Disabled => "disabled".to_owned(),
-            AiProviderKind::AppleNative => "apple-native".to_owned(),
-            AiProviderKind::OpenAiCompatible => "openai-compatible".to_owned(),
-        };
         // Best-effort AI availability snapshot. A probe failure (e.g. a Swift
         // bridge error) must not abort the whole report.
         let ai_availability = self.ai_availability().await.ok();
@@ -350,7 +344,6 @@ impl NagoriRuntime {
             auto_paste_enabled: settings.auto_paste_enabled,
             ai_enabled: settings.ai.enabled,
             auto_update_check: settings.auto_update_check,
-            ai_provider: provider_label,
             ai_availability,
             permissions,
             maintenance: self.maintenance_health.report(),

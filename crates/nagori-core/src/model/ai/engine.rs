@@ -47,25 +47,6 @@ impl std::str::FromStr for RequestId {
     }
 }
 
-/// Which provider family backs the AI actions.
-///
-/// The user selects the family; the engine's `ActionSpec` table maps
-/// `(action, family)` to a concrete backend so the UI never has to know whether
-/// an action runs on the language model, the translation framework, or the
-/// embedding model.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AiProviderKind {
-    /// No provider — every AI action is refused.
-    #[default]
-    Disabled,
-    /// Apple's on-device frameworks (Foundation Models / Translation /
-    /// `NaturalLanguage`).
-    AppleNative,
-    /// A future OpenAI-compatible generic provider (not yet wired).
-    OpenAiCompatible,
-}
-
 /// A request to run one AI action. Built by the daemon after redaction / size
 /// shaping; the engine treats `input` as ready to hand to the backend.
 // No `Eq`: `AiRequestOptions` carries an `f32` temperature.
@@ -81,7 +62,7 @@ pub struct AiActionRequest {
 /// Per-request overrides — **tightening only**, with one exception.
 ///
 /// Every restrictive field can make a request *more* restrictive than the
-/// settings / `ActionSpec` defaults (lower token caps, streaming off, a shorter
+/// settings / action defaults (lower token caps, streaming off, a shorter
 /// timeout) but never looser — in particular there is no `allow_remote`
 /// override, since on/off-device routing is a settings-level decision, not a
 /// per-request one. The lone non-restrictive field is [`output_language`], a
@@ -297,7 +278,7 @@ pub enum RemediationAction {
 }
 
 /// A technical capability a backend declares. Action-specific availability is
-/// resolved separately via the `ActionSpec` table; these describe *what a
+/// resolved separately per action by `nagori-ai`; these describe *what a
 /// backend can do*, not *which actions are enabled*.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -340,7 +321,6 @@ impl FromIterator<AiCapability> for AiCapabilitySet {
 pub struct AiAvailabilityReport {
     #[serde(with = "time::serde::rfc3339")]
     pub generated_at: OffsetDateTime,
-    pub provider: AiProviderKind,
     pub overall_status: AiOverallStatus,
     /// Per-action availability, in capability-matrix order.
     pub per_action: Vec<PerActionAvailability>,
@@ -377,7 +357,7 @@ pub enum PerActionStatus {
     Available,
     /// Disabled by the settings allow-list / master toggle.
     DisabledBySettings,
-    /// No backend resolves for `(action, provider)`.
+    /// No backend is wired for the action on this platform.
     CapabilityMismatch,
     /// The OS reports the underlying model/framework unavailable.
     OsUnavailable,
@@ -385,8 +365,6 @@ pub enum PerActionStatus {
     AssetMissing,
     /// The current language is unsupported for this action.
     LanguageUnsupported,
-    /// No provider is configured.
-    NotConfigured,
     /// Indeterminate.
     Unknown,
 }
