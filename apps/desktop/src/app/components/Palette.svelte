@@ -470,6 +470,14 @@
     await copyMultiSelection();
     if (multiSelectState.selected.size === 0) searchBox?.focus();
   };
+  // By key the focus only moves when the control that held it went away with
+  // the selection.
+  const keepingFocus = async (act: () => unknown): Promise<void> => {
+    const focused = document.activeElement;
+    await act();
+    await tick();
+    if (focused instanceof HTMLElement && !focused.isConnected) searchBox?.focus();
+  };
   const clearSelectionFromBar = (): void => {
     clearMultiSelect();
     searchBox?.focus();
@@ -587,9 +595,10 @@
   let bodyEl: HTMLDivElement | undefined = $state();
   // The compact layout keeps a narrow list and widens the window to the
   // right for the preview only while it is asked for (the open-preview chord
-  // or the footer toggle) or rows are multi-selected (the combined preview).
-  // The list keeps its width and the window its left edge, so opening the
-  // pane never moves what the user is looking at.
+  // or the footer toggle). Selecting rows does not widen it: the pane shows
+  // the joined text when it is open, and the footer says what a paste takes
+  // when it is not. The list keeps its width and the window its left edge, so
+  // opening the pane never moves what the user is looking at.
   // The list alone matches the window's minimum width (`tauri.conf.json`), so
   // the window is never held wider than the layout asked for.
   const COMPACT_LIST_WIDTH = 480;
@@ -598,9 +607,14 @@
   const SPLIT_WIDTH = 740;
   const compactLayout = $derived(settingsState.settings?.paletteLayout === 'compact');
   let sidePaneOpen = $state(false);
-  const compactPaneOpen = $derived(
-    compactLayout && (sidePaneOpen || multiSelectState.selected.size > 0),
-  );
+  // The pane was opened to read the joined text, so it closes along with the
+  // selection instead of staying as a preview nobody asked for.
+  let paneOpenedForSelection = false;
+  $effect(() => {
+    if (multiSelectState.selected.size > 0 || !paneOpenedForSelection) return;
+    void setSidePaneOpen(false);
+  });
+  const compactPaneOpen = $derived(compactLayout && sidePaneOpen);
   const narrow = $derived(
     !compactLayout && paletteWidth > 0 && paletteWidth < NARROW_PALETTE_WIDTH,
   );
@@ -721,6 +735,7 @@
   const setSidePaneOpen = (next: boolean): Promise<void> =>
     changePreview(() => {
       sidePaneOpen = next;
+      paneOpenedForSelection = next && multiSelectState.selected.size > 0;
     });
   // The footer button and the open-preview chord: in the compact layout they
   // open and close the side pane; the pane's own header button still toggles
@@ -887,7 +902,7 @@
         else void confirmSelectionWithAlternateFormat();
         break;
       case 'copy':
-        if (actsOnSelection()) void copyMultiSelection();
+        if (actsOnSelection()) void keepingFocus(copyMultiSelection);
         else void copySelection();
         break;
       case 'open-actions':
@@ -937,7 +952,7 @@
         break;
       case 'close':
         if (actionsOpen) void closeActions();
-        else if (multiSelectState.selected.size > 0) clearMultiSelect();
+        else if (multiSelectState.selected.size > 0) void keepingFocus(clearMultiSelect);
         else if (previewExpanded) void setPreviewExpanded(false);
         else if (compactLayout && sidePaneOpen) void setSidePaneOpen(false);
         else if (isTauri()) {
@@ -1161,6 +1176,7 @@
       // left open would hide the list behind a different entry now that the
       // cursor is back at the top.
       sidePaneOpen = false;
+      paneOpenedForSelection = false;
       previewExpanded = false;
       fittedWidth = compactWidth();
       listed = Promise.all([listed, fitPaletteWidth(fittedWidth, true)]);
@@ -1404,7 +1420,7 @@
         ? () => void togglePreviewFromControl()
         : undefined
     }
-    previewExpanded={previewExpanded || (compactLayout && sidePaneOpen)}
+    previewExpanded={previewExpanded || compactPaneOpen}
     compact={compactLayout}
   />
 </section>

@@ -35,6 +35,7 @@ export const zhHant: Messages = {
     },
     combine: {
       title: (n) => `合併 ${n.toLocaleString('zh-Hant')} 個`,
+      result: '合併結果',
       orderList: '清單順序',
       orderReversed: '倒序',
       separator: '分隔符號',

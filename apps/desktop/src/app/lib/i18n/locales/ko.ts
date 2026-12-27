@@ -36,6 +36,7 @@ export const ko: Messages = {
     },
     combine: {
       title: (n) => `${n.toLocaleString('ko')}개 합치기`,
+      result: '결합 결과',
       orderList: '목록 순서',
       orderReversed: '역순',
       separator: '구분자',

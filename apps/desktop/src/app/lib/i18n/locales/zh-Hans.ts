@@ -35,6 +35,7 @@ export const zhHans: Messages = {
     },
     combine: {
       title: (n) => `合并 ${n.toLocaleString('zh-Hans')} 个`,
+      result: '合并结果',
       orderList: '列表顺序',
       orderReversed: '倒序',
       separator: '分隔符',

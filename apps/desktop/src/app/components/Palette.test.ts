@@ -606,6 +606,18 @@ describe('Palette', () => {
     expect(document.activeElement).toBe(getByRole('combobox'));
   });
 
+  it('keeps the focus off the body after copying the joined text by key', async () => {
+    searchState.results = [resultRow('a', 'alpha')];
+    toggleMultiSelect('a');
+    vi.mocked(copyMultiSelection).mockImplementationOnce(async () => clearMultiSelect());
+    const { getByRole, getByTestId } = render(Palette);
+    const button = getByTestId('status-copy-selection');
+    button.focus();
+    await fireEvent.keyDown(button, { key: 'Enter', metaKey: true });
+    await settle();
+    expect(document.activeElement).toBe(getByRole('combobox'));
+  });
+
   describe('keyboard range selection', () => {
     it('grows and shrinks from the focused row without touching the clipboard', async () => {
       followCursor();
@@ -1434,15 +1446,73 @@ describe('Palette', () => {
       expect(closePalette).not.toHaveBeenCalled();
     });
 
-    it('opens the combined preview beside the list while rows are selected', async () => {
+    it('opens the joined text only on request and keeps the selection when it closes', async () => {
       vi.mocked(isTauri).mockReturnValue(true);
       searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
       compactSettings();
-      const { container } = render(Palette);
+      const { getByTestId, queryByTestId } = render(Palette);
+      toggleMultiSelect('a');
+      toggleMultiSelect('b');
+      await tick();
+      // Selecting leaves the list and the window as they were.
+      expect(queryByTestId('combined-preview')).toBeNull();
+      expect(fitPaletteWidth).toHaveBeenLastCalledWith(480, false);
+
+      const open = getByTestId('status-open-preview');
+      expect(open.getAttribute('aria-expanded')).toBe('false');
+      await fireEvent.click(open);
+      expect(getByTestId('combined-preview')).toBeTruthy();
+      expect(fitPaletteWidth).toHaveBeenLastCalledWith(800, false);
+
+      await fireEvent.click(getByTestId('status-open-preview'));
+      expect(queryByTestId('combined-preview')).toBeNull();
+      expect(fitPaletteWidth).toHaveBeenLastCalledWith(480, false);
+      expect(multiSelectState.selected.size).toBe(2);
+    });
+
+    it('closes a pane opened for the joined text with the selection, but not one open before', async () => {
+      vi.mocked(isTauri).mockReturnValue(true);
+      const item = resultRow('a', 'alpha');
+      vi.mocked(currentSelection).mockReturnValue(item);
+      searchState.results = [item];
+      compactSettings();
+      const { container, getByRole, getByTestId } = render(Palette);
+      const press = async (): Promise<void> => {
+        await fireEvent.keyDown(getByRole('combobox'), { key: 'e', altKey: true });
+        await tick();
+      };
+      toggleMultiSelect('a');
+      await press();
+      expect(getByTestId('combined-preview')).toBeTruthy();
+      clearMultiSelect();
+      await tick();
+      await tick();
+      expect(container.querySelector('.preview-pane')).toBeNull();
+      expect(fitPaletteWidth).toHaveBeenLastCalledWith(480, false);
+
+      await press();
       toggleMultiSelect('a');
       await tick();
-      expect(container.querySelector('[data-testid="combined-preview"]')).toBeTruthy();
-      expect(fitPaletteWidth).toHaveBeenLastCalledWith(800, false);
+      expect(getByTestId('combined-preview')).toBeTruthy();
+      clearMultiSelect();
+      await tick();
+      await tick();
+      expect(container.querySelector('.preview-pane')).toBeTruthy();
+    });
+
+    it('hands focus back when Escape ends the selection under a footer button', async () => {
+      vi.mocked(isTauri).mockReturnValue(true);
+      searchState.results = [resultRow('a', 'alpha')];
+      compactSettings();
+      const { getByRole, getByTestId } = render(Palette);
+      toggleMultiSelect('a');
+      await tick();
+      const open = getByTestId('status-open-preview');
+      open.focus();
+      await fireEvent.keyDown(open, { key: 'Escape' });
+      await tick();
+      expect(multiSelectState.selected.size).toBe(0);
+      expect(document.activeElement).toBe(getByRole('combobox'));
     });
 
     it('keeps the pane header button for the full-width preview and focus on close', async () => {
