@@ -349,6 +349,24 @@ describe('ResultList', () => {
 });
 
 describe('ResultList hover selection', () => {
+  it('ignores a drag that crosses the list with the button held', async () => {
+    const onSelect = vi.fn();
+    const { getAllByRole } = render(ResultList, {
+      props: {
+        items: [sample({ id: 'a' }), sample({ id: 'b' })],
+        selectedIndex: 0,
+        onSelect,
+        onConfirm: () => {},
+      },
+    });
+    const second = getAllByRole('option')[1] as Element;
+    await fireEvent.mouseMove(second, { screenX: 100, screenY: 200, buttons: 1 });
+    expect(onSelect).not.toHaveBeenCalled();
+    // Released over the row: the next move is a hover again.
+    await fireEvent.mouseMove(second, { screenX: 101, screenY: 200 });
+    expect(onSelect).toHaveBeenCalledWith(1);
+  });
+
   it('ignores pointer events that arrive without the pointer moving', async () => {
     const items = [sample({ id: 'a' }), sample({ id: 'b' }), sample({ id: 'c' })];
     const onSelect = vi.fn();

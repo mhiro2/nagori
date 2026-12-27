@@ -13,6 +13,7 @@
   import { messages } from '../lib/i18n/index.svelte';
   import {
     formatBinding,
+    isCopyTextChord,
     isImeComposing,
     isPrimaryModifierHeld,
     resolveAction,
@@ -23,6 +24,7 @@
   import { ROW_HEIGHT_PX } from '../lib/listWindow';
   import { offersPasteFormatChoice } from '../lib/representations';
   import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
+  import { clearTextSelectionIn, textSelectionIn } from '../lib/textSelection';
   import { tooltip } from '../lib/tooltip.svelte';
   import type { DirectAction } from '../lib/types';
   import { forgetActionResult } from '../stores/actionResult.svelte';
@@ -786,6 +788,12 @@
     // Windows/Linux, Home / End caret moves) edit the query rather than firing
     // the palette action that shares the chord.
     if (yieldsToTextField(event, capabilitiesState.capabilities?.platform)) return;
+    // Copying marked text is the browser's own doing: leave the chord to it.
+    if (
+      isCopyTextChord(event, capabilitiesState.capabilities?.platform) &&
+      textSelectionIn(paletteEl) !== undefined
+    )
+      return;
     // Space activates a focused result just like Enter, without consuming
     // literal spaces typed into the search input.
     const resultSpace =
@@ -1081,8 +1089,11 @@
       // Shown again after a native hide that left the showing open: read the
       // selected row's preview again.
       resumePreviews();
-      // The shortcut from another app focuses the window, not a control.
-      if (document.activeElement === document.body) searchBox?.focus();
+      // The shortcut from another app focuses the window, not a control. Text
+      // still marked in the preview keeps its selection, which focusing the
+      // search box would drop.
+      if (document.activeElement === document.body && textSelectionIn(paletteEl) === undefined)
+        searchBox?.focus();
       return;
     }
     endPaletteSession();
@@ -1159,6 +1170,7 @@
   // read until it shows again.
   const stopPreviews = (): void => {
     previewActive = false;
+    clearTextSelectionIn(paletteEl);
     resetPreview();
     resetCombinedPreview();
   };
