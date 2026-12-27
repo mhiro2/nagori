@@ -506,17 +506,66 @@ describe('Palette', () => {
     expect(confirmSelection).toHaveBeenCalledTimes(1);
   });
 
-  it('leaves bulk mode on a plain row click without copying either selection', async () => {
+  it('adds and takes out only the clicked row while rows are selected', async () => {
     searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
     toggleMultiSelect('a');
     const { getAllByRole } = render(Palette);
-    await fireEvent.click(getAllByRole('option')[1]!);
+    const row = (index: number) => getAllByRole('option')[index]!;
+    await fireEvent.click(row(1), { detail: 1 });
     expect(selectByIndex).toHaveBeenLastCalledWith(1);
-    expect(multiSelectState.selected.size).toBe(0);
+    expect([...multiSelectState.selected]).toEqual(['a', 'b']);
+    await fireEvent.click(row(0), { detail: 1 });
+    expect([...multiSelectState.selected]).toEqual(['b']);
     expect(copyMultiSelection).not.toHaveBeenCalled();
-    expect(confirmSelection).not.toHaveBeenCalled();
-    await fireEvent.click(getAllByRole('option')[1]!);
-    expect(confirmSelection).toHaveBeenCalledTimes(1);
+    expect(confirmClickedEntry).not.toHaveBeenCalled();
+  });
+
+  it('toggles once from the checkbox, without the row acting on the click too', async () => {
+    searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
+    toggleMultiSelect('a');
+    const { getAllByTestId } = render(Palette);
+    await fireEvent.click(getAllByTestId('row-multi-toggle')[1]!, { detail: 1 });
+    expect([...multiSelectState.selected]).toEqual(['a', 'b']);
+  });
+
+  it('does not paste with the click that takes out the last row', async () => {
+    searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
+    toggleMultiSelect('a');
+    const { getAllByRole } = render(Palette);
+    const row = getAllByRole('option')[0]!;
+    await fireEvent.click(row, { detail: 1 });
+    expect(multiSelectState.selected.size).toBe(0);
+    // The second press of a double click still belongs to it.
+    await fireEvent.click(row, { detail: 2 });
+    expect(multiSelectState.selected.size).toBe(0);
+    expect(confirmClickedEntry).not.toHaveBeenCalled();
+    // A click of its own pastes again.
+    await fireEvent.click(row, { detail: 1 });
+    expect(confirmClickedEntry).toHaveBeenCalledWith('a');
+  });
+
+  it('does not paste when the modifier is let go between two presses', async () => {
+    searchState.results = [resultRow('a', 'alpha')];
+    toggleMultiSelect('a');
+    const { getAllByRole } = render(Palette);
+    const row = getAllByRole('option')[0]!;
+    await fireEvent.click(row, { detail: 1, metaKey: true });
+    await fireEvent.click(row, { detail: 2 });
+    expect(multiSelectState.selected.size).toBe(0);
+    expect(confirmClickedEntry).not.toHaveBeenCalled();
+  });
+
+  it('does not paste with a press made while rows that then went were selected', async () => {
+    searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
+    toggleMultiSelect('a');
+    const { getAllByRole } = render(Palette);
+    const row = getAllByRole('option')[1]!;
+    await fireEvent.mouseDown(row);
+    clearMultiSelect();
+    await fireEvent.click(row, { detail: 1 });
+    expect(confirmClickedEntry).not.toHaveBeenCalled();
+    await pointerClick(row);
+    expect(confirmClickedEntry).toHaveBeenCalledWith('b');
   });
 
   it.each(['{Enter}', ' '])(

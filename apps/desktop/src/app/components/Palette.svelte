@@ -405,6 +405,13 @@
     void searchFullHistory();
   };
 
+  // The click in progress went to the selection. The rest of a double click
+  // belongs to it: taking out the last row must not paste that row with the
+  // second press, nor adding one put it back out.
+  let clickPickedRows = false;
+  // Rows were selected when the button went down. If none is left by the time
+  // it comes up (a refresh took them), the click was still meant for them.
+  let pressedWhilePicking = false;
   const handleConfirm = (index: number, event?: MouseEvent): void => {
     // While the action menu is open the list is a read-only reference
     // surface, so a click does nothing — matching the frozen hover. A stray
@@ -412,31 +419,41 @@
     // re-target the menu (cancelling a run); closing it returns to live
     // browsing where clicks paste again.
     if (actionsOpen) return;
+    const modified =
+      event !== undefined &&
+      (event.shiftKey || isPrimaryModifierHeld(event, capabilitiesState.capabilities?.platform));
+    if (event !== undefined && event.detail > 1 && clickPickedRows && !modified) return;
+    clickPickedRows = false;
+    const pointer = event !== undefined && event.detail > 0;
+    if (pointer && !modified && pressedWhilePicking && multiSelectState.selected.size === 0) return;
     selectByIndex(index);
     const id = searchState.results[index]?.id;
     if (id !== undefined) {
       // Primary-modifier click toggles multi-select — Cmd on macOS, Ctrl
       // on Windows/Linux. Shift extends the range either way.
       if (event && isPrimaryModifierHeld(event, capabilitiesState.capabilities?.platform)) {
+        clickPickedRows = true;
         toggleMultiSelect(id);
         return;
       }
       if (event?.shiftKey) {
+        clickPickedRows = true;
         rangeSelectMulti(resultIds, id);
         return;
       }
     }
     if (multiSelectState.selected.size > 0) {
-      // A plain click leaves bulk mode and selects its own row. Executing the
-      // old selection here would copy entries unrelated to the clicked target.
-      clearMultiSelect();
+      // While rows are selected, the whole row works like its checkbox, so a
+      // near miss of the checkbox neither pastes nor loses the selection.
+      clickPickedRows = true;
+      if (id !== undefined) toggleMultiSelect(id);
       return;
     }
     // A pointer click (`detail` counts clicks; a key activating the focused
     // row reports 0) pastes the row it landed on, even while a search for a
     // newer query is still on its way. Keyboard activation keeps Enter's rule:
     // act on the typed query's selection once its results land.
-    if (event !== undefined && event.detail > 0 && id !== undefined) {
+    if (pointer && id !== undefined) {
       void confirmClickedEntry(id);
       return;
     }
@@ -1003,6 +1020,7 @@
       // that press must not decide whether its click is held.
       if (event instanceof MouseEvent && event.button !== 0) return;
       pressBeganUnplaced = placementPending !== undefined;
+      pressedWhilePicking = multiSelectState.selected.size > 0;
       // Focusing a row selects it, and the placement measures the selected
       // row: a press on a row it has not yet put under the pointer must not
       // move the selection (nor what Enter acts on).
