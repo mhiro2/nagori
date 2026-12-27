@@ -1,7 +1,7 @@
 use nagori_core::{
     ContentKind, EntryId, RankReason, Ranker, RecentOrder, SearchCandidate, SearchResult, TextMatch,
 };
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 use tracing::debug;
 
 /// Concrete [`Ranker`] used by `nagori-storage` to score candidate entries.
@@ -85,12 +85,9 @@ impl Ranker for DefaultRanker {
             reasons.push(RankReason::NgramMatch);
         }
 
-        let age_hours = (now - candidate.created_at).whole_hours();
-        if age_hours < 24 {
-            score += 20.0;
-            reasons.push(RankReason::Recent);
-        } else if age_hours < 24 * 7 {
-            score += 10.0;
+        let recency = recency_bonus(now - candidate.created_at);
+        if recency > 0.0 {
+            score += recency;
             reasons.push(RankReason::Recent);
         }
 
@@ -149,6 +146,23 @@ fn sanitize_signal(value: f32, signal: &'static str, entry_id: EntryId) -> f32 {
         );
         0.0
     }
+}
+
+/// What an entry gains for being new: 20 when it was just copied, 10 from a day
+/// later, nothing after a week.
+///
+/// Within the day it falls with the logarithm of the age, so ten minutes count
+/// between two recent copies and hardly at all between two from this morning.
+/// Without that slope bm25, which favours short entries by a point or two, puts
+/// an older command above the similar one just copied. The most it gives stays
+/// below what a pin or a better kind of text match is worth.
+fn recency_bonus(age: Duration) -> f32 {
+    if age >= Duration::WEEK {
+        return 0.0;
+    }
+    let day = Duration::DAY.as_seconds_f32() / 60.0;
+    let minutes = (age.as_seconds_f32() / 60.0).clamp(0.0, day);
+    20.0 - 10.0 * minutes.ln_1p() / day.ln_1p()
 }
 
 #[allow(clippy::cast_precision_loss)]
@@ -211,7 +225,6 @@ fn is_developer_source_app(candidate: &SearchCandidate) -> bool {
 #[cfg(test)]
 mod tests {
     use nagori_core::EntryFactory;
-    use time::Duration;
 
     use super::*;
     use crate::normalize_text;
@@ -344,6 +357,65 @@ mod tests {
         assert!(result.score >= 40.0);
     }
 
+    /// `text` copied `age` ago, matched by its prefix with a raw bm25 value.
+    fn prefix_score(text: &str, age: Duration, bm25: f32) -> f32 {
+        let now = now();
+        let mut candidate = entry(text);
+        candidate.created_at = now - age;
+        rank("kube", candidate, bm25, 1.0, now, RecentOrder::ByRecency)
+            .expect("prefix match")
+            .score
+    }
+
+    #[test]
+    fn a_fresh_copy_outranks_a_similar_older_one_that_bm25_prefers() {
+        // The shorter command scores slightly better in bm25.
+        let older = prefix_score(
+            "kubectl describe deployment/api",
+            Duration::minutes(16),
+            -0.35,
+        );
+        let fresh = prefix_score("kubectl logs -f deploy/api", Duration::seconds(5), -0.29);
+        assert!(fresh > older, "{fresh} <= {older}");
+    }
+
+    #[test]
+    fn recency_never_grows_with_age() {
+        let ages = [
+            Duration::ZERO,
+            Duration::minutes(1),
+            Duration::minutes(16),
+            Duration::hours(1),
+            Duration::hours(6),
+            Duration::DAY,
+            Duration::WEEK,
+        ];
+        let bonuses = ages.map(recency_bonus);
+        assert!(bonuses.is_sorted_by(|newer, older| newer > older));
+        assert!((bonuses[0] - 20.0).abs() < 1e-4);
+        assert!((bonuses[5] - 10.0).abs() < 1e-4);
+        assert!((recency_bonus(Duration::days(6)) - 10.0).abs() < 1e-4);
+        assert!(bonuses[6].abs() < f32::EPSILON);
+        // A clock set back leaves copies dated ahead of now.
+        assert!((recency_bonus(Duration::hours(-1)) - 20.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_fresh_copy_outranks_neither_an_old_pin_nor_an_old_prefix_match() {
+        let now = now();
+        let score = |text: &str, age: Duration, pinned: bool| {
+            let mut candidate = entry(text);
+            candidate.created_at = now - age;
+            candidate.pinned = pinned;
+            rank("deploy", candidate, 0.0, 0.0, now, RecentOrder::ByRecency)
+                .expect("text match")
+                .score
+        };
+        let fresh = score("run the deploy", Duration::ZERO, false);
+        assert!(score("run the deploy", Duration::days(30), true) > fresh);
+        assert!(score("deploy the api", Duration::days(30), false) > fresh);
+    }
+
     #[test]
     fn old_non_matching_candidate_is_dropped() {
         let now = OffsetDateTime::now_utc();
@@ -416,20 +488,16 @@ mod tests {
         let body = "just a plain sentence about handler stuff";
         let mut from_term = entry(body);
         from_term.source_app_name = Some("iTerm2".to_owned());
-        let plain = entry(body);
+        let mut plain = entry(body);
+        let now = now();
+        from_term.created_at = now;
+        plain.created_at = now;
         assert_eq!(from_term.content_kind, ContentKind::Text);
 
-        let term = rank(
-            "handler",
-            from_term,
-            0.0,
-            0.0,
-            now(),
-            RecentOrder::ByRecency,
-        )
-        .expect("text match");
+        let term =
+            rank("handler", from_term, 0.0, 0.0, now, RecentOrder::ByRecency).expect("text match");
         let none =
-            rank("handler", plain, 0.0, 0.0, now(), RecentOrder::ByRecency).expect("text match");
+            rank("handler", plain, 0.0, 0.0, now, RecentOrder::ByRecency).expect("text match");
         assert!(
             (term.score - none.score).abs() < f32::EPSILON,
             "source app must not affect non-code ranking",
@@ -447,11 +515,14 @@ mod tests {
         code.content_kind = ContentKind::Code;
         let mut text = entry(body);
         text.content_kind = ContentKind::Text;
+        let now = now();
+        code.created_at = now;
+        text.created_at = now;
 
-        let code_score = rank("検", code, 0.0, 0.0, now(), RecentOrder::ByRecency)
+        let code_score = rank("検", code, 0.0, 0.0, now, RecentOrder::ByRecency)
             .expect("substring match")
             .score;
-        let text_score = rank("検", text, 0.0, 0.0, now(), RecentOrder::ByRecency)
+        let text_score = rank("検", text, 0.0, 0.0, now, RecentOrder::ByRecency)
             .expect("substring match")
             .score;
         assert!(
