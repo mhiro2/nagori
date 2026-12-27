@@ -35,6 +35,7 @@
   import {
     combineBlock,
     combineCounts,
+    combineParts,
     combinedPreviewFor,
     combineState,
     refreshCombinedPreview,
@@ -231,6 +232,11 @@
       : searchState.results.filter((r) => multiSelectState.selected.has(r.id)),
   );
   const selectionCounts = $derived(combineCounts(selectedRows));
+  // Numbered from the very parts a confirm sends, so the rows always show the
+  // order the text will be pasted in.
+  const joinOrder = $derived(
+    new Map(combineParts(selectedRows).map((part, index) => [part.id, index + 1])),
+  );
   // Why the combined paste / copy cannot run, in the footer's words.
   const selectionBlocked = $derived.by(() => {
     const block = combineBlock(selectionCounts, combinedPreviewFor(selectedRows));
@@ -624,6 +630,10 @@
 
   // Shared with the menus that own the keyboard while open (see the store).
   const paletteBindings = $derived(currentPaletteBindings());
+  const multiToggleKeys = $derived.by(() => {
+    const binding = paletteBindings.find((b) => b.action === 'multi-toggle');
+    return binding && formatBinding(binding, capabilitiesState.capabilities?.platform);
+  });
   // The keep-open toggle names its chord, as long as one is bound (a remap can
   // take it away).
   const keepOpenTooltip = $derived.by((): string => {
@@ -1256,6 +1266,9 @@
           selectedIndex={searchState.selectedIndex}
           appliedQuery={searchState.appliedQuery}
           multiSelected={multiSelectState.selected}
+          {joinOrder}
+          rangeStart={multiSelectState.anchor}
+          {multiToggleKeys}
           locked={actionsOpen}
           onSelect={handleSelect}
           onConfirm={handleConfirm}
@@ -1353,6 +1366,7 @@
     selectionLeftOut={selectionCounts.leftOut}
     combinableCount={selectionCounts.combinable}
     combineBlocked={selectionBlocked}
+    explainBlocked={!showPreviewPane && !previewExpanded}
     onCopySelection={() => void copySelectionFromBar()}
     onClearSelection={clearSelectionFromBar}
     onOpenPreview={

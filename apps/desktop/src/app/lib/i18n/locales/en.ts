@@ -1,7 +1,14 @@
 // English is the base locale. The `Messages` interface defines the canonical
 // translation key set; every other dictionary must satisfy it structurally.
 
-import type { CombineBlock, CombineSeparator, PaletteLayout, PalettePosition } from '../../types';
+import type {
+  CombineBlock,
+  CombineSeparator,
+  LeftOutCounts,
+  PaletteLayout,
+  PalettePosition,
+} from '../../types';
+import { joinCounts } from '../joinCounts';
 
 export type CountFormatter = (count: number) => string;
 
@@ -43,11 +50,17 @@ export type Messages = {
     // right-click menu was opened for left the list, or the selection changed
     // while the action waited for a search.
     selectionChanged: string;
-    // Accessible names of a row's checkbox, which adds the row to the
-    // multi-selection or takes it out.
+    // A row's checkbox, which adds the row to the multi-selection or takes it
+    // out. `start` names it while nothing is selected yet.
     multiSelect: {
+      start: string;
       add: string;
       remove: string;
+      // Where a selected row goes in the joined text, or that it does not.
+      order: CountFormatter;
+      notJoined: string;
+      // The row a Shift+click extends the selection from.
+      rangeStart: string;
     };
     // The pane shown while rows are multi-selected: what the combined paste /
     // copy produces and the controls for its order and separator.
@@ -57,8 +70,8 @@ export type Messages = {
       orderReversed: string;
       separator: string;
       separators: Record<CombineSeparator, string>;
-      // Rows the join skips (images, files, masked entries).
-      leftOut: CountFormatter;
+      // Rows the join leaves out, by why. Never called with nothing left out.
+      leftOut: (counts: LeftOutCounts) => string;
       // Why the combined copy / paste is unavailable for the selection.
       blocked: Record<CombineBlock, string>;
       changed: string;
@@ -312,8 +325,6 @@ export type Messages = {
     // Shown beside the count when growing the selection stopped at the
     // bulk-action limit.
     selectionLimit: CountFormatter;
-    // Selected rows the combined paste / copy skips.
-    selectionLeftOut: CountFormatter;
     // Announced when the multi-selection is emptied.
     selectionCleared: string;
     // Compact accessibility indicator surfaced in the palette StatusBar
@@ -1017,8 +1028,12 @@ export const en: Messages = {
     selectionChanged:
       'The selection changed before this could run, so nothing was done. Select again.',
     multiSelect: {
+      start: 'Select multiple',
       add: 'Select',
       remove: 'Deselect',
+      order: (n) => `Number ${n.toLocaleString('en')} in the joined text`,
+      notJoined: 'Not in the joined text',
+      rangeStart: 'Range starts here',
     },
     combine: {
       title: (n) => `Joining ${n.toLocaleString('en')}`,
@@ -1030,7 +1045,13 @@ export const en: Messages = {
         blank_line: 'Blank line',
         space: 'Space',
       },
-      leftOut: (n) => `${n.toLocaleString('en')} left out (images, files or masked entries)`,
+      leftOut: ({ images, files, masked, other }) =>
+        `${joinCounts('en', ', ', [
+          [images, '{n} image', '{n} images'],
+          [files, '{n} file item', '{n} file items'],
+          [masked, '{n} masked item', '{n} masked items'],
+          [other, '{n} other item', '{n} other items'],
+        ])} left out`,
       blocked: {
         nothing: 'Nothing selected can be joined: images, files and masked entries are left out.',
         tooLarge: 'Joined, these entries exceed the size limit for one item. Select fewer.',
@@ -1059,9 +1080,10 @@ export const en: Messages = {
     },
     hints: {
       paste: 'Paste',
-      pasteCombined: (n) => `Paste together (${n.toLocaleString('en')})`,
-      copyCombinedAndReturn: (n) => `Copy together and return (${n.toLocaleString('en')})`,
-      copyCombined: (n) => `Copy together (${n.toLocaleString('en')})`,
+      pasteCombined: (n) => (n === 1 ? 'Paste 1 item' : `Paste ${n.toLocaleString('en')} items`),
+      copyCombinedAndReturn: (n) =>
+        n === 1 ? 'Copy 1 item and return' : `Copy ${n.toLocaleString('en')} items and return`,
+      copyCombined: (n) => (n === 1 ? 'Copy 1 item' : `Copy ${n.toLocaleString('en')} items`),
       actions: 'Actions',
       settings: 'Settings',
       preview: 'Preview',
@@ -1218,7 +1240,6 @@ export const en: Messages = {
     combinedCopyHint: 'The copied rows are joined and saved as a new item',
     clearSelection: 'Clear selection',
     selectionLimit: (n) => `Up to ${n.toLocaleString('en')} entries can be selected at once`,
-    selectionLeftOut: (n) => `${n.toLocaleString('en')} left out`,
     selectionCleared: 'Selection cleared',
     autoPasteOff: 'Auto-paste off — not allowed yet',
     autoPasteOffShort: '⚠ Auto-paste off',

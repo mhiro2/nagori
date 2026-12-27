@@ -85,7 +85,7 @@
     {/if}
   {/if}
   <footer class="notes">
-    {#if counts.leftOut > 0}
+    {#if counts.leftOut}
       <p class="left-out" data-testid="combined-preview-left-out">
         {t.palette.combine.leftOut(counts.leftOut)}
       </p>

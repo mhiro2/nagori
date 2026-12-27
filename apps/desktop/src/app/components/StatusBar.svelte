@@ -7,6 +7,7 @@
   import { pasteFailureHint } from '../lib/pasteFailureHint';
   import { resolvePermissionUiState } from '../lib/permissions';
   import { isTauri } from '../lib/tauri';
+  import type { LeftOutCounts } from '../lib/types';
   import { capabilitiesState } from '../stores/capabilities.svelte';
   import { captureSkippedState, clearCaptureSkip } from '../stores/captureSkipped.svelte';
   import type { CaptureSkipNotice } from '../stores/captureSkipped.svelte';
@@ -23,13 +24,15 @@
     // Growing the selection last stopped at this many rows (the bulk-action
     // limit); `undefined` while it did not.
     selectionLimit?: number | undefined;
-    // Selected rows the combined paste / copy will skip (images, files,
-    // masked entries).
-    selectionLeftOut?: number;
+    // Selected rows the combined paste / copy leaves out, by why.
+    selectionLeftOut?: LeftOutCounts | undefined;
     // How many selected rows the combined paste / copy joins (the count their
     // labels give), and why they cannot run, when they cannot.
     combinableCount?: number;
     combineBlocked?: string | undefined;
+    // The combined preview, which explains a blocked selection, is not on
+    // screen: the footer says it instead.
+    explainBlocked?: boolean;
     // The results on screen came from the full-history search.
     fullHistory?: boolean;
     bindings?: readonly Binding[];
@@ -62,9 +65,10 @@
     errorMessage,
     selectedCount = 0,
     selectionLimit,
-    selectionLeftOut = 0,
+    selectionLeftOut,
     combinableCount = 0,
     combineBlocked,
+    explainBlocked = false,
     fullHistory = false,
     bindings,
     enterOpensUrl = false,
@@ -275,17 +279,20 @@
         {#if !(compact && capture)}{capture ? t.status.captureOn : t.status.capturePaused}{/if}
       </button>
       <span class="divider" aria-hidden="true"></span>
-      <span class="summary">
+      <span class="summary" class:whole={selectedCount > 0}>
         {#if errorMessage}
           <span class="error">{errorMessage}</span>
         {:else if selectedCount > 0}
           <span class="multi" data-testid="status-selected-count">
             {t.status.selectedCount(selectedCount)}
           </span>
-          {#if selectionLeftOut > 0}
+          {#if combineBlocked !== undefined && explainBlocked}
+            <span class="dot">·</span>
+            <span data-testid="status-selection-blocked">{combineBlocked}</span>
+          {:else if selectionLeftOut}
             <span class="dot">·</span>
             <span data-testid="status-selection-left-out">
-              {t.status.selectionLeftOut(selectionLeftOut)}
+              {t.palette.combine.leftOut(selectionLeftOut)}
             </span>
           {/if}
           {#if selectionLimit !== undefined}
@@ -497,6 +504,14 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  /* What a bulk action takes and leaves out is never cut short: the line wraps
+     and the footer grows instead. */
+  .summary.whole {
+    white-space: normal;
+  }
+  .summary.whole > span {
+    display: inline-block;
   }
   .divider {
     width: 1px;

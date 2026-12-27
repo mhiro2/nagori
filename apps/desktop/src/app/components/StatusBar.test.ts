@@ -299,7 +299,7 @@ describe('StatusBar action hints', () => {
     });
     await vi.waitFor(() =>
       expect(getByTestId('status-paste-selection').textContent).toContain(
-        'Copy together and return (2)',
+        'Copy 2 items and return',
       ),
     );
   });
@@ -309,7 +309,7 @@ describe('StatusBar action hints', () => {
       props: {
         ...props,
         selectedCount: 3,
-        selectionLeftOut: 1,
+        selectionLeftOut: { images: 1, files: 0, masked: 0, other: 0 },
         combinableCount: 2,
         onPasteSelection: vi.fn(),
         onCopySelection: vi.fn(),
@@ -317,15 +317,14 @@ describe('StatusBar action hints', () => {
       },
     });
     expect(getByTestId('status-selected-count').textContent).toBe('3 selected');
-    expect(getByTestId('status-selection-left-out').textContent).toContain('1');
-    expect(getByTestId('status-paste-selection').textContent).toContain('Paste together (2)');
-    expect(getByTestId('status-copy-selection').getAttribute('aria-label')).toBe(
-      'Copy together (2)',
-    );
+    expect(getByTestId('status-selection-left-out').textContent?.trim()).toBe('1 image left out');
+    expect(getByTestId('status-paste-selection').textContent).toContain('Paste 2 items');
+    expect(getByTestId('status-copy-selection').getAttribute('aria-label')).toBe('Copy 2 items');
     await rerender({
       ...props,
       selectedCount: 2,
-      selectionLeftOut: 2,
+      selectionLeftOut: { images: 1, files: 0, masked: 1, other: 0 },
+      explainBlocked: true,
       combinableCount: 0,
       combineBlocked: 'Nothing to join',
       onPasteSelection: vi.fn(),
@@ -335,6 +334,7 @@ describe('StatusBar action hints', () => {
     const paste = getByTestId('status-paste-selection') as HTMLButtonElement;
     expect(paste.disabled).toBe(true);
     expect(paste.title).toBe('Nothing to join');
+    expect(getByTestId('status-selection-blocked').textContent).toBe('Nothing to join');
     expect((getByTestId('status-copy-selection') as HTMLButtonElement).disabled).toBe(true);
     expect((getByTestId('status-clear-selection') as HTMLButtonElement).disabled).toBe(false);
   });
@@ -358,7 +358,7 @@ describe('StatusBar action hints', () => {
     expect(queryByTestId('status-open-actions')).toBeNull();
     const copy = getByTestId('status-copy-selection');
     expect(copy.textContent).toContain('Copy');
-    expect(getByTestId('status-paste-selection').textContent).toContain('Paste together (3)');
+    expect(getByTestId('status-paste-selection').textContent).toContain('Paste 3 items');
     // What the combined copy produces stays available as its description.
     const describedBy = copy.getAttribute('aria-describedby') ?? '';
     expect(document.getElementById(describedBy)?.textContent).toBe(

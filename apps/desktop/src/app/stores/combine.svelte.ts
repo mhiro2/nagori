@@ -10,6 +10,7 @@ import type {
   CombinedPreview,
   CombinePart,
   CombineSeparator,
+  LeftOutCounts,
   SearchResultDto,
 } from '../lib/types';
 import { settingsState } from './settings.svelte';
@@ -33,11 +34,9 @@ export const toggleCombineOrder = (): void => {
   combineState.reversed = !combineState.reversed;
 };
 
-/// Whether the combined copy takes this row. The daemon hashes the body of
-/// exactly those rows: text-like content that is safe to output by default.
+// The daemon hashes the body of exactly the rows a combined copy takes:
+// text-like content that is safe to output by default.
 type JoinRow = Pick<SearchResultDto, 'id' | 'contentHash'>;
-
-const isCombinable = (row: Pick<JoinRow, 'contentHash'>): boolean => row.contentHash !== undefined;
 
 /// What the combined copy of `rows` (in list order) is made of, in the order it
 /// goes in. Rows the join never takes are left out here, and shown as such; the
@@ -50,14 +49,31 @@ export const combineParts = (rows: readonly JoinRow[]): CombinePart[] => {
 };
 
 /// How a selection splits for the combined copy / paste: everything selected
-/// (what a bulk delete acts on), the rows the join takes, and the rest.
-export type CombineCounts = { selected: number; combinable: number; leftOut: number };
+/// (what a bulk delete acts on), the rows the join takes, and the rest by why
+/// (`undefined` when it takes them all).
+export type CombineCounts = {
+  selected: number;
+  combinable: number;
+  leftOut: LeftOutCounts | undefined;
+};
 
 export const combineCounts = (
-  rows: readonly Pick<SearchResultDto, 'contentHash'>[],
+  rows: readonly Pick<SearchResultDto, 'contentHash' | 'kind' | 'sensitivity'>[],
 ): CombineCounts => {
-  const combinable = rows.filter(isCombinable).length;
-  return { selected: rows.length, combinable, leftOut: rows.length - combinable };
+  const leftOut: LeftOutCounts = { images: 0, files: 0, masked: 0, other: 0 };
+  let combinable = 0;
+  for (const row of rows) {
+    if (row.contentHash !== undefined) combinable += 1;
+    else if (row.sensitivity !== 'Public' && row.sensitivity !== 'Unknown') leftOut.masked += 1;
+    else if (row.kind === 'image') leftOut.images += 1;
+    else if (row.kind === 'fileList') leftOut.files += 1;
+    else leftOut.other += 1;
+  }
+  return {
+    selected: rows.length,
+    combinable,
+    leftOut: combinable < rows.length ? leftOut : undefined,
+  };
 };
 
 // The daemon's preview of the join for the current selection, order and

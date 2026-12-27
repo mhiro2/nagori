@@ -1,3 +1,4 @@
+import { joinCounts } from '../joinCounts';
 import type { Messages } from './en';
 
 export const es: Messages = {
@@ -30,8 +31,12 @@ export const es: Messages = {
     selectionChanged:
       'La selección cambió antes de poder ejecutarlo, así que no se hizo nada. Vuelve a seleccionar.',
     multiSelect: {
+      start: 'Selección múltiple',
       add: 'Seleccionar',
       remove: 'Quitar de la selección',
+      order: (n) => `Número ${n.toLocaleString('es')} en el texto unido`,
+      notJoined: 'No se incluye en el texto unido',
+      rangeStart: 'Inicio del intervalo',
     },
     combine: {
       title: (n) => `Uniendo ${n.toLocaleString('es')}`,
@@ -43,7 +48,13 @@ export const es: Messages = {
         blank_line: 'Línea en blanco',
         space: 'Espacio',
       },
-      leftOut: (n) => `${n.toLocaleString('es')} omitidas (imágenes, archivos o entradas ocultas)`,
+      leftOut: ({ images, files, masked, other }) =>
+        `Sin incluir: ${joinCounts('es', ', ', [
+          [images, '{n} imagen', '{n} imágenes'],
+          [files, '{n} elemento de archivo', '{n} elementos de archivo'],
+          [masked, '{n} elemento oculto', '{n} elementos ocultos'],
+          [other, '{n} elemento de otro tipo', '{n} elementos de otro tipo'],
+        ])}`,
       blocked: {
         nothing:
           'No se puede unir nada de lo seleccionado: se omiten imágenes, archivos y entradas ocultas.',
@@ -75,9 +86,14 @@ export const es: Messages = {
     },
     hints: {
       paste: 'Pegar',
-      pasteCombined: (n) => `Pegar juntas (${n.toLocaleString('es')})`,
-      copyCombinedAndReturn: (n) => `Copiar juntas y volver (${n.toLocaleString('es')})`,
-      copyCombined: (n) => `Copiar juntas (${n.toLocaleString('es')})`,
+      pasteCombined: (n) =>
+        n === 1 ? 'Pegar 1 elemento' : `Pegar ${n.toLocaleString('es')} elementos`,
+      copyCombinedAndReturn: (n) =>
+        n === 1
+          ? 'Copiar 1 elemento y volver'
+          : `Copiar ${n.toLocaleString('es')} elementos y volver`,
+      copyCombined: (n) =>
+        n === 1 ? 'Copiar 1 elemento' : `Copiar ${n.toLocaleString('es')} elementos`,
       actions: 'Acciones',
       settings: 'Ajustes',
       preview: 'Vista previa',
@@ -254,7 +270,6 @@ export const es: Messages = {
     clearSelection: 'Borrar selección',
     selectionLimit: (n) =>
       `Se pueden seleccionar hasta ${n.toLocaleString('es')} entradas a la vez`,
-    selectionLeftOut: (n) => `${n.toLocaleString('es')} omitidas`,
     selectionCleared: 'Selección borrada',
     autoPasteOff: 'Pegado automático desactivado — sin permiso',
     autoPasteOffShort: '⚠ Pegado automático desactivado',

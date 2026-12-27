@@ -357,6 +357,9 @@ export type CombinePart = { id: string; contentHash: string };
 // What goes between the bodies of a combined copy / paste.
 export type CombineSeparator = 'newline' | 'blank_line' | 'space';
 
+// Selected rows the combined copy / paste leaves out, by why.
+export type LeftOutCounts = { images: number; files: number; masked: number; other: number };
+
 // Why the combined copy / paste cannot run for a selection: nothing in it can
 // be joined, or the join would exceed the entry limit.
 export type CombineBlock = 'nothing' | 'tooLarge';

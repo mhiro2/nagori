@@ -1,3 +1,4 @@
+import { joinCounts } from '../joinCounts';
 import type { Messages } from './en';
 
 export const de: Messages = {
@@ -30,8 +31,12 @@ export const de: Messages = {
     selectionChanged:
       'Die Auswahl hat sich geändert, bevor dies ausgeführt wurde, daher wurde nichts ausgeführt. Wähle erneut aus.',
     multiSelect: {
+      start: 'Mehrere auswählen',
       add: 'Auswählen',
       remove: 'Auswahl aufheben',
+      order: (n) => `Nummer ${n.toLocaleString('de')} im verbundenen Text`,
+      notJoined: 'Nicht im verbundenen Text',
+      rangeStart: 'Bereich beginnt hier',
     },
     combine: {
       title: (n) => `${n.toLocaleString('de')} zusammenfügen`,
@@ -43,8 +48,13 @@ export const de: Messages = {
         blank_line: 'Leerzeile',
         space: 'Leerzeichen',
       },
-      leftOut: (n) =>
-        `${n.toLocaleString('de')} ausgelassen (Bilder, Dateien oder maskierte Einträge)`,
+      leftOut: ({ images, files, masked, other }) =>
+        `${joinCounts('de', ', ', [
+          [images, '{n} Bild', '{n} Bilder'],
+          [files, '{n} Dateieintrag', '{n} Dateieinträge'],
+          [masked, '{n} maskierter Eintrag', '{n} maskierte Einträge'],
+          [other, '{n} anderer Eintrag', '{n} andere Einträge'],
+        ])} ausgelassen`,
       blocked: {
         nothing:
           'Nichts Ausgewähltes lässt sich zusammenfügen: Bilder, Dateien und maskierte Einträge werden ausgelassen.',
@@ -77,9 +87,14 @@ export const de: Messages = {
     },
     hints: {
       paste: 'Einfügen',
-      pasteCombined: (n) => `Zusammen einfügen (${n.toLocaleString('de')})`,
-      copyCombinedAndReturn: (n) => `Zusammen kopieren und zurück (${n.toLocaleString('de')})`,
-      copyCombined: (n) => `Zusammen kopieren (${n.toLocaleString('de')})`,
+      pasteCombined: (n) =>
+        n === 1 ? '1 Eintrag einfügen' : `${n.toLocaleString('de')} Einträge einfügen`,
+      copyCombinedAndReturn: (n) =>
+        n === 1
+          ? '1 Eintrag kopieren und zurück'
+          : `${n.toLocaleString('de')} Einträge kopieren und zurück`,
+      copyCombined: (n) =>
+        n === 1 ? '1 Eintrag kopieren' : `${n.toLocaleString('de')} Einträge kopieren`,
       actions: 'Aktionen',
       settings: 'Einstellungen',
       preview: 'Vorschau',
@@ -254,7 +269,6 @@ export const de: Messages = {
     combinedCopyHint: 'Die kopierten Zeilen werden verbunden und als neuer Eintrag gespeichert',
     clearSelection: 'Auswahl aufheben',
     selectionLimit: (n) => `Höchstens ${n.toLocaleString('de')} Einträge gleichzeitig auswählbar`,
-    selectionLeftOut: (n) => `${n.toLocaleString('de')} ausgelassen`,
     selectionCleared: 'Auswahl aufgehoben',
     autoPasteOff: 'Automatisches Einfügen aus — noch nicht erlaubt',
     autoPasteOffShort: '⚠ Auto-Einfügen aus',

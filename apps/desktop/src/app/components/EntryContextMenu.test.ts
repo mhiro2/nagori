@@ -345,8 +345,8 @@ describe('EntryContextMenu (multi target)', () => {
       sampleSearchResult({ id: 'c', kind: 'image' }),
     ];
     const { getByTestId } = render(EntryContextMenu, { props: { onOpenActions: vi.fn() } });
-    expect(getByTestId('context-menu-paste').textContent).toContain('(2)');
-    expect(getByTestId('context-menu-copy').textContent).toContain('(2)');
+    expect(getByTestId('context-menu-paste').textContent).toContain('Paste 2 items');
+    expect(getByTestId('context-menu-copy').textContent).toContain('Copy 2 items');
     expect(getByTestId('context-menu-delete').textContent).toContain('(3)');
     searchState.results = [];
   });
