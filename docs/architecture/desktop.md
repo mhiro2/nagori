@@ -188,6 +188,25 @@ text selection and one blur that means "the user left".
   window has moved (`palette_room`); `lib/previewPlacement` does the rest.
   Wayland does not tell a window where it is, so there the window's own size
   is the bound, and the list is taken to be in the middle of the screen.
+- When it opens is decided in one place that knows nothing of the page
+  (`lib/previewIntent`): closed, opened by itself, or opened by hand, and for
+  which entry. `lib/floatingPreview` feeds it what the user did; every wait is
+  one of its timers. A row is read only once it is chosen, so sweeping over a
+  hundred rows reads one body. A held arrow key passes rows only while it
+  repeats faster than the wait; at a slower repeat the preview follows, with
+  at most two reads on the way.
+- During multi-selection the compact stage uses the combined preview already
+  requested for the footer. It opens when there is joinable text and room
+  beside the list, and is tried again once the window was moved. Dismissal
+  lasts for the current selection. Only an explicit request can replace the
+  list when neither side fits. No single body is read meanwhile.
+- Only a pointer that was moved chooses a row (`lib/pointerMotion`). The
+  window appearing, the list scrolling and new results all put rows under a
+  resting pointer, and engines report those as moves.
+- On its way to the preview the pointer may cross other rows. They are left
+  alone while it heads for the card (`lib/hoverPath`), and reaching the card
+  puts the highlight back on the entry shown, so Enter pastes what is on
+  screen.
 - The preview is as large as its content needs, within bounds per kind
   (`lib/previewSize`). What it needs is read off the card itself, laid out
   unseen once per body, so wrapping and scripts are never estimated; a body

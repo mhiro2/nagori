@@ -3,6 +3,7 @@
 
   import { messages } from '../lib/i18n/index.svelte';
   import { ROW_HEIGHT_PX, rowSlots, rowWindow } from '../lib/listWindow';
+  import { movedByHand } from '../lib/pointerMotion';
   import type { SearchResultDto } from '../lib/types';
   import Icon from './Icon.svelte';
   import ResultItem, { resultOptionId } from './ResultItem.svelte';
@@ -17,6 +18,8 @@
     // each row as the query its match highlight is computed against.
     appliedQuery?: string;
     onSelect: (index: number) => void;
+    // The pointer was moved over a row. Selects the row unless given.
+    onHover?: ((index: number, event: MouseEvent) => void) | undefined;
     onConfirm: (index: number, event?: MouseEvent) => void;
     onTogglePin?: (index: number) => void;
     onContextMenu?: (index: number, event: MouseEvent) => void;
@@ -78,6 +81,9 @@
     selectedIndex,
     appliedQuery,
     onSelect,
+    onHover = (index: number) => {
+      if (index !== selectedIndex) onSelect(index);
+    },
     onConfirm,
     onTogglePin,
     onContextMenu,
@@ -126,20 +132,15 @@
 
   const t = $derived(messages());
 
-  // Hover selects a row only when the pointer really moves over it. Engines
-  // dispatch a synthetic mousemove at the old screen position when content
-  // scrolls under a resting pointer (an arrow-key scroll, a capture landing at
-  // the top), and acting on it would swap the keyboard's selection for
-  // whatever row happens to sit under the cursor.
-  let lastPointer: string | undefined;
+  // Hover selects a row only when the pointer really moves over it: acting on
+  // content that moved under a resting pointer (an arrow-key scroll, a capture
+  // landing at the top) would swap the keyboard's selection for whatever row
+  // happens to sit under the cursor.
   const handleHover = (index: number, event: MouseEvent): void => {
     // A held button is a drag, such as marking text in the preview: crossing
     // the list with it must not move the cursor and swap that text away.
-    if (event.buttons !== 0) return;
-    const at = `${event.screenX},${event.screenY}`;
-    if (at === lastPointer) return;
-    lastPointer = at;
-    if (index !== selectedIndex) onSelect(index);
+    if (event.buttons !== 0 || !movedByHand(event)) return;
+    onHover(index, event);
   };
 
   const effectiveEmpty = $derived(emptyMessage ?? t.palette.empty);

@@ -10,6 +10,7 @@
     fitPaletteWidth,
     openSettingsWindow,
   } from '../lib/commands';
+  import { createFloatingPreview, intentRow } from '../lib/floatingPreview.svelte';
   import { messages } from '../lib/i18n/index.svelte';
   import {
     formatBinding,
@@ -22,6 +23,7 @@
     yieldsToTextField,
   } from '../lib/keybindings';
   import { ROW_HEIGHT_PX } from '../lib/listWindow';
+  import { pointerAtRest } from '../lib/pointerMotion';
   import { COMPACT_LIST_WIDTH, NO_INSETS, STAGE_INSETS } from '../lib/previewPlacement';
   import { combinedSizing, sizingFor } from '../lib/previewSize';
   import { offersPasteFormatChoice } from '../lib/representations';
@@ -165,6 +167,14 @@
   // Clear-history confirmation. Opened by the palette chord and by the tray
   // item (which has no confirmation surface of its own and defers to this one).
   let clearConfirmOpen = $state(false);
+  const compactLayout = $derived(settingsState.settings?.paletteLayout === 'compact');
+  // The preview takes the whole palette, in place of the list.
+  let previewExpanded = $state(false);
+  const floating = createFloatingPreview({
+    // One that went by itself leaves the focus where typing carries on.
+    apply: (change, before) => void changePreview(change, before === 'automatic'),
+    rowElement: (id) => document.getElementById(resultOptionId(id)),
+  });
   const t = $derived(messages());
 
   onMount(() => {
@@ -310,6 +320,18 @@
     else if (hadSelection) announce(t.status.selectionCleared);
   });
 
+  // The compact layout looks at the row its floating preview belongs to, which
+  // follows the highlight once it rests, and at none while that is closed: rows
+  // passed on the way are never read. With rows selected it shows the joined
+  // text, so no single body is read for it either. Everything that covers the
+  // list, and the other layouts, go by the highlighted row.
+  const previewed = $derived(
+    compactLayout && !previewExpanded && !actionsOpen
+      ? selectedRows.length > 0
+        ? undefined
+        : searchState.results.find((row) => row.id === floating.target)
+      : selected,
+  );
   // Until the newly selected row's preview is shown, `previewState` may still
   // hold the previously selected row's body. Rendering it would flash another
   // entry's content in the pane — most jarringly a clipboard item that
@@ -317,16 +339,16 @@
   // the preview-derived props on the store matching the live selection; until
   // the body for the new row lands the pane falls back to that row's own list
   // snippet (`item.preview`), which is masked like the row itself.
-  const previewMatchesSelection = $derived(
-    previewState.entryId === selected?.id && previewState.sensitivity === selected?.sensitivity,
+  const previewLanded = $derived(
+    previewState.entryId === previewed?.id && previewState.sensitivity === previewed?.sensitivity,
   );
 
-  // Ask for the selected row's preview on every selection change, held arrow
+  // Ask for the row's preview on every change of it, held arrow
   // keys included: the store answers from its cache at once and otherwise
   // keeps at most two fetches in flight, the newest selection replacing any
   // that was waiting, so the pane follows the cursor at the backend's pace
   // without a fetch per row passed (see `stores/searchPreview`).
-  // The selected entry's sensitivity as of the last hydrate. A refresh that
+  // The entry's sensitivity as of the last hydrate. A refresh that
   // reports it changed for the same entry (an image masked because its text
   // read as secret) re-reads the preview past its settled-state guard, so a
   // picture that is now masked stops showing.
@@ -345,9 +367,9 @@
   };
   $effect(() => {
     if (!previewActive) return;
-    const id = selected?.id;
+    const id = previewed?.id;
     const query = searchState.query;
-    const sensitivity = selected?.sensitivity;
+    const sensitivity = previewed?.sensitivity;
     const key = `${previewShowing}\0${id ?? ''}\0${query}\0${sensitivity ?? ''}`;
     if (key === lastPreviewKey) return;
     lastPreviewKey = key;
@@ -368,6 +390,7 @@
   });
 
   const handleInput = (next: string): void => {
+    floating.intent.dropAutomatic();
     scheduleQuery(next);
   };
 
@@ -527,6 +550,19 @@
     selectByIndex(index);
   };
 
+  const handleHover = (index: number, event: MouseEvent): void => {
+    const row = searchState.results[index];
+    if (actionsOpen || row === undefined) return;
+    if (!compactLayout) {
+      if (index !== searchState.selectedIndex) handleSelect(index);
+      return;
+    }
+    floating.hover(row, event, () => {
+      const at = searchState.results.findIndex((r) => r.id === row.id);
+      if (at !== searchState.selectedIndex) handleSelect(at);
+    });
+  };
+
   // The per-row pin button toggles whichever row was clicked, independent of
   // the keyboard selection (so pinning row 5 doesn't move focus off row 2's
   // preview). The footer hint, by contrast, acts on the current selection via
@@ -601,27 +637,40 @@
   // preview floating beside it.
   let rootEl: HTMLDivElement | undefined = $state();
   // The compact layout is a narrow list with the preview as a card of its own
-  // beside it (see `PaletteStage`), only while it is asked for (the
-  // open-preview chord or the footer toggle). Selecting rows does not open it:
-  // it shows the joined text when it is open, and the footer says what a paste
-  // takes when it is not.
+  // beside it (see `PaletteStage`). `floating` decides when it shows: once the
+  // highlight rests on a row, or when asked for (the open-preview chord or the
+  // footer toggle). A selection has its own preview, independent of hover.
   // The split layout's width (`tauri.conf.json`), restored on leaving compact.
   const SPLIT_WIDTH = 740;
-  const compactLayout = $derived(settingsState.settings?.paletteLayout === 'compact');
-  let sidePaneOpen = $state(false);
   // Set by PreviewPane while its open-URL confirm dialog is up.
   let previewUrlConfirmOpen = $state(false);
-  // The preview takes the whole palette, in place of the list.
-  let previewExpanded = $state(false);
   // The pane was opened to read the joined text, so it closes along with the
   // selection instead of staying as a preview nobody asked for.
   let paneOpenedForSelection = false;
+  let joinDismissed = $state(false);
+  // Neither side of the list had room for it, where the palette is now.
+  let joinWithoutRoom = $state(false);
+  const menuOrDialogOpen = $derived(
+    actionsOpen || clearConfirmOpen || pasteFormatPickerState.open || entryContextMenuState.open,
+  );
+  const autoJoin = $derived(
+    previewActive &&
+      selectionCounts.combinable > 0 &&
+      !joinDismissed &&
+      !joinWithoutRoom &&
+      !menuOrDialogOpen,
+  );
   $effect(() => {
-    if (multiSelectState.selected.size > 0 || !paneOpenedForSelection) return;
+    if (multiSelectState.selected.size > 0) return;
+    joinDismissed = false;
+    joinWithoutRoom = false;
+    if (!paneOpenedForSelection) return;
     // Without room beside the list it opened over it.
-    void setSidePaneOpen(false).then(() => setPreviewExpanded(false));
+    paneOpenedForSelection = false;
+    floating.intent.close();
+    void setPreviewExpanded(false);
   });
-  const compactPaneOpen = $derived(compactLayout && sidePaneOpen);
+  const compactPaneOpen = $derived(compactLayout && (floating.mode !== 'closed' || autoJoin));
   const narrow = $derived(
     !compactLayout && paletteWidth > 0 && paletteWidth < NARROW_PALETTE_WIDTH,
   );
@@ -644,33 +693,58 @@
   // What the floating preview shows, for `PaletteStage` to size it by.
   const floatingContent = $derived.by((): unknown => {
     if (selectedRows.length > 0) return combinedPreviewFor(selectedRows) ?? 'combined';
-    if (selected === undefined) return 'none';
-    if (!previewMatchesSelection) return undefined;
+    if (previewed === undefined) return 'none';
+    if (!previewLanded) return undefined;
     const { preview, errorMessage, loading, loadingVisible } = previewState;
     return errorMessage ?? preview ?? (loading && !loadingVisible ? undefined : 'loading');
   });
   const floatingSizing = $derived(
     selectedRows.length > 0
       ? combinedSizing(combinedPreviewFor(selectedRows)?.text)
-      : sizingFor(
-          previewMatchesSelection ? previewState.preview : undefined,
-          previewUrlConfirmOpen,
-        ),
+      : sizingFor(previewLanded ? previewState.preview : undefined, previewUrlConfirmOpen),
   );
-  // The middle of the highlighted row, kept within the rows in view: that is
-  // where a preview scrolled away from its row stays.
-  const selectedRowCenter = (): number => {
-    const row = paletteEl?.querySelector('.result-item.selected')?.getBoundingClientRect();
+  // Where the preview belongs. The joined text belongs to no row, so it stays
+  // where it opened while rows are picked.
+  const floatingAnchor = $derived(
+    selectedRows.length > 0
+      ? 'selection'
+      : `${previewed?.id}\0${searchState.results.indexOf(previewed!)}\0${floating.scrolls}`,
+  );
+  // The middle of the row, kept within the rows in view: that is where a
+  // preview scrolled away from its row stays.
+  const previewedRowCenter = (): number => {
+    const row = previewed && document.getElementById(resultOptionId(previewed.id));
     const list = paletteEl?.querySelector('.result-list')?.getBoundingClientRect();
     if (!paletteEl || !row || !list) return 0;
-    const middle = Math.max(list.top, Math.min(row.top + row.height / 2, list.bottom));
+    const { top, height } = row.getBoundingClientRect();
+    const middle = Math.max(list.top, Math.min(top + height / 2, list.bottom));
     return middle - paletteEl.getBoundingClientRect().top;
   };
-  // No room on either side of the list: the preview opens over it instead.
+  // No room on either side of the list: a preview asked for opens over it
+  // instead, and none opens by itself.
   const openPreviewOverList = (): void => {
-    sidePaneOpen = false;
+    const asked = floating.mode === 'manual';
+    if (selectedRows.length > 0) joinWithoutRoom = true;
+    floating.intent.withhold(true);
+    if (!asked) return;
+    floating.intent.close();
     void setPreviewExpanded(true);
   };
+  // What else has the user's attention, and may end with the pointer resting
+  // on a row nobody chose.
+  $effect(() => {
+    const busy = menuOrDialogOpen || previewExpanded || multiSelectState.selected.size > 0;
+    untrack(() => floating.intent.setBusy(busy));
+  });
+  $effect(() => {
+    const asking = previewUrlConfirmOpen && compactPaneOpen;
+    untrack(() => floating.setAsking(asking));
+  });
+  $effect(() => {
+    const row = intentRow(selected);
+    untrack(() => floating.intent.highlighted(row));
+  });
+  onMount(() => (rootEl ? floating.listen(rootEl) : undefined));
   const paletteRowCount = $derived(settingsState.settings?.paletteRowCount ?? 12);
   // The "visible rows" setting is a height: the window grows or shrinks so the
   // list shows that many rows (`ROW_HEIGHT_PX` each, matching `.result-list`'s
@@ -748,7 +822,7 @@
   // focused element is gone, focus moves to whichever toggle remains (or the
   // search box), so it never drops to the page body where the next Enter
   // would paste a row.
-  const changePreview = async (change: () => void): Promise<void> => {
+  const changePreview = async (change: () => void, toSearch = false): Promise<void> => {
     const focused = document.activeElement;
     change();
     await tick();
@@ -756,24 +830,37 @@
     const remaining = rootEl?.querySelector<HTMLButtonElement>(
       '[data-testid="preview-expand"], [data-testid="status-open-preview"]',
     );
-    if (remaining) remaining.focus();
+    if (remaining && !toSearch) remaining.focus();
     else searchBox?.focus();
   };
   const setPreviewExpanded = (next: boolean): Promise<void> =>
     changePreview(() => {
       previewExpanded = next;
     });
-  const setSidePaneOpen = (next: boolean): Promise<void> =>
-    changePreview(() => {
-      sidePaneOpen = next;
-      paneOpenedForSelection = next && multiSelectState.selected.size > 0;
-    });
+  // Closing the join lasts until the selection is cleared, even as rows change.
+  const dismissJoin = (): void => {
+    joinDismissed = true;
+    paneOpenedForSelection = false;
+    floating.intent.close();
+  };
+  const toggleFloatingPreview = (): void => {
+    if (selectedRows.length > 0 && compactPaneOpen) {
+      dismissJoin();
+      return;
+    }
+    paneOpenedForSelection = floating.mode === 'closed' && multiSelectState.selected.size > 0;
+    floating.intent.toggle(intentRow(selected));
+  };
   // The footer button and the open-preview chord: in the compact layout they
   // open and close the side pane; the pane's own header button still toggles
   // the full-width view.
   const togglePreviewFromControl = async (): Promise<void> => {
-    if (compactLayout && !previewExpanded) await setSidePaneOpen(!sidePaneOpen);
-    else await setPreviewExpanded(!previewExpanded);
+    if (compactLayout && !previewExpanded) {
+      toggleFloatingPreview();
+      return;
+    }
+    if (compactLayout && selectedRows.length > 0) dismissJoin();
+    await setPreviewExpanded(!previewExpanded);
   };
 
   // The single entry point that opens the action menu — shared by the
@@ -831,6 +918,10 @@
     else showSettings();
   };
 
+  // The highlight was moved by a key.
+  const previewKeyTarget = (): void => {
+    if (compactLayout) floating.intent.keyOnRow(intentRow(currentSelection()));
+  };
   const handleKeydown = (event: KeyboardEvent): void => {
     // Let the search input drive its IME: while a 変換 is open, Enter commits
     // the candidate (not the palette's confirm/paste), Escape cancels it, and
@@ -904,18 +995,22 @@
       case 'select-next':
         endKeyboardRange();
         selectNext();
+        previewKeyTarget();
         break;
       case 'select-prev':
         endKeyboardRange();
         selectPrev();
+        previewKeyTarget();
         break;
       case 'select-first':
         endKeyboardRange();
         selectFirst();
+        previewKeyTarget();
         break;
       case 'select-last':
         endKeyboardRange();
         selectLast();
+        previewKeyTarget();
         break;
       case 'confirm':
         // The expanded URL preview owns plain Enter (opens the URL); stand
@@ -955,7 +1050,7 @@
         else void deleteSelection();
         break;
       case 'clear-query':
-        scheduleQuery('');
+        handleInput('');
         break;
       case 'clear-history':
         requestClearHistory();
@@ -985,7 +1080,8 @@
         if (actionsOpen) void closeActions();
         else if (multiSelectState.selected.size > 0) void keepingFocus(clearMultiSelect);
         else if (previewExpanded) void setPreviewExpanded(false);
-        else if (compactLayout && sidePaneOpen) void setSidePaneOpen(false);
+        // One that opened by itself is not a step of its own.
+        else if (compactLayout && floating.mode === 'manual') toggleFloatingPreview();
         else if (isTauri()) {
           // The palette's own Escape path preempts App.svelte's window
           // listener (matched actions call `preventDefault`), so we must
@@ -1176,6 +1272,11 @@
   };
   const handleShown = (): void => {
     resumePreviews();
+    // Neither a preview nor the row under a pointer that has not moved yet is
+    // the user's doing.
+    floating.reset();
+    joinWithoutRoom = false;
+    pointerAtRest();
     // The cursor starts back at the top, away from any range left from the
     // previous showing, so the next Shift+↑/↓ anchors afresh.
     endKeyboardRange();
@@ -1206,7 +1307,6 @@
       // layout; the preview opens beside it from there. A full-width preview
       // left open would hide the list behind a different entry now that the
       // cursor is back at the top.
-      sidePaneOpen = false;
       paneOpenedForSelection = false;
       previewExpanded = false;
       fittedCompact = true;
@@ -1229,12 +1329,14 @@
     if (keepOpenState.kept) return;
     actionsOpen = false;
     actionsReturnFocus = null;
+    if (compactLayout) floating.reset();
     stopPreviews();
   };
   // No entry body stays in memory while the palette is hidden, and none is
   // read until it shows again.
   const stopPreviews = (): void => {
     previewActive = false;
+    floating.intent.dropAutomatic();
     clearTextSelectionIn(rootEl);
     resetPreview();
     resetCombinedPreview();
@@ -1277,10 +1379,10 @@
     <CombinedPreview rows={selectedRows} />
   {:else}
     <PreviewPane
-      item={selected}
-      preview={previewMatchesSelection ? previewState.preview : undefined}
-      loading={previewMatchesSelection ? previewState.loadingVisible : false}
-      errorMessage={previewMatchesSelection ? previewState.errorMessage : undefined}
+      item={previewed}
+      preview={previewLanded ? previewState.preview : undefined}
+      loading={previewLanded ? previewState.loadingVisible : false}
+      errorMessage={previewLanded ? previewState.errorMessage : undefined}
       expanded={previewExpanded}
       tight={!compactPaneOpen && paletteRowCount <= 4}
       expandedLoading={previewState.expandedLoading}
@@ -1305,12 +1407,16 @@
     staged={compactLayout}
     listHeight={paletteHeight}
     open={compactPaneOpen && !previewExpanded}
-    rowCenter={selectedRowCenter}
-    anchorKey={selected?.id ?? ''}
+    rowCenter={previewedRowCenter}
+    anchorKey={floatingAnchor}
     content={floatingContent}
     sizing={floatingSizing}
     inert={clearConfirmOpen || pasteFormatPickerState.open}
     onNoRoom={openPreviewOverList}
+    onMoved={() => {
+      joinWithoutRoom = false;
+      floating.intent.withhold(false);
+    }}
     preview={previewContent}
   >
     <section
@@ -1389,6 +1495,7 @@
               {multiToggleKeys}
               locked={actionsOpen}
               onSelect={handleSelect}
+              onHover={handleHover}
               onConfirm={handleConfirm}
               onTogglePin={handleTogglePin}
               onContextMenu={handleContextMenu}
@@ -1426,10 +1533,8 @@
       <ActionInspector
         open={actionsOpen}
         target={selected}
-        sourceText={previewMatchesSelection ? previewState.preview?.previewText : undefined}
-        sourceTruncated={
-          previewMatchesSelection && previewState.preview?.metadata.truncated === true
-        }
+        sourceText={previewLanded ? previewState.preview?.previewText : undefined}
+        sourceTruncated={previewLanded && previewState.preview?.metadata.truncated === true}
         matchesToggle={matchesActionsToggle}
         startWith={actionsStart}
         onClose={() => void closeActions()}

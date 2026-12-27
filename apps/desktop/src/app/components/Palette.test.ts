@@ -1557,45 +1557,51 @@ describe('Palette', () => {
       expect(container.querySelector('.result-list')).toBeTruthy();
     });
 
-    it('opens the joined text only on request and keeps the selection when it closes', async () => {
+    it('opens the join on selection and respects dismissal until the selection ends', async () => {
       searchState.results = [resultRow('a', 'alpha'), resultRow('b', 'bravo')];
       compactSettings();
       const { getByTestId, queryByTestId } = render(Palette);
+      window.dispatchEvent(new Event('focus'));
       toggleMultiSelect('a');
-      toggleMultiSelect('b');
-      await settled();
-      // Selecting leaves the list as it was.
-      expect(queryByTestId('combined-preview')).toBeNull();
-
-      const open = getByTestId('status-open-preview');
-      expect(open.getAttribute('aria-expanded')).toBe('false');
-      await fireEvent.click(open);
       await settled();
       expect(card()?.querySelector('[data-testid="combined-preview"]')).toBeTruthy();
-
-      await fireEvent.click(getByTestId('status-open-preview'));
+      const open = getByTestId('status-open-preview');
+      expect(open.getAttribute('aria-expanded')).toBe('true');
+      await fireEvent.click(open);
+      toggleMultiSelect('b');
       await settled();
       expect(queryByTestId('combined-preview')).toBeNull();
       expect(multiSelectState.selected.size).toBe(2);
-    });
-
-    it.each([
-      ['beside the list', 800],
-      ['over it, without room', 100],
-    ])('closes joined text opened %s along with the selection', async (_, side) => {
-      const room = { left: side, top: 200, right: side, bottom: 200 };
-      vi.mocked(paletteRoom).mockResolvedValueOnce(room);
-      const item = resultRow('a', 'alpha');
-      vi.mocked(currentSelection).mockReturnValue(item);
-      searchState.results = [item];
-      compactSettings();
-      const { container, getByTestId } = render(Palette);
-      toggleMultiSelect('a');
       await togglePreview();
       expect(getByTestId('combined-preview')).toBeTruthy();
       clearMultiSelect();
       await settled();
-      expect(container.querySelector('.preview-pane')).toBeNull();
+      expect(card()).toBeNull();
+      toggleMultiSelect('b');
+      await settled();
+      expect(getByTestId('combined-preview')).toBeTruthy();
+    });
+
+    it('never covers the list with a join unless requested', async () => {
+      const room = { left: 100, top: 200, right: 100, bottom: 200 };
+      vi.mocked(paletteRoom).mockResolvedValueOnce(room).mockResolvedValueOnce(room);
+      const item = resultRow('a', 'alpha');
+      vi.mocked(currentSelection).mockReturnValue(item);
+      searchState.results = [item];
+      compactSettings();
+      const { container, queryByTestId } = render(Palette);
+      window.dispatchEvent(new Event('focus'));
+      toggleMultiSelect('a');
+      await settled();
+      expect(paletteRoom).toHaveBeenCalledOnce();
+      expect(queryByTestId('combined-preview')).toBeNull();
+      expect(container.querySelector('.result-list')).toBeTruthy();
+      await togglePreview();
+      expect(queryByTestId('combined-preview')).toBeTruthy();
+      expect(container.querySelector('.result-list')).toBeNull();
+      clearMultiSelect();
+      await settled();
+      expect(queryByTestId('combined-preview')).toBeNull();
       expect(container.querySelector('.result-list')).toBeTruthy();
     });
 
@@ -2223,7 +2229,7 @@ describe('Palette', () => {
     const { container } = render(Palette);
     const rows = container.querySelectorAll('[role="option"]');
     vi.mocked(selectByIndex).mockClear();
-    await fireEvent.mouseMove(rows[1] as Element, { screenX: 5, screenY: 5 });
+    await fireEvent.mouseMove(rows[1] as Element, { screenX: 6, screenY: 5 });
     expect(selectByIndex).toHaveBeenCalledWith(1);
   });
 
