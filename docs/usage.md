@@ -160,7 +160,8 @@ list that opens the preview beside it only on request.
 
 In the compact layout the list stays where it is on screen. The preview opens
 level with the highlighted row, on the right or, near the right edge of the
-screen, on the left. When neither side has room it opens over the list.
+screen, on the left, and is as large as its content needs. When neither side
+has room it opens over the list.
 
 The preview shows images with zoom and pan in the expanded view, and the head
 and tail of long text. A web address opens in the browser only after you

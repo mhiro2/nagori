@@ -23,6 +23,7 @@
   } from '../lib/keybindings';
   import { ROW_HEIGHT_PX } from '../lib/listWindow';
   import { COMPACT_LIST_WIDTH, NO_INSETS, STAGE_INSETS } from '../lib/previewPlacement';
+  import { combinedSizing, sizingFor } from '../lib/previewSize';
   import { offersPasteFormatChoice } from '../lib/representations';
   import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
   import { clearTextSelectionIn, textSelectionIn } from '../lib/textSelection';
@@ -608,6 +609,8 @@
   const SPLIT_WIDTH = 740;
   const compactLayout = $derived(settingsState.settings?.paletteLayout === 'compact');
   let sidePaneOpen = $state(false);
+  // Set by PreviewPane while its open-URL confirm dialog is up.
+  let previewUrlConfirmOpen = $state(false);
   // The preview takes the whole palette, in place of the list.
   let previewExpanded = $state(false);
   // The pane was opened to read the joined text, so it closes along with the
@@ -638,7 +641,22 @@
     if (compactLayout) void fitCompact(false);
     else void fitPaletteWidth(SPLIT_WIDTH, true, NO_INSETS);
   });
-  const FLOATING_SIZE = { width: 360, height: 420 };
+  // What the floating preview shows, for `PaletteStage` to size it by.
+  const floatingContent = $derived.by((): unknown => {
+    if (selectedRows.length > 0) return combinedPreviewFor(selectedRows) ?? 'combined';
+    if (selected === undefined) return 'none';
+    if (!previewMatchesSelection) return undefined;
+    const { preview, errorMessage, loading, loadingVisible } = previewState;
+    return errorMessage ?? preview ?? (loading && !loadingVisible ? undefined : 'loading');
+  });
+  const floatingSizing = $derived(
+    selectedRows.length > 0
+      ? combinedSizing(combinedPreviewFor(selectedRows)?.text)
+      : sizingFor(
+          previewMatchesSelection ? previewState.preview : undefined,
+          previewUrlConfirmOpen,
+        ),
+  );
   // The middle of the highlighted row, kept within the rows in view: that is
   // where a preview scrolled away from its row stays.
   const selectedRowCenter = (): number => {
@@ -704,8 +722,6 @@
   // the highlighted URL. We then suppress the palette's own Enter-to-paste so
   // a single Enter doesn't both open the URL and paste the entry.
   let previewEnterOpensUrl = $state(false);
-  // Set by PreviewPane while its open-URL confirm dialog is up.
-  let previewUrlConfirmOpen = $state(false);
   // A confirm dialog owns the keyboard while it is open. The dialogs stop
   // their own keydowns, but a key can still arrive here when focus is not
   // inside one — e.g. after the focused button disables itself mid-request —
@@ -1266,7 +1282,7 @@
       loading={previewMatchesSelection ? previewState.loadingVisible : false}
       errorMessage={previewMatchesSelection ? previewState.errorMessage : undefined}
       expanded={previewExpanded}
-      tight={paletteRowCount <= 4}
+      tight={!compactPaneOpen && paletteRowCount <= 4}
       expandedLoading={previewState.expandedLoading}
       expandedErrorMessage={previewState.expandedErrorMessage}
       onExpandBody={openFullBody}
@@ -1291,7 +1307,8 @@
     open={compactPaneOpen && !previewExpanded}
     rowCenter={selectedRowCenter}
     anchorKey={selected?.id ?? ''}
-    size={FLOATING_SIZE}
+    content={floatingContent}
+    sizing={floatingSizing}
     inert={clearConfirmOpen || pasteFormatPickerState.open}
     onNoRoom={openPreviewOverList}
     preview={previewContent}

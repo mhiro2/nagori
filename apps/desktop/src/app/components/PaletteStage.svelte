@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, type Snippet, untrack } from 'svelte';
+  import { onMount, type Snippet, tick, untrack } from 'svelte';
 
   import { paletteRoom, setPaletteRegions } from '../lib/commands';
   import {
@@ -10,9 +10,12 @@
     type PaneSide,
     type Placement,
     placePreview,
+    PREVIEW_MIN_WIDTH,
     type Size,
     STAGE_INSETS,
+    widestPreview,
   } from '../lib/previewPlacement';
+  import { measureCard, type Sizing } from '../lib/previewSize';
   import { isTauri, subscribe, TAURI_EVENTS } from '../lib/tauri';
 
   // The compact layout's window: the list as a card on a clear stage, with the
@@ -30,7 +33,11 @@
     rowCenter: () => number;
     // Changes when the preview belongs to another row, or that row moved.
     anchorKey: string;
-    size: Size;
+    // What the preview shows, by identity; `undefined` while its body is on
+    // the way. The card is measured once for each, and keeps the size it has
+    // until then.
+    content: unknown;
+    sizing: Sizing;
     // The preview must not be worked with, behind a dialog over the list.
     inert?: boolean;
     // Neither side of the list has room for it.
@@ -45,7 +52,8 @@
     open,
     rowCenter,
     anchorKey,
-    size,
+    content,
+    sizing,
     inert = false,
     onNoRoom,
     children,
@@ -90,11 +98,39 @@
       placement = undefined;
     };
   });
+  let cardEl: HTMLDivElement | undefined = $state();
+  // Bumped when something in the card was opened or closed.
+  let revision = $state(0);
+  const noteChange = async (): Promise<void> => {
+    await tick();
+    revision += 1;
+  };
+  // The size the content asked for, before the screen had its say.
+  let size: Size | undefined;
+  let measuredFor: readonly unknown[] = [];
   $effect(() => {
-    if (!wanted || room === undefined) return;
+    if (!wanted) {
+      size = undefined;
+      measuredFor = [];
+      return;
+    }
+    if (cardEl === undefined || room === undefined || content === undefined) return;
     void anchorKey;
+    const card = cardEl;
+    const widest = Math.max(PREVIEW_MIN_WIDTH, widestPreview(room));
+    const measureFor = [content, sizing, revision, widest];
+    if (size === undefined || measureFor.some((part, index) => part !== measuredFor[index])) {
+      measuredFor = measureFor;
+      size = measureCard(card, sizing, widest, size);
+    }
     const side: PaneSide | undefined = untrack(() => placement?.side);
-    const placed = placePreview({ size, rowCenter: rowCenter(), listHeight, room, side });
+    const request = { rowCenter: rowCenter(), listHeight, room, side };
+    let placed = placePreview({ ...request, size });
+    if (placed && placed.width < size.width) {
+      // Kept on a side with less room than the other: the lines wrap sooner.
+      const narrow = measureCard(card, sizing, placed.width, undefined);
+      placed = placePreview({ ...request, size: { ...size, height: narrow.height } });
+    }
     placement = placed;
     if (placed === undefined) untrack(onNoRoom);
   });
@@ -174,16 +210,25 @@
   data-testid="palette-stage"
 >
   {@render children()}
-  {#if wanted && placement}
+  {#if wanted}
+    <!-- Laid out unseen until its body has landed and it is known where it
+         goes, so it never shows at one size and then another. -->
+    <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
     <div
+      bind:this={cardEl}
       class="floating-card"
+      class:unplaced={placement === undefined}
       data-testid="floating-preview"
-      data-side={placement.side}
-      {inert}
-      style:left="{STAGE_INSETS.left + placement.left}px"
-      style:top="{STAGE_INSETS.top + placement.top}px"
-      style:width="{placement.width}px"
-      style:height="{placement.height}px"
+      data-side={placement?.side}
+      inert={inert || placement === undefined}
+      onclick={() => void noteChange()}
+      ontogglecapture={() => void noteChange()}
+      style:left="{STAGE_INSETS.left + (placement?.left ?? 0)}px"
+      style:top="{STAGE_INSETS.top + (placement?.top ?? 0)}px"
+      style:width="{placement?.width ?? sizing.maxWidth}px"
+      style:height="{placement?.height ?? sizing.maxHeight}px"
+      style:--picture-width={sizing.image && `${sizing.image.width}px`}
+      style:--picture-ratio={sizing.image && `${sizing.image.width} / ${sizing.image.height}`}
     >
       {@render preview()}
     </div>
@@ -232,10 +277,24 @@
     background: var(--palette-bg);
     color: var(--palette-fg);
   }
+  .floating-card.unplaced {
+    visibility: hidden;
+  }
   .floating-card > :global(.preview-pane),
   .floating-card > :global(.combined-preview) {
     flex: 1;
     min-width: 0;
+    padding: 0.7rem 0.9rem;
     border-left: none;
+  }
+  /* A body too far off to be laid out would measure as empty. */
+  .floating-card:global(.measuring .body) {
+    content-visibility: visible;
+  }
+  /* A picture takes its place before it is decoded, so the card does not jump
+     when it lands. */
+  .floating-card :global(.image-frame .image) {
+    width: var(--picture-width, auto);
+    aspect-ratio: var(--picture-ratio, auto);
   }
 </style>

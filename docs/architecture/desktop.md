@@ -188,6 +188,12 @@ text selection and one blur that means "the user left".
   window has moved (`palette_room`); `lib/previewPlacement` does the rest.
   Wayland does not tell a window where it is, so there the window's own size
   is the bound, and the list is taken to be in the middle of the screen.
+- The preview is as large as its content needs, within bounds per kind
+  (`lib/previewSize`). What it needs is read off the card itself, laid out
+  unseen once per body, so wrapping and scripts are never estimated; a body
+  certain to fill the largest card is not measured at all. The size goes up in
+  steps and is kept while it still fits, so similar entries do not make it
+  twitch. Nothing observes the card's size, so nothing can loop.
 - The system shadow keeps the outline it was first drawn for, so the cards
   draw their own.
 
