@@ -173,6 +173,7 @@ export const ko: Messages = {
       previous: '이전 일치',
       next: '다음 일치',
     },
+    selectedCharacters: (n) => `${n.toLocaleString('ko')}자 선택`,
     details: '세부 정보',
     truncated: '미리보기가 잘렸습니다.',
     truncation: {

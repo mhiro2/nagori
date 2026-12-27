@@ -162,6 +162,7 @@ export const zhHant: Messages = {
       previous: '上一個符合',
       next: '下一個符合',
     },
+    selectedCharacters: (n) => `已選 ${n.toLocaleString('zh-Hant')} 個字元`,
     details: '詳細資訊',
     truncated: '預覽已截斷。',
     truncation: {

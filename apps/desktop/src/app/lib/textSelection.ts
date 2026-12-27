@@ -13,3 +13,14 @@ export const textSelectionIn = (root: Element | null | undefined): Selection | u
 export const clearTextSelectionIn = (root: Element | null | undefined): void => {
   textSelectionIn(root)?.removeAllRanges();
 };
+
+let segmenter: Intl.Segmenter | undefined;
+
+/// Characters as a reader counts them: an emoji with its modifiers, a letter
+/// with its combining marks and a line break (CRLF included) are one each.
+export const countCharacters = (text: string): number => {
+  segmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  let count = 0;
+  for (const _ of segmenter.segment(text)) count += 1;
+  return count;
+};

@@ -231,6 +231,7 @@ export type Messages = {
       previous: string;
       next: string;
     };
+    selectedCharacters: CountFormatter;
     // Summary label for the collapsible holding the technical fields
     // (id / sensitivity / size / rank).
     details: string;
@@ -1200,6 +1201,8 @@ export const en: Messages = {
       previous: 'Previous match',
       next: 'Next match',
     },
+    selectedCharacters: (n) =>
+      n === 1 ? '1 character selected' : `${n.toLocaleString('en')} characters selected`,
     details: 'Details',
     truncated: 'Preview truncated.',
     truncation: {

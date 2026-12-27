@@ -188,6 +188,8 @@ export const es: Messages = {
       previous: 'Coincidencia anterior',
       next: 'Coincidencia siguiente',
     },
+    selectedCharacters: (n) =>
+      n === 1 ? '1 carácter seleccionado' : `${n.toLocaleString('es')} caracteres seleccionados`,
     details: 'Detalles',
     truncated: 'Vista previa recortada.',
     truncation: {

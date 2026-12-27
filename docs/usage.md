@@ -159,6 +159,10 @@ The preview shows images with zoom and pan in the expanded view, and the head
 and tail of long text. A web address opens in the browser only after you
 confirm the host.
 
+Part of the text can be marked with the pointer and copied with `Cmd+C` on macOS
+or `Ctrl+C` on Windows and Linux; the header counts the marked characters. New
+arrivals leave the selection alone.
+
 ## Actions
 
 - **Quick actions** need no model and no network: summarize, format JSON,
