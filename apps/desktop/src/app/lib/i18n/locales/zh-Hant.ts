@@ -672,6 +672,8 @@ export const zhHant: Messages = {
     },
     updates: {
       legend: '更新',
+      currentVersion: '目前版本',
+      currentVersionUnavailable: '無法取得',
       autoCheck: '自動檢查更新',
       channel: '通道',
       checkNow: '立即檢查',

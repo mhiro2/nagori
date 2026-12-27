@@ -728,6 +728,8 @@ export const es: Messages = {
     },
     updates: {
       legend: 'Actualizaciones',
+      currentVersion: 'Versión actual',
+      currentVersionUnavailable: 'No disponible',
       autoCheck: 'Buscar actualizaciones automáticamente',
       channel: 'Canal',
       checkNow: 'Buscar',

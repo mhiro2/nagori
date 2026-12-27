@@ -671,6 +671,8 @@ export const zhHans: Messages = {
     },
     updates: {
       legend: '更新',
+      currentVersion: '当前版本',
+      currentVersionUnavailable: '无法获取',
       autoCheck: '自动检查更新',
       channel: '通道',
       checkNow: '立即检查',

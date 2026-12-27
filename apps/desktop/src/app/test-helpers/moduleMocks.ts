@@ -99,6 +99,7 @@ export const commandsMock = (overrides: Record<string, unknown> = {}): Record<st
   openShortcutSettings: vi.fn(async () => undefined),
   openUrlExternal: vi.fn(),
   previewEntry: vi.fn(),
+  getAppVersion: vi.fn(async () => '0.0.0'),
   checkForUpdates: vi.fn(),
   openReleasePage: vi.fn(async () => undefined),
   installUpdate: vi.fn(async () => undefined),

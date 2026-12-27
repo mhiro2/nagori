@@ -827,6 +827,8 @@ export type Messages = {
     };
     updates: {
       legend: string;
+      currentVersion: string;
+      currentVersionUnavailable: string;
       autoCheck: string;
       channel: string;
       checkNow: string;
@@ -1680,6 +1682,8 @@ export const en: Messages = {
     },
     updates: {
       legend: 'Updates',
+      currentVersion: 'Current version',
+      currentVersionUnavailable: 'Not available',
       autoCheck: 'Check for updates automatically',
       channel: 'Channel',
       checkNow: 'Check now',
