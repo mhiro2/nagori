@@ -533,8 +533,7 @@ export const es: Messages = {
       hotkey: 'Atajo global',
     },
     retention: {
-      legend: 'Retención',
-      maxCount: 'Máximo de entradas',
+      maxCount: 'Máximo de elementos',
       maxDays: 'Retención (días)',
       maxDaysPlaceholder: '0 = ilimitado',
       maxDaysHelp: 'Pon 0 para conservar las entradas para siempre.',
@@ -556,18 +555,39 @@ export const es: Messages = {
         count === 1 ? '1 error' : `${count.toLocaleString('es')} errores`,
       exclusionEdit: 'Editar',
       exclusionDone: 'Listo',
-      secretHandling: 'Claves de API, claves privadas y similares',
-      secretHandlingHelp: 'Cómo se guarda el contenido reconocido como secreto.',
+      secretHandling: 'Al detectarla',
       secretHandlingOptions: {
         block: 'No guardar',
         store_redacted: 'Guardar enmascarado (predeterminado)',
         store_full: 'Guardar tal cual',
       },
       secretHandlingDescriptions: {
-        block: 'No deja nada en el historial.',
+        block: 'El elemento entero queda fuera del historial.',
         store_redacted:
-          'Sustituye la parte secreta por una máscara; el valor original no se conserva.',
-        store_full: 'Conserva el valor original y solo lo oculta en la lista y la vista previa.',
+          'Guarda el elemento con la parte detectada enmascarada. Si no queda nada más, no se guarda.',
+        store_full: 'Guarda el original y lo enmascara en la lista y la vista previa.',
+      },
+      secretDetection: {
+        label: 'Qué se puede detectar',
+        items: [
+          'Claves de API y tokens de acceso (AWS, GitHub)',
+          'Ajustes con una contraseña, un token o una clave (password=…, api_key: …)',
+          'Tokens de inicio de sesión (JWT)',
+          'Claves privadas (PEM, PuTTY)',
+          'Números de tarjeta de crédito',
+        ],
+        note: 'No se puede detectar toda la información sensible. No se detectan contraseñas sueltas, nombres, direcciones, teléfonos ni correos electrónicos.',
+        images:
+          'Si aparece en el texto de una imagen, la imagen se conserva pero se oculta, elijas lo que elijas.',
+      },
+      secretExamples: {
+        label: 'Comparar con un ejemplo',
+        copied: 'Copiado (inventado):',
+        option: 'Opción',
+        stored: 'Queda en el historial',
+        nothing: 'Nada',
+        maskedOnScreen: 'enmascarado en pantalla',
+        note: 'El historial no se cifra, elijas lo que elijas.',
       },
       appDenylistPasswordManagers: 'Bloquear gestores de contraseñas',
       appDenylistPasswordManagersHelp:
@@ -584,10 +604,9 @@ export const es: Messages = {
         'Un patrón por línea (p. ej. INTERNAL-\\d+). Las coincidencias se descartan antes de llegar al historial. Cada patrón debe tener menos de 256 bytes (UTF-8) y un máximo de 3 niveles de paréntesis ( ) sin escapar; divide las reglas complejas en varias líneas en lugar de anidar grupos.',
       otpDetection: 'Detectar códigos de un solo uso',
       otpDetectionHelp:
-        'Trata una entrada compuesta únicamente por un número de 6 a 8 dígitos como un código de un solo uso y nunca la guarda, sea cual sea el ajuste de las claves de API.',
+        'Trata un elemento formado solo por un número de 6 a 8 dígitos como código de un solo uso y nunca lo guarda, elijas lo que elijas abajo para la información sensible.',
       captureKinds: 'Tipos de captura',
-      captureKindsHelp:
-        'Los tipos desactivados se descartan antes de la clasificación de secretos.',
+      captureKindsHelp: 'Los tipos desactivados no se guardan.',
       captureKindOptions: {
         text: 'Texto',
         url: 'URL',
@@ -598,7 +617,7 @@ export const es: Messages = {
         unknown: 'Desconocido',
       },
       storeFullWarning:
-        'Aviso: «Guardar tal cual» mantiene claves API, JWT y claves privadas en texto plano dentro de la base de datos SQLite local. La base de datos no está cifrada en reposo, así que cualquiera con acceso de lectura a tu carpeta personal (copias de seguridad, clientes de sincronización, malware) podría recuperar los secretos. Usa «Guardar enmascarado» a menos que entiendas el riesgo.',
+        'Los secretos se guardan sin cifrar, tal como se copiaron. Quien pueda leer tus archivos o sus copias de seguridad podrá leerlos.',
       storeFullConfirm: {
         title: '¿Almacenar los secretos en texto plano?',
         body: 'Las claves de API, los tokens y las claves privadas se guardarán tal como se copiaron, sin enmascarar ni cifrar.',
@@ -627,9 +646,15 @@ export const es: Messages = {
           'sintaxis de regex inválida: {error}. Escapa los metacaracteres literales con \\\\ o reescribe el patrón.',
         empty: 'entrada vacía: elimina la línea en blanco o escribe un patrón.',
       },
-      recordingSection: 'Qué se registra',
-      exclusionSection: 'Apps y patrones excluidos',
-      deletionSection: 'Eliminación',
+      exclusionSection: 'Qué no se registra',
+      sensitiveSection: 'Tratamiento de la información sensible',
+      sensitiveSectionHelp:
+        'Detecta información con formatos conocidos, como claves de API, contraseñas en ajustes, claves privadas y números de tarjeta.',
+      exclusionSectionHelp:
+        'Se aplica a las copias nuevas. Los elementos ya guardados permanecen hasta que los elimines.',
+      deletionSection: 'Conservación y eliminación',
+      deletionSectionHelp:
+        'Al eliminar un elemento desaparece de la lista al instante. Los que contienen secretos se borran también del disco en ese momento; los demás, un poco después, salvo que elijas otra cosa abajo.',
       purgeDeletedLabel: 'Borrar del disco los elementos eliminados',
       purgeDeletedButton: 'Borrar ahora',
       appDenylistPatternsShort: 'Un nombre de app, ID de paquete o parte de ruta por línea.',

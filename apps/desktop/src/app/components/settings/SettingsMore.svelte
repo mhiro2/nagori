@@ -1,19 +1,36 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+
   // The longer explanation of a row, folded behind a "More info" toggle so
   // the row itself stays one line. A native <details>, so it opens from the
   // keyboard and its text stays readable to assistive technology.
   type Props = {
     label: string;
-    text: string;
-    id?: string | undefined;
+    // Short points, listed before the text.
+    items?: readonly string[];
+    // Several paragraphs when given as a list.
+    text?: string | readonly string[];
+    testId?: string;
+    children?: Snippet;
   };
 
-  const { label, text, id }: Props = $props();
+  const { label, items = [], text = [], testId, children }: Props = $props();
+  const paragraphs = $derived(typeof text === 'string' ? [text] : text);
 </script>
 
-<details class="settings-more">
+<details class="settings-more" data-testid={testId}>
   <summary>{label}</summary>
-  <p {id}>{text}</p>
+  {#if items.length > 0}
+    <ul>
+      {#each items as item (item)}
+        <li>{item}</li>
+      {/each}
+    </ul>
+  {/if}
+  {#each paragraphs as paragraph (paragraph)}
+    <p>{paragraph}</p>
+  {/each}
+  {@render children?.()}
 </details>
 
 <style>
@@ -47,5 +64,10 @@
   p {
     margin: 0.3rem 0 0;
     line-height: 1.45;
+  }
+  ul {
+    margin: 0.3rem 0 0;
+    padding-left: 1.2rem;
+    line-height: 1.5;
   }
 </style>

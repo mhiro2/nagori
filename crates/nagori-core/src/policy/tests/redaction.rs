@@ -4,6 +4,15 @@ use super::super::*;
 use super::{SAMPLE_PRIVATE_KEY, TEST_CREDIT_CARDS};
 
 #[test]
+fn masks_the_example_the_privacy_settings_show() {
+    // `SecretHandlingExamples.svelte` shows this pair to the user.
+    assert_eq!(
+        redact_text("Wi-Fi password: sample12345"),
+        "Wi-Fi [REDACTED]"
+    );
+}
+
+#[test]
 fn redacts_common_secret_patterns() {
     let redacted = redact_text("api_key = abcdefghijk and token ghp_abcdefghijklmnopqrstuvwxyz");
 

@@ -486,8 +486,7 @@ export const zhHant: Messages = {
       hotkey: '全域快速鍵',
     },
     retention: {
-      legend: '保留策略',
-      maxCount: '最大項目數',
+      maxCount: '最大數量',
       maxDays: '保留天數',
       maxDaysPlaceholder: '0 = 不限',
       maxDaysHelp: '設為 0 時將永久保留項目。',
@@ -506,17 +505,37 @@ export const zhHant: Messages = {
       exclusionErrors: (count) => `${count.toLocaleString('zh-Hant')} 個錯誤`,
       exclusionEdit: '編輯',
       exclusionDone: '完成',
-      secretHandling: 'API 金鑰、私密金鑰等',
-      secretHandlingHelp: '選擇被判定為機密的內容如何儲存。',
+      secretHandling: '偵測到時的儲存方式',
       secretHandlingOptions: {
         block: '不儲存',
         store_redacted: '遮罩後儲存（預設）',
         store_full: '原樣儲存',
       },
       secretHandlingDescriptions: {
-        block: '不在歷史記錄中留下任何內容。',
-        store_redacted: '將機密部分替換為遮罩後儲存，不保留原始值。',
-        store_full: '儲存原始值，僅在清單和預覽中隱藏。',
+        block: '整個項目都不會留在歷史記錄中。',
+        store_redacted: '將偵測到的部分替換為遮罩後儲存。如果只剩遮罩，則不儲存。',
+        store_full: '儲存原始內容，在清單和預覽中以遮罩顯示。',
+      },
+      secretDetection: {
+        label: '可偵測的資訊',
+        items: [
+          'API 金鑰和存取權杖（AWS、GitHub）',
+          '包含密碼、權杖或金鑰的設定值（password=…、api_key: … 等）',
+          '登入權杖（JWT）',
+          '私密金鑰（PEM、PuTTY 格式）',
+          '信用卡號碼',
+        ],
+        note: '無法偵測所有機密資訊。單獨的密碼、姓名、地址、電話號碼和電子郵件地址不會被偵測。',
+        images: '如果在圖片的文字中發現，無論選擇哪種方式，都會保留圖片但隱藏顯示。',
+      },
+      secretExamples: {
+        label: '用範例比較',
+        copied: '複製的內容（虛構範例）：',
+        option: '儲存方式',
+        stored: '歷史記錄中保留的內容',
+        nothing: '不保留',
+        maskedOnScreen: '畫面上以遮罩顯示',
+        note: '無論選擇哪種方式，歷史記錄都不會加密。',
       },
       appDenylistPasswordManagers: '封鎖密碼管理器',
       appDenylistPasswordManagersHelp:
@@ -532,9 +551,9 @@ export const zhHant: Messages = {
         '每行一個樣式（例如 INTERNAL-\\d+）。符合的內容不會進入歷史紀錄。每個樣式長度應在 256 位元組（UTF-8）以內，未跳脫的 ( ) 巢狀不超過 3 層；複雜規則請拆成多行，而不是巢狀分組。',
       otpDetection: '偵測一次性驗證碼',
       otpDetectionHelp:
-        '將僅由 6～8 位數字組成的項目視為一次性驗證碼，無論 API 金鑰的儲存方式如何設定，都不會儲存。',
+        '將僅由 6～8 位數字組成的項目視為一次性驗證碼，無論下方機密資訊如何設定，都不會儲存。',
       captureKinds: '擷取類型',
-      captureKindsHelp: '停用的類型會在機密判定之前被忽略。',
+      captureKindsHelp: '關閉的類型不會儲存。',
       captureKindOptions: {
         text: '文字',
         url: 'URL',
@@ -545,7 +564,7 @@ export const zhHant: Messages = {
         unknown: '未知',
       },
       storeFullWarning:
-        '警告：選擇「原樣儲存」會將 API 金鑰、JWT、私密金鑰等機密以明文保存在本機 SQLite 資料庫。資料庫並未加密，任何能讀取家目錄的程序（備份、同步用戶端、惡意軟體等）都可能還原這些機密。除非您完全理解相關風險，否則建議使用「遮罩後儲存」。',
+        '機密資訊會依複製時的原樣儲存，不加密。能讀取你的檔案或其備份的人也能讀到這些內容。',
       storeFullConfirm: {
         title: '確定要以明文儲存機密嗎？',
         body: 'API 金鑰、權杖和私密金鑰等將不經遮蔽或加密，依複製時的原樣儲存。',
@@ -571,9 +590,14 @@ export const zhHant: Messages = {
         invalidSyntax: '正規表示式語法錯誤：{error}。請用 \\\\ 跳脫字面元字元，或改寫樣式。',
         empty: '空白項目——請刪除空行或填入樣式。',
       },
-      recordingSection: '記錄內容與敏感資訊',
-      exclusionSection: '排除的 App 與模式',
-      deletionSection: '刪除',
+      exclusionSection: '不記錄的內容',
+      sensitiveSection: '機密資訊的處理',
+      sensitiveSectionHelp:
+        '偵測具有固定格式的資訊，例如 API 金鑰、密碼設定值、私密金鑰和信用卡號碼。',
+      exclusionSectionHelp: '適用於新複製的內容。已儲存的項目會保留，直到你將其刪除。',
+      deletionSection: '保留與刪除',
+      deletionSectionHelp:
+        '刪除的項目會立即從清單中消失。包含機密資訊的項目也會立即從磁碟清除；其他項目除非在下方另行設定，否則會稍後清除。',
       purgeDeletedLabel: '從磁碟清除已刪除的項目',
       purgeDeletedButton: '立即清除',
       appDenylistPatternsShort: '每行一個 App 名稱、Bundle ID 或路徑片段。',

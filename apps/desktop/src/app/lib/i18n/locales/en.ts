@@ -12,6 +12,17 @@ import { joinCounts } from '../joinCounts';
 
 export type CountFormatter = (count: number) => string;
 
+type SecretExampleMessages = {
+  label: string;
+  copied: string;
+  option: string;
+  stored: string;
+  nothing: string;
+  // Beside a value that is saved whole but never drawn that way.
+  maskedOnScreen: string;
+  note: string;
+};
+
 export type Messages = {
   palette: {
     placeholder: string;
@@ -653,7 +664,6 @@ export type Messages = {
       hotkey: string;
     };
     retention: {
-      legend: string;
       maxCount: string;
       maxDays: string;
       maxDaysPlaceholder: string;
@@ -684,7 +694,6 @@ export type Messages = {
       exclusionEdit: string;
       exclusionDone: string;
       secretHandling: string;
-      secretHandlingHelp: string;
       secretHandlingOptions: {
         block: string;
         store_redacted: string;
@@ -696,8 +705,9 @@ export type Messages = {
         store_redacted: string;
         store_full: string;
       };
-      // Confirmation body when turning the block off would start storing
-      // secrets in full under the current choice.
+      // The formats `nagori-core`'s classifier knows, in the user's words.
+      secretDetection: { label: string; items: string[]; note: string; images: string };
+      secretExamples: SecretExampleMessages;
       otpDetection: string;
       otpDetectionHelp: string;
       captureKinds: string;
@@ -735,9 +745,12 @@ export type Messages = {
         invalidSyntax: string;
         empty: string;
       };
-      recordingSection: string;
       exclusionSection: string;
+      sensitiveSection: string;
+      sensitiveSectionHelp: string;
+      exclusionSectionHelp: string;
       deletionSection: string;
+      deletionSectionHelp: string;
       purgeDeletedLabel: string;
       purgeDeletedButton: string;
       // One-line summaries shown above the pattern lists; the full rules
@@ -1496,8 +1509,7 @@ export const en: Messages = {
       hotkey: 'Global hotkey',
     },
     retention: {
-      legend: 'Retention',
-      maxCount: 'Max entries',
+      maxCount: 'Maximum items',
       maxDays: 'Retention (days)',
       maxDaysPlaceholder: '0 = unlimited',
       maxDaysHelp: 'Set to 0 to keep entries forever.',
@@ -1519,17 +1531,39 @@ export const en: Messages = {
         count === 1 ? '1 error' : `${count.toLocaleString('en')} errors`,
       exclusionEdit: 'Edit',
       exclusionDone: 'Done',
-      secretHandling: 'API keys, private keys and similar',
-      secretHandlingHelp: 'How content recognised as a secret is stored.',
+      secretHandling: 'When detected',
       secretHandlingOptions: {
         block: "Don't store",
         store_redacted: 'Store masked (default)',
         store_full: 'Store as is',
       },
       secretHandlingDescriptions: {
-        block: 'Leaves nothing in the history.',
-        store_redacted: 'Replaces the secret part with a mask; the original value is not kept.',
-        store_full: 'Keeps the original value and only hides it in the list and preview.',
+        block: 'Leaves the whole item out of the history.',
+        store_redacted:
+          'Saves the item with the detected part masked. If nothing else is left, it is not saved.',
+        store_full: 'Saves the original, and masks it in the list and the preview.',
+      },
+      secretDetection: {
+        label: 'What can be detected',
+        items: [
+          'API keys and access tokens (AWS, GitHub)',
+          'Settings that contain a password, token or key (password=…, api_key: …)',
+          'Sign-in tokens (JWT)',
+          'Private keys (PEM, PuTTY)',
+          'Credit card numbers',
+        ],
+        note: 'Not all sensitive information can be detected. A password on its own, names, addresses, phone numbers and email addresses are not.',
+        images:
+          'If one is found in the text of an image, the image is kept but hidden, whichever way you choose.',
+      },
+      secretExamples: {
+        label: 'Compare with an example',
+        copied: 'Copied (made up):',
+        option: 'Choice',
+        stored: 'Kept in the history',
+        nothing: 'Nothing',
+        maskedOnScreen: 'masked on screen',
+        note: 'The history is not encrypted, whichever way you choose.',
       },
       appDenylistPasswordManagers: 'Block password managers',
       appDenylistPasswordManagersHelp:
@@ -1546,9 +1580,9 @@ export const en: Messages = {
         'One pattern per line (e.g. INTERNAL-\\d+). Anything that matches is dropped before it reaches history. Keep each pattern under 256 bytes (UTF-8) and limit unescaped ( ) groups to 3 levels — split complex rules across multiple lines instead of nesting them.',
       otpDetection: 'Detect one-time codes',
       otpDetectionHelp:
-        'Treat an item that is only a 6–8 digit number as a one-time code and never store it, whatever the setting for API keys.',
+        'Treats an item that is only a 6–8 digit number as a one-time code and never saves it, whatever you choose below for sensitive information.',
       captureKinds: 'Capture kinds',
-      captureKindsHelp: 'Disabled kinds are ignored before secret classification runs.',
+      captureKindsHelp: 'Kinds you turn off are not saved.',
       captureKindOptions: {
         text: 'Text',
         url: 'URL',
@@ -1559,7 +1593,7 @@ export const en: Messages = {
         unknown: 'Unknown',
       },
       storeFullWarning:
-        "Warning: 'Store as is' keeps raw API keys, JWTs, and private keys in the local SQLite DB. The DB is not encrypted at rest, so anyone with read access to your home directory (backups, sync clients, malware) can recover the secrets. Prefer 'Store masked' unless you understand the risk.",
+        'Secrets are saved unencrypted, as copied. Anyone who can read your files or their backups can read them.',
       storeFullConfirm: {
         title: 'Store secrets in plaintext?',
         body: 'API keys, tokens and private keys will be saved exactly as copied, without masking or encryption.',
@@ -1587,9 +1621,15 @@ export const en: Messages = {
           'invalid regex syntax: {error}. Escape literal metacharacters with \\\\ or rewrite the pattern.',
         empty: 'empty entry — drop the blank line or write a pattern.',
       },
-      recordingSection: 'What gets recorded',
-      exclusionSection: 'Excluded apps and patterns',
-      deletionSection: 'Deleting',
+      exclusionSection: 'What is not recorded',
+      sensitiveSection: 'How sensitive information is handled',
+      sensitiveSectionHelp:
+        'Looks for information in known formats, such as API keys, password settings, private keys and credit card numbers.',
+      exclusionSectionHelp:
+        'Applies to new copies. Items already in the history stay until you delete them.',
+      deletionSection: 'Retention and deletion',
+      deletionSectionHelp:
+        'Deleting an item removes it from the list at once. Items with secrets are erased from disk right away too; the others a little later, unless you choose otherwise below.',
       purgeDeletedLabel: 'Erase deleted items from disk',
       purgeDeletedButton: 'Erase now',
       appDenylistPatternsShort: 'One app name, bundle ID or path fragment per line.',

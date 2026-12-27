@@ -511,7 +511,6 @@ export const ja: Messages = {
       hotkey: 'グローバルホットキー',
     },
     retention: {
-      legend: '保持ポリシー',
       maxCount: '最大件数',
       maxDays: '保持日数',
       maxDaysPlaceholder: '0 で無期限',
@@ -532,17 +531,38 @@ export const ja: Messages = {
       exclusionErrors: (count: number): string => `${count.toLocaleString('ja')} 件のエラー`,
       exclusionEdit: '編集',
       exclusionDone: '閉じる',
-      secretHandling: 'API キー・秘密鍵など',
-      secretHandlingHelp: '機密と判定した内容をどう保存するかを選びます。',
+      secretHandling: '検出したときの保存方法',
       secretHandlingOptions: {
         block: '保存しない',
         store_redacted: '伏せ字で保存（既定）',
         store_full: 'そのまま保存',
       },
       secretHandlingDescriptions: {
-        block: '履歴に何も残しません。',
-        store_redacted: '機密の部分を伏せ字に置き換えて保存します。元の値は残りません。',
-        store_full: '元の値を保存し、一覧とプレビューでは伏せて表示します。',
+        block: 'コピーした項目全体を履歴に残しません。',
+        store_redacted:
+          '検出した部分を伏せ字に置き換えて保存します。伏せ字しか残らない項目は保存しません。',
+        store_full: '元の内容を保存し、一覧とプレビューでは伏せ字にします。',
+      },
+      secretDetection: {
+        label: '検出できる情報',
+        items: [
+          'API キー・アクセストークン（AWS、GitHub）',
+          'パスワードやトークンを含む設定値（password=…、api_key: … など）',
+          'ログイン用トークン（JWT）',
+          '秘密鍵（PEM、PuTTY 形式）',
+          'クレジットカード番号',
+        ],
+        note: 'すべての機密情報を検出できるわけではありません。単独のパスワード、氏名、住所、電話番号、メールアドレスは検出しません。',
+        images: '画像内の文字から見つかった場合は、どの保存方法でも画像を残し、表示を隠します。',
+      },
+      secretExamples: {
+        label: '例で比べる',
+        copied: 'コピーした内容（架空の例）:',
+        option: '保存方法',
+        stored: '履歴に残る内容',
+        nothing: '残らない',
+        maskedOnScreen: '画面では伏せ字',
+        note: 'どの保存方法でも、履歴は暗号化されません。',
       },
       appDenylistPasswordManagers: 'パスワードマネージャをブロック',
       appDenylistPasswordManagersHelp:
@@ -559,9 +579,9 @@ export const ja: Messages = {
         '1 行に 1 つパターンを記入（例: INTERNAL-\\d+）。一致した内容は履歴に保存されません。各パターンは 256 バイト（UTF-8）以内、エスケープしていない ( ) の入れ子は 3 段までに収めてください。複雑なルールは入れ子にせず、複数行に分けて書きます。',
       otpDetection: 'ワンタイムコードの検出',
       otpDetectionHelp:
-        '6〜8桁の数字だけの項目をワンタイムコードとみなし、保存方法の設定にかかわらず履歴に残しません。',
+        '6〜8桁の数字だけの項目をワンタイムコードとみなし、下の「機密情報の取り扱い」にかかわらず履歴に残しません。',
       captureKinds: '取り込み対象',
-      captureKindsHelp: '無効にした種類はシークレット判定の前に除外されます。',
+      captureKindsHelp: 'オフにした種類は履歴に残しません。',
       captureKindOptions: {
         text: 'テキスト',
         url: 'URL',
@@ -572,7 +592,7 @@ export const ja: Messages = {
         unknown: '不明',
       },
       storeFullWarning:
-        '警告: 「そのまま保存」を選ぶと、API キー・JWT・秘密鍵などのシークレットがローカル SQLite に平文で残ります。DB は暗号化されていないため、ホームディレクトリへの読み取りアクセス（バックアップ、同期クライアント、マルウェアなど）から復元される恐れがあります。リスクを理解できない限り「伏せ字で保存」を推奨します。',
+        '機密情報を、コピーしたまま暗号化せずに保存します。あなたのファイルやバックアップを読める人は、その内容も読めます。',
       storeFullConfirm: {
         title: 'シークレットを平文で保存しますか？',
         body: 'API キー・トークン・秘密鍵などを、マスクも暗号化もせずコピーしたまま保存します。',
@@ -600,9 +620,15 @@ export const ja: Messages = {
           '正規表現の構文エラー: {error}。リテラルのメタ文字は \\\\ でエスケープするか、書き直してください。',
         empty: '空のエントリです。空行を削除するか、パターンを入力してください。',
       },
-      recordingSection: '記録対象と機密情報',
-      exclusionSection: '除外するアプリとパターン',
-      deletionSection: '削除',
+      exclusionSection: '記録しない対象',
+      sensitiveSection: '機密情報の取り扱い',
+      sensitiveSectionHelp:
+        'API キー、パスワードの設定値、秘密鍵、クレジットカード番号など、決まった形式の情報を検出します。',
+      exclusionSectionHelp:
+        'これからのコピーに適用されます。すでに保存した項目は、削除するまで残ります。',
+      deletionSection: '保持期間と削除',
+      deletionSectionHelp:
+        '削除した項目は一覧からすぐ消えます。機密情報を含む項目はディスクからもすぐ消去し、それ以外は下の設定を変えない限り少しあとに消去します。',
       purgeDeletedLabel: '削除済みの項目をディスクから消去',
       purgeDeletedButton: '今すぐ消去',
       appDenylistPatternsShort: '1 行に 1 つ、アプリ名・バンドル ID・パスの一部を書きます。',

@@ -532,8 +532,7 @@ export const fr: Messages = {
       hotkey: 'Raccourci global',
     },
     retention: {
-      legend: 'Conservation',
-      maxCount: 'Nombre maximum d’entrées',
+      maxCount: 'Nombre maximal',
       maxDays: 'Conservation (jours)',
       maxDaysPlaceholder: '0 = illimité',
       maxDaysHelp: 'Définir à 0 pour conserver les entrées indéfiniment.',
@@ -555,19 +554,39 @@ export const fr: Messages = {
         count === 1 ? '1 erreur' : `${count.toLocaleString('fr')} erreurs`,
       exclusionEdit: 'Modifier',
       exclusionDone: 'Terminé',
-      secretHandling: 'Clés d’API, clés privées, etc.',
-      secretHandlingHelp: 'Comment le contenu reconnu comme secret est enregistré.',
+      secretHandling: 'En cas de détection',
       secretHandlingOptions: {
         block: 'Ne pas enregistrer',
         store_redacted: 'Enregistrer masqué (par défaut)',
         store_full: 'Enregistrer tel quel',
       },
       secretHandlingDescriptions: {
-        block: 'Ne laisse rien dans l’historique.',
+        block: 'L’élément entier n’entre pas dans l’historique.',
         store_redacted:
-          'Remplace la partie secrète par un masque ; la valeur d’origine n’est pas conservée.',
-        store_full:
-          'Conserve la valeur d’origine et la masque seulement dans la liste et l’aperçu.',
+          'Enregistre l’élément en masquant la partie détectée. S’il ne reste rien d’autre, il n’est pas enregistré.',
+        store_full: 'Enregistre l’original et le masque dans la liste et l’aperçu.',
+      },
+      secretDetection: {
+        label: 'Ce qui peut être détecté',
+        items: [
+          'Clés d’API et jetons d’accès (AWS, GitHub)',
+          'Réglages contenant un mot de passe, un jeton ou une clé (password=…, api_key: …)',
+          'Jetons de connexion (JWT)',
+          'Clés privées (PEM, PuTTY)',
+          'Numéros de carte bancaire',
+        ],
+        note: 'Toutes les informations sensibles ne peuvent pas être détectées. Un mot de passe seul, les noms, adresses, numéros de téléphone et adresses e-mail ne le sont pas.',
+        images:
+          'Si l’une d’elles se trouve dans le texte d’une image, l’image est conservée mais masquée, quel que soit votre choix.',
+      },
+      secretExamples: {
+        label: 'Comparer sur un exemple',
+        copied: 'Copié (fictif) :',
+        option: 'Choix',
+        stored: 'Reste dans l’historique',
+        nothing: 'Rien',
+        maskedOnScreen: 'masqué à l’écran',
+        note: 'L’historique n’est pas chiffré, quel que soit votre choix.',
       },
       appDenylistPasswordManagers: 'Bloquer les gestionnaires de mots de passe',
       appDenylistPasswordManagersHelp:
@@ -584,9 +603,9 @@ export const fr: Messages = {
         'Un motif par ligne (ex. INTERNAL-\\d+). Toute correspondance est ignorée avant d’atteindre l’historique. Chaque motif doit faire moins de 256 octets (UTF-8) et ne pas dépasser 3 niveaux de parenthèses ( ) non échappées ; scindez les règles complexes sur plusieurs lignes plutôt que d’imbriquer des groupes.',
       otpDetection: 'Détecter les codes à usage unique',
       otpDetectionHelp:
-        'Traite une entrée composée uniquement d’un nombre de 6 à 8 chiffres comme un code à usage unique et ne l’enregistre jamais, quel que soit le réglage des clés d’API.',
+        'Traite un élément composé seulement de 6 à 8 chiffres comme un code à usage unique et ne l’enregistre jamais, quel que soit votre choix ci-dessous pour les informations sensibles.',
       captureKinds: 'Types de capture',
-      captureKindsHelp: 'Les types désactivés sont ignorés avant la classification des secrets.',
+      captureKindsHelp: 'Les types désactivés ne sont pas enregistrés.',
       captureKindOptions: {
         text: 'Texte',
         url: 'URL',
@@ -597,7 +616,7 @@ export const fr: Messages = {
         unknown: 'Inconnu',
       },
       storeFullWarning:
-        'Avertissement : « Enregistrer tel quel » conserve les clés API, JWT et clés privées en clair dans la base SQLite locale. La base n’est pas chiffrée au repos, donc quiconque a accès en lecture à votre dossier personnel (sauvegardes, clients de synchronisation, logiciels malveillants) peut récupérer les secrets. Préférez « Enregistrer masqué » si vous ne mesurez pas le risque.',
+        'Les secrets sont enregistrés sans chiffrement, tels que copiés. Toute personne pouvant lire vos fichiers ou leurs sauvegardes peut les lire.',
       storeFullConfirm: {
         title: 'Enregistrer les secrets en clair ?',
         body: 'Les clés d’API, jetons et clés privées seront enregistrés tels que copiés, sans masquage ni chiffrement.',
@@ -626,9 +645,15 @@ export const fr: Messages = {
           'syntaxe regex invalide : {error}. Échappez les métacaractères littéraux avec \\\\ ou réécrivez le motif.',
         empty: 'entrée vide — supprimez la ligne vide ou saisissez un motif.',
       },
-      recordingSection: 'Ce qui est enregistré',
-      exclusionSection: 'Apps et motifs exclus',
-      deletionSection: 'Suppression',
+      exclusionSection: 'Ce qui n’est pas enregistré',
+      sensitiveSection: 'Traitement des informations sensibles',
+      sensitiveSectionHelp:
+        'Repère les informations aux formats connus : clés d’API, mots de passe dans des réglages, clés privées, numéros de carte bancaire.',
+      exclusionSectionHelp:
+        'S’applique aux nouvelles copies. Les éléments déjà enregistrés restent jusqu’à leur suppression.',
+      deletionSection: 'Conservation et suppression',
+      deletionSectionHelp:
+        'Un élément supprimé disparaît aussitôt de la liste. Ceux qui contiennent des secrets sont aussi effacés du disque aussitôt ; les autres un peu plus tard, sauf si vous en décidez autrement ci-dessous.',
       purgeDeletedLabel: 'Effacer du disque les éléments supprimés',
       purgeDeletedButton: 'Effacer maintenant',
       appDenylistPatternsShort:
