@@ -521,6 +521,17 @@ export const fr: Messages = {
       indexEnable: 'Activer l’index',
     },
     capture: {
+      captureKinds: 'Types de capture',
+      captureKindsHelp: 'Les types désactivés ne sont pas enregistrés.',
+      captureKindOptions: {
+        text: 'Texte',
+        url: 'URL',
+        code: 'Code',
+        image: 'Image',
+        fileList: 'Fichiers',
+        richText: 'Texte enrichi',
+        unknown: 'Inconnu',
+      },
       enabled: 'Enregistrer l’historique',
       autoPaste: 'Collage automatique',
       autoPasteHelp: 'Colle l’élément choisi dans l’app que vous utilisiez.',
@@ -533,13 +544,15 @@ export const fr: Messages = {
     },
     retention: {
       maxCount: 'Nombre maximal',
+      section: 'Limites de l’historique',
+      sectionHelp:
+        'Ce qui dépasse une limite est supprimé du plus ancien au plus récent, y compris l’existant. Les éléments épinglés sont toujours conservés.',
       maxDays: 'Conservation (jours)',
       maxDaysPlaceholder: '0 = illimité',
-      maxDaysHelp: 'Définir à 0 pour conserver les entrées indéfiniment.',
+      maxDaysHelp: '0 = sans expiration',
       maxTotalBytes: 'Limite de stockage totale',
       maxTotalBytesPlaceholder: '0 = illimité',
-      maxTotalBytesHelp:
-        'Les entrées épinglées ne comptent pas dans cette limite et ne sont jamais supprimées par elle.',
+      maxTotalBytesHelp: '0 = sans limite. Les éléments épinglés ne comptent pas.',
       pasteDelayMs: 'Délai de collage (ms)',
     },
     privacy: {
@@ -598,23 +611,12 @@ export const fr: Messages = {
       appDenylistPatternsHelp:
         'Une sous-chaîne par ligne — toute capture dont le nom d’app source, l’ID de bundle ou le chemin d’exécutable contient l’une d’elles est ignorée (insensible à la casse). Utilisez cette liste pour les apps hors préréglage, par exemple Dashlane, LastPass ou des outils internes.',
       appDenylistUnsupported:
-        'Votre session de bureau n’expose pas l’app au premier plan, donc le blocage par app ne correspondrait silencieusement à rien. Utilisez plutôt la liste de refus regex ou les types de capture ci-dessous pour restreindre ce qui est capturé.',
+        'Votre session de bureau n’expose pas l’app au premier plan, donc le blocage par app ne correspondrait silencieusement à rien. Utilisez plutôt « Motifs à exclure » ci-dessous ou « Types de capture » dans Général pour restreindre ce qui est capturé.',
       regexDenylistHelp:
         'Un motif par ligne (ex. INTERNAL-\\d+). Toute correspondance est ignorée avant d’atteindre l’historique. Chaque motif doit faire moins de 256 octets (UTF-8) et ne pas dépasser 3 niveaux de parenthèses ( ) non échappées ; scindez les règles complexes sur plusieurs lignes plutôt que d’imbriquer des groupes.',
       otpDetection: 'Détecter les codes à usage unique',
       otpDetectionHelp:
         'Traite un élément composé seulement de 6 à 8 chiffres comme un code à usage unique et ne l’enregistre jamais, quel que soit votre choix ci-dessous pour les informations sensibles.',
-      captureKinds: 'Types de capture',
-      captureKindsHelp: 'Les types désactivés ne sont pas enregistrés.',
-      captureKindOptions: {
-        text: 'Texte',
-        url: 'URL',
-        code: 'Code',
-        image: 'Image',
-        fileList: 'Fichiers',
-        richText: 'Texte enrichi',
-        unknown: 'Inconnu',
-      },
       storeFullWarning:
         'Les secrets sont enregistrés sans chiffrement, tels que copiés. Toute personne pouvant lire vos fichiers ou leurs sauvegardes peut les lire.',
       storeFullConfirm: {
@@ -626,7 +628,7 @@ export const fr: Messages = {
       },
       permanentDeleteOnDelete: 'Effacer du disque les entrées supprimées immédiatement',
       permanentDeleteOnDeleteHelp:
-        'Si activé, supprimer une entrée l’efface immédiatement du disque. Sinon, une entrée supprimée disparaît aussitôt de la liste mais n’est effacée du disque qu’un peu plus tard, lors du nettoyage périodique. Les entrées Secret sont toujours effacées immédiatement.',
+        'Si activé, supprimer une entrée l’efface immédiatement du disque. Sinon, une entrée supprimée disparaît aussitôt de la liste mais n’est effacée du disque qu’un peu plus tard, lors du nettoyage périodique. Les entrées Secret sont toujours effacées immédiatement. Les copies présentes dans des sauvegardes ne sont pas concernées.',
       purgeDeletedRunning: 'Effacement…',
       purgeDeletedDone: '{count} entrées supprimées effacées du disque.',
       cloudSyncTitle: 'Le dossier de données se trouve dans un dossier synchronisé',
@@ -651,7 +653,7 @@ export const fr: Messages = {
         'Repère les informations aux formats connus : clés d’API, mots de passe dans des réglages, clés privées, numéros de carte bancaire.',
       exclusionSectionHelp:
         'S’applique aux nouvelles copies. Les éléments déjà enregistrés restent jusqu’à leur suppression.',
-      deletionSection: 'Conservation et suppression',
+      deletionSection: 'Effacement de l’historique',
       deletionSectionHelp:
         'Un élément supprimé disparaît aussitôt de la liste. Ceux qui contiennent des secrets sont aussi effacés du disque aussitôt ; les autres un peu plus tard, sauf si vous en décidez autrement ci-dessous.',
       purgeDeletedLabel: 'Effacer du disque les éléments supprimés',

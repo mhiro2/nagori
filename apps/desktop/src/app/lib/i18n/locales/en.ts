@@ -656,6 +656,17 @@ export type Messages = {
       indexEnable: string;
     };
     capture: {
+      captureKinds: string;
+      captureKindsHelp: string;
+      captureKindOptions: {
+        text: string;
+        url: string;
+        code: string;
+        image: string;
+        fileList: string;
+        richText: string;
+        unknown: string;
+      };
       enabled: string;
       autoPaste: string;
       autoPasteHelp: string;
@@ -665,6 +676,8 @@ export type Messages = {
     };
     retention: {
       maxCount: string;
+      section: string;
+      sectionHelp: string;
       maxDays: string;
       maxDaysPlaceholder: string;
       maxDaysHelp: string;
@@ -710,17 +723,6 @@ export type Messages = {
       secretExamples: SecretExampleMessages;
       otpDetection: string;
       otpDetectionHelp: string;
-      captureKinds: string;
-      captureKindsHelp: string;
-      captureKindOptions: {
-        text: string;
-        url: string;
-        code: string;
-        image: string;
-        fileList: string;
-        richText: string;
-        unknown: string;
-      };
       storeFullWarning: string;
       storeFullConfirm: {
         title: string;
@@ -1498,6 +1500,17 @@ export const en: Messages = {
       indexEnable: 'Enable the index',
     },
     capture: {
+      captureKinds: 'Capture kinds',
+      captureKindsHelp: 'Kinds you turn off are not saved.',
+      captureKindOptions: {
+        text: 'Text',
+        url: 'URL',
+        code: 'Code',
+        image: 'Image',
+        fileList: 'Files',
+        richText: 'Rich text',
+        unknown: 'Unknown',
+      },
       enabled: 'Record clipboard history',
       autoPaste: 'Auto-paste',
       autoPasteHelp: 'Pastes the chosen item into the app you were using.',
@@ -1510,13 +1523,15 @@ export const en: Messages = {
     },
     retention: {
       maxCount: 'Maximum items',
+      section: 'History limits',
+      sectionHelp:
+        'Items over a limit are removed oldest first, those already in the history included. Pinned items are always kept.',
       maxDays: 'Retention (days)',
       maxDaysPlaceholder: '0 = unlimited',
-      maxDaysHelp: 'Set to 0 to keep entries forever.',
+      maxDaysHelp: '0 keeps items however old they are.',
       maxTotalBytes: 'Total storage limit',
       maxTotalBytesPlaceholder: '0 = unlimited',
-      maxTotalBytesHelp:
-        'Pinned entries do not count toward this limit and are never removed by it.',
+      maxTotalBytesHelp: '0 sets no limit. Pinned items do not count.',
       pasteDelayMs: 'Paste delay (ms)',
     },
     privacy: {
@@ -1575,23 +1590,12 @@ export const en: Messages = {
       appDenylistPatternsHelp:
         'One substring per line — captures whose source-app name, bundle ID, or executable path contains any of these are dropped (case-insensitive). Use this to cover apps not in the preset above, such as Dashlane, LastPass, or internal tools.',
       appDenylistUnsupported:
-        'Your desktop session does not expose the frontmost app, so per-app blocking would silently match nothing. Use the regex denylist or Capture kinds below to restrict what is captured.',
+        'Your desktop session does not expose the frontmost app, so per-app blocking would silently match nothing. Use “Patterns to exclude” below, or “Capture kinds” under General, to restrict what is recorded.',
       regexDenylistHelp:
         'One pattern per line (e.g. INTERNAL-\\d+). Anything that matches is dropped before it reaches history. Keep each pattern under 256 bytes (UTF-8) and limit unescaped ( ) groups to 3 levels — split complex rules across multiple lines instead of nesting them.',
       otpDetection: 'Detect one-time codes',
       otpDetectionHelp:
         'Treats an item that is only a 6–8 digit number as a one-time code and never saves it, whatever you choose below for sensitive information.',
-      captureKinds: 'Capture kinds',
-      captureKindsHelp: 'Kinds you turn off are not saved.',
-      captureKindOptions: {
-        text: 'Text',
-        url: 'URL',
-        code: 'Code',
-        image: 'Image',
-        fileList: 'Files',
-        richText: 'Rich text',
-        unknown: 'Unknown',
-      },
       storeFullWarning:
         'Secrets are saved unencrypted, as copied. Anyone who can read your files or their backups can read them.',
       storeFullConfirm: {
@@ -1603,7 +1607,7 @@ export const en: Messages = {
       },
       permanentDeleteOnDelete: 'Delete entries permanently',
       permanentDeleteOnDeleteHelp:
-        'When on, deleting an entry erases it from disk immediately. When off, a deleted entry disappears from the list right away but is erased from disk a little later during routine cleanup. Secret entries are always erased immediately.',
+        'When on, deleting an entry erases it from disk immediately. When off, a deleted entry disappears from the list right away but is erased from disk a little later during routine cleanup. Secret entries are always erased immediately. Copies in backups are not affected.',
       purgeDeletedRunning: 'Purging…',
       purgeDeletedDone: 'Purged {count} deleted entries.',
       cloudSyncTitle: 'Data folder is inside a synced folder',
@@ -1627,7 +1631,7 @@ export const en: Messages = {
         'Looks for information in known formats, such as API keys, password settings, private keys and credit card numbers.',
       exclusionSectionHelp:
         'Applies to new copies. Items already in the history stay until you delete them.',
-      deletionSection: 'Retention and deletion',
+      deletionSection: 'Erasing history',
       deletionSectionHelp:
         'Deleting an item removes it from the list at once. Items with secrets are erased from disk right away too; the others a little later, unless you choose otherwise below.',
       purgeDeletedLabel: 'Erase deleted items from disk',

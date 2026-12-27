@@ -5,14 +5,11 @@
   import type { Messages } from '../../lib/i18n/locales/en';
   import type { UserRegexError } from '../../lib/policyValidation';
   import {
-    CONTENT_KINDS,
     type AppSettings,
     type Capability,
-    type ContentKind,
     type DataDirSyncWarning,
     type SecretHandling,
   } from '../../lib/types';
-  import { bytesToMib, mibToBytes } from './bytes';
   import ExclusionListRow from './ExclusionListRow.svelte';
   import SecretHandlingExamples from './SecretHandlingExamples.svelte';
   import SettingsCallout from './SettingsCallout.svelte';
@@ -40,12 +37,10 @@
     purgeDeletedBusy: boolean;
     purgeDeletedStatus: string | undefined;
     purgeDeletedStatusKind: 'info' | 'error';
-    debounceNumberMs: number;
     debounceTextareaMs: number;
     scheduleSave: (delay: number) => void;
     onPasswordManagerPresetToggle: (next: boolean) => void;
     describeRegexError: (err: UserRegexError) => string;
-    toggleCaptureKind: (kind: ContentKind, enabled: boolean) => void;
     runPurgeDeletedEntries: () => Promise<void>;
   };
 
@@ -62,12 +57,10 @@
     purgeDeletedBusy,
     purgeDeletedStatus,
     purgeDeletedStatusKind,
-    debounceNumberMs,
     debounceTextareaMs,
     scheduleSave,
     onPasswordManagerPresetToggle,
     describeRegexError,
-    toggleCaptureKind,
     runPurgeDeletedEntries,
   }: Props = $props();
 
@@ -78,9 +71,6 @@
     passwordManagers: `${uid}-password-managers`,
     patterns: `${uid}-patterns`,
     regex: `${uid}-regex`,
-    maxCount: `${uid}-max-count`,
-    maxDays: `${uid}-max-days`,
-    maxTotalBytes: `${uid}-max-total-bytes`,
     permanentDelete: `${uid}-permanent-delete`,
     clearOnQuit: `${uid}-clear-on-quit`,
   };
@@ -285,25 +275,6 @@
       />
     {/snippet}
   </SettingsRow>
-
-  <fieldset class="kinds">
-    <legend class="kinds-legend">
-      <span class="label">{t.settings.privacy.captureKinds}</span>
-      <span class="description">{t.settings.privacy.captureKindsHelp}</span>
-    </legend>
-    <div class="kind-grid">
-      {#each CONTENT_KINDS as kind (kind)}
-        <label class="kind">
-          <input
-            type="checkbox"
-            checked={settings.captureKinds.includes(kind)}
-            onchange={(e) => toggleCaptureKind(kind, (e.target as HTMLInputElement).checked)}
-          />
-          {t.settings.privacy.captureKindOptions[kind]}
-        </label>
-      {/each}
-    </div>
-  </fieldset>
 </SettingsSection>
 
 <SettingsSection
@@ -351,65 +322,6 @@
   title={t.settings.privacy.deletionSection}
   description={t.settings.privacy.deletionSectionHelp}
 >
-  <SettingsRow label={t.settings.retention.maxCount} controlId={ids.maxCount}>
-    <input
-      id={ids.maxCount}
-      class="wide"
-      type="number"
-      min="1"
-      step="1"
-      bind:value={settings.historyRetentionCount}
-      oninput={() => scheduleSave(debounceNumberMs)}
-    />
-  </SettingsRow>
-  <SettingsRow
-    label={t.settings.retention.maxDays}
-    description={t.settings.retention.maxDaysHelp}
-    controlId={ids.maxDays}
-  >
-    {#snippet children({ descriptionId })}
-      <input
-        id={ids.maxDays}
-        class="wide"
-        type="number"
-        min="0"
-        step="1"
-        placeholder={t.settings.retention.maxDaysPlaceholder}
-        aria-describedby={descriptionId}
-        value={settings.historyRetentionDays ?? 0}
-        oninput={(e) => {
-          const next = Number((e.target as HTMLInputElement).value);
-          settings.historyRetentionDays = Number.isFinite(next) && next > 0 ? next : null;
-          scheduleSave(debounceNumberMs);
-        }}
-      />
-    {/snippet}
-  </SettingsRow>
-  <SettingsRow
-    label={t.settings.retention.maxTotalBytes}
-    description={t.settings.retention.maxTotalBytesHelp}
-    controlId={ids.maxTotalBytes}
-  >
-    {#snippet children({ descriptionId })}
-      <input
-        id={ids.maxTotalBytes}
-        class="wide"
-        type="number"
-        min="0"
-        step="any"
-        placeholder={t.settings.retention.maxTotalBytesPlaceholder}
-        aria-describedby={descriptionId}
-        value={bytesToMib(settings.maxTotalBytes ?? 0)}
-        oninput={(e) => {
-          const next = Number((e.target as HTMLInputElement).value);
-          settings.maxTotalBytes = Number.isFinite(next) && next > 0 ? mibToBytes(next) : null;
-          scheduleSave(debounceNumberMs);
-        }}
-      />
-      <span class="unit">{t.settings.unitMib}</span>
-    {/snippet}
-  </SettingsRow>
-
   <SettingsRow label={t.settings.privacy.permanentDeleteOnDelete} controlId={ids.permanentDelete}>
     <SettingsToggle
       id={ids.permanentDelete}
@@ -482,47 +394,6 @@
 {/if}
 
 <style>
-  .kinds {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    min-width: 0;
-    margin: 0;
-    padding: 0.55rem 0.75rem 0.65rem;
-    border: none;
-  }
-  /* The legend is laid out like a row label; `float` takes it out of the
-     fieldset border slot so it flows as ordinary content. */
-  .kinds-legend {
-    display: flex;
-    float: left;
-    flex-direction: column;
-    gap: 0.1rem;
-    width: 100%;
-    padding: 0;
-  }
-  .kinds-legend .label {
-    font-size: 0.9286rem;
-  }
-  .kinds-legend .description {
-    color: var(--muted);
-    font-size: 0.8571rem;
-  }
-  .kind-grid {
-    display: grid;
-    clear: both;
-    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-    gap: 0.35rem 0.75rem;
-  }
-  .kind {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    font-size: 0.9286rem;
-  }
-  .kind input {
-    accent-color: var(--accent);
-  }
   .group-note {
     padding: 0.6rem 0.75rem 0.1rem;
   }

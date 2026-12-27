@@ -177,8 +177,11 @@ copy is recorded like any other copy.
 - **Pause:** switch capture off and on from the menu bar or tray menu, or at
   the bottom of the palette. What you copy meanwhile is not recorded, not even
   after you resume.
-- **Limits:** **Settings → Privacy** sets how many entries to keep, for how
-  long, and how much storage they may take. The oldest entries go first.
+- **Capture kinds:** In **Settings → General**, choose which kinds of copied
+  content to save, such as text, URLs, or images.
+- **Limits:** **Settings → General** sets how many entries to keep, for how
+  long, and how much storage they may take. The oldest entries go first, also
+  when you lower a limit below what is already saved.
 - **Clear:** `Cmd+Option+Backspace` or the tray menu removes the history after a
   confirmation. *Clear non-pinned history on quit* does it each time you quit.
 - **Pinned entries stay.** No limit and no clear removes them; delete or unpin

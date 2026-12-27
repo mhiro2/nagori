@@ -334,6 +334,30 @@ describe('SettingsView', () => {
     expect(privacyTab.getAttribute('aria-selected')).toBe('true');
   });
 
+  it('edits capture kinds on General and keeps them off Privacy', async () => {
+    vi.mocked(updateSettings).mockResolvedValue();
+    const { findByRole, queryByRole } = render(SettingsView);
+    const image = await findByRole('checkbox', { name: 'Image' });
+    expect((image as HTMLInputElement).checked).toBe(true);
+    await fireEvent.click(image);
+    await waitFor(() => {
+      expect(vi.mocked(updateSettings).mock.calls[0]?.[0].captureKinds).toEqual([
+        'text',
+        'url',
+        'code',
+        'fileList',
+        'richText',
+        'unknown',
+      ]);
+    });
+    await fireEvent.click(await findByRole('tab', { name: 'Privacy' }));
+    expect(queryByRole('heading', { name: 'Capture kinds' })).toBeNull();
+    await fireEvent.click(await findByRole('tab', { name: 'General' }));
+    expect(((await findByRole('checkbox', { name: 'Image' })) as HTMLInputElement).checked).toBe(
+      false,
+    );
+  });
+
   it('keeps the header and the tab bar outside the scrolling region', async () => {
     const { container, findByRole } = render(SettingsView);
     const tab = await findByRole('tab', { name: 'Privacy' });

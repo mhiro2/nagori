@@ -522,6 +522,17 @@ export const es: Messages = {
       indexEnable: 'Activar el índice',
     },
     capture: {
+      captureKinds: 'Tipos de captura',
+      captureKindsHelp: 'Los tipos desactivados no se guardan.',
+      captureKindOptions: {
+        text: 'Texto',
+        url: 'URL',
+        code: 'Código',
+        image: 'Imagen',
+        fileList: 'Archivos',
+        richText: 'Texto enriquecido',
+        unknown: 'Desconocido',
+      },
       enabled: 'Registrar el historial',
       autoPaste: 'Pegado automático',
       autoPasteHelp: 'Pega el elemento elegido en la app que estabas usando.',
@@ -534,13 +545,15 @@ export const es: Messages = {
     },
     retention: {
       maxCount: 'Máximo de elementos',
+      section: 'Límites del historial',
+      sectionHelp:
+        'Lo que supere un límite se elimina empezando por lo más antiguo, incluido lo ya guardado. Lo fijado se conserva siempre.',
       maxDays: 'Retención (días)',
       maxDaysPlaceholder: '0 = ilimitado',
-      maxDaysHelp: 'Pon 0 para conservar las entradas para siempre.',
+      maxDaysHelp: '0 = sin caducidad',
       maxTotalBytes: 'Límite total de almacenamiento',
       maxTotalBytesPlaceholder: '0 = ilimitado',
-      maxTotalBytesHelp:
-        'Las entradas fijadas no cuentan para este límite y nunca se eliminan por él.',
+      maxTotalBytesHelp: '0 = sin límite. Lo fijado no cuenta.',
       pasteDelayMs: 'Retardo de pegado (ms)',
     },
     privacy: {
@@ -599,23 +612,12 @@ export const es: Messages = {
       appDenylistPatternsHelp:
         'Una subcadena por línea: se descartan las capturas cuyo nombre de app de origen, bundle ID o ruta de ejecutable contengan alguna (sin distinguir mayúsculas/minúsculas). Usa esta lista para apps fuera del preset, por ejemplo Dashlane, LastPass o herramientas internas.',
       appDenylistUnsupported:
-        'Tu sesión de escritorio no expone la app en primer plano, por lo que el bloqueo por app no coincidiría con nada. Usa la lista de regex denegados o «Tipos de captura» de abajo para limitar lo que se captura.',
+        'Tu sesión de escritorio no expone la app en primer plano, por lo que el bloqueo por app no coincidiría con nada. Usa «Patrones que se excluyen», más abajo, o «Tipos de captura» en General para limitar lo que se captura.',
       regexDenylistHelp:
         'Un patrón por línea (p. ej. INTERNAL-\\d+). Las coincidencias se descartan antes de llegar al historial. Cada patrón debe tener menos de 256 bytes (UTF-8) y un máximo de 3 niveles de paréntesis ( ) sin escapar; divide las reglas complejas en varias líneas en lugar de anidar grupos.',
       otpDetection: 'Detectar códigos de un solo uso',
       otpDetectionHelp:
         'Trata un elemento formado solo por un número de 6 a 8 dígitos como código de un solo uso y nunca lo guarda, elijas lo que elijas abajo para la información sensible.',
-      captureKinds: 'Tipos de captura',
-      captureKindsHelp: 'Los tipos desactivados no se guardan.',
-      captureKindOptions: {
-        text: 'Texto',
-        url: 'URL',
-        code: 'Código',
-        image: 'Imagen',
-        fileList: 'Archivos',
-        richText: 'Texto enriquecido',
-        unknown: 'Desconocido',
-      },
       storeFullWarning:
         'Los secretos se guardan sin cifrar, tal como se copiaron. Quien pueda leer tus archivos o sus copias de seguridad podrá leerlos.',
       storeFullConfirm: {
@@ -627,7 +629,7 @@ export const es: Messages = {
       },
       permanentDeleteOnDelete: 'Borrar del disco las entradas eliminadas de inmediato',
       permanentDeleteOnDeleteHelp:
-        'Si está activado, al eliminar una entrada se borra del disco de inmediato. Si está desactivado, la entrada eliminada desaparece de la lista al instante, pero se borra del disco un poco más tarde durante la limpieza periódica. Las entradas Secret se borran siempre de inmediato.',
+        'Si está activado, al eliminar una entrada se borra del disco de inmediato. Si está desactivado, la entrada eliminada desaparece de la lista al instante, pero se borra del disco un poco más tarde durante la limpieza periódica. Las entradas Secret se borran siempre de inmediato. Las copias de seguridad no se ven afectadas.',
       purgeDeletedRunning: 'Borrando…',
       purgeDeletedDone: 'Se borraron del disco {count} entradas eliminadas.',
       cloudSyncTitle: 'La carpeta de datos está dentro de una carpeta sincronizada',
@@ -652,7 +654,7 @@ export const es: Messages = {
         'Detecta información con formatos conocidos, como claves de API, contraseñas en ajustes, claves privadas y números de tarjeta.',
       exclusionSectionHelp:
         'Se aplica a las copias nuevas. Los elementos ya guardados permanecen hasta que los elimines.',
-      deletionSection: 'Conservación y eliminación',
+      deletionSection: 'Borrado del historial',
       deletionSectionHelp:
         'Al eliminar un elemento desaparece de la lista al instante. Los que contienen secretos se borran también del disco en ese momento; los demás, un poco después, salvo que elijas otra cosa abajo.',
       purgeDeletedLabel: 'Borrar del disco los elementos eliminados',

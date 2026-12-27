@@ -522,6 +522,17 @@ export const de: Messages = {
       indexEnable: 'Index aktivieren',
     },
     capture: {
+      captureKinds: 'Erfassungsarten',
+      captureKindsHelp: 'Abgewählte Arten werden nicht gespeichert.',
+      captureKindOptions: {
+        text: 'Text',
+        url: 'URL',
+        code: 'Code',
+        image: 'Bild',
+        fileList: 'Dateien',
+        richText: 'Formatierter Text',
+        unknown: 'Unbekannt',
+      },
       enabled: 'Verlauf aufzeichnen',
       autoPaste: 'Automatisch einfügen',
       autoPasteHelp: 'Fügt das gewählte Element in die zuletzt benutzte App ein.',
@@ -534,13 +545,15 @@ export const de: Messages = {
     },
     retention: {
       maxCount: 'Höchstzahl',
+      section: 'Verlauf begrenzen',
+      sectionHelp:
+        'Was ein Limit überschreitet, wird vom ältesten an gelöscht, auch bereits Gespeichertes. Angeheftetes bleibt immer.',
       maxDays: 'Aufbewahrung (Tage)',
       maxDaysPlaceholder: '0 = unbegrenzt',
-      maxDaysHelp: 'Auf 0 setzen, um Einträge unbegrenzt zu behalten.',
+      maxDaysHelp: '0 = ohne Ablauf',
       maxTotalBytes: 'Gesamtspeicherlimit',
       maxTotalBytesPlaceholder: '0 = unbegrenzt',
-      maxTotalBytesHelp:
-        'Angeheftete Einträge zählen nicht zu diesem Limit und werden dadurch nie entfernt.',
+      maxTotalBytesHelp: '0 = kein Limit. Angeheftetes zählt nicht mit.',
       pasteDelayMs: 'Einfügeverzögerung (ms)',
     },
     privacy: {
@@ -598,23 +611,12 @@ export const de: Messages = {
       appDenylistPatternsHelp:
         'Ein Teilstring pro Zeile — Erfassungen werden verworfen, wenn Quell-App-Name, Bundle-ID oder Programmpfad einen Eintrag enthält (case-insensitiv). Nutze diese Liste für Apps außerhalb des Presets, z. B. Dashlane, LastPass oder interne Tools.',
       appDenylistUnsupported:
-        'Deine Desktop-Sitzung legt die Vordergrund-App nicht offen, daher würde App-spezifisches Blockieren stillschweigend nichts treffen. Nutze stattdessen die Regex-Sperrliste oder die Erfassungstypen unten, um Erfassungen einzuschränken.',
+        'Deine Desktop-Sitzung legt die Vordergrund-App nicht offen, daher würde App-spezifisches Blockieren stillschweigend nichts treffen. Nutze stattdessen „Auszuschließende Muster“ unten oder „Erfassungsarten“ unter „Allgemein“, um Erfassungen einzuschränken.',
       regexDenylistHelp:
         'Ein Muster pro Zeile (z. B. INTERNAL-\\d+). Treffer landen nicht im Verlauf. Jedes Muster sollte unter 256 Byte (UTF-8) lang sein und maximal 3 Ebenen unmaskierter ( )-Klammern enthalten – komplexe Regeln bitte auf mehrere Zeilen aufteilen, statt Gruppen zu verschachteln.',
       otpDetection: 'Einmalcodes erkennen',
       otpDetectionHelp:
         'Behandelt einen Eintrag, der nur aus 6 bis 8 Ziffern besteht, als Einmalcode und speichert ihn nie, unabhängig von der Auswahl unten für sensible Informationen.',
-      captureKinds: 'Erfassungsarten',
-      captureKindsHelp: 'Abgewählte Arten werden nicht gespeichert.',
-      captureKindOptions: {
-        text: 'Text',
-        url: 'URL',
-        code: 'Code',
-        image: 'Bild',
-        fileList: 'Dateien',
-        richText: 'Formatierter Text',
-        unknown: 'Unbekannt',
-      },
       storeFullWarning:
         'Geheimnisse werden unverschlüsselt gespeichert, so wie sie kopiert wurden. Wer deine Dateien oder deren Backups lesen kann, kann auch sie lesen.',
       storeFullConfirm: {
@@ -626,7 +628,7 @@ export const de: Messages = {
       },
       permanentDeleteOnDelete: 'Gelöschte Einträge sofort von der Festplatte entfernen',
       permanentDeleteOnDeleteHelp:
-        'Wenn aktiviert, wird ein Eintrag beim Löschen sofort von der Festplatte entfernt. Andernfalls verschwindet ein gelöschter Eintrag sofort aus der Liste, wird aber erst etwas später bei der regelmäßigen Bereinigung von der Festplatte entfernt. Secret-Einträge werden immer sofort entfernt.',
+        'Wenn aktiviert, wird ein Eintrag beim Löschen sofort von der Festplatte entfernt. Andernfalls verschwindet ein gelöschter Eintrag sofort aus der Liste, wird aber erst etwas später bei der regelmäßigen Bereinigung von der Festplatte entfernt. Secret-Einträge werden immer sofort entfernt. Kopien in Backups bleiben davon unberührt.',
       purgeDeletedRunning: 'Wird entfernt…',
       purgeDeletedDone: '{count} gelöschte Einträge von der Festplatte entfernt.',
       cloudSyncTitle: 'Datenordner liegt in einem synchronisierten Ordner',
@@ -651,7 +653,7 @@ export const de: Messages = {
         'Erkennt Informationen in bekannten Formaten, etwa API-Schlüssel, Passwortangaben, private Schlüssel und Kreditkartennummern.',
       exclusionSectionHelp:
         'Gilt für neue Kopien. Bereits gespeicherte Einträge bleiben, bis du sie löschst.',
-      deletionSection: 'Aufbewahrung und Löschen',
+      deletionSection: 'Verlauf löschen',
       deletionSectionHelp:
         'Gelöschte Einträge verschwinden sofort aus der Liste. Einträge mit Geheimnissen werden auch sofort vom Datenträger entfernt, die übrigen etwas später, sofern du unten nichts anderes wählst.',
       purgeDeletedLabel: 'Gelöschte Elemente vom Datenträger entfernen',

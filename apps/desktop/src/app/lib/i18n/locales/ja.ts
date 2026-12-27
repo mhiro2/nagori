@@ -500,6 +500,17 @@ export const ja: Messages = {
       indexEnable: 'インデックスを有効にする',
     },
     capture: {
+      captureKinds: '取り込み対象',
+      captureKindsHelp: 'オフにした種類は履歴に残しません。',
+      captureKindOptions: {
+        text: 'テキスト',
+        url: 'URL',
+        code: 'コード',
+        image: '画像',
+        fileList: 'ファイル',
+        richText: 'リッチテキスト',
+        unknown: '不明',
+      },
       enabled: '履歴を記録',
       autoPaste: '自動ペースト',
       autoPasteHelp: '選んだ項目を、使用中のアプリに貼り付けます。',
@@ -512,13 +523,15 @@ export const ja: Messages = {
     },
     retention: {
       maxCount: '最大件数',
+      section: '履歴の保持',
+      sectionHelp:
+        '上限を超えた項目は、すでにある履歴も含めて古い順に消去します。ピン留めした項目は残ります。',
       maxDays: '保持日数',
       maxDaysPlaceholder: '0 で無期限',
-      maxDaysHelp: '0 を指定すると履歴を期限なく保持します。',
+      maxDaysHelp: '0 で期限なし',
       maxTotalBytes: '総ストレージ上限',
       maxTotalBytesPlaceholder: '0 で無制限',
-      maxTotalBytesHelp:
-        'ピン留めした項目はこの上限に含まれず、上限による削除の対象にもなりません。',
+      maxTotalBytesHelp: '0 で無制限。ピン留めした項目は数えません。',
       pasteDelayMs: 'ペースト遅延（ms）',
     },
     privacy: {
@@ -574,23 +587,12 @@ export const ja: Messages = {
       appDenylistPatternsHelp:
         '1 行に 1 つ部分文字列を記入してください。送信元アプリ名・バンドル ID・実行ファイルパスのいずれかに含まれる場合は取り込みません（大文字小文字は区別しません）。プリセットに無いアプリ（Dashlane / LastPass / 社内ツール等）をブロックしたい場合にここへ追加してください。',
       appDenylistUnsupported:
-        'このデスクトップ環境は最前面のアプリ情報を提供しないため、アプリ単位のブロックは機能しません。下の正規表現拒否リストや「取り込む種類」で取り込み範囲を制限してください。',
+        'このデスクトップ環境は最前面のアプリ情報を提供しないため、アプリ単位のブロックは機能しません。下の「除外するパターン」か、一般の「取り込み対象」で記録する範囲を制限してください。',
       regexDenylistHelp:
         '1 行に 1 つパターンを記入（例: INTERNAL-\\d+）。一致した内容は履歴に保存されません。各パターンは 256 バイト（UTF-8）以内、エスケープしていない ( ) の入れ子は 3 段までに収めてください。複雑なルールは入れ子にせず、複数行に分けて書きます。',
       otpDetection: 'ワンタイムコードの検出',
       otpDetectionHelp:
         '6〜8桁の数字だけの項目をワンタイムコードとみなし、下の「機密情報の取り扱い」にかかわらず履歴に残しません。',
-      captureKinds: '取り込み対象',
-      captureKindsHelp: 'オフにした種類は履歴に残しません。',
-      captureKindOptions: {
-        text: 'テキスト',
-        url: 'URL',
-        code: 'コード',
-        image: '画像',
-        fileList: 'ファイル',
-        richText: 'リッチテキスト',
-        unknown: '不明',
-      },
       storeFullWarning:
         '機密情報を、コピーしたまま暗号化せずに保存します。あなたのファイルやバックアップを読める人は、その内容も読めます。',
       storeFullConfirm: {
@@ -602,7 +604,7 @@ export const ja: Messages = {
       },
       permanentDeleteOnDelete: '削除した項目をすぐにディスクから消去する',
       permanentDeleteOnDeleteHelp:
-        '有効にすると、項目を削除した時点でディスクからも消去します。無効のときは、削除した項目は一覧からすぐ消えますが、ディスクからの消去は少しあとの定期処理で行われます。シークレットと判定された項目は、設定に関わらず常にすぐ消去されます。',
+        '有効にすると、項目を削除した時点でディスクからも消去します。無効のときは、削除した項目は一覧からすぐ消えますが、ディスクからの消去は少しあとの定期処理で行われます。シークレットと判定された項目は、設定に関わらず常にすぐ消去されます。バックアップなどに残った写しは消えません。',
       purgeDeletedRunning: '消去中…',
       purgeDeletedDone: '削除済みの項目を {count} 件ディスクから消去しました。',
       cloudSyncTitle: 'データフォルダがクラウド同期フォルダ内にあります',
@@ -626,7 +628,7 @@ export const ja: Messages = {
         'API キー、パスワードの設定値、秘密鍵、クレジットカード番号など、決まった形式の情報を検出します。',
       exclusionSectionHelp:
         'これからのコピーに適用されます。すでに保存した項目は、削除するまで残ります。',
-      deletionSection: '保持期間と削除',
+      deletionSection: '履歴の消去',
       deletionSectionHelp:
         '削除した項目は一覧からすぐ消えます。機密情報を含む項目はディスクからもすぐ消去し、それ以外は下の設定を変えない限り少しあとに消去します。',
       purgeDeletedLabel: '削除済みの項目をディスクから消去',

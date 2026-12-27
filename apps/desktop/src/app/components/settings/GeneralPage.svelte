@@ -1,8 +1,15 @@
 <script lang="ts">
   import type { Messages } from '../../lib/i18n/locales/en';
   import { refreshPermissionsOnce, resolvePermissionUiState } from '../../lib/permissions';
-  import type { AppSettings, PasteFormat, PlatformCapabilities } from '../../lib/types';
+  import {
+    CONTENT_KINDS,
+    type AppSettings,
+    type ContentKind,
+    type PasteFormat,
+    type PlatformCapabilities,
+  } from '../../lib/types';
   import { accessibilityState, settingsState } from '../../stores/settings.svelte';
+  import HistoryRetention from './HistoryRetention.svelte';
   import SettingsRow from './SettingsRow.svelte';
   import SettingsSection from './SettingsSection.svelte';
   import SettingsToggle from './SettingsToggle.svelte';
@@ -12,6 +19,7 @@
     capabilities: PlatformCapabilities | null;
     paletteHotkeyFailed: boolean;
     t: Messages;
+    debounceNumberMs: number;
     scheduleSave: (delay: number) => void;
     // Where "Allow…" under the auto-paste row takes the user.
     onGrantAccessibility: () => void;
@@ -22,9 +30,18 @@
     capabilities,
     paletteHotkeyFailed,
     t,
+    debounceNumberMs,
     scheduleSave,
     onGrantAccessibility,
   }: Props = $props();
+
+  const toggleCaptureKind = (kind: ContentKind, enabled: boolean): void => {
+    const next = new Set(settings.captureKinds);
+    if (enabled) next.add(kind);
+    else next.delete(kind);
+    settings.captureKinds = CONTENT_KINDS.filter((candidate) => next.has(candidate));
+    scheduleSave(0);
+  };
 
   const uid = $props.id();
   const ids = {
@@ -172,6 +189,26 @@
   </SettingsRow>
 </SettingsSection>
 
+<SettingsSection
+  title={t.settings.capture.captureKinds}
+  description={t.settings.capture.captureKindsHelp}
+>
+  <div class="kind-grid" role="group" aria-label={t.settings.capture.captureKinds}>
+    {#each CONTENT_KINDS as kind (kind)}
+      <label class="kind">
+        <input
+          type="checkbox"
+          checked={settings.captureKinds.includes(kind)}
+          onchange={(e) => toggleCaptureKind(kind, (e.target as HTMLInputElement).checked)}
+        />
+        {t.settings.capture.captureKindOptions[kind]}
+      </label>
+    {/each}
+  </div>
+</SettingsSection>
+
+<HistoryRetention bind:settings {t} {debounceNumberMs} {scheduleSave} />
+
 <SettingsSection title={t.settings.general.startupSection}>
   <SettingsRow label={t.settings.integration.autoLaunch} controlId={ids.autoLaunch}>
     <SettingsToggle
@@ -200,6 +237,22 @@
 </SettingsSection>
 
 <style>
+  .kind-grid {
+    display: grid;
+    padding: 0.75rem;
+    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+    gap: 0.65rem 0.75rem;
+  }
+  .kind {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.9286rem;
+  }
+  .kind input {
+    accent-color: var(--accent);
+  }
+
   .reason {
     margin: 0;
     color: var(--muted);
