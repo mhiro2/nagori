@@ -299,11 +299,15 @@ export const ko: Messages = {
     },
     aiActions: {
       Summarize: '요약',
+      Translate: '번역',
       Rewrite: '다시 쓰기',
       FormatMarkdown: 'Markdown 형식화',
       ExtractTasks: '작업 정리',
       ExplainCode: '코드 설명',
     },
+    translateTo: '번역할 언어',
+    translationLanguageMissing:
+      '번역에 필요한 언어가 macOS에 없습니다. 시스템 설정 → 일반 → 언어 및 지역 → 번역 언어에서 다운로드하세요.',
     aiBadge: 'AI',
     aiCancel: '취소',
     aiUnavailable: '지금은 AI 작업을 사용할 수 없습니다.',

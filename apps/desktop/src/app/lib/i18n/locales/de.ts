@@ -321,11 +321,15 @@ export const de: Messages = {
     },
     aiActions: {
       Summarize: 'Zusammenfassen',
+      Translate: 'Übersetzen',
       Rewrite: 'Umformulieren',
       FormatMarkdown: 'Als Markdown formatieren',
       ExtractTasks: 'Aufgaben ordnen',
       ExplainCode: 'Code erklären',
     },
+    translateTo: 'Übersetzen in',
+    translationLanguageMissing:
+      'Eine für diese Übersetzung nötige Sprache fehlt in macOS. Lade sie unter Systemeinstellungen → Allgemein → Sprache & Region → Übersetzungssprachen.',
     aiBadge: 'KI',
     aiCancel: 'Abbrechen',
     aiUnavailable: 'KI-Aktionen sind derzeit nicht verfügbar.',

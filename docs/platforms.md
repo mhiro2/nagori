@@ -330,9 +330,9 @@ one being unavailable does not disable the others:
   language; Japanese support landed in macOS 26.1, and mainland China
   has additional restrictions.
 - **Translate** runs on the Translation framework, **independent of
-  Apple Intelligence**. It needs the relevant per-language pack
-  installed (downloaded and managed by macOS on first use); a missing
-  pair surfaces as an asset-missing error with a download remediation.
+  Apple Intelligence**. Both languages have to be on the Mac already
+  (System Settings → General → Language & Region → Translation Languages);
+  when one is missing, the error says where to download it.
 - **Semantic search** is not usable yet: the index can be built, but
   neither the palette nor the CLI searches with it. The index runs on
   `NLContextualEmbedding`, also **independent of Apple Intelligence**,

@@ -300,11 +300,15 @@ export const ja: Messages = {
     },
     aiActions: {
       Summarize: '要約',
+      Translate: '翻訳',
       Rewrite: '書き直し',
       FormatMarkdown: 'Markdown 整形',
       ExtractTasks: 'タスクを整理',
       ExplainCode: 'コード解説',
     },
+    translateTo: '翻訳先の言語',
+    translationLanguageMissing:
+      '翻訳に必要な言語が macOS にありません。「システム設定」→「一般」→「言語と地域」→「翻訳言語」でダウンロードしてください。',
     aiBadge: 'AI',
     aiCancel: 'キャンセル',
     aiUnavailable: '現在 AI アクションは利用できません。',

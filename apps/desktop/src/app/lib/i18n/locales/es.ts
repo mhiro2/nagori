@@ -322,11 +322,15 @@ export const es: Messages = {
     },
     aiActions: {
       Summarize: 'Resumir',
+      Translate: 'Traducir',
       Rewrite: 'Reescribir',
       FormatMarkdown: 'Formatear como Markdown',
       ExtractTasks: 'Organizar tareas',
       ExplainCode: 'Explicar código',
     },
+    translateTo: 'Traducir a',
+    translationLanguageMissing:
+      'macOS no tiene un idioma necesario para esta traducción. Descárgalo en Ajustes del Sistema → General → Idioma y región → Idiomas de traducción.',
     aiBadge: 'IA',
     aiCancel: 'Cancelar',
     aiUnavailable: 'Las acciones de IA no están disponibles en este momento.',

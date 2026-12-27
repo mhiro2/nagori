@@ -241,8 +241,15 @@ export const startAiAction = (
   action: AiActionId,
   entryId: string,
   onEvent: (event: AiStreamEvent) => void,
+  // The language to translate into; `Translate` needs one, the others ignore it.
+  targetLanguage?: string,
 ): Promise<string> =>
-  invoke('start_ai_action', { action, entryId, onEvent: new Channel<AiStreamEvent>(onEvent) });
+  invoke('start_ai_action', {
+    action,
+    entryId,
+    targetLanguage,
+    onEvent: new Channel<AiStreamEvent>(onEvent),
+  });
 
 export const cancelAiAction = (requestId: string): Promise<void> =>
   invoke('cancel_ai_action', { requestId });

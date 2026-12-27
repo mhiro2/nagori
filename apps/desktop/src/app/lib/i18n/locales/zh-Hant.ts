@@ -282,11 +282,15 @@ export const zhHant: Messages = {
     },
     aiActions: {
       Summarize: '摘要',
+      Translate: '翻譯',
       Rewrite: '改寫',
       FormatMarkdown: '格式化為 Markdown',
       ExtractTasks: '整理任務',
       ExplainCode: '解釋程式碼',
     },
+    translateTo: '翻譯為',
+    translationLanguageMissing:
+      'macOS 缺少此翻譯所需的語言。請在「系統設定」→「一般」→「語言與地區」→「翻譯語言」中下載。',
     aiBadge: 'AI',
     aiCancel: '取消',
     aiUnavailable: '目前無法使用 AI 操作。',

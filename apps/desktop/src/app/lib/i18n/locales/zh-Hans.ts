@@ -282,11 +282,15 @@ export const zhHans: Messages = {
     },
     aiActions: {
       Summarize: '总结',
+      Translate: '翻译',
       Rewrite: '改写',
       FormatMarkdown: '格式化为 Markdown',
       ExtractTasks: '整理任务',
       ExplainCode: '解释代码',
     },
+    translateTo: '翻译为',
+    translationLanguageMissing:
+      'macOS 缺少此翻译所需的语言。请在“系统设置”→“通用”→“语言与地区”→“翻译语言”中下载。',
     aiBadge: 'AI',
     aiCancel: '取消',
     aiUnavailable: '当前无法使用 AI 操作。',
