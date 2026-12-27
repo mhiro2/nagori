@@ -15,12 +15,18 @@ type MultiSelectState = {
   // The last attempt to grow the selection stopped at `MAX_MULTI_SELECTION`,
   // so the footer can say why rows were left out.
   limitReached: boolean;
+  // A selected row the combined copy / paste would take was deleted, masked or
+  // edited since the user last saw the selection acted on. The next combined
+  // copy / paste stops and says so (see `takeSelectionChanged`) instead of
+  // running on something else than was picked.
+  changed: boolean;
 };
 
 export const multiSelectState = $state<MultiSelectState>({
   selected: new Set(),
   anchor: undefined,
   limitReached: false,
+  changed: false,
 });
 
 // Add `ids` in order until the selection is full. Returns the grown set and
@@ -59,8 +65,15 @@ export const isMultiSelected = (id: string): boolean => multiSelectState.selecte
 
 export const multiSelectSize = (): number => multiSelectState.selected.size;
 
+// Picking rows once none is selected starts a new selection, which nothing
+// that happened to the last one concerns.
+const startIfEmpty = (): void => {
+  if (multiSelectState.selected.size === 0) multiSelectState.changed = false;
+};
+
 export const toggleMultiSelect = (id: string): void => {
   endKeyboardRange();
+  startIfEmpty();
   const next = new Set(multiSelectState.selected);
   if (next.has(id)) {
     next.delete(id);
@@ -76,11 +89,14 @@ export const toggleMultiSelect = (id: string): void => {
   }
   multiSelectState.selected = next;
   multiSelectState.limitReached = false;
+  // Taking the last row out lets the selection go, as clearing it does.
+  if (next.size === 0) multiSelectState.changed = false;
 };
 
 // Select every listed row, top first, up to `MAX_MULTI_SELECTION`.
 export const selectAllMulti = (ids: readonly string[]): void => {
   endKeyboardRange();
+  startIfEmpty();
   const capped = ids.slice(0, MAX_MULTI_SELECTION);
   const limitReached = ids.length > capped.length;
   if (multiSelectState.limitReached !== limitReached) multiSelectState.limitReached = limitReached;
@@ -98,6 +114,7 @@ export const selectAllMulti = (ids: readonly string[]): void => {
 export const clearMultiSelect = (): void => {
   endKeyboardRange();
   if (multiSelectState.limitReached) multiSelectState.limitReached = false;
+  if (multiSelectState.changed) multiSelectState.changed = false;
   if (multiSelectState.selected.size === 0 && multiSelectState.anchor === undefined) return;
   multiSelectState.selected = new Set();
   multiSelectState.anchor = undefined;
@@ -157,6 +174,7 @@ export const extendMultiSelect = (
     keyboardRange.head === cursorId &&
     orderedIds.includes(keyboardRange.anchor);
   if (!continuing && repeat) return undefined;
+  startIfEmpty();
   const range =
     continuing && keyboardRange !== undefined
       ? keyboardRange
@@ -175,6 +193,41 @@ export const extendMultiSelect = (
   multiSelectState.anchor = range.anchor;
   keyboardRange = { ...range, head };
   return head;
+};
+
+type JoinedRow = { id: string; contentHash?: string };
+
+// Compare the selected rows of the list on screen (`before`) with the ones
+// about to replace them, by the body the combined copy would take from each.
+// A row it never took has no body to compare, so losing it changes nothing.
+// `searchedAnew` marks a list for another query or filter: a row missing there
+// was filtered out by the user, not deleted.
+export const noteSelectionChanges = (
+  before: readonly JoinedRow[],
+  after: readonly JoinedRow[],
+  searchedAnew: boolean,
+): void => {
+  if (multiSelectState.selected.size === 0) {
+    // The user moved on from a selection that is gone altogether.
+    if (searchedAnew) multiSelectState.changed = false;
+    return;
+  }
+  const now = new Map(after.map((row) => [row.id, row]));
+  const differs = before.some((row) => {
+    if (!multiSelectState.selected.has(row.id)) return false;
+    const current = now.get(row.id);
+    if (!current && searchedAnew) return false;
+    return current?.contentHash !== row.contentHash;
+  });
+  if (differs) multiSelectState.changed = true;
+};
+
+// Whether the selection changed under the user since this was last asked. The
+// caller tells them, so the answer is given once.
+export const takeSelectionChanged = (): boolean => {
+  const { changed } = multiSelectState;
+  if (changed) multiSelectState.changed = false;
+  return changed;
 };
 
 // Drop ids that no longer appear in the result list so the status-bar

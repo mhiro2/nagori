@@ -829,6 +829,9 @@ impl SqliteStore {
                         nagori_core::ClipboardContent::Image(image) => (image.width, image.height),
                         _ => (None, None),
                     };
+                    let content_hash =
+                        nagori_core::joins_as_text(entry.content_kind(), entry.sensitivity)
+                            .then(|| entry.metadata.content_hash.value.clone());
                     Ok(SearchResult {
                         entry_id: entry.id,
                         score,
@@ -843,6 +846,7 @@ impl SqliteStore {
                         image_width,
                         image_height,
                         label: None,
+                        content_hash,
                     })
                 })
                 .map_err(storage_err)?;

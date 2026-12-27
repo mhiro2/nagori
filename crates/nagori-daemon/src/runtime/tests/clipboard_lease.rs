@@ -1216,12 +1216,13 @@ async fn a_refused_combined_copy_leaves_no_history_row() {
         .add_text("beta".to_owned())
         .await
         .expect("add second");
+    let parts = super::parts_of(&runtime, &[first, second]).await;
     let before = runtime.list_recent(100).await.expect("list recent").len();
     let mut lease = runtime.clipboard_lease().await;
     lease.require_before_publish(|| Err(AppError::Conflict("dismissed".to_owned())));
 
     let err = lease
-        .copy_entries_combined(&[first, second], nagori_core::CombineSeparator::Newline)
+        .copy_entries_combined(&parts, nagori_core::CombineSeparator::Newline)
         .await
         .expect_err("the publish check should stop the combined copy");
     assert!(matches!(err, AppError::Conflict(_)));

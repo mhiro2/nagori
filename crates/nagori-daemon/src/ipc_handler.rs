@@ -615,6 +615,7 @@ pub(crate) const fn error_code(err: &AppError) -> &'static str {
         AppError::Unsupported(_) => "unsupported",
         AppError::Configuration(_) => "configuration_error",
         AppError::Conflict(_) => "settings_conflict",
+        AppError::EntriesChanged => "entries_changed",
         AppError::Paste { .. } => "paste_error",
     }
 }
@@ -708,6 +709,7 @@ mod tests {
                 image_width: None,
                 image_height: None,
                 label: None,
+                content_hash: None,
             })
             .collect();
         let dtos = search_dtos_within_budget(results, &HashMap::new());
@@ -758,6 +760,7 @@ mod tests {
             image_width: Some(u32::MAX),
             image_height: Some(u32::MAX),
             label: Some("\u{1}".repeat(MAX_DTO_LABEL_BYTES + 64)),
+            content_hash: None,
         };
         let summaries: Vec<_> = (0..MAX_DTO_REPRESENTATION_SUMMARIES + 4)
             .map(|_| RepresentationSummary {

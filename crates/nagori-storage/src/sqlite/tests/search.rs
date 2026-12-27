@@ -215,6 +215,44 @@ async fn recent_candidate_never_recovers_a_secret_preview_from_the_raw_body() {
 }
 
 #[tokio::test]
+async fn only_rows_a_combined_copy_takes_carry_their_body_hash() {
+    // The hash of a protected body would let whoever sees the row confirm a
+    // guess at it.
+    use nagori_core::{SearchCandidateProvider, Sensitivity};
+    use tokio_util::sync::CancellationToken;
+
+    let store = SqliteStore::open_memory().unwrap();
+    let mut expected = std::collections::HashMap::new();
+    for (text, sensitivity) in [
+        ("plain", Sensitivity::Public),
+        ("unclassified", Sensitivity::Unknown),
+        ("personal", Sensitivity::Private),
+        ("secret", Sensitivity::Secret),
+    ] {
+        let mut entry = EntryFactory::from_text(text);
+        entry.sensitivity = sensitivity;
+        let joins = matches!(sensitivity, Sensitivity::Public | Sensitivity::Unknown);
+        let hash = joins.then(|| entry.metadata.content_hash.value.clone());
+        expected.insert(store.insert(entry).await.unwrap(), hash);
+    }
+
+    let candidates = store
+        .recent_entries(
+            &SearchFilters::default(),
+            RecentOrder::ByRecency,
+            SearchCandidateBudget::new(10, 64 * 1024),
+            &CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    let carried: std::collections::HashMap<_, _> = candidates
+        .into_iter()
+        .map(|candidate| (candidate.entry_id, candidate.content_hash))
+        .collect();
+    assert_eq!(carried, expected);
+}
+
+#[tokio::test]
 async fn candidate_collection_honours_byte_budget_across_thousands_of_rows() {
     use nagori_core::SearchCandidateProvider;
     use tokio_util::sync::CancellationToken;

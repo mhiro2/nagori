@@ -43,6 +43,7 @@ export const zhHant: Messages = {
         nothing: '所選內容都無法合併：圖片、檔案和已遮蔽的項目不包含在內。',
         tooLarge: '合併後超過單一項目的大小上限。請減少選取。',
       },
+      changed: '所選項目已被編輯、遮蔽或刪除，因此未複製或貼上任何內容。請檢查所選內容後再試一次。',
       truncated: (n) => `僅顯示前 ${n.toLocaleString('zh-Hant')} 個字元；拷貝和貼上會合併全文。`,
       loading: '正在載入合併結果…',
     },

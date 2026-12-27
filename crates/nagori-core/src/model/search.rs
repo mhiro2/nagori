@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
 use super::content::{ClipboardContent, ContentKind};
-use super::{ClipboardEntry, EntryId, Sensitivity};
+use super::{ClipboardEntry, EntryId, Sensitivity, joins_as_text};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchDocument {
@@ -225,6 +225,8 @@ pub struct SearchCandidate {
     pub image_height: Option<u32>,
     /// User-given name; see [`SearchResult::label`].
     pub label: Option<String>,
+    /// See [`SearchResult::content_hash`].
+    pub content_hash: Option<String>,
     /// Strongest relationship between the query and the entry's name or one
     /// of its aliases. Only the label branch computes it; other branches
     /// leave it `None` and the merge keeps the strongest signal.
@@ -266,6 +268,8 @@ impl SearchCandidate {
             image_width,
             image_height,
             label: None,
+            content_hash: joins_as_text(entry.content_kind(), entry.sensitivity)
+                .then(|| entry.metadata.content_hash.value.clone()),
             label_match: TextMatch::None,
         }
     }
@@ -281,6 +285,7 @@ impl SearchCandidate {
             .saturating_add(self.language.as_ref().map_or(0, String::capacity))
             .saturating_add(self.source_app_name.as_ref().map_or(0, String::capacity))
             .saturating_add(self.label.as_ref().map_or(0, String::capacity))
+            .saturating_add(self.content_hash.as_ref().map_or(0, String::capacity))
     }
 }
 
@@ -342,6 +347,13 @@ pub struct SearchResult {
     /// preview so a named entry reads by its name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// Hash of the body this row was read with, for rows a combined copy takes
+    /// (see [`joins_as_text`]); `None` for the rest, so nothing derived from a
+    /// sensitive body leaves the store. A combined copy hands it back (see
+    /// [`crate::CombinePart`]) to be refused once the body is another one. Not
+    /// part of the IPC contract.
+    #[serde(skip)]
+    pub content_hash: Option<String>,
 }
 
 impl SearchResult {
@@ -368,6 +380,7 @@ impl SearchResult {
             image_width: candidate.image_width,
             image_height: candidate.image_height,
             label: candidate.label,
+            content_hash: candidate.content_hash,
         }
     }
 }

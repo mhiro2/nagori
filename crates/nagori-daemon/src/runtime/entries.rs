@@ -3,11 +3,11 @@
 use std::time::Instant;
 
 use nagori_core::{
-    AppError, AuditLog, ClipboardContent, ClipboardEntry, CombineSeparator, EntryFactory, EntryId,
-    EntryLabel, EntryRepository, MAX_ENTRY_SIZE_BYTES, MAX_ENTRY_TEXT_WIRE_BYTES, PasteFormat,
-    PasteOption, Result, SecretAction, SecretDropReason, Sensitivity, SensitivityClassifier,
-    SensitivityReason, SettingsRepository, SourceApp, build_paste_options, entry_text_fits_wire,
-    json_escaped_len,
+    AppError, AuditLog, ClipboardContent, ClipboardEntry, CombinePart, CombineSeparator,
+    EntryFactory, EntryId, EntryLabel, EntryRepository, MAX_ENTRY_SIZE_BYTES,
+    MAX_ENTRY_TEXT_WIRE_BYTES, PasteFormat, PasteOption, Result, SecretAction, SecretDropReason,
+    Sensitivity, SensitivityClassifier, SensitivityReason, SettingsRepository, SourceApp,
+    build_paste_options, entry_text_fits_wire, json_escaped_len,
 };
 use time::OffsetDateTime;
 
@@ -313,9 +313,10 @@ impl NagoriRuntime {
     /// [`nagori_core::MAX_COMBINED_COPY_ENTRIES`], and the join is refused
     /// (`InvalidInput`) once it would exceed [`MAX_ENTRY_SIZE_BYTES`] — all
     /// before anything is stored or published, so an over-limit selection
-    /// leaves neither the database nor the clipboard touched. Image / file-list entries and any
-    /// non-`Public`/`Unknown` row are skipped; the multi-select UI surfaces
-    /// the count of skipped entries to the user.
+    /// leaves neither the database nor the clipboard touched. The same goes for
+    /// a part that is gone, turned sensitive or was edited since the caller
+    /// read it: the join is refused with [`AppError::EntriesChanged`] rather
+    /// than made from what is left.
     ///
     /// Storing a history row for the combined text is deliberate, not a leak
     /// we tolerate: the joined text lands on the OS clipboard, and on adapters
@@ -327,12 +328,12 @@ impl NagoriRuntime {
     /// it (the palette dismissed meanwhile) leaves no history behind.
     pub async fn copy_entries_combined(
         &self,
-        ids: &[EntryId],
+        parts: &[CombinePart],
         separator: CombineSeparator,
     ) -> Result<()> {
         self.clipboard_lease()
             .await
-            .copy_entries_combined(ids, separator)
+            .copy_entries_combined(parts, separator)
             .await
             // Copy-only: no paste follows, so there is nothing for the
             // publish token to authorise.

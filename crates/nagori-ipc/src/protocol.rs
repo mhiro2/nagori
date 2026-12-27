@@ -1027,6 +1027,7 @@ mod tests {
             image_width: Some(u32::MAX),
             image_height: Some(u32::MAX),
             label: None,
+            content_hash: None,
         };
         let summaries: Vec<_> = (0..MAX_DTO_REPRESENTATION_SUMMARIES + 4)
             .map(|_| RepresentationSummary {

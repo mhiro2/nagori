@@ -51,6 +51,8 @@ export const de: Messages = {
         tooLarge:
           'Zusammengefügt überschreiten diese Einträge die Größengrenze für einen Eintrag. Wähle weniger aus.',
       },
+      changed:
+        'Ein ausgewählter Eintrag wurde bearbeitet, maskiert oder gelöscht. Es wurde nichts kopiert oder eingefügt. Prüfe die Auswahl und versuche es erneut.',
       truncated: (n) =>
         `Die ersten ${n.toLocaleString('de')} Zeichen werden angezeigt; Kopieren und Einfügen fügen den ganzen Text zusammen.`,
       loading: 'Zusammengefügter Text wird geladen…',

@@ -156,15 +156,15 @@ describe('command wrappers', () => {
     },
     {
       name: 'copyEntriesCombined',
-      run: () => commands.copyEntriesCombined(['a', 'b'], 'newline'),
+      run: () => commands.copyEntriesCombined([{ id: 'a', contentHash: 'h' }], 'newline'),
       cmd: 'copy_entries_combined',
-      args: { ids: ['a', 'b'], separator: 'newline', session: null },
+      args: { parts: [{ id: 'a', contentHash: 'h' }], separator: 'newline', session: null },
     },
     {
       name: 'pasteEntriesCombined',
-      run: () => commands.pasteEntriesCombined(['b', 'a'], 'space'),
+      run: () => commands.pasteEntriesCombined([{ id: 'b', contentHash: 'h' }], 'space'),
       cmd: 'paste_entries_combined',
-      args: { ids: ['b', 'a'], separator: 'space', session: null },
+      args: { parts: [{ id: 'b', contentHash: 'h' }], separator: 'space', session: null },
     },
     {
       name: 'pinEntry',

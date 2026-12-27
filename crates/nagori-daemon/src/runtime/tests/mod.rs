@@ -21,7 +21,8 @@ use std::sync::{
 
 use async_trait::async_trait;
 use nagori_core::{
-    ClipboardContent, EntryFactory, EntryId, EntryRepository, FileListContent, ImageContent, Result,
+    ClipboardContent, CombinePart, EntryFactory, EntryId, EntryRepository, FileListContent,
+    ImageContent, Result,
 };
 use nagori_platform::{
     MemoryClipboard, PasteResult, PermissionCheckContext, PermissionKind, PermissionState,
@@ -213,4 +214,18 @@ fn accessibility_row(state: PermissionState) -> PermissionStatus {
         setup_route: None,
         docs_url: None,
     }
+}
+
+/// The parts of a combined copy naming `ids` as the store holds them now. An
+/// id it does not hold gets an empty hash.
+async fn parts_of(runtime: &NagoriRuntime, ids: &[EntryId]) -> Vec<CombinePart> {
+    let mut parts = Vec::with_capacity(ids.len());
+    for id in ids {
+        let entry = runtime.get_entry(*id).await.expect("read entry");
+        parts.push(CombinePart {
+            id: *id,
+            content_hash: entry.map_or_else(String::new, |e| e.metadata.content_hash.value),
+        });
+    }
+    parts
 }

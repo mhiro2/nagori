@@ -50,6 +50,8 @@ export const fr: Messages = {
         tooLarge:
           'Assemblés, ces éléments dépassent la taille maximale d’un élément. Sélectionnez-en moins.',
       },
+      changed:
+        'Un élément sélectionné a été modifié, masqué ou supprimé : rien n’a été copié ni collé. Vérifiez la sélection et réessayez.',
       truncated: (n) =>
         `Affichage des ${n.toLocaleString('fr')} premiers caractères ; copier et coller assemblent le texte complet.`,
       loading: 'Chargement du texte assemblé…',

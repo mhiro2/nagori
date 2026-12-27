@@ -101,10 +101,13 @@ impl CaptureErrorKind {
             AppError::InvalidInput(_) => Self::InvalidInput,
             AppError::Unsupported(_) => Self::Unsupported,
             // A `Conflict` is the settings compare-and-swap rejecting a stale
-            // write; it cannot originate inside the capture loop, so — like
-            // `Paste` above — bucket it with the other wiring-mistake errors
-            // rather than adding a dead variant.
-            AppError::Configuration(_) | AppError::Conflict(_) => Self::Configuration,
+            // write and `EntriesChanged` a refused combined copy; neither can
+            // originate inside the capture loop, so — like `Paste` above —
+            // bucket them with the other wiring-mistake errors rather than
+            // adding a dead variant.
+            AppError::Configuration(_) | AppError::Conflict(_) | AppError::EntriesChanged => {
+                Self::Configuration
+            }
         }
     }
 

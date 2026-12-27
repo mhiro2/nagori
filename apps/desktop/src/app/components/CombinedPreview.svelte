@@ -28,7 +28,7 @@
   const t = $derived(messages());
 
   const counts = $derived(combineCounts(rows));
-  const preview = $derived(combinedPreviewFor(rows.map((row) => row.id)));
+  const preview = $derived(combinedPreviewFor(rows));
   const block = $derived(combineBlock(counts, preview));
 </script>
 

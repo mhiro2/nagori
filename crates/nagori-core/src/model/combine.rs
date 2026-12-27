@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use super::{ContentKind, EntryId, Sensitivity, is_text_safe_for_default_output};
+
 /// What goes between the bodies of a combined copy or paste.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -24,9 +26,54 @@ impl CombineSeparator {
     }
 }
 
+/// One entry of a combined copy or paste, as it was when the user picked it.
+///
+/// A join takes exactly the entries it is given: one that is gone, has turned
+/// sensitive or holds another body by now stops the whole join, so what lands
+/// on the clipboard is what the user chose. Rows the join never takes (see
+/// [`joins_as_text`]) are left out by the caller, which can tell the user.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CombinePart {
+    pub id: EntryId,
+    /// The entry's `content_hash` value when it was picked; see
+    /// [`super::SearchResult::content_hash`].
+    pub content_hash: String,
+}
+
+/// Whether a combined copy takes such a row at all: text-like content that is
+/// safe to output by default.
+#[must_use]
+pub const fn joins_as_text(kind: ContentKind, sensitivity: Sensitivity) -> bool {
+    matches!(
+        kind,
+        ContentKind::Text | ContentKind::Url | ContentKind::Code | ContentKind::RichText
+    ) && is_text_safe_for_default_output(sensitivity)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::CombineSeparator;
+    use super::{CombinePart, CombineSeparator, ContentKind, EntryId, Sensitivity, joins_as_text};
+
+    #[test]
+    fn parts_read_the_palettes_camel_case_keys() {
+        let id = EntryId::new();
+        let part: CombinePart =
+            serde_json::from_str(&format!(r#"{{"id":"{id}","contentHash":"abc"}}"#)).unwrap();
+        assert_eq!(part.id, id);
+        assert_eq!(part.content_hash, "abc");
+    }
+
+    #[test]
+    fn only_safe_text_like_rows_join() {
+        assert!(joins_as_text(ContentKind::Text, Sensitivity::Unknown));
+        assert!(joins_as_text(ContentKind::RichText, Sensitivity::Public));
+        assert!(!joins_as_text(ContentKind::Image, Sensitivity::Public));
+        assert!(!joins_as_text(ContentKind::FileList, Sensitivity::Public));
+        assert!(!joins_as_text(ContentKind::Text, Sensitivity::Private));
+        assert!(!joins_as_text(ContentKind::Text, Sensitivity::Secret));
+        assert!(!joins_as_text(ContentKind::Text, Sensitivity::Blocked));
+    }
 
     #[test]
     fn separators_render_as_their_text() {
