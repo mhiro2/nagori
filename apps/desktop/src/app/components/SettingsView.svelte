@@ -1053,13 +1053,6 @@
       appDenylistPresetEnabled !== baselinePresetEnabled ||
       !fieldEqual(appDenylistExtraRules, extraRules(baseline.appDenylist));
     const regexDenylistDirty = regexDenylistText !== baselineRegexText;
-    // The all-out block and the per-secret choice decide together whether
-    // secrets are stored in full, so they merge as one: mixing a local
-    // "block off" with a remote "store as is" would turn on full storage
-    // that neither side confirmed.
-    const secretPolicyDirty =
-      !fieldEqual(local.blockSensitiveCaptures, baseline.blockSensitiveCaptures) ||
-      !fieldEqual(local.secretHandling, baseline.secretHandling);
     type Key = keyof AppSettings;
     for (const key of Object.keys(remote) as Key[]) {
       let dirty: boolean;
@@ -1067,8 +1060,6 @@
         dirty = appDenylistDirty;
       } else if (key === 'regexDenylist') {
         dirty = regexDenylistDirty;
-      } else if (key === 'blockSensitiveCaptures' || key === 'secretHandling') {
-        dirty = secretPolicyDirty;
       } else {
         dirty = !fieldEqual(local[key], baseline[key]);
       }

@@ -710,12 +710,7 @@ async fn set_secret_handling(runtime: &NagoriRuntime, handling: nagori_core::Sec
 async fn history_footprint(runtime: &NagoriRuntime) -> (usize, Vec<i64>) {
     let entries = runtime.list_recent(100).await.expect("list recent").len();
     let mut audits = Vec::new();
-    for kind in [
-        "entry_blocked",
-        "sensitive_blocked",
-        "secret_blocked",
-        "secret_redacted_dropped",
-    ] {
+    for kind in ["entry_blocked", "secret_blocked", "secret_redacted_dropped"] {
         audits.push(
             runtime
                 .store()

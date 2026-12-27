@@ -86,7 +86,7 @@ plain string (`"Health"`), and a payload variant nests under the variant name
 
 The request line is wrapped in an envelope alongside the auth token:
 `{"version": <u32>, "token": "<hex>", "request": <request>}`. `version` is the
-wire-protocol version, currently `1`, and is **required**. The server reads it
+wire-protocol version, currently `2`, and is **required**. The server reads it
 before anything else in the envelope and answers `unsupported_protocol_version`
 to a missing or different one — before the token check, and even if it does not
 know the request — without running a handler. The version changes only with a
@@ -249,13 +249,13 @@ macOS / Linux:
 
 ```
 $ nc -U ~/Library/Application\ Support/nagori/nagori.sock
-{"version":1,"token":"<hex>","request":"Health"}
+{"version":2,"token":"<hex>","request":"Health"}
 {"Health":{"ok":true,"version":"0.0.0","db_path":"/…/nagori.sqlite", ... }}
 ```
 
 ```
 $ nc -U ~/Library/Application\ Support/nagori/nagori.sock
-{"version":1,"token":"<hex>","request":{"ListRecent":{"limit":3,"include_sensitive":false}}}
+{"version":2,"token":"<hex>","request":{"ListRecent":{"limit":3,"include_sensitive":false}}}
 {"Entries":[ ... ]}
 ```
 

@@ -73,7 +73,6 @@
   const uid = $props.id();
   const ids = {
     secretHandling: `${uid}-secret-handling`,
-    blockSensitive: `${uid}-block-sensitive`,
     otp: `${uid}-otp`,
     passwordManagers: `${uid}-password-managers`,
     patterns: `${uid}-patterns`,
@@ -106,10 +105,7 @@
     }
   });
 
-  // Which change the store-full confirmation is guarding: picking "store as
-  // is", or switching the all-out block off while "store as is" is picked
-  // (which would start storing secrets in full).
-  let storeFullConfirm = $state<'select' | 'unblock' | undefined>(undefined);
+  let storeFullConfirmOpen = $state(false);
 
   // The exclusion lists fold to a count; a blank line is not an entry.
   const countLines = (text: string): number =>
@@ -127,31 +123,16 @@
       // explicit confirmation rather than a stray click. The select shows the
       // current value until the dialog is accepted.
       select.value = settings.secretHandling;
-      storeFullConfirm = 'select';
+      storeFullConfirmOpen = true;
       return;
     }
     settings.secretHandling = next;
     scheduleSave(0);
   };
 
-  const onBlockSensitiveChange = (next: boolean): void => {
-    if (!next && settings.secretHandling === 'store_full') {
-      // Turning the block off would start storing secrets in full under the
-      // choice made earlier; keep it on until the user confirms that.
-      settings.blockSensitiveCaptures = true;
-      storeFullConfirm = 'unblock';
-      return;
-    }
-    scheduleSave(0);
-  };
-
   const acceptStoreFull = (): void => {
-    if (storeFullConfirm === 'unblock') {
-      settings.blockSensitiveCaptures = false;
-    } else {
-      settings.secretHandling = 'store_full';
-    }
-    storeFullConfirm = undefined;
+    settings.secretHandling = 'store_full';
+    storeFullConfirmOpen = false;
     scheduleSave(0);
   };
 </script>
@@ -183,56 +164,37 @@
     </div>
   </fieldset>
 
-  <!-- The all-out block comes first: while it is on, nothing sensitive is
-       stored and the per-secret choice below does not apply, so it is hidden. -->
   <SettingsRow
-    label={t.settings.privacy.blockSensitiveCaptures}
-    description={t.settings.privacy.blockSensitiveCapturesHelp}
-    controlId={ids.blockSensitive}
+    label={t.settings.privacy.secretHandling}
+    description={t.settings.privacy.secretHandlingHelp}
+    controlId={ids.secretHandling}
+    testId="secret-handling-row"
   >
     {#snippet children({ descriptionId })}
-      <SettingsToggle
-        id={ids.blockSensitive}
-        bind:checked={settings.blockSensitiveCaptures}
-        describedby={descriptionId}
-        onchange={onBlockSensitiveChange}
-      />
+      <select
+        id={ids.secretHandling}
+        value={settings.secretHandling}
+        aria-describedby="{descriptionId} {ids.secretHandling}-notes"
+        onchange={onSecretHandlingChange}
+      >
+        {#each SECRET_HANDLINGS as handling (handling)}
+          <option value={handling}>{t.settings.privacy.secretHandlingOptions[handling]}</option>
+        {/each}
+      </select>
+    {/snippet}
+    {#snippet below()}
+      <!-- What the picked option leaves in the history; the others are a
+           pick away, so their descriptions stay out of the way. -->
+      <p class="handling-note" id="{ids.secretHandling}-notes">
+        {t.settings.privacy.secretHandlingDescriptions[settings.secretHandling]}
+      </p>
+      {#if settings.secretHandling === 'store_full'}
+        <SettingsCallout tone="danger" role="alert">
+          <p>{t.settings.privacy.storeFullWarning}</p>
+        </SettingsCallout>
+      {/if}
     {/snippet}
   </SettingsRow>
-
-  {#if !settings.blockSensitiveCaptures}
-    <SettingsRow
-      label={t.settings.privacy.secretHandling}
-      description={t.settings.privacy.secretHandlingHelp}
-      controlId={ids.secretHandling}
-      testId="secret-handling-row"
-    >
-      {#snippet children({ descriptionId })}
-        <select
-          id={ids.secretHandling}
-          value={settings.secretHandling}
-          aria-describedby="{descriptionId} {ids.secretHandling}-notes"
-          onchange={onSecretHandlingChange}
-        >
-          {#each SECRET_HANDLINGS as handling (handling)}
-            <option value={handling}>{t.settings.privacy.secretHandlingOptions[handling]}</option>
-          {/each}
-        </select>
-      {/snippet}
-      {#snippet below()}
-        <!-- What the picked option leaves in the history; the others are a
-             pick away, so their descriptions stay out of the way. -->
-        <p class="handling-note" id="{ids.secretHandling}-notes">
-          {t.settings.privacy.secretHandlingDescriptions[settings.secretHandling]}
-        </p>
-        {#if settings.secretHandling === 'store_full'}
-          <SettingsCallout tone="danger" role="alert">
-            <p>{t.settings.privacy.storeFullWarning}</p>
-          </SettingsCallout>
-        {/if}
-      {/snippet}
-    </SettingsRow>
-  {/if}
 
   <SettingsRow
     label={t.settings.privacy.otpDetection}
@@ -497,16 +459,12 @@
 
 <!-- Outside every section: a settings group positions its rows relatively,
      which would pin the fixed overlay inside the group instead of the window. -->
-{#if storeFullConfirm !== undefined}
+{#if storeFullConfirmOpen}
   <StoreFullConfirmDialog
-    labels={
-      storeFullConfirm === 'unblock'
-        ? { ...t.settings.privacy.storeFullConfirm, body: t.settings.privacy.storeFullUnblockBody }
-        : t.settings.privacy.storeFullConfirm
-    }
+    labels={t.settings.privacy.storeFullConfirm}
     onConfirm={acceptStoreFull}
     onCancel={() => {
-      storeFullConfirm = undefined;
+      storeFullConfirmOpen = false;
     }}
   />
 {/if}

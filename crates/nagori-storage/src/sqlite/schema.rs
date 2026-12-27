@@ -44,6 +44,10 @@ pub(crate) const MIGRATIONS: &[(i64, Migration)] = &[
     (110, Migration::Sql(NORMALIZE_TIMESTAMP_WIDTH)),
     (111, Migration::Sql(RAISE_UNCHANGED_PALETTE_ROW_COUNT)),
     (112, Migration::Code(unify_plain_text)),
+    (
+        113,
+        Migration::Sql(FOLD_SENSITIVE_BLOCK_INTO_SECRET_HANDLING),
+    ),
 ];
 
 /// Highest schema version supported by this binary. [`apply_migrations`]
@@ -820,4 +824,25 @@ SET value = json_set(value, '$.palette_row_count', 12),
 WHERE key = 'app'
   AND json_valid(value)
   AND json_extract(value, '$.palette_row_count') = 8;
+";
+
+/// "Never store sensitive content" was a switch above the per-secret choice
+/// and won over it. It is now that choice's strictest value, so a history that
+/// had it on keeps storing nothing, also when "store as is" was picked
+/// underneath. Anything but a plain `false` (a missing or damaged value) reads
+/// as on: losing a copy is the smaller harm. Settings without the choice stay
+/// without it, and so unreadable, which keeps recording stopped as before. The
+/// old key goes away, and the
+/// revision is bumped so a client holding the old settings re-reads first.
+const FOLD_SENSITIVE_BLOCK_INTO_SECRET_HANDLING: &str = r"
+UPDATE settings
+SET value = json_remove(
+        CASE WHEN json_type(value, '$.block_sensitive_captures') IS 'false'
+             THEN value
+             ELSE json_replace(value, '$.secret_handling', 'block')
+        END,
+        '$.block_sensitive_captures'),
+    revision = revision + 1
+WHERE key = 'app'
+  AND json_valid(value);
 ";

@@ -517,10 +517,6 @@ export const zhHans: Messages = {
         store_redacted: '将机密部分替换为掩码后保存，不保留原始值。',
         store_full: '保存原始值，仅在列表和预览中隐藏。',
       },
-      blockSensitiveCaptures: '绝不保存敏感信息',
-      blockSensitiveCapturesHelp: '开启后，私密内容和 API 密钥都不会留在历史记录中。',
-      storeFullUnblockBody:
-        '由于“API 密钥、私钥等”设为“原样保存”，关闭后 API 密钥等将按复制时的原样以明文保存。',
       appDenylistPasswordManagers: '屏蔽密码管理器',
       appDenylistPasswordManagersHelp:
         '使用精确的应用标识符屏蔽内置预设(1Password、Bitwarden、KeePassXC、Apple Passwords)的复制。预设内容固定,无法编辑。除非你确实需要从密码管理器通过剪贴板粘贴,否则建议保持开启。在 macOS 上，如果浏览器能识别复制来源，也会屏蔽来自 1Password、Bitwarden 和 LastPass Chrome 扩展的复制。',

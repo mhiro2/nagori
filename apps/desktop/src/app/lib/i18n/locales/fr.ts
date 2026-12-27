@@ -569,11 +569,6 @@ export const fr: Messages = {
         store_full:
           'Conserve la valeur d’origine et la masque seulement dans la liste et l’aperçu.',
       },
-      blockSensitiveCaptures: 'Ne jamais enregistrer d’informations sensibles',
-      blockSensitiveCapturesHelp:
-        'Activé, le contenu privé et les clés d’API ne restent jamais dans l’historique.',
-      storeFullUnblockBody:
-        'Les clés d’API et similaires étant réglées sur « Enregistrer tel quel », elles seront enregistrées telles que copiées une fois cette option désactivée.',
       appDenylistPasswordManagers: 'Bloquer les gestionnaires de mots de passe',
       appDenylistPasswordManagersHelp:
         'Rejette les captures provenant des gestionnaires de mots de passe fournis (1Password, Bitwarden, KeePassXC, Apple Passwords) via des identifiants exacts. Le préréglage est figé et non modifiable. Recommandé ; gardez l’option activée sauf si vous devez réellement coller depuis un gestionnaire de mots de passe via le presse-papiers. Sur macOS, les copies issues des extensions Chrome de 1Password, Bitwarden et LastPass sont aussi rejetées lorsque le navigateur les identifie comme source.',

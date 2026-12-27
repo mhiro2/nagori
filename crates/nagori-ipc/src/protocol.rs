@@ -16,7 +16,7 @@ use time::OffsetDateTime;
 /// release is told so instead of getting whatever its payload happens to parse
 /// as. Bump only on a wire-incompatible change; an added field that defaults
 /// is not one.
-pub const IPC_PROTOCOL_VERSION: u32 = 1;
+pub const IPC_PROTOCOL_VERSION: u32 = 2;
 
 /// Wire-level envelope wrapping every IPC request with the per-launch auth token.
 ///

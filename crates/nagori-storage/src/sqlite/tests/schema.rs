@@ -536,8 +536,93 @@ async fn upgrade_raises_only_the_old_default_palette_row_count() {
         assert_eq!(settings.palette_row_count, expected, "stored {stored}");
         assert_eq!(
             revision,
-            if stored == 8 { 2 } else { 1 },
-            "only a rewritten row moves its revision"
+            // Every settings row moves once more, for the secret handling.
+            if stored == 8 { 3 } else { 2 },
+            "only a rewritten row count moves the revision"
         );
     }
+}
+
+#[tokio::test]
+async fn upgrade_keeps_a_history_that_stored_no_secrets_storing_none() {
+    use nagori_core::{AppSettings, SecretHandling, SettingsRepository};
+
+    // (the retired switch as stored, the choice under it, what must apply now)
+    let cases = [
+        (Some("true"), "store_full", SecretHandling::Block),
+        (Some("true"), "store_redacted", SecretHandling::Block),
+        (Some("true"), "block", SecretHandling::Block),
+        (
+            Some("false"),
+            "store_redacted",
+            SecretHandling::StoreRedacted,
+        ),
+        (Some("false"), "store_full", SecretHandling::StoreFull),
+        (Some("false"), "block", SecretHandling::Block),
+        // Damaged or missing: the strictest reading.
+        (Some("\"no\""), "store_full", SecretHandling::Block),
+        (Some("null"), "store_full", SecretHandling::Block),
+        (None, "store_full", SecretHandling::Block),
+    ];
+    for (switch, handling, expected) in cases {
+        let temp = tempfile::tempdir().unwrap();
+        let db_path = temp.path().join("nagori.sqlite");
+        {
+            let store = SqliteStore::open(&db_path).unwrap();
+            store
+                .save_settings(AppSettings {
+                    history_retention_count: 42,
+                    ..AppSettings::default()
+                })
+                .await
+                .unwrap();
+            let conn = store.conn().unwrap();
+            conn.execute(
+                "UPDATE settings SET value = json_set(value, '$.secret_handling', ?1)",
+                [handling],
+            )
+            .unwrap();
+            if let Some(switch) = switch {
+                conn.execute(
+                    "UPDATE settings
+                     SET value = json_set(value, '$.block_sensitive_captures', json(?1))",
+                    [switch],
+                )
+                .unwrap();
+            }
+            conn.execute_batch("PRAGMA user_version = 112;").unwrap();
+        }
+
+        let store = SqliteStore::open(&db_path).unwrap();
+        let (settings, revision) = store.get_settings_with_revision().await.unwrap();
+        assert_eq!(settings.secret_handling, expected, "{switch:?} {handling}");
+        assert_eq!(settings.history_retention_count, 42);
+        assert_eq!(revision, 2, "a client holding the old settings re-reads");
+    }
+}
+
+#[tokio::test]
+async fn settings_without_a_secret_choice_stay_unreadable() {
+    use nagori_core::{AppSettings, SettingsRepository};
+
+    // Recording was stopped by them before the update and must stay so.
+    let temp = tempfile::tempdir().unwrap();
+    let db_path = temp.path().join("nagori.sqlite");
+    {
+        let store = SqliteStore::open(&db_path).unwrap();
+        store.save_settings(AppSettings::default()).await.unwrap();
+        store
+            .conn()
+            .unwrap()
+            .execute_batch(
+                "UPDATE settings
+                 SET value = json_set(
+                     json_remove(value, '$.secret_handling'),
+                     '$.block_sensitive_captures', json('true'));
+                 PRAGMA user_version = 112;",
+            )
+            .unwrap();
+    }
+    let store = SqliteStore::open(&db_path).unwrap();
+    assert!(store.get_settings_with_revision().await.is_err());
 }

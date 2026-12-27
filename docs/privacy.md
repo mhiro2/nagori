@@ -89,12 +89,9 @@ contract.
   is what your backup tooling needs before snapshotting the data
   directory, otherwise the copy silently loses the last-N captures
   that haven't been written through yet.
-- **Never store sensitive information** refuses storage for both
-  `Private` and `Secret` clips. This is stricter than `Store
-  masked` because nothing is inserted at all. It sits above the
-  per-secret choice in Settings, which is shown only while it is off;
-  turning it off while that choice is `Store as is` asks for the same
-  confirmation, since secrets would then be stored in full.
+- Up to v0.7.0 a separate **Never store sensitive information** switch sat
+  above this choice. A history that had it on is moved to `Don't store` on
+  upgrade, whatever was picked underneath.
 
 ## Delete and purge semantics
 

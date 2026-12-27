@@ -544,8 +544,8 @@ mod tests {
             "",
             r#""version":null,"#,
             r#""version":0,"#,
-            r#""version":2,"#,
-            r#""version":"1","#,
+            r#""version":1,"#,
+            r#""version":"2","#,
         ] {
             // Neither an unknown request nor a wrong token hides the reason.
             for (token, request) in [
@@ -564,14 +564,15 @@ mod tests {
             }
         }
         // The current version keeps its other checks.
+        let version = crate::IPC_PROTOCOL_VERSION;
         for (line, code) in [
-            (r#"{"version":1,"#.to_owned(), "invalid_request"),
+            (format!(r#"{{"version":{version},"#), "invalid_request"),
             (
-                format!(r#"{{"version":1,"token":"{token}","request":"FromTheFuture"}}"#),
+                format!(r#"{{"version":{version},"token":"{token}","request":"FromTheFuture"}}"#),
                 "invalid_request",
             ),
             (
-                r#"{"version":1,"token":"wrong","request":"Health"}"#.to_owned(),
+                format!(r#"{{"version":{version},"token":"wrong","request":"Health"}}"#),
                 "unauthorized",
             ),
         ] {
@@ -579,7 +580,7 @@ mod tests {
         }
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
 
-        let current = format!(r#"{{"version":1,"token":"{token}","request":"Health"}}"#);
+        let current = format!(r#"{{"version":{version},"token":"{token}","request":"Health"}}"#);
         assert_eq!(answer(current).await, "Ack");
         server.abort();
     }
