@@ -42,7 +42,7 @@
   };
 
   const THEMES: readonly Appearance[] = ['system', 'light', 'dark'];
-  const LAYOUTS: readonly PaletteLayout[] = ['split', 'list_only', 'compact'];
+  const LAYOUTS: readonly PaletteLayout[] = ['split', 'compact'];
 
   const onLayoutChange = (layout: PaletteLayout): void => {
     settings.paletteLayout = layout;
@@ -109,7 +109,10 @@
             {/if}
           </span>
           {#if layout === 'compact'}
-            <span class="layout-grow"></span>
+            <span class="floating-card">
+              <span class="mini-row"></span>
+              <span class="mini-row short"></span>
+            </span>
           {/if}
           {#if settings.paletteLayout === layout}
             <span class="check"><Icon name="check" size={11} /></span>
@@ -119,8 +122,6 @@
       </label>
     {/each}
   </fieldset>
-  <!-- Under the pictures rather than inside one card, so the three cards keep
-       one height. -->
   <p class="layout-note">
     {t.settings.display.paletteLayoutOptions.compact}: {t.settings.display.paletteLayoutCompactNote}
   </p>
@@ -199,8 +200,6 @@
 </SettingsSection>
 
 <style>
-  /* Theme and layout pictures share one three-column grid, so both groups
-     line up at the same left and right edges across the page width. */
   .themes {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -208,6 +207,9 @@
     margin: 0;
     padding: 0.9rem 0.75rem 0.75rem;
     border: none;
+  }
+  .layouts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .visually-hidden {
     position: absolute;
@@ -362,11 +364,18 @@
     border-radius: 3px;
     background: color-mix(in srgb, var(--fg) 9%, transparent);
   }
-  /* Where the compact palette widens to when the preview is asked for. */
-  .layout-grow {
-    flex: 1 1 auto;
-    border: 1px dashed color-mix(in srgb, var(--fg) 30%, transparent);
+
+  .floating-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    align-self: center;
+    flex: 1;
+    margin-right: 0.45rem;
+    padding: 0.35rem;
     border-radius: 5px;
+    background: var(--bg);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
   }
   .layout-swatch .mini-search,
   .layout-swatch .mini-row:not(.selected) {

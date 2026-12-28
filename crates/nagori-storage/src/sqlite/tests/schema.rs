@@ -668,3 +668,35 @@ async fn settings_without_a_secret_choice_stay_unreadable() {
     let store = SqliteStore::open(&db_path).unwrap();
     assert!(store.get_settings_with_revision().await.is_err());
 }
+
+#[tokio::test]
+async fn only_the_retired_palette_layout_is_reset() {
+    use nagori_core::{AppSettings, PaletteLayout, SettingsRepository};
+
+    for (stored, expected) in [
+        ("list_only", PaletteLayout::Split),
+        ("compact", PaletteLayout::Compact),
+        ("split", PaletteLayout::Split),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nagori.sqlite");
+        let settings = AppSettings {
+            palette_layout: expected,
+            palette_row_count: 9,
+            ..AppSettings::default()
+        };
+        {
+            let store = SqliteStore::open(&path).unwrap();
+            store.save_settings(settings.clone()).await.unwrap();
+            let conn = store.conn().unwrap();
+            conn.execute(
+                "UPDATE settings SET value = json_set(value, '$.palette_layout', ?1)",
+                [stored],
+            )
+            .unwrap();
+            conn.execute_batch("PRAGMA user_version = 114;").unwrap();
+        }
+        let store = SqliteStore::open(&path).unwrap();
+        assert_eq!(store.get_settings().await.unwrap(), settings, "{stored}");
+    }
+}

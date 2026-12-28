@@ -399,7 +399,6 @@ impl Default for PalettePositionDto {
 #[serde(rename_all = "snake_case")]
 pub enum PaletteLayoutDto {
     Split,
-    ListOnly,
     Compact,
 }
 
@@ -407,7 +406,6 @@ impl From<PaletteLayout> for PaletteLayoutDto {
     fn from(value: PaletteLayout) -> Self {
         match value {
             PaletteLayout::Split => Self::Split,
-            PaletteLayout::ListOnly => Self::ListOnly,
             PaletteLayout::Compact => Self::Compact,
         }
     }
@@ -417,7 +415,6 @@ impl From<PaletteLayoutDto> for PaletteLayout {
     fn from(value: PaletteLayoutDto) -> Self {
         match value {
             PaletteLayoutDto::Split => Self::Split,
-            PaletteLayoutDto::ListOnly => Self::ListOnly,
             PaletteLayoutDto::Compact => Self::Compact,
         }
     }

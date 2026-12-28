@@ -21,8 +21,8 @@
   // The compact layout's window: the list as a card on a clear stage, with the
   // preview as a second card beside the row it belongs to. The window covers
   // every place the preview can take, so opening, moving and resizing it is
-  // plain layout and never touches the window or the list. The other layouts
-  // fill the window and pass through untouched.
+  // plain layout and never touches the window or the list. The standard layout
+  // fills the window and passes through untouched.
   type Props = {
     staged: boolean;
     listHeight: number;

@@ -685,10 +685,9 @@ export const zhHant: Messages = {
         last: '上次移動到的位置',
       },
       paletteLayout: '面板配置',
-      paletteLayoutCompactNote: '需要時在旁邊顯示預覽',
+      paletteLayoutCompactNote: '在某一列停留片刻，清單旁就會顯示浮動預覽。',
       paletteLayoutOptions: {
-        split: '清單 + 預覽',
-        list_only: '僅清單（寬）',
+        split: '標準',
         compact: '精簡',
       },
     },

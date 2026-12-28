@@ -49,6 +49,7 @@ pub(crate) const MIGRATIONS: &[(i64, Migration)] = &[
         Migration::Sql(FOLD_SENSITIVE_BLOCK_INTO_SECRET_HANDLING),
     ),
     (114, Migration::Sql(DROP_AI_PROVIDER_CHOICE)),
+    (115, Migration::Sql(DROP_LIST_ONLY_LAYOUT)),
 ];
 
 /// Highest schema version supported by this binary. [`apply_migrations`]
@@ -865,4 +866,14 @@ SET value = json_remove(
     revision = revision + 1
 WHERE key = 'app'
   AND json_valid(value);
+";
+
+/// Remove the retired choice before the strict settings read.
+const DROP_LIST_ONLY_LAYOUT: &str = r"
+UPDATE settings
+SET value = json_remove(value, '$.palette_layout'),
+    revision = revision + 1
+WHERE key = 'app'
+  AND json_valid(value)
+  AND json_extract(value, '$.palette_layout') = 'list_only';
 ";
