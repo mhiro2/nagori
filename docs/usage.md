@@ -128,7 +128,7 @@ out.
 
 The preview shows the joined text as it will be pasted. In **Compact** it opens
 beside the list as soon as you select a joinable row, if there is room.
-**Joined text** at the bottom (or `Cmd+E`) toggles it in layouts without a
+**Joined text** at the bottom (or `Cmd+E`) toggles it when there is no
 permanent preview. Closing it keeps the selection and it stays closed as you
 add or remove rows until you clear the selection or reopen it yourself.
 
@@ -158,9 +158,11 @@ The hotkey brings an open palette back to the keyboard. Closing it with
 
 ## Layouts and previews
 
-**Settings → Appearance → Palette layout** offers three layouts: list and
-preview side by side, the list alone at full width, or **Compact**, a narrow
-list that opens the preview beside it once you stop on a row.
+Choose a layout in **Settings → Appearance → Palette layout**.
+
+- **Standard** (default) shows the list and preview side by side. If the
+  window is too narrow for both, press `Cmd+E` to open the preview over the list.
+- **Compact** shows a narrow list with a floating preview.
 
 In the compact layout the list stays where it is on screen. The preview opens
 level with the highlighted row, on the right or, near the right edge of the

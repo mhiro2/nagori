@@ -20,17 +20,6 @@
 </p>
 <p align="center"><sub>Copy anywhere → <kbd>⌘⇧V</kbd> → search → <kbd>↩</kbd> pastes it back into the app you were in.</sub></p>
 
-## Preview as you browse
-
-In the **Compact** layout, rest the pointer on a row and its preview opens
-beside the list, sized to the text, code or image it shows.
-
-<p align="center">
-  <img src="./assets/feature-preview.gif" alt="The pointer moves down the compact list; a preview beside it follows, growing from a short text to code, a screenshot and a long note" width="820" />
-</p>
-
-Turn it on in **Settings → Appearance → Palette layout → Compact**.
-
 ## What you can do
 
 <table>
@@ -50,17 +39,6 @@ Turn it on in **Settings → Appearance → Palette layout → Compact**.
       "do not record" are skipped.
     </td>
   </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="./assets/feature-ai.gif" alt="Translating an English message into Japanese from the actions menu" />
-    </td>
-    <td width="50%">
-      <b>On-device AI actions (macOS)</b><br/>
-      Press <kbd>⌘K</kbd> to translate, summarize, rewrite or explain an entry
-      with Apple's on-device models, then paste the result or save it as a new
-      entry. Opt-in, off by default, and your text stays on your Mac.
-    </td>
-  </tr>
 </table>
 
 ### Paste several entries at once
@@ -73,6 +51,37 @@ With the search box empty, press <kbd>Shift</kbd> + <kbd>↓</kbd> to extend
 the selection, or use the row checkboxes. The numbers show the order they are
 joined in; check the result, reverse it or change the separator, and press
 <kbd>Enter</kbd> to paste it all at once.
+
+### On-device AI actions (macOS)
+
+<p align="center">
+  <img src="./assets/feature-ai.gif" alt="Translating an English message into Japanese from the actions menu" width="820" />
+</p>
+
+Press <kbd>⌘K</kbd> to translate, summarize, rewrite or explain an entry,
+then paste the result or save it as a new entry. AI actions are off by
+default and use Apple's on-device models. Your text stays on your Mac.
+
+### Choose a palette layout
+
+<table>
+  <tr>
+    <td width="43%" valign="top">
+      <img src="./assets/layout-standard.png" alt="A list of clips with the selected command in a fixed preview pane" /><br/>
+      <b>Standard (default)</b><br/>
+      See the selected entry beside the list as you browse.
+    </td>
+    <td width="57%" valign="top">
+      <img src="./assets/feature-preview.gif" alt="A floating preview follows the highlighted row and resizes to fit text, code and a screenshot" /><br/>
+      <b>Compact</b><br/>
+      Pause on a row to see a floating preview sized to its contents.
+      The narrow list stays in place.
+    </td>
+  </tr>
+</table>
+
+Switch layouts in **Settings → Appearance → Palette layout**.
+[More about previews](./docs/usage.md#layouts-and-previews).
 
 <sub>Demos use sample entries and simulated apps around the palette.</sub>
 

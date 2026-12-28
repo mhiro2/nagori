@@ -157,8 +157,8 @@ ignores blur and learns of a real hide from `nagori://palette_hidden`.
   database (`state/palette_place.rs`). A drag otherwise lasts for its showing.
 - *Visible rows* is a height: the palette measures its chrome and asks
   `fit_palette_height` for that plus the rows, clamped to the work area.
-- `paletteLayout` is `split`, `list_only` or `compact`. Below a measured width
-  of 680px the split layout gives the list the full width.
+- `paletteLayout` is `split` (Standard, the default) or `compact`. Below a
+  measured width of 680px Standard gives the list the full width.
 
 #### The compact stage
 

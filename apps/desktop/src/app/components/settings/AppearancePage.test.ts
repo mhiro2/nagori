@@ -31,13 +31,13 @@ afterEach(() => {
 });
 
 describe('AppearancePage', () => {
-  it('offers the three layouts as pictures, with the current one checked', () => {
-    const { getByRole, getByText } = render(AppearancePage, { props: props(settings()) });
+  it('offers both layouts as pictures, with the current one checked', () => {
+    const { getByRole, getByText, container } = render(AppearancePage, {
+      props: props(settings()),
+    });
     const options = en.settings.display.paletteLayoutOptions;
     expect((getByRole('radio', { name: options.split }) as HTMLInputElement).checked).toBe(true);
-    expect((getByRole('radio', { name: options.list_only }) as HTMLInputElement).checked).toBe(
-      false,
-    );
+    expect(container.querySelectorAll('[data-layout-swatch]')).toHaveLength(2);
     expect((getByRole('radio', { name: options.compact }) as HTMLInputElement).checked).toBe(false);
     // The note on compact sits under the pictures, not inside one card.
     const note = getByText(new RegExp(en.settings.display.paletteLayoutCompactNote));
@@ -49,9 +49,9 @@ describe('AppearancePage', () => {
     const view = props(value);
     const { getByRole } = render(AppearancePage, { props: view });
     await fireEvent.click(
-      getByRole('radio', { name: en.settings.display.paletteLayoutOptions.list_only }),
+      getByRole('radio', { name: en.settings.display.paletteLayoutOptions.compact }),
     );
-    expect(value.paletteLayout).toBe('list_only');
+    expect(value.paletteLayout).toBe('compact');
     expect(view.scheduleSave).toHaveBeenCalledWith(0);
   });
 

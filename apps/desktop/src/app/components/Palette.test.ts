@@ -719,14 +719,16 @@ describe('Palette', () => {
       expect(marks()).toEqual(['3', '–', '2', '1']);
     });
 
-    it('shows the combined preview full width when the side pane is off', async () => {
+    it('shows the combined preview full width in a narrow standard palette', async () => {
       searchState.results = rangeRows();
       settingsState.settings = {
-        paletteLayout: 'list_only',
+        paletteLayout: 'split',
         paletteRowCount: 8,
         paletteHotkeys: { 'open-preview': 'Alt+e' },
       } as unknown as NonNullable<typeof settingsState.settings>;
       const { container, getByRole } = render(Palette);
+      resizeElement(container.querySelector('.palette') as HTMLElement, 480);
+      await tick();
       toggleMultiSelect('a');
       await tick();
       expect(container.querySelector('[data-testid="combined-preview"]')).toBeNull();

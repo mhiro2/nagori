@@ -127,7 +127,7 @@ describe('PaletteStage', () => {
     expect(paletteRoom).toHaveBeenCalledTimes(2);
   });
 
-  it('gives the whole window back to the other layouts', async () => {
+  it('gives the whole window back to the standard layout', async () => {
     const { rerender } = render(PaletteStage, props);
     await settled();
     const root = document.documentElement;

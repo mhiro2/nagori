@@ -1744,10 +1744,9 @@ export const en: Messages = {
         last: 'Where you last moved it',
       },
       paletteLayout: 'Palette layout',
-      paletteLayoutCompactNote: 'Opens the preview beside it when needed',
+      paletteLayoutCompactNote: 'Pause on a row to see a floating preview beside the list.',
       paletteLayoutOptions: {
-        split: 'List and preview',
-        list_only: 'List only (wide)',
+        split: 'Standard',
         compact: 'Compact',
       },
     },

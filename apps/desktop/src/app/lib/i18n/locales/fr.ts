@@ -756,10 +756,10 @@ export const fr: Messages = {
         last: 'Dernière position déplacée',
       },
       paletteLayout: 'Disposition de la palette',
-      paletteLayoutCompactNote: 'Ouvre l’aperçu à côté au besoin',
+      paletteLayoutCompactNote:
+        'Marquez une pause sur une ligne pour afficher un aperçu flottant à côté de la liste.',
       paletteLayoutOptions: {
-        split: 'Liste et aperçu',
-        list_only: 'Liste seule (large)',
+        split: 'Standard',
         compact: 'Compact',
       },
     },

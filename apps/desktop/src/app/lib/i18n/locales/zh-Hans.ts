@@ -684,10 +684,9 @@ export const zhHans: Messages = {
         last: '上次移动到的位置',
       },
       paletteLayout: '面板布局',
-      paletteLayoutCompactNote: '需要时在旁边显示预览',
+      paletteLayoutCompactNote: '在某一行停留片刻，列表旁就会显示浮动预览。',
       paletteLayoutOptions: {
-        split: '列表 + 预览',
-        list_only: '仅列表（宽）',
+        split: '标准',
         compact: '紧凑',
       },
     },

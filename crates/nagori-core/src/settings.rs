@@ -504,8 +504,7 @@ pub struct AppSettings {
     /// Where the palette opens on the monitor under the pointer.
     #[serde(default)]
     pub palette_position: PalettePosition,
-    /// How the palette lays out the list and the preview: side by side, the
-    /// list alone at full width, or a narrow list that widens on demand.
+    /// Whether the preview is a column or a floating card.
     #[serde(default)]
     pub palette_layout: PaletteLayout,
     /// Whether the system tray icon is visible — the macOS menu bar
@@ -665,11 +664,7 @@ pub enum PaletteLayout {
     /// The list and the preview side by side, always.
     #[default]
     Split,
-    /// The list alone at the full window width; the preview opens only on
-    /// demand, over the list.
-    ListOnly,
-    /// A narrow list that widens to the right only while the preview is
-    /// asked for or rows are multi-selected, keeping the list where it is.
+    /// A narrow list with a floating preview beside the selected row.
     Compact,
 }
 
@@ -2073,14 +2068,6 @@ mod tests {
         ] {
             assert!(written.get(key).is_none(), "{key} is no longer written");
         }
-    }
-
-    #[test]
-    fn the_list_only_layout_round_trips() {
-        let value = serde_json::to_value(PaletteLayout::ListOnly).expect("layout serialize");
-        assert_eq!(value, serde_json::json!("list_only"));
-        let layout: PaletteLayout = serde_json::from_value(value).expect("layout deserialize");
-        assert_eq!(layout, PaletteLayout::ListOnly);
     }
 
     #[test]

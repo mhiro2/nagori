@@ -754,10 +754,10 @@ export const es: Messages = {
         last: 'Donde la moviste por última vez',
       },
       paletteLayout: 'Diseño de la paleta',
-      paletteLayoutCompactNote: 'Abre la vista previa al lado cuando hace falta',
+      paletteLayoutCompactNote:
+        'Detente en una fila para ver una vista previa flotante junto a la lista.',
       paletteLayoutOptions: {
-        split: 'Lista y vista previa',
-        list_only: 'Solo lista (ancha)',
+        split: 'Estándar',
         compact: 'Compacto',
       },
     },

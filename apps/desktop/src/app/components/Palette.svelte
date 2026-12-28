@@ -324,7 +324,7 @@
   // follows the highlight once it rests, and at none while that is closed: rows
   // passed on the way are never read. With rows selected it shows the joined
   // text, so no single body is read for it either. Everything that covers the
-  // list, and the other layouts, go by the highlighted row.
+  // list, and the standard layout, go by the highlighted row.
   const previewed = $derived(
     compactLayout && !previewExpanded && !actionsOpen
       ? selectedRows.length > 0
@@ -675,9 +675,7 @@
     !compactLayout && paletteWidth > 0 && paletteWidth < NARROW_PALETTE_WIDTH,
   );
   // The preview as a column of the palette itself.
-  const showPreviewPane = $derived(
-    !compactLayout && settingsState.settings?.paletteLayout !== 'list_only' && !narrow,
-  );
+  const showPreviewPane = $derived(!compactLayout && !narrow);
   const previewShown = $derived(showPreviewPane || compactPaneOpen || previewExpanded);
   const fitCompact = (recenter: boolean): Promise<void> =>
     fitPaletteWidth(COMPACT_LIST_WIDTH, recenter, STAGE_INSETS);
