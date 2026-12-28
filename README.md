@@ -16,41 +16,49 @@
 </p>
 
 <p align="center">
-  <img src="./assets/demo-flow.gif" alt="Copy → ⌘⇧V → search → ↩ pastes it back" width="720" />
+  <img src="./assets/demo-flow.gif" alt="Copy a command, press ⌘⇧V, type kube, and ↩ pastes it into the terminal" width="820" />
 </p>
 <p align="center"><sub>Copy anywhere → <kbd>⌘⇧V</kbd> → search → <kbd>↩</kbd> pastes it back into the app you were in.</sub></p>
+
+## Preview as you browse
+
+In the **Compact** layout, rest the pointer on a row and its preview opens
+beside the list, sized to the text, code or image it shows.
+
+<p align="center">
+  <img src="./assets/feature-preview.gif" alt="The pointer moves down the compact list; a preview beside it follows, growing from a short text to code, a screenshot and a long note" width="820" />
+</p>
+
+Turn it on in **Settings → Appearance → Palette layout → Compact**.
 
 ## What you can do
 
 <table>
   <tr>
-    <td width="50%">
-      <img src="./assets/feature-search.png" alt="Instant partial-match search" /><br/>
+    <td width="50%" valign="top">
+      <img src="./assets/feature-search.png" alt="Searching for deploy finds it in code, a link, a command and the middle of a long note" /><br/>
       <b>Instant partial-match search</b><br/>
-      Type part of a word to highlight matches in the list and preview.
-      Search for なごり to find ナゴリ, or use a single kanji.
+      Type part of a word to highlight matches in the list and preview, even
+      deep in a long text. Search for なごり to find ナゴリ, or use a single
+      kanji.
     </td>
-    <td width="50%">
-      <img src="./assets/feature-privacy.gif" alt="Sensitive content masked by default" /><br/>
+    <td width="50%" valign="top">
+      <img src="./assets/feature-privacy.png" alt="A copied config file whose API key is shown as [REDACTED]" /><br/>
       <b>Sensitive content masked by default</b><br/>
       Recognized API keys, tokens and card numbers are redacted before they are
       stored. Recognized one-time codes and anything your password manager marks
       "do not record" are skipped.
-      Everything stays in a local SQLite file — no cloud.
     </td>
   </tr>
   <tr>
-    <td width="50%">
-      <img src="./assets/feature-recall.png" alt="Compact history with pinned entries, code languages, screenshot dimensions and source apps" /><br/>
-      <b>Compact history</b><br/>
-      Scan code languages, domains and screenshot sizes alongside the apps
-      you copied from. Press ↑ on the first row to reveal your pins.
+    <td width="50%" valign="top">
+      <img src="./assets/feature-ai.gif" alt="Translating an English message into Japanese from the actions menu" />
     </td>
     <td width="50%">
-      <img src="./assets/feature-ai.gif" alt="On-device AI actions (macOS)" /><br/>
       <b>On-device AI actions (macOS)</b><br/>
-      Summarize, translate, rewrite, explain code — backed by Apple's on-device
-      models. Opt-in, off by default, and nothing leaves your Mac.
+      Press <kbd>⌘K</kbd> to translate, summarize, rewrite or explain an entry
+      with Apple's on-device models, then paste the result or save it as a new
+      entry. Opt-in, off by default, and your text stays on your Mac.
     </td>
   </tr>
 </table>
@@ -58,14 +66,15 @@
 ### Paste several entries at once
 
 <p align="center">
-  <img src="./assets/feature-combine.gif" alt="Select three tasks, preview them on separate lines, then paste them into a checklist" width="720" />
+  <img src="./assets/feature-combine.gif" alt="Three tasks are selected and numbered, their order is reversed, and they are pasted together into a checklist" width="820" />
 </p>
 
 With the search box empty, press <kbd>Shift</kbd> + <kbd>↓</kbd> to extend
-the selection, or use the row checkboxes. Preview the combined text, choose
-a separator and press <kbd>Enter</kbd> to paste it all at once.
+the selection, or use the row checkboxes. The numbers show the order they are
+joined in; check the result, reverse it or change the separator, and press
+<kbd>Enter</kbd> to paste it all at once.
 
-<sub>Demos use sample entries, simulated clipboard events and an example AI response.</sub>
+<sub>Demos use sample entries and simulated apps around the palette.</sub>
 
 <details>
 <summary><b>Full feature list</b></summary>
