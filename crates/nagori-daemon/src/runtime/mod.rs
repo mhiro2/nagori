@@ -7,6 +7,7 @@
 //! - [`entries`] — capture, copy/paste, list, delete, pin.
 //! - [`clipboard`] — the lease that serialises clipboard publishes and pastes.
 //! - [`search`] — the cached search entry point and cache handle.
+//! - [`completion`] — writes that finish even when their caller is dropped.
 //! - [`settings`] — settings read/write, onboarding markers, permission probes.
 //! - [`actions`] — quick (deterministic) and model-backed AI actions.
 //! - [`thumbnails`] — lazy thumbnail fetch + background generation.
@@ -28,6 +29,7 @@ use nagori_platform::{
 };
 use nagori_storage::SqliteStore;
 use tokio::sync::{Mutex as AsyncMutex, watch};
+use tokio_util::task::TaskTracker;
 
 use crate::ai_registry::AiRequestRegistry;
 use crate::capture_loop::CapturePauseEpoch;
@@ -45,6 +47,7 @@ pub use self::clipboard::{
 
 mod actions;
 mod clipboard;
+mod completion;
 mod doctor;
 mod entries;
 mod search;
@@ -157,6 +160,8 @@ pub struct NagoriRuntime {
     /// the lock only spans the read-modify-write sequence below in
     /// `save_settings` and `mutate_onboarding`.
     settings_write_lock: Arc<AsyncMutex<()>>,
+    /// Writes running in tasks of their own. See [`Self::run_to_completion`].
+    writes: TaskTracker,
     /// Shared state for the background semantic-index worker: its current
     /// coarse state, a wake signal new captures fire, a rebuild flag, and the
     /// AC-power probe its battery guard reads. See `semantic_index.rs`.
@@ -596,6 +601,7 @@ impl NagoriRuntimeBuilder {
             thumbnail_gate: ThumbnailGate::default(),
             update_probe: Arc::new(UpdateProbeState::default()),
             settings_write_lock: Arc::new(AsyncMutex::new(())),
+            writes: TaskTracker::new(),
             semantic: Arc::new(crate::semantic_index::SemanticState::new(self.power_probe)),
             text_recognizer: self.text_recognizer,
             text_recognition_wake: Arc::new(tokio::sync::Notify::new()),

@@ -17,20 +17,37 @@ use crate::search_cache::CacheSuspension;
 use super::{NagoriRuntime, elapsed_ms};
 
 impl NagoriRuntime {
+    /// Write to the entries, dropping cached searches before *and* after.
+    ///
+    /// The first invalidation closes the window where a concurrent `search`
+    /// could still serve a cached hit between the commit and the second. The
+    /// second drops what a search cached from the pre-commit rows meanwhile;
+    /// it also runs after an error, and when the caller is dropped (see
+    /// [`Self::run_to_completion`]).
+    pub(super) async fn change_entries<T: Send + 'static>(
+        &self,
+        write: impl Future<Output = Result<T>> + Send + 'static,
+    ) -> Result<T> {
+        let runtime = self.clone();
+        self.run_to_completion(async move {
+            runtime.invalidate_search_cache();
+            let written = write.await;
+            runtime.invalidate_search_cache();
+            written
+        })
+        .await
+    }
+
     pub async fn add_text(&self, text: String) -> Result<EntryId> {
         let entry = self.prepare_text_entry(text).await?;
         self.insert_prepared(entry).await
     }
 
     /// Store an entry [`Self::prepare_text_entry`] already admitted.
-    pub(super) async fn insert_prepared(&self, entry: ClipboardEntry) -> Result<EntryId> {
-        // Invalidate before *and* after: the pre-call closes the window
-        // where a concurrent `search` could still serve a pre-insert hit
-        // between commit and the post-call.
-        self.invalidate_search_cache();
-        let id = self.store.insert(entry).await?;
-        self.invalidate_search_cache();
-        Ok(id)
+    pub(crate) async fn insert_prepared(&self, entry: ClipboardEntry) -> Result<EntryId> {
+        let store = self.store.clone();
+        self.change_entries(async move { store.insert(entry).await })
+            .await
     }
 
     /// Replace the body of a text-shaped entry with `text`, keeping its id,
@@ -53,10 +70,9 @@ impl NagoriRuntime {
     pub async fn update_entry_text(&self, id: EntryId, text: String) -> Result<()> {
         self.editable_entry(id).await?;
         let replacement = self.prepare_text_entry(text).await?;
-        self.invalidate_search_cache();
-        self.store.replace_content(id, replacement).await?;
-        self.invalidate_search_cache();
-        Ok(())
+        let store = self.store.clone();
+        self.change_entries(async move { store.replace_content(id, replacement).await })
+            .await
     }
 
     /// The full plain-text body of an entry the user may edit, for an
@@ -99,10 +115,9 @@ impl NagoriRuntime {
     /// it, in the same write: a name exists to recall the entry later, which
     /// only works if the entry survives retention and history clears.
     pub async fn set_entry_label(&self, id: EntryId, label: Option<EntryLabel>) -> Result<()> {
-        self.invalidate_search_cache();
-        self.store.set_label(id, label).await?;
-        self.invalidate_search_cache();
-        Ok(())
+        let store = self.store.clone();
+        self.change_entries(async move { store.set_label(id, label).await })
+            .await
     }
 
     pub async fn get_entry_label(&self, id: EntryId) -> Result<Option<EntryLabel>> {
@@ -113,7 +128,7 @@ impl NagoriRuntime {
     /// policy error that refuses it. Shared by [`Self::add_text`] and
     /// [`Self::update_entry_text`] so an edited body can never bypass a check
     /// a new one would face.
-    pub(super) async fn prepare_text_entry(&self, text: String) -> Result<ClipboardEntry> {
+    pub(crate) async fn prepare_text_entry(&self, text: String) -> Result<ClipboardEntry> {
         Ok(self
             .classify_text_entry(text, PolicyAudit::Record)
             .await?
@@ -402,10 +417,9 @@ impl NagoriRuntime {
         if settings.permanent_delete_on_delete {
             return self.hard_delete_entry(id).await;
         }
-        self.invalidate_search_cache();
-        self.store.mark_deleted(id).await?;
-        self.invalidate_search_cache();
-        Ok(())
+        let store = self.store.clone();
+        self.change_entries(async move { store.mark_deleted(id).await })
+            .await
     }
 
     /// Delete several entries in one transaction and return the ids that left
@@ -413,39 +427,35 @@ impl NagoriRuntime {
     /// back the whole batch. See [`SqliteStore::delete_entries`].
     pub async fn delete_entries(&self, ids: Vec<EntryId>) -> Result<Vec<EntryId>> {
         let settings = self.store.get_settings().await?;
-        self.invalidate_search_cache();
-        let deleted = self
-            .store
-            .delete_entries(ids, settings.permanent_delete_on_delete)
-            .await?;
-        self.invalidate_search_cache();
-        Ok(deleted)
+        let store = self.store.clone();
+        self.change_entries(async move {
+            store
+                .delete_entries(ids, settings.permanent_delete_on_delete)
+                .await
+        })
+        .await
     }
 
     pub async fn hard_delete_entry(&self, id: EntryId) -> Result<()> {
-        self.invalidate_search_cache();
-        self.store.hard_delete_entry(id).await?;
-        self.invalidate_search_cache();
-        Ok(())
+        let store = self.store.clone();
+        self.change_entries(async move { store.hard_delete_entry(id).await })
+            .await
     }
 
     pub async fn purge_deleted_entries(&self) -> Result<usize> {
-        self.invalidate_search_cache();
-        let purged = self.store.purge_deleted().await?;
-        self.invalidate_search_cache();
-        Ok(purged)
+        let store = self.store.clone();
+        self.change_entries(async move { store.purge_deleted().await })
+            .await
     }
 
     /// Physically delete the unpinned entries created before `cutoff` for an
     /// IPC client.
     ///
-    /// Runs in a task of its own, so it finishes even when the caller is
-    /// dropped: the IPC server drops a request whose client disconnected,
-    /// which the CLI does after its request timeout, and a large clear can
-    /// outlast that.
+    /// Finishes even when the caller is dropped: the CLI disconnects after its
+    /// request timeout, and a large clear can outlast that.
     pub(crate) async fn clear_older_than(&self, cutoff: OffsetDateTime) -> Result<usize> {
         let runtime = self.clone();
-        tokio::spawn(async move {
+        self.run_to_completion(async move {
             // Deletes over several commits, like retention.
             let suspension = CacheSuspension::new(runtime.search_cache_handle());
             let deleted = runtime.store.clear_older_than(cutoff).await;
@@ -455,7 +465,6 @@ impl NagoriRuntime {
             deleted
         })
         .await
-        .map_err(|err| AppError::storage(format!("clear task failed: {err}")))?
     }
 
     /// Clear the history: hide every non-pinned entry now and reclaim the rows
@@ -469,33 +478,36 @@ impl NagoriRuntime {
     /// seeing it. [`Self::clear_non_pinned`] is the synchronous variant
     /// clear-on-quit needs.
     pub async fn clear_history(&self) -> Result<usize> {
-        self.invalidate_search_cache();
-        let hidden = self.store.tombstone_non_pinned().await?;
-        self.invalidate_search_cache();
-        // Kick the maintenance sweep so the rows this hid are physically gone
-        // within seconds instead of sitting until the next periodic tick.
-        self.request_maintenance();
-        Ok(hidden)
+        let runtime = self.clone();
+        self.run_to_completion(async move {
+            let store = runtime.store.clone();
+            let hidden = runtime
+                .change_entries(async move { store.tombstone_non_pinned().await })
+                .await?;
+            // Kick the maintenance sweep so the rows this hid are physically
+            // gone within seconds instead of sitting until the next periodic
+            // tick.
+            runtime.request_maintenance();
+            Ok(hidden)
+        })
+        .await
     }
 
     /// Physically delete every non-pinned entry, blocking until the rows are
     /// gone. Used by clear-on-quit, which has no later moment to run a
     /// deferred purge in. Interactive callers want [`Self::clear_history`].
     pub async fn clear_non_pinned(&self) -> Result<usize> {
-        self.invalidate_search_cache();
-        let purged = self.store.clear_non_pinned().await?;
-        self.invalidate_search_cache();
-        Ok(purged)
+        let store = self.store.clone();
+        self.change_entries(async move { store.clear_non_pinned().await })
+            .await
     }
 
     pub async fn pin_entry(&self, id: EntryId, pinned: bool) -> Result<()> {
         // `recent_entries` hoists pinned rows to the top, so flipping the
-        // pin bit reorders the empty-query result; the cache must drop hits
-        // both before and after the storage write.
-        self.invalidate_search_cache();
-        self.store.set_pinned(id, pinned).await?;
-        self.invalidate_search_cache();
-        Ok(())
+        // pin bit reorders the empty-query result.
+        let store = self.store.clone();
+        self.change_entries(async move { store.set_pinned(id, pinned).await })
+            .await
     }
 
     pub async fn get_payload(&self, id: EntryId) -> Result<Option<(Vec<u8>, String)>> {

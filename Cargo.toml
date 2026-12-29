@@ -65,7 +65,7 @@ tempfile = "3"
 thiserror = "2"
 time = { version = "0.3", features = ["formatting", "parsing", "serde", "serde-well-known"] }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
-tokio-util = "0.7"
+tokio-util = { version = "0.7", features = ["rt"] }
 # `webview-data-url` is required so the startup fallback window can load
 # its inline error HTML via `WebviewUrl::External(data:text/html;...)` —
 # without it, `WebviewWindowBuilder::build` returns `InvalidWebviewUrl`

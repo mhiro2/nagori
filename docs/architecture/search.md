@@ -151,7 +151,9 @@ characters, which covers the empty list and the first keystrokes.
 
 Every change to the entries invalidates the cache **before and after** the
 write. Each invalidation bumps an epoch, and a search publishes its result only
-if the epoch it started in is still current. A delete that commits in rounds
+if the epoch it started in is still current. The write and the second
+invalidation run in a task of their own, because a dropped caller does not stop
+the commit and would leave a deleted row cached. A delete that commits in rounds
 holds a `CacheSuspension` instead, because a search between two rounds would
 cache rows that the next one deletes.
 

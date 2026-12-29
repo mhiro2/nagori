@@ -77,6 +77,12 @@ longer than the longest legitimate request. An accept loop that waits for a
 permit still reports that it is alive, so the supervisor does not restart a
 server that is only busy.
 
+A write that has started outlives a dropped handler, together with what follows
+the commit: the cache invalidation, the purge, the settings broadcast and the
+palette refresh. The commit cannot be called back, so skipping the rest would
+leave the app out of step with the database. Shutdown waits for these writes
+before clear on quit.
+
 A clipboard write that has already been handed to the OS outlives a dropped
 handler; see [Publish-then-paste
 atomicity](./platform.md#publish-then-paste-atomicity).

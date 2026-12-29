@@ -97,8 +97,10 @@ impl NagoriRuntime {
                 Ok(IpcResponse::Entries(dtos))
             }
             IpcRequest::AddEntry(AddEntryRequest { text }) => {
-                let id = self.add_text(text).await?;
-                self.notify_external_mutation();
+                let new = self.prepare_text_entry(text).await?;
+                let id = self
+                    .external_change(|runtime| async move { runtime.insert_prepared(new).await })
+                    .await?;
                 let entry = self.get_entry(id).await?.ok_or(AppError::NotFound)?;
                 let include_text = is_text_safe_for_default_output(entry.sensitivity);
                 Ok(IpcResponse::Entry(
@@ -127,13 +129,13 @@ impl NagoriRuntime {
                 result.map(|()| IpcResponse::Ack)
             }
             IpcRequest::DeleteEntry(DeleteEntryRequest { id }) => {
-                self.delete_entry(id).await?;
-                self.notify_external_mutation();
+                self.external_change(|runtime| async move { runtime.delete_entry(id).await })
+                    .await?;
                 Ok(IpcResponse::Ack)
             }
             IpcRequest::PinEntry(PinEntryRequest { id, pinned }) => {
-                self.pin_entry(id, pinned).await?;
-                self.notify_external_mutation();
+                self.external_change(|runtime| async move { runtime.pin_entry(id, pinned).await })
+                    .await?;
                 Ok(IpcResponse::Ack)
             }
             IpcRequest::RunQuickAction(RunQuickActionRequest { id, action }) => {
@@ -185,9 +187,8 @@ impl NagoriRuntime {
                 // performs, and its row count is bounded by the window.
                 let deleted = match request {
                     ClearRequest::All => {
-                        let deleted = self.clear_history().await?;
-                        self.notify_external_mutation();
-                        deleted
+                        self.external_change(|runtime| async move { runtime.clear_history().await })
+                            .await?
                     }
                     ClearRequest::OlderThanDays { days } => {
                         self.clear_older_than(days.cutoff(OffsetDateTime::now_utc()))
@@ -230,6 +231,23 @@ impl NagoriRuntime {
                 Ok(IpcResponse::Ack)
             }
         }
+    }
+
+    /// Apply a client's change to the entries and announce it, even when the
+    /// client disconnects meanwhile.
+    async fn external_change<T, Fut>(&self, change: impl FnOnce(Self) -> Fut) -> Result<T>
+    where
+        T: Send + 'static,
+        Fut: Future<Output = Result<T>> + Send + 'static,
+    {
+        let runtime = self.clone();
+        let change = change(self.clone());
+        self.run_to_completion(async move {
+            let changed = change.await?;
+            runtime.notify_external_mutation();
+            Ok(changed)
+        })
+        .await
     }
 
     /// Attach the entry's representation summaries and convert it into the

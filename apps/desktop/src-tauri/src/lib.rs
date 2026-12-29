@@ -581,6 +581,13 @@ pub(crate) fn perform_exit_cleanup(handle: &tauri::AppHandle) {
         state
             .shutdown_background_tasks(BACKGROUND_TASK_SHUTDOWN_GRACE)
             .await;
+        // Bounded like the purge below, so a wedged DB cannot freeze quit.
+        if tokio::time::timeout(CLEAR_ON_QUIT_PURGE_TIMEOUT, runtime.finish_writes())
+            .await
+            .is_err()
+        {
+            tracing::warn!("exit_with_unfinished_writes");
+        }
         // The marker covers a timeout, so the short ceiling keeps a wedged DB
         // from freezing quit: an unfinished purge is completed by whichever
         // host opens the store next. The process exits right after, so an

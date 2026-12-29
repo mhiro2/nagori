@@ -590,6 +590,7 @@ where
         config.ipc.shutdown_grace,
     )
     .await;
+    runtime.finish_writes().await;
     // Every worker has drained, so nothing is captured behind the purge. No UI
     // waits on the daemon's exit, so the purge runs to completion while the
     // instance lock is still held — an abandoned purge would keep deleting
