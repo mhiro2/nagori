@@ -140,7 +140,8 @@ nagori-cli `daemon run`                ▼
 **In-process (desktop).** The Tauri shell builds a runtime and calls it
 directly. It also hosts the IPC endpoint, so `nagori` commands reach the
 running app and show up in the palette at once. Capture and IPC start only
-after the persisted settings loaded.
+after the persisted settings loaded. Until then the settings in memory are the
+defaults, so work that deletes data reads the saved ones first.
 
 **Out-of-process (daemon + CLI).** `nagori daemon run` hosts the same runtime
 behind the IPC endpoint without a UI.

@@ -78,6 +78,11 @@ three: they are never evicted and their bytes are not counted, because a pinned
 set larger than the cap would otherwise empty the rest of the history on every
 sweep. The total on disk can therefore exceed `max_total_bytes`.
 
+**A sweep runs only under the settings the user saved.** The deletes are final
+and the default window can be shorter than the user's. If the settings cannot
+be read, the sweep skips retention, purges only what was already deleted, and
+tries again after a minute.
+
 **Deletes run in short rounds.** One transaction that shrank a 20,000-entry
 history to one row took about 25 s, and a capture meanwhile failed with
 `database is locked`. A round ends at a number of rows or at

@@ -396,7 +396,7 @@ are kept.
   database is what timed the purge out. The desktop waits at most 1 s, so a
   stuck database cannot freeze quitting. The daemon waits for the purge while
   it still holds its instance lock, so an abandoned purge can never delete what
-  a new owner recorded.
+  a new owner recorded. If the setting cannot be read, the history is kept.
 - **Open.** `finish_pending_clear_on_quit` finishes a purge whose marker
   survived, under the instance lock and before any history is served or
   captured. It fails closed.
