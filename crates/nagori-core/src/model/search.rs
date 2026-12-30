@@ -196,21 +196,71 @@ impl TextMatch {
     }
 }
 
-/// Search-time projection of a stored entry: exactly the bounded fields and
-/// typed signals the ranker consumes plus what a [`SearchResult`] carries.
+/// What the ranker needs to know about one match, and nothing a row shows.
 ///
-/// In particular this type must never own `SearchDocument::normalized_text`.
-/// A document can be hundreds of KiB and a hybrid search materializes several
-/// thousand branch hits before deduplication. Providers instead calculate
-/// [`TextMatch`] and the scalar character count next to the index, then cap all
-/// string projections before constructing candidates.
+/// A search collects up to several thousand of these to put a page of fifty in
+/// order, so everything that is only displayed is read afterwards, by id, as a
+/// [`SearchCandidate`]. In particular this type must never own
+/// `SearchDocument::normalized_text`, which can be hundreds of KiB: providers
+/// calculate [`TextMatch`] and the character count next to the index.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SearchCandidate {
+pub struct MatchCandidate {
     pub entry_id: EntryId,
     pub text_match: TextMatch,
+    /// Strongest relationship between the query and the entry's name or one
+    /// of its aliases. Only the label branch computes it; other branches
+    /// leave it `None` and the merge keeps the strongest signal.
+    pub label_match: TextMatch,
     /// Character count of `SearchDocument::normalized_text`, used only for the
     /// ranker's long-document penalty.
     pub normalized_char_count: usize,
+    pub content_kind: ContentKind,
+    pub created_at: OffsetDateTime,
+    pub use_count: u32,
+    pub pinned: bool,
+    /// Only read for `Code` rows, the one kind whose source app counts.
+    pub source_app_name: Option<String>,
+}
+
+impl MatchCandidate {
+    /// Project a full entry down to its ranking signals. Storage backends
+    /// project at the SQL layer instead; this is for in-memory providers and
+    /// tests that start from a [`ClipboardEntry`].
+    #[must_use]
+    pub fn from_entry(entry: &ClipboardEntry, normalized_query: &str) -> Self {
+        let normalized_text = &entry.search.normalized_text;
+        let content_kind = entry.content_kind();
+        Self {
+            entry_id: entry.id,
+            text_match: TextMatch::classify(normalized_text, normalized_query),
+            label_match: TextMatch::None,
+            normalized_char_count: normalized_text.chars().count(),
+            content_kind,
+            created_at: entry.metadata.created_at,
+            use_count: entry.metadata.use_count,
+            pinned: entry.lifecycle.pinned,
+            source_app_name: matches!(content_kind, ContentKind::Code)
+                .then(|| source_app_name(entry))
+                .flatten(),
+        }
+    }
+
+    /// Heap bytes owned by this candidate. Providers add the vector slot size
+    /// separately because FTS and ngram hits wrap the candidate in different
+    /// fixed-size structs.
+    #[must_use]
+    pub fn owned_byte_count(&self) -> usize {
+        self.source_app_name.as_ref().map_or(0, String::capacity)
+    }
+}
+
+/// The bounded fields of a stored entry that a [`SearchResult`] carries.
+///
+/// Read only for rows that are about to be listed. Like [`MatchCandidate`] it
+/// never owns the document text, and providers cap every string.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchCandidate {
+    pub entry_id: EntryId,
     pub preview: String,
     /// Canonical language id for `Code` rows; see [`SearchResult::language`].
     pub language: Option<String>,
@@ -227,27 +277,20 @@ pub struct SearchCandidate {
     pub label: Option<String>,
     /// See [`SearchResult::content_hash`].
     pub content_hash: Option<String>,
-    /// Strongest relationship between the query and the entry's name or one
-    /// of its aliases. Only the label branch computes it; other branches
-    /// leave it `None` and the merge keeps the strongest signal.
-    pub label_match: TextMatch,
 }
 
 impl SearchCandidate {
-    /// Project a full entry down to its rankable fields. Storage backends
+    /// Project a full entry down to its listed fields. Storage backends
     /// project at the SQL layer instead; this is for in-memory providers and
     /// tests that start from a [`ClipboardEntry`].
     #[must_use]
-    pub fn from_entry(entry: &ClipboardEntry, normalized_query: &str) -> Self {
+    pub fn from_entry(entry: &ClipboardEntry) -> Self {
         let (image_width, image_height) = match &entry.content {
             ClipboardContent::Image(image) => (image.width, image.height),
             _ => (None, None),
         };
-        let normalized_text = &entry.search.normalized_text;
         Self {
             entry_id: entry.id,
-            text_match: TextMatch::classify(normalized_text, normalized_query),
-            normalized_char_count: normalized_text.chars().count(),
             preview: cap_candidate_string(&entry.search.preview, PREVIEW_MAX_CHARS),
             language: entry
                 .search
@@ -259,25 +302,32 @@ impl SearchCandidate {
             use_count: entry.metadata.use_count,
             pinned: entry.lifecycle.pinned,
             sensitivity: entry.sensitivity,
-            source_app_name: entry
-                .metadata
-                .source
-                .as_ref()
-                .and_then(|source| source.name.as_deref())
-                .map(|value| cap_candidate_string(value, CANDIDATE_METADATA_MAX_CHARS)),
+            source_app_name: source_app_name(entry),
             image_width,
             image_height,
             label: None,
             content_hash: joins_as_text(entry.content_kind(), entry.sensitivity)
                 .then(|| entry.metadata.content_hash.value.clone()),
-            label_match: TextMatch::None,
         }
     }
 
-    /// Heap bytes owned by this candidate's strings.
-    ///
-    /// Providers add the surrounding vector slot size separately because FTS
-    /// and ngram hits wrap the candidate in different fixed-size structs.
+    /// The signals of a row in a recent listing, where no query is involved.
+    #[must_use]
+    pub const fn unmatched_signals(&self) -> MatchCandidate {
+        MatchCandidate {
+            entry_id: self.entry_id,
+            text_match: TextMatch::None,
+            label_match: TextMatch::None,
+            normalized_char_count: 0,
+            content_kind: self.content_kind,
+            created_at: self.created_at,
+            use_count: self.use_count,
+            pinned: self.pinned,
+            source_app_name: None,
+        }
+    }
+
+    /// Heap bytes owned by this candidate's strings, without its vector slot.
     #[must_use]
     pub fn owned_byte_count(&self) -> usize {
         self.preview
@@ -295,6 +345,14 @@ impl SearchCandidate {
 /// than searchable bodies, so truncating corrupted or hostile oversized rows
 /// is preferable to letting one row consume a whole search budget.
 pub const CANDIDATE_METADATA_MAX_CHARS: usize = 256;
+
+fn source_app_name(entry: &ClipboardEntry) -> Option<String> {
+    let source = entry.metadata.source.as_ref()?;
+    source
+        .name
+        .as_deref()
+        .map(|value| cap_candidate_string(value, CANDIDATE_METADATA_MAX_CHARS))
+}
 
 fn cap_candidate_string(value: &str, max_chars: usize) -> String {
     value.chars().take(max_chars).collect()
@@ -405,7 +463,8 @@ mod tests {
     use crate::{EntryFactory, MAX_ENTRY_SIZE_BYTES, MAX_SEARCH_CANDIDATE_BYTES};
 
     use super::{
-        PREVIEW_MAX_CHARS, SearchCandidate, TextMatch, keyword_followed_by_whitespace, make_preview,
+        MatchCandidate, PREVIEW_MAX_CHARS, SearchCandidate, TextMatch,
+        keyword_followed_by_whitespace, make_preview,
     };
 
     #[test]
@@ -430,10 +489,12 @@ mod tests {
     fn maximum_length_entry_projects_to_a_bounded_candidate() {
         let text = format!("needle {}", "x".repeat(MAX_ENTRY_SIZE_BYTES - 7));
         let entry = EntryFactory::from_text(&text);
-        let candidate = SearchCandidate::from_entry(&entry, "needle");
+        let signals = MatchCandidate::from_entry(&entry, "needle");
+        assert_eq!(signals.text_match, TextMatch::Prefix);
+        assert_eq!(signals.normalized_char_count, text.len());
+        assert_eq!(signals.owned_byte_count(), 0);
 
-        assert_eq!(candidate.text_match, TextMatch::Prefix);
-        assert_eq!(candidate.normalized_char_count, text.len());
+        let candidate = SearchCandidate::from_entry(&entry);
         assert!(candidate.preview.chars().count() <= PREVIEW_MAX_CHARS);
         assert!(
             candidate.owned_byte_count() <= PREVIEW_MAX_CHARS * char::MAX_LEN_UTF8,
@@ -441,19 +502,8 @@ mod tests {
         );
 
         // A hybrid search can materialize roughly this many branch hits before
-        // deduplication. Cloning the old candidate shape here would clone the
-        // maximum-length normalized text thousands of times (several GiB).
-        let candidates = std::iter::repeat_n(candidate, 5_000).collect::<Vec<_>>();
-        let allocation_bytes = candidates
-            .capacity()
-            .saturating_mul(std::mem::size_of::<SearchCandidate>())
-            .saturating_add(
-                candidates
-                    .iter()
-                    .map(SearchCandidate::owned_byte_count)
-                    .sum::<usize>(),
-            );
-        assert!(allocation_bytes <= MAX_SEARCH_CANDIDATE_BYTES);
+        // deduplication, whatever the size of the documents behind them.
+        assert!(5_000 * std::mem::size_of::<MatchCandidate>() <= MAX_SEARCH_CANDIDATE_BYTES);
     }
 
     #[test]

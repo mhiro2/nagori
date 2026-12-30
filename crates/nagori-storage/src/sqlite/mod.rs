@@ -18,7 +18,7 @@ mod thumbnail;
 use std::{path::Path, sync::Arc, time::Instant};
 
 use nagori_core::{AppError, Result};
-use rusqlite::Connection;
+use rusqlite::{Connection, functions::FunctionFlags, types::ValueRef};
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
@@ -322,7 +322,31 @@ fn configure_connection(conn: &Connection) -> Result<()> {
     )
     .map_err(storage_err)?;
     conn.pragma_update(None, "mmap_size", MMAP_SIZE)
-        .map_err(storage_err)
+        .map_err(storage_err)?;
+    register_char_count(conn)
+}
+
+/// `char_count(text)`: the number of characters in `text`, 0 for NULL.
+///
+/// The ranker marks long entries down, so a search counts the characters of
+/// every match. `SQLite`'s `length()` steps through UTF-8 one character at a
+/// time, which was about 40% of the time of a search matching 400 entries of
+/// 2,800 Japanese characters. Counting the bytes that start a character
+/// vectorizes. It also counts what follows a NUL, where `length()` stops.
+fn register_char_count(conn: &Connection) -> Result<()> {
+    conn.create_scalar_function(
+        "char_count",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            let count = match ctx.get_raw(0) {
+                ValueRef::Text(text) => text.iter().filter(|byte| **byte & 0xC0 != 0x80).count(),
+                _ => 0,
+            };
+            Ok(i64::try_from(count).unwrap_or(i64::MAX))
+        },
+    )
+    .map_err(storage_err)
 }
 
 /// `mmap_size` for every pooled connection; see `configure_connection`.

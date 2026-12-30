@@ -1,12 +1,13 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, hash_map::Entry};
 
 use async_trait::async_trait;
 use time::OffsetDateTime;
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    ContentKind, EntryId, MatchWindow, RankReason, RecentOrder, Result, SearchCandidate,
-    SearchFilters, SearchMode, SearchQuery, SearchResult, Sensitivity, excerpt_terms,
+    ContentKind, EntryId, MatchCandidate, MatchWindow, RankReason, RecentOrder, Result,
+    SearchCandidate, SearchFilters, SearchMode, SearchQuery, SearchResult, Sensitivity,
+    excerpt_terms,
     text::{has_cjk, normalize_text},
 };
 
@@ -88,7 +89,7 @@ impl SearchCandidateBudget {
 /// The [`Ranker`] inverts it; the provider must not.
 #[derive(Debug, Clone)]
 pub struct FtsCandidate {
-    pub candidate: SearchCandidate,
+    pub candidate: MatchCandidate,
     pub fts_score: f32,
 }
 
@@ -156,7 +157,7 @@ pub enum FtsQueryMode {
 /// "is this worth running at all" net and may return an empty vector.
 #[derive(Debug, Clone)]
 pub struct NgramCandidate {
-    pub candidate: SearchCandidate,
+    pub candidate: MatchCandidate,
     pub ngram_overlap: f32,
 }
 
@@ -182,11 +183,11 @@ pub enum NgramQueryMode {
 
 /// Storage-facing seam for search.
 ///
-/// Each method returns raw candidates with whatever per-method signal the
+/// The match methods return raw candidates with whatever per-method signal the
 /// ranker needs; the [`SearchService`] is responsible for plan dispatch,
-/// dedup, ranking, sorting, and truncation. Hits travel as the
-/// [`SearchCandidate`] projection, not full entries, so a provider never has
-/// to deserialise entry bodies just to let the ranker drop the row. Every
+/// dedup, ranking, sorting, and truncation. Matches travel as
+/// [`MatchCandidate`], which holds nothing a row shows. Once the order is
+/// known, [`Self::candidates_by_id`] reads what the listed rows show. Every
 /// implementation must enforce [`SearchCandidateBudget`] while collecting,
 /// before it returns an allocated vector to the service.
 #[async_trait]
@@ -247,18 +248,14 @@ pub trait SearchCandidateProvider: Send + Sync {
 
     /// The current rows of `entry_ids` that are still listed under `filters`,
     /// in the order given. Deleted, blocked and filtered-out entries are left
-    /// out. No query is involved, so the match signals stay `None`. The
-    /// default knows no row by id and returns nothing. See
-    /// [`Self::recent_entries`] for `cancel`.
+    /// out. Every text match is listed through this, so there is no default.
+    /// See [`Self::recent_entries`] for `cancel`.
     async fn candidates_by_id(
         &self,
         entry_ids: &[EntryId],
         filters: &SearchFilters,
         cancel: &CancellationToken,
-    ) -> Result<Vec<SearchCandidate>> {
-        let _ = (entry_ids, filters, cancel);
-        Ok(Vec::new())
-    }
+    ) -> Result<Vec<SearchCandidate>>;
 
     /// Substring (LIKE) matches against `normalized_text`.
     ///
@@ -276,7 +273,7 @@ pub trait SearchCandidateProvider: Send + Sync {
         budget: SearchCandidateBudget,
         bounded: bool,
         cancel: &CancellationToken,
-    ) -> Result<Vec<SearchCandidate>>;
+    ) -> Result<Vec<MatchCandidate>>;
 
     /// Full-text matches with raw `bm25` scores attached. `mode` carries the
     /// plan-level token policy (see [`FtsQueryMode`]). See
@@ -305,7 +302,7 @@ pub trait SearchCandidateProvider: Send + Sync {
     ) -> Result<Vec<NgramCandidate>>;
 
     /// Entries whose user-given name or alias contains `normalized`, each
-    /// carrying its [`SearchCandidate::label_match`]. Names are few and short,
+    /// carrying its [`MatchCandidate::label_match`]. Names are few and short,
     /// so implementations scan every live label rather than a recent window:
     /// a named entry must stay reachable by its name however old it is. The
     /// default returns nothing (providers without label storage). See
@@ -316,7 +313,7 @@ pub trait SearchCandidateProvider: Send + Sync {
         filters: &SearchFilters,
         budget: SearchCandidateBudget,
         cancel: &CancellationToken,
-    ) -> Result<Vec<SearchCandidate>> {
+    ) -> Result<Vec<MatchCandidate>> {
         let _ = (normalized, filters, budget, cancel);
         Ok(Vec::new())
     }
@@ -350,12 +347,12 @@ pub trait Ranker: Send + Sync {
     fn rank(
         &self,
         query: &str,
-        candidate: SearchCandidate,
+        candidate: &MatchCandidate,
         fts_score: f32,
         ngram_overlap: f32,
         now: OffsetDateTime,
         recent_order: RecentOrder,
-    ) -> Option<SearchResult>;
+    ) -> Option<RankSignals>;
 }
 
 /// Internal dispatch for [`SearchService`]. Public so callers (and tests) can
@@ -426,19 +423,6 @@ where
         let normalized = normalized_query(&query);
         let limit = query.limit.clamp(1, MAX_RESULT_LIMIT);
         let plan = SearchPlan::resolve(query.mode, &normalized);
-        // The `Recent` plan is a deterministic recency listing: it fans out to
-        // a single provider call whose SQL `ORDER BY` already returns rows in
-        // final order, and `rank_recent` re-scores monotonically with that
-        // order (and drops nothing), so the top `limit` after sort+truncate are
-        // exactly the first `limit` rows. Oversampling there would fetch and
-        // project 8× the rows for no change in output, so only the
-        // dedup-across-branches plans pay the oversample.
-        let candidate_limit = if matches!(plan, SearchPlan::Recent) {
-            limit
-        } else {
-            limit.saturating_mul(CANDIDATE_OVERSAMPLE).max(limit)
-        };
-
         // One cancellation token for every candidate fetch this search drives.
         // The drop guard fires it when *this future* is dropped — a superseded
         // keystroke, or a sibling branch failing the `try_join` below — so a
@@ -450,18 +434,40 @@ where
         let cancel = CancellationToken::new();
         let _cancel_guard = cancel.clone().drop_guard();
 
-        if matches!(plan, SearchPlan::Recent) && query.pinned_section && !query.filters.pinned_only
-        {
-            return self
-                .recent_with_pinned_section(&query.filters, query.recent_order, limit, &cancel)
-                .await;
+        if matches!(plan, SearchPlan::Recent) {
+            if query.pinned_section && !query.filters.pinned_only {
+                return self
+                    .recent_with_pinned_section(&query.filters, query.recent_order, limit, &cancel)
+                    .await;
+            }
+            // A recency listing comes back from one provider call in its final
+            // order and nothing is dropped from it, so it is not oversampled
+            // and its rows are read in full right away.
+            let budget = SearchCandidateBudget::new(limit, MAX_SEARCH_CANDIDATE_BYTES);
+            let rows = self
+                .provider
+                .recent_entries(&query.filters, query.recent_order, budget, &cancel)
+                .await?;
+            return Ok(self.rank_recent_rows(rows, query.recent_order, limit));
         }
 
+        let candidate_limit = limit.saturating_mul(CANDIDATE_OVERSAMPLE).max(limit);
         let budget = SearchCandidateBudget::new(candidate_limit, MAX_SEARCH_CANDIDATE_BYTES);
-        let (mut results, _) = self
+        let (ranked, _) = self
             .ranked_matches(plan, &normalized, &query, budget, &cancel)
             .await?;
-        results.truncate(limit);
+        // An entry can be deleted or blocked between the two reads. The next
+        // ranked ones then move up, so the page is short only when the matches
+        // are used up.
+        let mut results = Vec::with_capacity(limit.min(ranked.len()));
+        let mut ranked = ranked.into_iter();
+        loop {
+            let page: Vec<_> = ranked.by_ref().take(limit - results.len()).collect();
+            if page.is_empty() {
+                break;
+            }
+            results.extend(self.listed_rows(page, &query.filters, &cancel).await?);
+        }
         if shows_excerpts(plan) {
             self.apply_match_excerpts(&normalized, &mut results, &cancel)
                 .await;
@@ -502,18 +508,15 @@ where
         }
 
         let budget = SearchCandidateBudget::new(MAX_RANKED_CANDIDATES, MAX_RANKING_BYTES);
-        let (results, truncated) = self
+        let (ranked, truncated) = self
             .ranked_matches(plan, &normalized, query, budget, &cancel)
             .await?;
         Ok(Ranking {
-            entries: results
+            entries: ranked
                 .into_iter()
-                .map(|result| RankedEntry {
-                    entry_id: result.entry_id,
-                    signals: Some(Box::new(RankSignals {
-                        score: result.score,
-                        reasons: result.rank_reason,
-                    })),
+                .map(|(entry_id, signals)| RankedEntry {
+                    entry_id,
+                    signals: Some(Box::new(signals)),
                 })
                 .collect(),
             truncated,
@@ -536,24 +539,14 @@ where
         let plan = SearchPlan::resolve(query.mode, &normalized);
         let cancel = CancellationToken::new();
         let _cancel_guard = cancel.clone().drop_guard();
-        let ids: Vec<EntryId> = entries.iter().map(|entry| entry.entry_id).collect();
-        let mut signals: HashMap<EntryId, &RankSignals> = entries
+        let page = entries
             .iter()
-            .filter_map(|entry| Some((entry.entry_id, entry.signals.as_deref()?)))
-            .collect();
-        let mut results: Vec<SearchResult> = self
-            .provider
-            .candidates_by_id(&ids, filters, &cancel)
-            .await?
-            .into_iter()
-            .map(|candidate| {
-                let (score, reasons) = signals.remove(&candidate.entry_id).map_or_else(
-                    || (1.0, vec![RankReason::Recent]),
-                    |signals| (signals.score, signals.reasons.clone()),
-                );
-                SearchResult::from_candidate(candidate, score, reasons)
+            .map(|entry| {
+                let signals = entry.signals.as_deref().cloned();
+                (entry.entry_id, signals.unwrap_or_else(unscored_signals))
             })
             .collect();
+        let mut results = self.listed_rows(page, filters, &cancel).await?;
         if shows_excerpts(plan) {
             self.apply_match_excerpts(&normalized, &mut results, &cancel)
                 .await;
@@ -561,8 +554,32 @@ where
         Ok(results)
     }
 
-    /// Fetch, merge and score the candidates of `plan`, best first. The flag
-    /// says whether a branch filled `budget`, so more entries may match.
+    /// Read what the rows of `page` show, in the order given. Entries that are
+    /// gone or no longer pass `filters` are left out.
+    async fn listed_rows(
+        &self,
+        page: Vec<(EntryId, RankSignals)>,
+        filters: &SearchFilters,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<SearchResult>> {
+        let ids: Vec<EntryId> = page.iter().map(|(entry_id, _)| *entry_id).collect();
+        let mut signals: HashMap<EntryId, RankSignals> = page.into_iter().collect();
+        Ok(self
+            .provider
+            .candidates_by_id(&ids, filters, cancel)
+            .await?
+            .into_iter()
+            .map(|candidate| {
+                let RankSignals { score, reasons } = signals
+                    .remove(&candidate.entry_id)
+                    .unwrap_or_else(unscored_signals);
+                SearchResult::from_candidate(candidate, score, reasons)
+            })
+            .collect())
+    }
+
+    /// Fetch, merge and score the matches of a text `plan`, best first. The
+    /// flag says whether a branch filled `budget`, so more entries may match.
     async fn ranked_matches(
         &self,
         plan: SearchPlan,
@@ -570,67 +587,69 @@ where
         query: &SearchQuery,
         budget: SearchCandidateBudget,
         cancel: &CancellationToken,
-    ) -> Result<(Vec<SearchResult>, bool)> {
-        let filters = &query.filters;
-        let mut candidates: Vec<SearchCandidate> = Vec::new();
-        let mut candidate_indexes: HashMap<EntryId, usize> = HashMap::new();
-        let mut fts_scores: HashMap<EntryId, f32> = HashMap::new();
-        let mut ngram_overlap: HashMap<EntryId, f32> = HashMap::new();
-
-        if matches!(plan, SearchPlan::Recent) {
-            for candidate in self
-                .provider
-                .recent_entries(filters, query.recent_order, budget, cancel)
-                .await?
-            {
-                push_or_merge(&mut candidates, &mut candidate_indexes, candidate);
-            }
-        }
-
+    ) -> Result<(Vec<(EntryId, RankSignals)>, bool)> {
         let hits = self
-            .fetch_candidates(plan, normalized, filters, budget, cancel)
+            .fetch_candidates(plan, normalized, &query.filters, budget, cancel)
             .await?;
         let truncated = hits.truncated;
 
+        let mut merged = MergedMatches::default();
         for candidate in hits.label.into_iter().chain(hits.substring) {
-            push_or_merge(&mut candidates, &mut candidate_indexes, candidate);
+            merged.add(candidate);
         }
         for hit in hits.fts {
-            fts_scores.insert(hit.candidate.entry_id, hit.fts_score);
-            push_or_merge(&mut candidates, &mut candidate_indexes, hit.candidate);
+            merged.add(hit.candidate).fts_score = hit.fts_score;
         }
         for hit in hits.ngram {
-            ngram_overlap.insert(hit.candidate.entry_id, hit.ngram_overlap);
-            push_or_merge(&mut candidates, &mut candidate_indexes, hit.candidate);
+            merged.add(hit.candidate).ngram_overlap = hit.ngram_overlap;
         }
 
-        // The `Recent` plan is a recency listing: an explicit
-        // `SearchMode::Recent` ignores any typed query rather than scoring
-        // candidates against it. Ranking recent entries with a non-empty
-        // query would silently cull every >7-day, non-pinned entry that does
-        // not match the text (their score never clears the `> 0.0` gate),
-        // turning "newest first" into a partial text filter.
-        let ranking_query = if matches!(plan, SearchPlan::Recent) {
-            ""
-        } else {
-            normalized
-        };
-        let mut results = self.rank_all(
-            ranking_query,
-            candidates,
-            &fts_scores,
-            &ngram_overlap,
-            query.recent_order,
-        );
-        // `slice::sort_by` is stable, so ties preserve provider ordering
-        // (the recent order the SQL applied, for Recent).
-        results.sort_by(|left, right| {
-            right
-                .score
-                .partial_cmp(&left.score)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        Ok((results, truncated))
+        let now = OffsetDateTime::now_utc();
+        let mut ranked: Vec<(EntryId, RankSignals)> = merged
+            .matches
+            .iter()
+            .filter_map(|merged| {
+                let signals = self.ranker.rank(
+                    normalized,
+                    &merged.candidate,
+                    merged.fts_score,
+                    merged.ngram_overlap,
+                    now,
+                    query.recent_order,
+                )?;
+                Some((merged.candidate.entry_id, signals))
+            })
+            .collect();
+        // Stable, so ties keep the order the branches returned them in.
+        ranked.sort_by(|(_, left), (_, right)| best_first(left.score, right.score));
+        Ok((ranked, truncated))
+    }
+
+    /// Score rows of a recent listing and keep the first `cap`.
+    ///
+    /// The ranker gets an empty query even when the user typed one: scoring
+    /// against it would cull every older entry that does not match the text,
+    /// turning "newest first" into a partial text filter.
+    fn rank_recent_rows(
+        &self,
+        rows: Vec<SearchCandidate>,
+        recent_order: RecentOrder,
+        cap: usize,
+    ) -> Vec<SearchResult> {
+        let now = OffsetDateTime::now_utc();
+        let mut results: Vec<SearchResult> = rows
+            .into_iter()
+            .filter_map(|row| {
+                let RankSignals { score, reasons } =
+                    self.ranker
+                        .rank("", &row.unmatched_signals(), 0.0, 0.0, now, recent_order)?;
+                Some(SearchResult::from_candidate(row, score, reasons))
+            })
+            .collect();
+        // Stable, so ties keep the recent order the provider applied.
+        results.sort_by(|left, right| best_first(left.score, right.score));
+        results.truncate(cap);
+        results
     }
 
     /// Replace the head preview of each eligible row with an excerpt around
@@ -839,63 +858,25 @@ where
                 cancel,
             )
             .await?;
-        let no_scores = HashMap::new();
-        let rank_section = |candidates: Vec<SearchCandidate>, cap: usize| {
-            let mut ranked = self.rank_all("", candidates, &no_scores, &no_scores, recent_order);
-            ranked.sort_by(|left, right| {
-                right
-                    .score
-                    .partial_cmp(&left.score)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
-            ranked.truncate(cap);
-            ranked
-        };
         // A provider without a shared snapshot reads the halves one after the
         // other, so a pin toggle landing between them can list one entry in
         // both. Keep it once, in the pinned half, so the ids stay unique for
         // the palette's keyed rows and selection.
-        let mut results = rank_section(pinned, MAX_RESULT_LIMIT);
+        let mut results = self.rank_recent_rows(pinned, recent_order, MAX_RESULT_LIMIT);
         let pinned_ids: HashSet<EntryId> = results.iter().map(|r| r.entry_id).collect();
         results.extend(
-            rank_section(history, limit)
+            self.rank_recent_rows(history, recent_order, limit)
                 .into_iter()
                 .filter(|r| !pinned_ids.contains(&r.entry_id)),
         );
         Ok(results)
     }
-
-    fn rank_all(
-        &self,
-        normalized: &str,
-        candidates: Vec<SearchCandidate>,
-        fts_scores: &HashMap<EntryId, f32>,
-        ngram_overlap: &HashMap<EntryId, f32>,
-        recent_order: RecentOrder,
-    ) -> Vec<SearchResult> {
-        let now = OffsetDateTime::now_utc();
-        let mut results = Vec::with_capacity(candidates.len());
-        for candidate in candidates {
-            let id = candidate.entry_id;
-            if let Some(result) = self.ranker.rank(
-                normalized,
-                candidate,
-                fts_scores.get(&id).copied().unwrap_or(0.0),
-                ngram_overlap.get(&id).copied().unwrap_or(0.0),
-                now,
-                recent_order,
-            ) {
-                results.push(result);
-            }
-        }
-        results
-    }
 }
 
 /// What the branches of one search returned.
 struct BranchHits {
-    label: Vec<SearchCandidate>,
-    substring: Vec<SearchCandidate>,
+    label: Vec<MatchCandidate>,
+    substring: Vec<MatchCandidate>,
     fts: Vec<FtsCandidate>,
     ngram: Vec<NgramCandidate>,
     /// A branch filled its budget, so it may have left matches behind.
@@ -910,7 +891,7 @@ struct BranchHits {
 fn branch_may_be_cut<T>(
     hits: &[T],
     budget: SearchCandidateBudget,
-    candidate: impl Fn(&T) -> &SearchCandidate,
+    candidate: impl Fn(&T) -> &MatchCandidate,
 ) -> bool {
     let used = hits
         .iter()
@@ -949,34 +930,74 @@ const fn shows_match_excerpt(result: &SearchResult) -> bool {
     )
 }
 
-fn push_or_merge(
-    candidates: &mut Vec<SearchCandidate>,
-    candidate_indexes: &mut HashMap<EntryId, usize>,
-    candidate: SearchCandidate,
-) {
-    if let Some(&index) = candidate_indexes.get(&candidate.entry_id) {
-        let kept = &mut candidates[index];
-        kept.text_match = kept.text_match.max(candidate.text_match);
-        kept.label_match = kept.label_match.max(candidate.label_match);
-        return;
+/// Signals of an entry in a listing that scores nothing.
+fn unscored_signals() -> RankSignals {
+    RankSignals {
+        score: 1.0,
+        reasons: vec![RankReason::Recent],
     }
-    candidate_indexes.insert(candidate.entry_id, candidates.len());
-    candidates.push(candidate);
+}
+
+fn best_first(left: f32, right: f32) -> std::cmp::Ordering {
+    right
+        .partial_cmp(&left)
+        .unwrap_or(std::cmp::Ordering::Equal)
+}
+
+/// The hits of all branches with one slot per entry, in the order the entries
+/// first turned up.
+#[derive(Default)]
+struct MergedMatches {
+    matches: Vec<MergedMatch>,
+    indexes: HashMap<EntryId, usize>,
+}
+
+struct MergedMatch {
+    candidate: MatchCandidate,
+    fts_score: f32,
+    ngram_overlap: f32,
+}
+
+impl MergedMatches {
+    /// Add one branch's hit, keeping the strongest text and name match any
+    /// branch reported for the entry.
+    fn add(&mut self, candidate: MatchCandidate) -> &mut MergedMatch {
+        match self.indexes.entry(candidate.entry_id) {
+            Entry::Occupied(slot) => {
+                let merged = &mut self.matches[*slot.get()];
+                let kept = &mut merged.candidate;
+                kept.text_match = kept.text_match.max(candidate.text_match);
+                kept.label_match = kept.label_match.max(candidate.label_match);
+                merged
+            }
+            Entry::Vacant(slot) => {
+                let index = *slot.insert(self.matches.len());
+                self.matches.push(MergedMatch {
+                    candidate,
+                    fts_score: 0.0,
+                    ngram_overlap: 0.0,
+                });
+                &mut self.matches[index]
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
 
-    use crate::{EntryFactory, RankReason, TextMatch, model::SearchResult};
+    use crate::{EntryFactory, RankReason, TextMatch};
 
     use super::*;
 
     #[derive(Default)]
     struct StubProvider {
         recent: Vec<SearchCandidate>,
-        label: Vec<SearchCandidate>,
-        substring: Vec<SearchCandidate>,
+        /// Entries that went away after the branches matched them.
+        gone: Vec<EntryId>,
+        label: Vec<MatchCandidate>,
+        substring: Vec<MatchCandidate>,
         fts: Vec<FtsCandidate>,
         ngram: Vec<NgramCandidate>,
         seen: Mutex<Vec<&'static str>>,
@@ -1001,6 +1022,22 @@ mod tests {
             Ok(self.recent.clone())
         }
 
+        async fn candidates_by_id(
+            &self,
+            entry_ids: &[EntryId],
+            _filters: &SearchFilters,
+            _cancel: &CancellationToken,
+        ) -> Result<Vec<SearchCandidate>> {
+            Ok(entry_ids
+                .iter()
+                .filter(|id| !self.gone.contains(id))
+                .map(|id| SearchCandidate {
+                    entry_id: *id,
+                    ..row("listed")
+                })
+                .collect())
+        }
+
         // Not recorded in `seen` / `branch_budgets`: those pin the body
         // branches each plan dispatches, which the label branch rides beside.
         async fn label_candidates(
@@ -1009,7 +1046,7 @@ mod tests {
             _filters: &SearchFilters,
             _budget: SearchCandidateBudget,
             _cancel: &CancellationToken,
-        ) -> Result<Vec<SearchCandidate>> {
+        ) -> Result<Vec<MatchCandidate>> {
             Ok(self.label.clone())
         }
 
@@ -1020,7 +1057,7 @@ mod tests {
             budget: SearchCandidateBudget,
             _bounded: bool,
             _cancel: &CancellationToken,
-        ) -> Result<Vec<SearchCandidate>> {
+        ) -> Result<Vec<MatchCandidate>> {
             self.seen.lock().unwrap().push("substring");
             self.branch_budgets.lock().unwrap().push(budget);
             Ok(self.substring.clone())
@@ -1064,40 +1101,31 @@ mod tests {
         fn rank(
             &self,
             _query: &str,
-            candidate: SearchCandidate,
+            _candidate: &MatchCandidate,
             fts_score: f32,
             ngram_overlap: f32,
             _now: OffsetDateTime,
             _recent_order: RecentOrder,
-        ) -> Option<SearchResult> {
-            let score = fts_score.abs() + ngram_overlap + 1.0;
-            Some(SearchResult {
-                entry_id: candidate.entry_id,
-                score,
-                rank_reason: vec![RankReason::Recent],
-                content_kind: candidate.content_kind,
-                created_at: candidate.created_at,
-                pinned: candidate.pinned,
-                sensitivity: candidate.sensitivity,
-                source_app_name: candidate.source_app_name,
-                language: candidate.language,
-                preview: candidate.preview,
-                image_width: None,
-                image_height: None,
-                label: None,
-                content_hash: None,
+        ) -> Option<RankSignals> {
+            Some(RankSignals {
+                score: fts_score.abs() + ngram_overlap + 1.0,
+                reasons: vec![RankReason::Recent],
             })
         }
     }
 
-    fn entry(text: &str) -> SearchCandidate {
-        SearchCandidate::from_entry(&EntryFactory::from_text(text), "")
+    fn row(text: &str) -> SearchCandidate {
+        SearchCandidate::from_entry(&EntryFactory::from_text(text))
+    }
+
+    fn entry(text: &str) -> MatchCandidate {
+        MatchCandidate::from_entry(&EntryFactory::from_text(text), "")
     }
 
     #[tokio::test]
     async fn recent_plan_only_calls_recent_primitive() {
         let provider = StubProvider {
-            recent: vec![entry("alpha"), entry("beta")],
+            recent: vec![row("alpha"), row("beta")],
             ..Default::default()
         };
         let svc = SearchService::new(&provider, &SumRanker);
@@ -1115,7 +1143,7 @@ mod tests {
         // One branch hands back more than half of what it may hold, so there
         // may be matches it had no room for.
         let mut wide = entry("wide");
-        wide.preview = "x".repeat(MAX_RANKING_BYTES / 4);
+        wide.source_app_name = Some("x".repeat(MAX_RANKING_BYTES / 4));
         let provider = StubProvider {
             substring: vec![wide],
             ..Default::default()
@@ -1154,7 +1182,7 @@ mod tests {
         // The stub answers both recent reads with the same rows, as a pin
         // toggle between the two reads could.
         let provider = StubProvider {
-            recent: vec![entry("alpha"), entry("beta")],
+            recent: vec![row("alpha"), row("beta")],
             ..Default::default()
         };
         let svc = SearchService::new(&provider, &SumRanker);
@@ -1196,7 +1224,15 @@ mod tests {
                 assert!(pinned.pinned_only && !pinned.exclude_pinned);
                 assert!(history.exclude_pinned && !history.pinned_only);
                 *self.0.lock().unwrap() += 1;
-                Ok((vec![entry("pin")], vec![entry("row")]))
+                Ok((vec![row("pin")], vec![row("row")]))
+            }
+            async fn candidates_by_id(
+                &self,
+                _entry_ids: &[EntryId],
+                _filters: &SearchFilters,
+                _cancel: &CancellationToken,
+            ) -> Result<Vec<SearchCandidate>> {
+                Ok(Vec::new())
             }
             async fn substring_candidates(
                 &self,
@@ -1205,7 +1241,7 @@ mod tests {
                 _budget: SearchCandidateBudget,
                 _bounded: bool,
                 _cancel: &CancellationToken,
-            ) -> Result<Vec<SearchCandidate>> {
+            ) -> Result<Vec<MatchCandidate>> {
                 Ok(Vec::new())
             }
             async fn fulltext_candidates(
@@ -1245,7 +1281,7 @@ mod tests {
         // ordering, so the service must not oversample it: it asks for exactly
         // `limit` rows, not `limit * CANDIDATE_OVERSAMPLE`.
         let provider = StubProvider {
-            recent: vec![entry("alpha")],
+            recent: vec![row("alpha")],
             ..Default::default()
         };
         let svc = SearchService::new(&provider, &SumRanker);
@@ -1266,12 +1302,12 @@ mod tests {
             fn rank(
                 &self,
                 query: &str,
-                candidate: SearchCandidate,
+                candidate: &MatchCandidate,
                 fts_score: f32,
                 ngram_overlap: f32,
                 now: OffsetDateTime,
                 recent_order: RecentOrder,
-            ) -> Option<SearchResult> {
+            ) -> Option<RankSignals> {
                 self.0.lock().unwrap().push(query.to_owned());
                 SumRanker.rank(
                     query,
@@ -1284,7 +1320,7 @@ mod tests {
             }
         }
         let provider = StubProvider {
-            recent: vec![entry("alpha"), entry("beta")],
+            recent: vec![row("alpha"), row("beta")],
             ..Default::default()
         };
         let recorder = QueryRecorder(Mutex::new(Vec::new()));
@@ -1373,12 +1409,12 @@ mod tests {
             fn rank(
                 &self,
                 query: &str,
-                candidate: SearchCandidate,
+                candidate: &MatchCandidate,
                 fts_score: f32,
                 ngram_overlap: f32,
                 now: OffsetDateTime,
                 recent_order: RecentOrder,
-            ) -> Option<SearchResult> {
+            ) -> Option<RankSignals> {
                 let label_score = match candidate.label_match {
                     TextMatch::Exact => 3.0,
                     TextMatch::Prefix => 2.0,
@@ -1394,9 +1430,9 @@ mod tests {
                         now,
                         recent_order,
                     )
-                    .map(|result| SearchResult {
+                    .map(|signals| RankSignals {
                         score: label_score,
-                        ..result
+                        ..signals
                     })
             }
         }
@@ -1516,14 +1552,16 @@ mod tests {
         weak.text_match = crate::TextMatch::Substring;
         let mut strong = weak.clone();
         strong.text_match = crate::TextMatch::Exact;
-        let mut candidates = Vec::new();
-        let mut indexes = HashMap::new();
+        let mut merged = MergedMatches::default();
 
-        push_or_merge(&mut candidates, &mut indexes, weak);
-        push_or_merge(&mut candidates, &mut indexes, strong);
+        merged.add(weak);
+        merged.add(strong);
 
-        assert_eq!(candidates.len(), 1);
-        assert_eq!(candidates[0].text_match, crate::TextMatch::Exact);
+        assert_eq!(merged.matches.len(), 1);
+        assert_eq!(
+            merged.matches[0].candidate.text_match,
+            crate::TextMatch::Exact
+        );
     }
 
     #[tokio::test]
@@ -1554,6 +1592,25 @@ mod tests {
         assert!(scores[0] >= scores[1]);
         // Top score must come from the strongest |fts| signal (5.0 → 6.0).
         assert!((scores[0] - 6.0).abs() < f32::EPSILON);
+    }
+
+    #[tokio::test]
+    async fn a_match_that_is_gone_by_the_time_rows_are_read_is_replaced() {
+        let hits: Vec<_> = (0..6).map(|n| entry(&format!("row {n}"))).collect();
+        let ids: Vec<EntryId> = hits.iter().map(|hit| hit.entry_id).collect();
+        let provider = StubProvider {
+            gone: vec![ids[0], ids[2], ids[3]],
+            substring: hits,
+            ..Default::default()
+        };
+        let svc = SearchService::new(&provider, &SumRanker);
+        let search = |limit| svc.search(SearchQuery::new("row", "row".to_owned(), limit));
+        let listed = |results: Vec<SearchResult>| -> Vec<EntryId> {
+            results.iter().map(|result| result.entry_id).collect()
+        };
+
+        assert_eq!(listed(search(2).await.unwrap()), [ids[1], ids[4]]);
+        assert_eq!(listed(search(10).await.unwrap()), [ids[1], ids[4], ids[5]]);
     }
 
     #[test]
@@ -1593,7 +1650,7 @@ mod tests {
     #[tokio::test]
     async fn semantic_plan_yields_no_text_candidates() {
         let provider = StubProvider {
-            recent: vec![entry("alpha")],
+            recent: vec![row("alpha")],
             substring: vec![entry("beta")],
             fts: vec![FtsCandidate {
                 candidate: entry("gamma"),
@@ -1638,6 +1695,15 @@ mod tests {
             Ok(Vec::new())
         }
 
+        async fn candidates_by_id(
+            &self,
+            _entry_ids: &[EntryId],
+            _filters: &SearchFilters,
+            _cancel: &CancellationToken,
+        ) -> Result<Vec<SearchCandidate>> {
+            Ok(Vec::new())
+        }
+
         async fn substring_candidates(
             &self,
             _normalized: &str,
@@ -1645,7 +1711,7 @@ mod tests {
             _budget: SearchCandidateBudget,
             _bounded: bool,
             _cancel: &CancellationToken,
-        ) -> Result<Vec<SearchCandidate>> {
+        ) -> Result<Vec<MatchCandidate>> {
             if self.fail_on == "substring" {
                 return Err(crate::AppError::search("substring boom"));
             }

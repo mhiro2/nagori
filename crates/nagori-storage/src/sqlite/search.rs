@@ -5,9 +5,10 @@ use async_trait::async_trait;
 use nagori_core::{
     AppError, CANDIDATE_METADATA_MAX_CHARS, ClipboardEntry, EntryId, FtsCandidate, FtsQueryMode,
     MATCH_EXCERPT_HEAD_CHARS, MATCH_WINDOW_AFTER_CHARS, MATCH_WINDOW_BEFORE_CHARS,
-    MAX_EXCERPT_TERMS, MatchWindow, NgramCandidate, NgramQueryMode, PREVIEW_MAX_CHARS, RankedEntry,
-    Ranking, RecentOrder, Result, SearchCandidate, SearchCandidateBudget, SearchCandidateProvider,
-    SearchDocument, SearchFilters, SearchQuery, SearchRepository, SearchResult, SearchService,
+    MAX_EXCERPT_TERMS, MatchCandidate, MatchWindow, NgramCandidate, NgramQueryMode,
+    PREVIEW_MAX_CHARS, RankedEntry, Ranking, RecentOrder, Result, SearchCandidate,
+    SearchCandidateBudget, SearchCandidateProvider, SearchDocument, SearchFilters, SearchQuery,
+    SearchRepository, SearchResult, SearchService,
 };
 use nagori_search::{
     DefaultRanker, MAX_NGRAM_INPUT_CHARS, generate_document_ngrams, generate_query_ngrams, has_cjk,
@@ -18,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::SqliteStore;
 use super::convert::{
-    format_time, fts_query, kind_to_str, row_to_candidate, row_to_entry, storage_err,
+    format_time, fts_query, kind_to_str, row_to_candidate, row_to_entry, row_to_match, storage_err,
 };
 
 /// SQL expression for the strongest direct text relationship. The ranker
@@ -109,12 +110,38 @@ const FALLBACK_PREVIEW_OVERSCAN: usize = 4;
 /// Characters of a stored content hash (SHA-256 in hex).
 const CONTENT_HASH_CHARS: usize = 64;
 
-/// Build the bounded projection shared by every candidate query.
+/// What the ranker reads of one match, in the order `row_to_match` expects.
 ///
-/// `normalized_text` is consulted by `SQLite` only for its character count and
-/// the supplied match expression; it never crosses into Rust. Preview and
-/// display metadata are capped in SQL so a malformed row cannot allocate a
-/// huge `String` before the provider gets a chance to enforce its byte budget.
+/// Every matching row pays for these, so they leave out whatever a row only
+/// shows; [`listed_columns`] reads that for the rows that make the page.
+/// `normalized_text` never crosses into Rust. The aliases are `e` for the
+/// entry and `d` for its search document.
+fn match_columns() -> String {
+    match_columns_with_label("0")
+}
+
+/// [`match_columns`] with an explicit label-match expression, for the label
+/// branch: the only one that binds the query against `entry_labels`.
+fn match_columns_with_label(label_match_sql: &str) -> String {
+    format!(
+        "e.id, e.content_kind, e.created_at, e.use_count, e.pinned,
+         CASE WHEN e.content_kind = 'code'
+              THEN substr(e.source_app_name, 1, {CANDIDATE_METADATA_MAX_CHARS}) END,
+         char_count(d.normalized_text),
+         {TEXT_MATCH_SQL},
+         {label_match_sql} AS label_match"
+    )
+}
+
+/// Position of the branch's own signal, the first column after
+/// [`match_columns`].
+const BRANCH_SIGNAL_COLUMN: usize = 9;
+
+/// Build the bounded projection of a listed row.
+///
+/// Preview and display metadata are capped in SQL so a malformed row cannot
+/// allocate a huge `String` before the provider gets a chance to enforce its
+/// byte budget.
 /// Missing search documents recover a preview from `content_json` inside
 /// `SQLite` and cap it before it crosses into Rust — except for `Secret` and
 /// `Blocked` rows, whose stored preview is the redacted form while the body
@@ -122,13 +149,7 @@ const CONTENT_HASH_CHARS: usize = 64;
 /// are atomic in normal operation, but preserving this bounded fallback keeps
 /// legacy or interrupted databases usable without reopening the candidate-
 /// memory failure mode.
-fn candidate_columns(text_match_sql: &str) -> String {
-    candidate_columns_with_label(text_match_sql, "0")
-}
-
-/// [`candidate_columns`] with an explicit label-match expression, for the
-/// label branch: the only one that binds the query against `entry_labels`.
-fn candidate_columns_with_label(text_match_sql: &str, label_match_sql: &str) -> String {
+fn listed_columns() -> String {
     // A stored `d.preview` is already `make_preview`-shaped and at most
     // `PREVIEW_MAX_CHARS` long, so the trim and cap are no-ops for it. The
     // fallback body is raw text: leading whitespace is trimmed in SQL, interior
@@ -147,13 +168,10 @@ fn candidate_columns_with_label(text_match_sql: &str, label_match_sql: &str) -> 
          substr(ltrim(COALESCE(d.preview, CASE WHEN e.sensitivity NOT IN ('secret', 'blocked') THEN {FALLBACK_PLAIN_TEXT_SQL} END, ''), char(32, 9, 10, 13)), 1, {fallback_scan_chars}) AS preview,
          d.entry_id IS NULL AS preview_is_fallback,
          substr(d.language, 1, {CANDIDATE_METADATA_MAX_CHARS}) AS language,
-         COALESCE(length(d.normalized_text), 0) AS normalized_char_count,
-         {text_match_sql} AS text_match,
          CASE WHEN e.content_kind = 'image'
               THEN e.content_json END AS candidate_content_json,
          (SELECT substr(l.name, 1, {CANDIDATE_METADATA_MAX_CHARS})
-          FROM entry_labels l WHERE l.entry_id = e.id) AS label,
-         {label_match_sql} AS label_match"
+          FROM entry_labels l WHERE l.entry_id = e.id) AS label"
     )
 }
 
@@ -568,7 +586,7 @@ impl SearchCandidateProvider for SqliteStore {
                    AND e.deleted_at IS NULL
                    AND e.sensitivity != 'blocked'
                    {extra}",
-                columns = candidate_columns("0"),
+                columns = listed_columns(),
                 extra = filter.sql,
             );
             let mut stmt = conn.prepare_cached(&sql).map_err(storage_err)?;
@@ -595,7 +613,7 @@ impl SearchCandidateProvider for SqliteStore {
         budget: SearchCandidateBudget,
         bounded: bool,
         cancel: &CancellationToken,
-    ) -> Result<Vec<SearchCandidate>> {
+    ) -> Result<Vec<MatchCandidate>> {
         let filter = build_filter_fragment(filters)?;
         let normalized = normalized.to_owned();
         let like = format!("%{}%", escape_like(&normalized));
@@ -648,7 +666,7 @@ impl SearchCandidateProvider for SqliteStore {
             bound.push(&limit_i64);
             let mut candidates = ByteBoundedVec::new(max_count, max_bytes);
             for row in stmt
-                .query_map(rusqlite::params_from_iter(bound), row_to_candidate)
+                .query_map(rusqlite::params_from_iter(bound), row_to_match)
                 .map_err(storage_err)?
             {
                 let candidate = row.map_err(storage_err)?;
@@ -697,7 +715,7 @@ impl SearchCandidateProvider for SqliteStore {
             // `search_documents`, so it has no `entry_id` column — join via
             // `search_fts.rowid = search_documents.doc_id` (the explicit
             // INTEGER PRIMARY KEY that aliases the source rowid).
-            let columns = candidate_columns(TEXT_MATCH_SQL);
+            let columns = match_columns();
             let sql = format!(
                 "SELECT {columns},
                         bm25(search_fts) AS fts_score
@@ -725,8 +743,8 @@ impl SearchCandidateProvider for SqliteStore {
                 bound.push(&limit_i64);
                 let rows = stmt
                     .query_map(rusqlite::params_from_iter(bound), |row| {
-                        let score: f64 = row.get("fts_score").unwrap_or(0.0);
-                        let candidate = row_to_candidate(row)?;
+                        let score: f64 = row.get(BRANCH_SIGNAL_COLUMN).unwrap_or(0.0);
+                        let candidate = row_to_match(row)?;
                         #[allow(clippy::cast_possible_truncation)]
                         Ok(FtsCandidate {
                             candidate,
@@ -756,7 +774,7 @@ impl SearchCandidateProvider for SqliteStore {
         filters: &SearchFilters,
         budget: SearchCandidateBudget,
         cancel: &CancellationToken,
-    ) -> Result<Vec<SearchCandidate>> {
+    ) -> Result<Vec<MatchCandidate>> {
         let filter = build_filter_fragment(filters)?;
         let normalized = normalized.to_owned();
         let limit_i64 = clamp_limit(budget.max_count());
@@ -777,7 +795,7 @@ impl SearchCandidateProvider for SqliteStore {
             bound.push(&limit_i64);
             let mut candidates = ByteBoundedVec::new(max_count, max_bytes);
             for row in stmt
-                .query_map(rusqlite::params_from_iter(bound), row_to_candidate)
+                .query_map(rusqlite::params_from_iter(bound), row_to_match)
                 .map_err(storage_err)?
             {
                 let candidate = row.map_err(storage_err)?;
@@ -1011,7 +1029,7 @@ pub(super) fn trigram_hits_within(conn: &Connection, query: &str, cap: i64) -> R
 /// pattern the scan path uses, which keeps the result to exact substring
 /// matches in the same recency order the scan returns.
 pub(super) fn trigram_substring_candidates_sql(filter_sql: &str) -> String {
-    let columns = candidate_columns(TEXT_MATCH_SQL);
+    let columns = match_columns();
     format!(
         "WITH hits AS (
              SELECT rowid AS doc_id FROM search_trigram
@@ -1046,26 +1064,27 @@ pub(super) fn trigram_substring_candidates_sql(filter_sql: &str) -> String {
 /// A dense query (one or two characters matching most rows) then reads only
 /// as many window rows as it needs. Joining the window as an inner table and
 /// ordering by `entries` columns instead made `SQLite` project and sort every
-/// matching window row before applying the `LIMIT`. The window ids are unique
-/// and both joins are on unique keys, so no row repeats and no `DISTINCT` is
-/// needed.
+/// matching window row before applying the `LIMIT`. The window rowids are
+/// unique and both joins are on unique keys, so no row repeats and no
+/// `DISTINCT` is needed. The rowid leads back to the entry without the detour
+/// through the index on its text id.
 ///
 /// For an explicit `Exact` query (`bounded == false`) substring is the only
 /// branch, so it walks the full live corpus to avoid silently hiding old
 /// matches outside the window.
 pub(super) fn substring_candidates_sql(bounded: bool, filter_sql: &str) -> String {
-    let columns = candidate_columns(TEXT_MATCH_SQL);
+    let columns = match_columns();
     if bounded {
         format!(
             "WITH recent_live AS (
-                 SELECT id, pinned, created_at FROM entries
+                 SELECT rowid AS entry_rowid, pinned, created_at FROM entries
                  WHERE deleted_at IS NULL AND sensitivity != 'blocked'
                  ORDER BY pinned DESC, created_at DESC
                  LIMIT ?
              )
              SELECT {columns}
              FROM recent_live r
-             CROSS JOIN entries e ON e.id = r.id
+             CROSS JOIN entries e ON e.rowid = r.entry_rowid
              JOIN search_documents d ON d.entry_id = e.id
              WHERE d.normalized_text LIKE ? ESCAPE '\\'
                {filter_sql}
@@ -1100,7 +1119,7 @@ pub(super) fn substring_candidates_sql(bounded: bool, filter_sql: &str) -> Strin
 /// `entry_labels` once per entry. That costs a full-history scan on every
 /// keystroke, even when the user has named nothing.
 pub(super) fn label_candidates_sql(filter_sql: &str) -> String {
-    let columns = candidate_columns_with_label(TEXT_MATCH_SQL, LABEL_MATCH_SQL);
+    let columns = match_columns_with_label(LABEL_MATCH_SQL);
     format!(
         "SELECT {columns}
          FROM entry_labels l
@@ -1243,7 +1262,7 @@ fn project_picked_rows(
     let values = std::iter::repeat_n("(?, ?)", picked.len())
         .collect::<Vec<_>>()
         .join(",");
-    let columns = candidate_columns(TEXT_MATCH_SQL);
+    let columns = match_columns();
     let sql = format!(
         "WITH picked(id, ord) AS (VALUES {values})
          SELECT {columns}, {hits} AS hits
@@ -1277,38 +1296,41 @@ pub(super) fn ranked_ngram_candidates(
     let placeholders = std::iter::repeat_n("?", query.grams.len())
         .collect::<Vec<_>>()
         .join(",");
-    let columns = candidate_columns(TEXT_MATCH_SQL);
-    // Rank on ids first, project afterwards. A frequent gram matches a large
-    // share of the history, and projecting the candidate columns — the `instr`
-    // text match over the full normalized body, the preview window — for every
-    // matching row before `LIMIT` made the cost grow with the posting list
-    // instead of the page. `ranked` keeps only the id, overlap and sort key,
-    // so the heavy projection runs for at most `limit` rows. A subquery with
-    // `LIMIT` is never flattened into the outer join, so the order of work is
-    // fixed.
+    let columns = match_columns();
+    // Rank first, read the text afterwards. A frequent gram matches a large
+    // share of the history, and running the text match over the full normalized
+    // body of every matching row before `LIMIT` made the cost grow with the
+    // posting list instead of the page. `ranked` keeps only small columns, so
+    // the body is read for at most `limit` rows. It is named `e` because it
+    // stands in for the entry in `match_columns`, which saves looking every
+    // entry up again. A subquery with `LIMIT` is never flattened into the outer
+    // join, so the order of work is fixed.
+    //
+    // A document lists each gram once (`generate_document_ngrams` removes
+    // duplicates), so counting its postings counts distinct grams.
     let sql = format!(
         "WITH matched AS (
-             SELECT entry_id, COUNT(DISTINCT gram) AS hits
+             SELECT entry_id, COUNT(*) AS hits
              FROM ngrams
              WHERE gram IN ({placeholders})
              GROUP BY entry_id
          ),
          ranked AS (
-             SELECT m.entry_id AS id, m.hits AS hits, e.created_at AS created_at
+             SELECT e.id, e.content_kind, e.created_at, e.use_count, e.pinned,
+                    e.source_app_name, m.hits AS hits, sd.doc_id AS doc_id
              FROM matched m
-             JOIN entries e ON e.id = m.entry_id
+             CROSS JOIN entries e ON e.id = m.entry_id
+             CROSS JOIN search_documents sd ON sd.entry_id = m.entry_id
              WHERE e.deleted_at IS NULL
                AND e.sensitivity != 'blocked'
-               AND EXISTS (SELECT 1 FROM search_documents sd WHERE sd.entry_id = e.id)
                {extra}
              ORDER BY m.hits DESC, e.created_at DESC
              LIMIT ?
          )
-         SELECT {columns}, r.hits AS hits
-         FROM ranked r
-         JOIN entries e ON e.id = r.id
-         JOIN search_documents d ON d.entry_id = e.id
-         ORDER BY r.hits DESC, r.created_at DESC",
+         SELECT {columns}, e.hits
+         FROM ranked e
+         CROSS JOIN search_documents d ON d.doc_id = e.doc_id
+         ORDER BY e.hits DESC, e.created_at DESC",
         extra = query.filter.sql,
     );
     // Positional parameters bind in textual order: the CTEs' grams, filters
@@ -1337,8 +1359,8 @@ fn collect_ngram_rows(
     let total = query.grams.len() as f32;
     let rows = stmt
         .query_map(rusqlite::params_from_iter(bound), |row| {
-            let hits: i64 = row.get("hits").unwrap_or(0);
-            let candidate = row_to_candidate(row)?;
+            let hits: i64 = row.get(BRANCH_SIGNAL_COLUMN).unwrap_or(0);
+            let candidate = row_to_match(row)?;
             Ok((candidate, hits))
         })
         .map_err(storage_err)?;
@@ -1429,7 +1451,7 @@ const fn recent_order_sql(order: RecentOrder) -> &'static str {
 }
 
 /// The newest live entries the filter admits, in `order`, projected through
-/// `candidate_columns` so the per-keystroke empty-query path never carries
+/// `listed_columns` so the per-keystroke empty-query path never carries
 /// bodies (same shape as `fetch_recent_entries`, which `list_recent` keeps for
 /// full-entry reads), and collected within `budget`.
 fn read_recent_candidates(
@@ -1441,7 +1463,7 @@ fn read_recent_candidates(
     let limit_i64 = clamp_limit(budget.max_count());
     let max_count = usize::try_from(limit_i64).unwrap_or(0);
     let order_sql = recent_order_sql(order);
-    let columns = candidate_columns("0");
+    let columns = listed_columns();
     let sql = format!(
         "SELECT {columns}
          FROM entries e
