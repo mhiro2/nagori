@@ -1696,12 +1696,21 @@ async fn list_source_apps_skips_deleted_and_blocked_rows() {
 async fn retention_trim_lets_a_concurrent_writer_in_between_batches() {
     let temp = tempfile::tempdir().unwrap();
     let db_path = temp.path().join("nagori.sqlite");
-    let store = SqliteStore::open(&db_path).unwrap();
     let batch = usize::try_from(super::super::maintenance::HARD_DELETE_BATCH).unwrap();
     let total = batch * 6;
+    // Build the backlog in memory and write it out once. Committing each row to
+    // a file took over a minute on the Windows CI runners; only the trim itself
+    // needs the file.
+    let seed = SqliteStore::open_memory().unwrap();
     for idx in 0..total {
-        insert_text(&store, &format!("retention contention row {idx}")).await;
+        insert_text(&seed, &format!("retention contention row {idx}")).await;
     }
+    seed.conn()
+        .unwrap()
+        .execute("VACUUM INTO ?1", params![db_path.to_str().unwrap()])
+        .unwrap();
+    drop(seed);
+    let store = SqliteStore::open(&db_path).unwrap();
     let writer = rusqlite::Connection::open(&db_path).unwrap();
     writer
         .execute_batch("PRAGMA busy_timeout = 250; CREATE TABLE probe (n INTEGER);")
