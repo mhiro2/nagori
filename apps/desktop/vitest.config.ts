@@ -6,6 +6,12 @@ export default defineConfig({
   plugins: [svelte(), svelteTesting()],
   test: {
     environment: 'jsdom',
+    // Starting a process and loading jsdom for every file cost more than the tests
+    // themselves. This reuses both; each file still gets its own DOM and globals,
+    // but process state such as `process.env` is shared, so tests must restore it.
+    // `vmThreads` is no substitute: a worker thread cannot switch `TZ`, which the
+    // date-preset tests do.
+    pool: 'vmForks',
     globals: false,
     setupFiles: ['src/test-setup.ts'],
     include: ['src/**/*.test.ts'],

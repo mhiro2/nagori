@@ -111,8 +111,20 @@ struct_excessive_bools = "allow"
 # with codegen, where full debuginfo dominates compile + link time. Line
 # tables keep file/line numbers in backtraces while cutting that cost; the
 # `test` profile inherits this from `dev`.
+#
+# macOS defaults to `unpacked`, which leaves every codegen unit's object file in
+# `target/debug/deps` under a new name on each rebuild and never removes the old
+# ones; the directory grows until scanning it dominates the build. `packed`
+# folds the debuginfo into one bundle per binary and deletes the objects. `off`
+# would also delete them, but drops the test crate's own backtrace frames.
 [profile.dev]
 debug = "line-tables-only"
+split-debuginfo = "packed"
+
+# The storage and daemon tests spend most of their time inside SQLite. Optimizing
+# it adds about ten seconds to a build without a cache and nothing to a rebuild.
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3
 
 [profile.release]
 lto = "thin"
