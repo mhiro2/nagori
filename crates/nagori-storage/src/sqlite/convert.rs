@@ -2,8 +2,8 @@ use std::str::FromStr;
 
 use nagori_core::{
     AppError, ClipboardContent, ClipboardEntry, ContentHash, ContentKind, EntryId, EntryLifecycle,
-    EntryMetadata, HashAlgorithm, Result, SearchCandidate, SearchDocument, Sensitivity, SourceApp,
-    TextMatch, joins_as_text,
+    EntryMetadata, HashAlgorithm, MatchCandidate, Result, SearchCandidate, SearchDocument,
+    Sensitivity, SourceApp, TextMatch, joins_as_text,
 };
 use nagori_search::normalize_text;
 use rusqlite::Row;
@@ -128,21 +128,10 @@ pub(crate) fn row_to_candidate(row: &Row<'_>) -> rusqlite::Result<SearchCandidat
                 .map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))
         })
         .transpose()?;
-    let text_match = text_match_column(row, "text_match")?;
-    let label_match = text_match_column(row, "label_match")?;
     let (image_width, image_height) = match &content {
         Some(ClipboardContent::Image(image)) => (image.width, image.height),
         _ => (None, None),
     };
-    let normalized_char_count_index = row.as_ref().column_index("normalized_char_count")?;
-    let normalized_char_count = usize::try_from(row.get::<_, i64>(normalized_char_count_index)?)
-        .map_err(|err| {
-            rusqlite::Error::FromSqlConversionFailure(
-                normalized_char_count_index,
-                rusqlite::types::Type::Integer,
-                Box::new(err),
-            )
-        })?;
     let preview: String = row.get("preview")?;
     let preview = if row.get::<_, i64>("preview_is_fallback")? != 0 {
         // The SQL fallback is a bounded raw slice of the body; shape it like
@@ -159,8 +148,6 @@ pub(crate) fn row_to_candidate(row: &Row<'_>) -> rusqlite::Result<SearchCandidat
     };
     Ok(SearchCandidate {
         entry_id,
-        text_match,
-        normalized_char_count,
         preview,
         language: row.get("language")?,
         content_kind,
@@ -173,27 +160,49 @@ pub(crate) fn row_to_candidate(row: &Row<'_>) -> rusqlite::Result<SearchCandidat
         image_height,
         label: row.get("label")?,
         content_hash,
-        label_match,
     })
 }
 
-fn text_match_column(row: &Row<'_>, column: &str) -> rusqlite::Result<TextMatch> {
-    match row.get::<_, i64>(column)? {
+/// Read the columns of `super::search::match_columns`, by position: a search
+/// decodes thousands of these rows, and looking a column up by name compares
+/// it with every name before it.
+pub(crate) fn row_to_match(row: &Row<'_>) -> rusqlite::Result<MatchCandidate> {
+    let entry_id = EntryId::from_str(row.get_ref(0)?.as_str()?)
+        .map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))?;
+    let char_count: i64 = row.get(6)?;
+    Ok(MatchCandidate {
+        entry_id,
+        content_kind: parse_kind_strict(row.get_ref(1)?.as_str()?)?,
+        created_at: parse_time(row.get_ref(2)?.as_str()?)?,
+        use_count: row.get(3)?,
+        pinned: row.get::<_, i64>(4)? != 0,
+        source_app_name: row.get(5)?,
+        normalized_char_count: usize::try_from(char_count).map_err(|err| {
+            rusqlite::Error::FromSqlConversionFailure(
+                6,
+                rusqlite::types::Type::Integer,
+                Box::new(err),
+            )
+        })?,
+        text_match: text_match_column(row, 7)?,
+        label_match: text_match_column(row, 8)?,
+    })
+}
+
+fn text_match_column(row: &Row<'_>, index: usize) -> rusqlite::Result<TextMatch> {
+    match row.get::<_, i64>(index)? {
         0 => Ok(TextMatch::None),
         1 => Ok(TextMatch::Substring),
         2 => Ok(TextMatch::Prefix),
         3 => Ok(TextMatch::Exact),
-        value => {
-            let index = row.as_ref().column_index(column)?;
-            Err(rusqlite::Error::FromSqlConversionFailure(
-                index,
-                rusqlite::types::Type::Integer,
-                Box::new(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    format!("invalid {column} value {value}"),
-                )),
-            ))
-        }
+        value => Err(rusqlite::Error::FromSqlConversionFailure(
+            index,
+            rusqlite::types::Type::Integer,
+            Box::new(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("invalid match value {value}"),
+            )),
+        )),
     }
 }
 

@@ -126,8 +126,39 @@ async fn maximum_length_document_has_constant_size_candidate_projection() {
 
     assert_eq!(candidate.text_match, TextMatch::Prefix);
     assert_eq!(candidate.normalized_char_count, text.len());
-    assert!(candidate.preview.chars().count() <= PREVIEW_MAX_CHARS);
-    assert!(candidate.owned_byte_count() < 4 * 1024);
+    assert_eq!(candidate.owned_byte_count(), 0);
+
+    let rows = store
+        .candidates_by_id(&[id], &SearchFilters::default(), &CancellationToken::new())
+        .await
+        .unwrap();
+    assert!(rows[0].preview.chars().count() <= PREVIEW_MAX_CHARS);
+    assert!(rows[0].owned_byte_count() < 4 * 1024);
+}
+
+#[test]
+fn char_count_agrees_with_rust() {
+    let store = SqliteStore::open_memory().unwrap();
+    let conn = store.conn().unwrap();
+    let long = "障害🦀é\u{301}a".repeat(500);
+    for text in [
+        "",
+        "ascii",
+        "nul\0after",
+        "日本語テキスト",
+        "e\u{301}",
+        "🦀👩‍💻",
+        long.as_str(),
+    ] {
+        let counted: i64 = conn
+            .query_row("SELECT char_count(?1)", [text], |row| row.get(0))
+            .unwrap();
+        assert_eq!(usize::try_from(counted).unwrap(), text.chars().count());
+    }
+    let missing: i64 = conn
+        .query_row("SELECT char_count(NULL)", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(missing, 0);
 }
 
 #[tokio::test]
@@ -170,7 +201,6 @@ async fn recent_candidate_recovers_bounded_preview_when_search_document_is_missi
     assert!(candidate.preview.starts_with("legacy preview x"));
     assert!(candidate.preview.ends_with('…'));
     assert_eq!(candidate.preview.chars().count(), PREVIEW_MAX_CHARS);
-    assert_eq!(candidate.normalized_char_count, 0);
 }
 
 #[tokio::test]

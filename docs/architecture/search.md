@@ -53,8 +53,8 @@ the gram generator only, so the stored text stays as it is.
 - **Auto uses only grams that contain a CJK character.** Common ASCII pairs
   have posting lists as large as the history. ASCII is covered by the other
   branches.
-- **Common grams stay bounded.** The branch ranks ids first and reads text only
-  for the page it returns. If every gram of the query is common
+- **Common grams stay bounded.** The branch ranks on small columns first and
+  reads text only for the matches it returns. If every gram of the query is common
   (`DENSE_GRAM_POSTINGS`), it first looks for full matches among the newest
   `DENSE_SCAN_WINDOW` entries.
 - **Grams have a version.** `ngram_index_version` records which generator made
@@ -98,9 +98,19 @@ the logarithm of the age. It stays below what a pin (25) or a better kind of tex
 match is worth. In histories of 1,200 to 3,000 sample entries, a match just
 copied led the others of its kind in about half of all cases, up from 1–2%.
 
-**Candidates are small.** SQLite reports the kind of match (`TextMatch`) and a
-capped preview, never the normalized text. All branches of a search share a 4
-MiB budget, so entries of maximum size cannot pile up in memory.
+**Rows are read after ranking.** A search can match thousands of entries to list
+fifty. The branches therefore return only what the ranker reads
+(`MatchCandidate`): the kind of match (`TextMatch`), a character count and a few
+small columns, never the text. `candidates_by_id` then reads the previews and
+other shown fields of the final page. An entry deleted, blocked or filtered
+out between the two reads is left out and the next match takes its place; one
+that was masked shows its redacted preview. All branches of a search share a 4
+MiB budget.
+
+**Characters are counted by `char_count`.** Long entries are marked down, so
+every match has its characters counted. SQLite's `length()` took about 40% of a
+search over 2,800-character Japanese entries, so each connection registers a
+function that counts them from the raw bytes.
 
 **Excerpts.** A stored preview is the start of the body. For the final page
 only, `match_windows` fetches a short passage around the first match when that

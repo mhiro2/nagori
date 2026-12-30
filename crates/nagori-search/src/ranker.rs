@@ -1,5 +1,5 @@
 use nagori_core::{
-    ContentKind, EntryId, RankReason, Ranker, RecentOrder, SearchCandidate, SearchResult, TextMatch,
+    ContentKind, EntryId, MatchCandidate, RankReason, RankSignals, Ranker, RecentOrder, TextMatch,
 };
 use time::{Duration, OffsetDateTime};
 use tracing::debug;
@@ -19,12 +19,12 @@ impl Ranker for DefaultRanker {
     fn rank(
         &self,
         query: &str,
-        candidate: SearchCandidate,
+        candidate: &MatchCandidate,
         fts_score: f32,
         ngram_overlap: f32,
         now: OffsetDateTime,
         recent_order: RecentOrder,
-    ) -> Option<SearchResult> {
+    ) -> Option<RankSignals> {
         let query = query.trim();
         if query.is_empty() {
             return Some(rank_recent(candidate, recent_order));
@@ -106,7 +106,7 @@ impl Ranker for DefaultRanker {
             // same text pasted from a chat window. Keep the bump small and
             // strictly code-scoped so it nudges ties without letting ordinary
             // prose copied in a dev app outrank a real text match.
-            if is_developer_source_app(&candidate) {
+            if is_developer_source_app(candidate) {
                 score += 2.0;
             }
         }
@@ -123,7 +123,7 @@ impl Ranker for DefaultRanker {
             score -= penalty;
         }
 
-        (score > 0.0).then(|| SearchResult::from_candidate(candidate, score, reasons))
+        (score > 0.0).then_some(RankSignals { score, reasons })
     }
 }
 
@@ -166,7 +166,7 @@ fn recency_bonus(age: Duration) -> f32 {
 }
 
 #[allow(clippy::cast_precision_loss)]
-fn rank_recent(candidate: SearchCandidate, recent_order: RecentOrder) -> SearchResult {
+fn rank_recent(candidate: &MatchCandidate, recent_order: RecentOrder) -> RankSignals {
     let mut score = 1.0;
     let mut reasons = vec![RankReason::Recent];
     match recent_order {
@@ -178,7 +178,7 @@ fn rank_recent(candidate: SearchCandidate, recent_order: RecentOrder) -> SearchR
             }
         }
     }
-    SearchResult::from_candidate(candidate, score, reasons)
+    RankSignals { score, reasons }
 }
 
 /// Whether the clip's source app is a developer tool (editor, terminal, IDE).
@@ -187,7 +187,7 @@ fn rank_recent(candidate: SearchCandidate, recent_order: RecentOrder) -> SearchR
 /// common macOS / Windows / Linux apps. Substring (not exact) so variants
 /// like "Visual Studio Code - Insiders" or "iTerm2" still match; the set is
 /// deliberately narrow to avoid sweeping in general-purpose apps.
-fn is_developer_source_app(candidate: &SearchCandidate) -> bool {
+fn is_developer_source_app(candidate: &MatchCandidate) -> bool {
     const DEV_APP_MARKERS: &[&str] = &[
         "code",     // VS Code / VSCodium / "Visual Studio Code"
         "terminal", // macOS Terminal, GNOME Terminal
@@ -229,29 +229,48 @@ mod tests {
     use super::*;
     use crate::normalize_text;
 
-    fn entry(text: &str) -> SearchCandidate {
+    /// Signals of an entry holding `text`, which [`rank`] matches the query
+    /// against the way storage does.
+    struct Doc {
+        text: String,
+        signals: MatchCandidate,
+    }
+
+    impl std::ops::Deref for Doc {
+        type Target = MatchCandidate;
+
+        fn deref(&self) -> &MatchCandidate {
+            &self.signals
+        }
+    }
+
+    impl std::ops::DerefMut for Doc {
+        fn deref_mut(&mut self) -> &mut MatchCandidate {
+            &mut self.signals
+        }
+    }
+
+    fn entry(text: &str) -> Doc {
         let mut entry = EntryFactory::from_text(text);
         entry.search.normalized_text = normalize_text(text);
-        SearchCandidate::from_entry(&entry, "")
+        Doc {
+            text: entry.search.normalized_text.clone(),
+            signals: MatchCandidate::from_entry(&entry, ""),
+        }
     }
 
     fn rank(
         query: &str,
-        mut candidate: SearchCandidate,
+        mut candidate: Doc,
         fts_score: f32,
         ngram_overlap: f32,
         now: OffsetDateTime,
         recent_order: RecentOrder,
-    ) -> Option<SearchResult> {
-        // Test entries are short enough for their preview to contain the full
-        // normalized body. Long-document tests must set `text_match` directly
-        // because production storage classifies against `normalized_text`
-        // before projecting the 180-character preview.
-        candidate.text_match =
-            TextMatch::classify(&normalize_text(&candidate.preview), &normalize_text(query));
+    ) -> Option<RankSignals> {
+        candidate.text_match = TextMatch::classify(&candidate.text, &normalize_text(query));
         DefaultRanker.rank(
             query,
-            candidate,
+            &candidate,
             fts_score,
             ngram_overlap,
             now,
@@ -276,7 +295,7 @@ mod tests {
         .expect("recent result");
 
         assert!((result.score - 1.0).abs() < f32::EPSILON);
-        assert_eq!(result.rank_reason, vec![RankReason::Recent]);
+        assert_eq!(result.reasons, vec![RankReason::Recent]);
     }
 
     #[test]
@@ -291,9 +310,9 @@ mod tests {
         )
         .expect("exact match");
 
-        assert!(result.rank_reason.contains(&RankReason::ExactMatch));
-        assert!(result.rank_reason.contains(&RankReason::PrefixMatch));
-        assert!(result.rank_reason.contains(&RankReason::SubstringMatch));
+        assert!(result.reasons.contains(&RankReason::ExactMatch));
+        assert!(result.reasons.contains(&RankReason::PrefixMatch));
+        assert!(result.reasons.contains(&RankReason::SubstringMatch));
         assert!(result.score > 190.0);
     }
 
@@ -305,13 +324,20 @@ mod tests {
             (TextMatch::Exact, 3),
         ];
         for (text_match, expected_reason_count) in cases {
-            let mut candidate = entry("preview does not contain the query");
+            let mut candidate = entry("body does not contain the query");
             candidate.text_match = text_match;
             let result = DefaultRanker
-                .rank("needle", candidate, 0.0, 0.0, now(), RecentOrder::ByRecency)
+                .rank(
+                    "needle",
+                    &candidate,
+                    0.0,
+                    0.0,
+                    now(),
+                    RecentOrder::ByRecency,
+                )
                 .expect("typed signal should surface the candidate");
             let reason_count = result
-                .rank_reason
+                .reasons
                 .iter()
                 .filter(|reason| {
                     matches!(
@@ -335,9 +361,8 @@ mod tests {
         let result = rank("manager", entry, 0.0, 0.0, now(), RecentOrder::ByRecency)
             .expect("substring match");
 
-        assert!(result.pinned);
-        assert!(result.rank_reason.contains(&RankReason::Pinned));
-        assert!(result.rank_reason.contains(&RankReason::FrequentlyUsed));
+        assert!(result.reasons.contains(&RankReason::Pinned));
+        assert!(result.reasons.contains(&RankReason::FrequentlyUsed));
     }
 
     #[test]
@@ -352,8 +377,8 @@ mod tests {
         )
         .expect("fts/ngram match");
 
-        assert!(result.rank_reason.contains(&RankReason::FullTextMatch));
-        assert!(result.rank_reason.contains(&RankReason::NgramMatch));
+        assert!(result.reasons.contains(&RankReason::FullTextMatch));
+        assert!(result.reasons.contains(&RankReason::NgramMatch));
         assert!(result.score >= 40.0);
     }
 
@@ -439,7 +464,7 @@ mod tests {
         .expect("long substring match");
 
         assert!(result.score > 0.0);
-        assert!(result.rank_reason.contains(&RankReason::PrefixMatch));
+        assert!(result.reasons.contains(&RankReason::PrefixMatch));
     }
 
     #[test]
@@ -568,8 +593,8 @@ mod tests {
         .expect("substring match should survive non-finite ranking signals");
         assert!(result.score.is_finite());
         assert!(result.score > 0.0);
-        assert!(!result.rank_reason.contains(&RankReason::FullTextMatch));
-        assert!(!result.rank_reason.contains(&RankReason::NgramMatch));
+        assert!(!result.reasons.contains(&RankReason::FullTextMatch));
+        assert!(!result.reasons.contains(&RankReason::NgramMatch));
     }
 
     #[test]
@@ -590,12 +615,10 @@ mod tests {
             (TextMatch::Substring, false),
         ] {
             let mut named = entry("unrelated body");
-            named.label = Some("Weekly report".to_owned());
             named.label_match = label_match;
             let result = rank("report", named, 0.0, 0.0, now, RecentOrder::ByRecency)
                 .expect("name hit survives");
-            assert!(result.rank_reason.contains(&RankReason::NameMatch));
-            assert_eq!(result.label.as_deref(), Some("Weekly report"));
+            assert!(result.reasons.contains(&RankReason::NameMatch));
             assert_eq!(
                 result.score > body.score,
                 beats_exact_body,
