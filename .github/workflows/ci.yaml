@@ -43,8 +43,14 @@ jobs:
       - name: Prefer rustup proxies over preinstalled Homebrew rustup-init
         if: runner.os == 'macOS'
         run: echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      # The cache key ignores `[profile]` in the root Cargo.toml. After changing a
+      # dev profile, bump `prefix-key` here and in the Windows job: otherwise the
+      # old cache still counts as an exact match, so every run rebuilds all the
+      # dependencies and none of them saves the result.
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2.9.3
+        with:
+          prefix-key: v1-rust
       - name: Install cargo-llvm-cov and cargo-nextest
         uses: taiki-e/install-action@v2.91.6
         with:
@@ -93,6 +99,8 @@ jobs:
           toolchain: stable
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2.9.3
+        with:
+          prefix-key: v1-rust
       - name: Install cargo-nextest
         uses: taiki-e/install-action@v2.91.6
         with:
