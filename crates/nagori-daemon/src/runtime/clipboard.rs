@@ -708,8 +708,7 @@ impl NagoriRuntime {
     /// Record that an entry was re-used, so the ranker reflects the copy-back.
     ///
     /// The ranker scores by `metadata.use_count` (see nagori-search), so
-    /// bumping it changes which results win — drop cached hits before *and*
-    /// after the increment.
+    /// bumping it changes which results win.
     ///
     /// Runs after the clipboard write has landed, so a failure here only costs
     /// the ranking signal: it is logged and swallowed rather than turning a
@@ -717,11 +716,13 @@ impl NagoriRuntime {
     /// follows it. The entry being deleted meanwhile is the common cause. The
     /// log line carries the error only, never the entry's content.
     async fn record_reuse(&self, id: EntryId) {
-        self.invalidate_search_cache();
-        if let Err(err) = self.store.increment_use_count(id).await {
+        let store = self.store.clone();
+        let counted = self
+            .change_entries(async move { store.increment_use_count(id).await })
+            .await;
+        if let Err(err) = counted {
             tracing::warn!(error = %err, "use_count_update_failed");
         }
-        self.invalidate_search_cache();
     }
 
     /// Whether the OS clipboard still holds this process's most recent write.

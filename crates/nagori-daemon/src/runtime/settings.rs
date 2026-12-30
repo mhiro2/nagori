@@ -4,6 +4,7 @@
 use nagori_core::{AppError, AppSettings, OnboardingSettings, Result, SettingsRepository};
 use nagori_platform::{PermissionCheckContext, PermissionKind, PermissionStatus};
 use time::OffsetDateTime;
+use tokio::sync::OwnedMutexGuard;
 use tracing::error;
 
 use super::NagoriRuntime;
@@ -33,6 +34,28 @@ impl NagoriRuntime {
         // preceded by a store read or write), so watch readers no longer need
         // the store-read fallback for pre-seed correctness.
         self.mark_settings_seeded();
+    }
+
+    /// Run `save`, which persists `settings`, and publish them.
+    ///
+    /// Takes the write lock from the caller and keeps it until both are done,
+    /// even when the caller is dropped. Otherwise the save could commit
+    /// without the publish and leave the old settings in force, or commit
+    /// after a later save and undo it.
+    async fn save_and_publish<T: Send + 'static>(
+        &self,
+        write_lock: OwnedMutexGuard<()>,
+        settings: AppSettings,
+        save: impl Future<Output = Result<T>> + Send + 'static,
+    ) -> Result<T> {
+        let runtime = self.clone();
+        self.run_to_completion(async move {
+            let _write_lock = write_lock;
+            let saved = save.await?;
+            runtime.publish_settings(settings);
+            Ok(saved)
+        })
+        .await
     }
 
     /// Re-read the persisted settings and publish them on the watch channel.
@@ -172,13 +195,15 @@ impl NagoriRuntime {
     /// it didn't know about. Marker writes themselves go through
     /// [`Self::mutate_onboarding`], which acquires the same lock.
     pub async fn save_settings(&self, settings: AppSettings) -> Result<()> {
-        let _guard = self.settings_write_lock.lock().await;
+        let write_lock = self.settings_write_lock.clone().lock_owned().await;
         let persisted = self.store.get_settings().await?;
         let mut merged = settings;
         merged.onboarding = persisted.onboarding;
-        self.store.save_settings(merged.clone()).await?;
-        self.publish_settings(merged);
-        Ok(())
+        let (store, saved) = (self.store.clone(), merged.clone());
+        self.save_and_publish(write_lock, merged, async move {
+            store.save_settings(saved).await
+        })
+        .await
     }
 
     /// Read the persisted settings and their optimistic-concurrency token as a
@@ -207,16 +232,15 @@ impl NagoriRuntime {
         settings: AppSettings,
         expected_revision: u64,
     ) -> Result<u64> {
-        let _guard = self.settings_write_lock.lock().await;
+        let write_lock = self.settings_write_lock.clone().lock_owned().await;
         let persisted = self.store.get_settings().await?;
         let mut merged = settings;
         merged.onboarding = persisted.onboarding;
-        let new_revision = self
-            .store
-            .save_settings_checked(merged.clone(), expected_revision)
-            .await?;
-        self.publish_settings(merged);
-        Ok(new_revision)
+        let (store, saved) = (self.store.clone(), merged.clone());
+        self.save_and_publish(write_lock, merged, async move {
+            store.save_settings_checked(saved, expected_revision).await
+        })
+        .await
     }
 
     /// Read-modify-write the persisted settings under the settings write
@@ -235,11 +259,14 @@ impl NagoriRuntime {
     where
         F: FnOnce(&mut AppSettings),
     {
-        let _guard = self.settings_write_lock.lock().await;
+        let write_lock = self.settings_write_lock.clone().lock_owned().await;
         let mut settings = self.store.get_settings().await?;
         f(&mut settings);
-        self.store.save_settings(settings.clone()).await?;
-        self.publish_settings(settings.clone());
+        let (store, saved) = (self.store.clone(), settings.clone());
+        self.save_and_publish(write_lock, settings.clone(), async move {
+            store.save_settings(saved).await
+        })
+        .await?;
         Ok(settings)
     }
 

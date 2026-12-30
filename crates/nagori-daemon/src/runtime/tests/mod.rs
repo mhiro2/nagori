@@ -6,6 +6,7 @@ mod ai;
 mod app_permissions;
 mod clipboard;
 mod clipboard_lease;
+mod dropped_callers;
 mod ipc;
 mod labels;
 mod lifecycle;
