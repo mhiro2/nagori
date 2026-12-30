@@ -146,7 +146,7 @@ describe('currentFilters', () => {
     beforeEach(() => {
       previousZone = process.env.TZ;
       // Node re-reads TZ on assignment for the whole process, which holds in
-      // the default forks pool. Check it took effect so a runner that cannot
+      // the configured vmForks pool. Check it took effect so a runner that cannot
       // switch zones fails here rather than on a confusing date mismatch.
       process.env.TZ = zone;
       expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(zone);
