@@ -52,6 +52,20 @@ impl NagoriRuntime {
         Ok(settings)
     }
 
+    /// The settings the user saved, for work that must not act on defaults.
+    ///
+    /// The watch holds `AppSettings::default()` until the first publish, and a
+    /// default is not a safe stand-in for deletions: its retention window may
+    /// be shorter than the user's. Until then this reads the store, and an
+    /// unreadable row is an error rather than a default.
+    pub(crate) async fn persisted_settings(&self) -> Result<AppSettings> {
+        if self.settings_watch_seeded() {
+            Ok(self.current_settings())
+        } else {
+            self.refresh_settings_from_store().await
+        }
+    }
+
     /// Returns the current OS permission status as a list. When no
     /// `PermissionChecker` is wired (e.g. headless tests, non-macOS desktop
     /// builds), returns an empty list rather than erroring so the UI can

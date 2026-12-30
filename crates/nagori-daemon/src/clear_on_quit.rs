@@ -146,6 +146,10 @@ pub async fn finish_pending_clear_on_quit(
 /// cannot be written there is nothing to resume from, so the purge is always
 /// awaited to completion.
 ///
+/// A quit that comes before the startup settings load reads the setting from
+/// the store, within the same `timeout`. If it cannot be read, nothing is
+/// purged: a default is no basis for deciding what happens to the history.
+///
 /// Returns whether `clear_on_quit` was enabled, so a host can extend the clean
 /// slate to data it keeps outside the store.
 pub async fn clear_history_on_quit(
@@ -153,8 +157,14 @@ pub async fn clear_history_on_quit(
     marker: Option<&ClearOnQuitMarker>,
     timeout: Option<Duration>,
 ) -> bool {
-    if !runtime.current_settings().clear_on_quit {
-        return false;
+    let deadline = timeout.map(|timeout| tokio::time::Instant::now() + timeout);
+    match within(deadline, runtime.persisted_settings()).await {
+        Ok(settings) if settings.clear_on_quit => {}
+        Ok(_) => return false,
+        Err(err) => {
+            tracing::error!(error = %err, "clear_on_quit_settings_unreadable_history_kept");
+            return false;
+        }
     }
     let resumable = match marker.map(ClearOnQuitMarker::mark_pending) {
         Some(Ok(())) => true,
@@ -174,17 +184,7 @@ pub async fn clear_history_on_quit(
         }
         return true;
     }
-    let purged = match timeout {
-        Some(timeout) => tokio::time::timeout(timeout, runtime.clear_non_pinned())
-            .await
-            .unwrap_or_else(|_| {
-                Err(AppError::storage(
-                    "clear-on-quit purge did not finish in time".to_owned(),
-                ))
-            }),
-        None => runtime.clear_non_pinned().await,
-    };
-    if purged.is_ok() {
+    if within(deadline, runtime.clear_non_pinned()).await.is_ok() {
         // Only a completed purge removes the marker. A removal failure makes
         // the next open purge again — harmless at the start of a session.
         if let Some(Err(err)) = marker.map(ClearOnQuitMarker::clear_pending) {
@@ -196,9 +196,26 @@ pub async fn clear_history_on_quit(
     true
 }
 
+/// Await `step` until `deadline`, or to completion without one.
+async fn within<T>(
+    deadline: Option<tokio::time::Instant>,
+    step: impl Future<Output = Result<T>>,
+) -> Result<T> {
+    match deadline {
+        Some(deadline) => tokio::time::timeout_at(deadline, step)
+            .await
+            .unwrap_or_else(|_| {
+                Err(AppError::storage(
+                    "clear-on-quit step did not finish in time".to_owned(),
+                ))
+            }),
+        None => step.await,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use nagori_core::{AppSettings, EntryFactory, EntryRepository};
+    use nagori_core::{AppSettings, EntryFactory, EntryRepository, SettingsRepository};
 
     use super::*;
 
@@ -318,5 +335,39 @@ mod tests {
         assert!(clear_history_on_quit(&runtime, Some(&marker), None).await);
         assert_eq!(store.list_recent(10).await.expect("list").len(), 1);
         assert!(!marker.is_pending(), "a completed purge removes its marker");
+    }
+
+    #[tokio::test]
+    async fn quit_before_the_settings_load_reads_the_saved_setting() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let db_path = tmp.path().join("nagori.sqlite");
+        let store = store_with_history(&db_path).await;
+        store
+            .save_settings(AppSettings {
+                clear_on_quit: true,
+                ..AppSettings::default()
+            })
+            .await
+            .expect("save settings");
+        let runtime = NagoriRuntime::builder(store.clone()).build_for_test();
+        let marker = ClearOnQuitMarker::for_db(&db_path);
+
+        assert!(clear_history_on_quit(&runtime, Some(&marker), None).await);
+        assert_eq!(store.list_recent(10).await.expect("list").len(), 1);
+        assert!(!marker.is_pending());
+    }
+
+    #[tokio::test]
+    async fn quit_with_unreadable_settings_keeps_the_history() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let db_path = tmp.path().join("nagori.sqlite");
+        let store = store_with_history(&db_path).await;
+        crate::test_support::damage_settings(&store, &db_path).await;
+        let runtime = NagoriRuntime::builder(store.clone()).build_for_test();
+        let marker = ClearOnQuitMarker::for_db(&db_path);
+
+        assert!(!clear_history_on_quit(&runtime, Some(&marker), None).await);
+        assert_eq!(store.list_recent(10).await.expect("list").len(), 2);
+        assert!(!marker.is_pending());
     }
 }

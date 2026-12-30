@@ -215,18 +215,20 @@ impl NagoriRuntime {
     /// has no recognition for its current bytes and policy — new captures
     /// first — and indexes the text. While it is off, erases any recognized
     /// text from the index, so turning the setting off is also how a user
-    /// takes it back. Wakes on a capture, a settings change, or the idle tick.
+    /// takes it back. Settings that cannot be read are not "off": the pass is
+    /// skipped. Wakes on a capture, a settings change, or the idle tick.
     pub async fn run_text_recognition_indexer(self, mut shutdown: ShutdownHandle) {
         let mut settings_rx = self.settings_subscribe();
         loop {
-            let settings = settings_rx.borrow().clone();
-            if settings.ai.image_text_index_enabled {
-                if let Some(recognizer) = self.text_recognizer.clone() {
-                    self.text_recognition_pass(recognizer.as_ref(), &settings, &shutdown)
-                        .await;
+            match self.persisted_settings().await {
+                Ok(settings) if settings.ai.image_text_index_enabled => {
+                    if let Some(recognizer) = self.text_recognizer.clone() {
+                        self.text_recognition_pass(recognizer.as_ref(), &settings, &shutdown)
+                            .await;
+                    }
                 }
-            } else {
-                self.clear_text_recognition(None).await;
+                Ok(_) => self.clear_text_recognition(None).await,
+                Err(err) => tracing::warn!(error = %err, "image_text_settings_unreadable"),
             }
             tokio::select! {
                 () = shutdown.cancelled() => return,

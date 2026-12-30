@@ -6,6 +6,7 @@ use nagori_storage::SqliteStore;
 use time::{Duration, OffsetDateTime};
 use tracing::{info, warn};
 
+use crate::NagoriRuntime;
 use crate::search_cache::{CacheSuspension, SharedSearchCache};
 
 #[derive(Clone)]
@@ -106,11 +107,7 @@ impl MaintenanceService {
         // `pinned = 0` or `deleted_at IS NULL` limited). The cache stays on:
         // tombstoned rows are already filtered out of every live query, so
         // dropping them can't change a cached search result.
-        let purged_deleted = self.store.purge_deleted().await?;
-        if purged_deleted > 0 {
-            self.record_retention_drop("tombstone_purge", purged_deleted, settings)
-                .await;
-        }
+        let purged_deleted = self.purge_tombstones().await?;
         // Thumbnail budget is enforced opportunistically every time a
         // new thumbnail is generated, but a stale history (settings
         // tightened, schema replayed) can leave the table above the
@@ -170,6 +167,16 @@ impl MaintenanceService {
         Ok(report)
     }
 
+    /// Hard-delete the rows the user already deleted. Needs no settings.
+    async fn purge_tombstones(&self) -> Result<usize> {
+        let purged = self.store.purge_deleted().await?;
+        if purged > 0 {
+            self.record_drop("tombstone_purge", purged, &format!("purged={purged}"))
+                .await;
+        }
+        Ok(purged)
+    }
+
     /// Best-effort audit event for a retention sweep that actually dropped
     /// rows. We deliberately log-and-swallow the error so a transient
     /// failure to write the audit row never aborts the maintenance run that
@@ -202,10 +209,13 @@ impl MaintenanceService {
                     .max_thumbnail_total_bytes
                     .map_or_else(|| "none".to_owned(), |b| b.to_string())
             ),
-            "tombstone_purge" => format!("purged={deleted}"),
             _ => format!("deleted={deleted}"),
         };
-        if let Err(err) = self.store.record(kind, None, Some(&detail)).await {
+        self.record_drop(kind, deleted, &detail).await;
+    }
+
+    async fn record_drop(&self, kind: &str, deleted: usize, detail: &str) {
+        if let Err(err) = self.store.record(kind, None, Some(detail)).await {
             warn!(error = %err, kind, deleted, "audit_record_failed");
         }
     }
@@ -228,13 +238,37 @@ impl MaintenanceService {
     }
 }
 
+impl NagoriRuntime {
+    /// Run one sweep under the settings the user saved.
+    ///
+    /// For a host whose workers start before the settings load. Retention
+    /// deletes for good, so with unreadable settings it is skipped and the
+    /// error returned; the caller retries. Tombstones are purged either way,
+    /// because deleting those was the user's decision and not a setting's.
+    pub async fn run_maintenance(
+        &self,
+        maintenance: &MaintenanceService,
+    ) -> Result<MaintenanceReport> {
+        match self.persisted_settings().await {
+            Ok(settings) => maintenance.run(&settings).await,
+            Err(err) => {
+                let purged = maintenance.purge_tombstones().await?;
+                if purged >= VACUUM_DELETION_THRESHOLD {
+                    maintenance.vacuum_pending.store(true, Ordering::Relaxed);
+                }
+                Err(err)
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
 
     use nagori_core::{
         ContentKind, EntryFactory, EntryId, EntryRepository, RankReason, SearchFilters, SearchMode,
-        SearchResult, Sensitivity,
+        SearchResult, Sensitivity, SettingsRepository,
     };
     use time::OffsetDateTime;
 
@@ -490,5 +524,62 @@ mod tests {
         assert_eq!(report.deleted_by_size, 1);
         assert!(store.get(pinned_id).await.unwrap().is_some());
         assert!(store.get(unpinned_id).await.unwrap().is_none());
+    }
+
+    /// A store on disk holding one entry older than the default 90 days.
+    async fn store_with_old_entry(db_path: &std::path::Path) -> (SqliteStore, EntryId) {
+        let store = SqliteStore::open(db_path).expect("store");
+        let mut entry = EntryFactory::from_text("two hundred days old");
+        entry.metadata.created_at = OffsetDateTime::now_utc() - Duration::days(200);
+        let id = store.insert(entry).await.expect("insert");
+        (store, id)
+    }
+
+    #[tokio::test]
+    async fn sweep_before_the_settings_load_keeps_what_the_saved_settings_keep() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let (store, id) = store_with_old_entry(&tmp.path().join("nagori.sqlite")).await;
+        store
+            .save_settings(AppSettings {
+                history_retention_days: None,
+                ..AppSettings::default()
+            })
+            .await
+            .expect("save settings");
+        // A fresh runtime: nothing has loaded the settings yet.
+        let runtime = NagoriRuntime::builder(store.clone()).build_for_test();
+
+        runtime
+            .run_maintenance(&MaintenanceService::new(store.clone()))
+            .await
+            .expect("sweep");
+
+        assert!(store.get(id).await.expect("get").is_some());
+    }
+
+    #[tokio::test]
+    async fn sweep_with_unreadable_settings_only_purges_deleted_entries() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let db_path = tmp.path().join("nagori.sqlite");
+        let (store, kept) = store_with_old_entry(&db_path).await;
+        let deleted = store
+            .insert(EntryFactory::from_text("deleted by the user"))
+            .await
+            .expect("insert");
+        store.mark_deleted(deleted).await.expect("soft delete");
+        crate::test_support::damage_settings(&store, &db_path).await;
+        let runtime = NagoriRuntime::builder(store.clone()).build_for_test();
+
+        runtime
+            .run_maintenance(&MaintenanceService::new(store.clone()))
+            .await
+            .expect_err("the caller must learn that retention did not run");
+
+        assert!(store.get(kept).await.expect("get").is_some());
+        assert_eq!(
+            store.purge_deleted().await.expect("purge"),
+            0,
+            "the tombstone was already reclaimed",
+        );
     }
 }

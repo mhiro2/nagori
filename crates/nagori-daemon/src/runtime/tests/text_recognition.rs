@@ -164,6 +164,37 @@ async fn background_indexer_reads_images_and_erases_the_text_when_turned_off() {
 }
 
 #[tokio::test]
+async fn indexer_started_before_the_settings_load_keeps_the_index() {
+    let (first, _) = runtime_with_recognizer(vec!["quarterly report draft"]);
+    enable_image_text_index(&first, true).await;
+    let id = add_image_entry(&first).await;
+    first.recognize_entry_text(id).await.expect("recognize");
+
+    // The next launch: same store, settings not loaded yet.
+    let recognizer = Arc::new(FixedRecognizer {
+        lines: vec!["quarterly report draft"],
+        calls: AtomicUsize::new(0),
+    });
+    let next = NagoriRuntime::builder(first.store().clone())
+        .text_recognizer(recognizer.clone())
+        .build_for_test();
+    let worker = tokio::spawn(
+        next.clone()
+            .run_text_recognition_indexer(next.shutdown_handle()),
+    );
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    next.shutdown_handle().cancel();
+    let _ = worker.await;
+
+    assert_eq!(search(&next, "quarterly").await.len(), 1);
+    assert_eq!(
+        recognizer.calls.load(Ordering::SeqCst),
+        0,
+        "an index that was kept is not read again",
+    );
+}
+
+#[tokio::test]
 async fn secret_text_masks_the_image_even_with_image_text_search_off() {
     let (runtime, _) =
         runtime_with_recognizer(vec!["token ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789"]);

@@ -474,8 +474,10 @@ fn spawn_maintenance_supervisor(
                     let maintenance =
                         MaintenanceService::new(store).with_search_cache(search_cache);
                     loop {
-                        let settings = settings_rx.borrow().clone();
-                        let failed = health.record_outcome(&maintenance.run(&settings).await);
+                        // Not gated on the settings load like the capture
+                        // loop: tombstones are purged even when it failed.
+                        let failed =
+                            health.record_outcome(&runtime.run_maintenance(&maintenance).await);
                         // Retention and the tombstone purge remove entries
                         // without going through the delete commands, so prune
                         // the Quick Look files they left behind.

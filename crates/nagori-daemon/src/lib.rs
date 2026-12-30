@@ -9,6 +9,8 @@ pub mod search_cache;
 mod search_session;
 pub mod semantic_index;
 pub mod serve;
+#[cfg(test)]
+mod test_support;
 pub mod text_recognition;
 pub mod thumbnails;
 
