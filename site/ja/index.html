@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Everything comes from this site: no analytics, no fonts or scripts from elsewhere. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'" />
+    <title>Nagori: Mac・Windows・Linux のクリップボード履歴アプリ</title>
+    <meta name="description" content="さっきコピーしたあれ、まだあります。うろ覚えの言葉から探して、いくつかまとめて貼り付け。履歴は自分のパソコンの中だけに残る、無料でオープンソースのクリップボード履歴アプリです。" />
+    <link rel="canonical" href="https://mhiro2.github.io/nagori/ja/" />
+    <link rel="alternate" hreflang="en" href="https://mhiro2.github.io/nagori/" />
+    <link rel="alternate" hreflang="ja" href="https://mhiro2.github.io/nagori/ja/" />
+    <link rel="alternate" hreflang="x-default" href="https://mhiro2.github.io/nagori/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mhiro2.github.io/nagori/ja/" />
+    <meta property="og:title" content="Nagori: Mac・Windows・Linux のクリップボード履歴アプリ" />
+    <meta property="og:description" content="さっきコピーしたあれ、まだあります。うろ覚えの言葉から探して、いくつかまとめて貼り付け。履歴は自分のパソコンの中だけに残る、無料でオープンソースのクリップボード履歴アプリです。" />
+    <meta property="og:image" content="https://mhiro2.github.io/nagori/media/social-ja.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="../icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../style.css" />
+    <script src="../site.js" defer></script>
+  </head>
+  <body>
+    <div class="top">
+      <header class="wrap bar">
+        <a class="brand" href="./"><img src="../icon.svg" alt="" />Nagori</a>
+        <a class="wide" href="#features">機能</a>
+        <a class="wide" href="#privacy">プライバシー</a>
+        <a class="wide" href="#install">インストール</a>
+        <a href="https://github.com/mhiro2/nagori">GitHub</a>
+        <a href="../" lang="en" hreflang="en">English</a>
+      </header>
+
+      <div class="wrap hero">
+        <p class="category">Mac・Windows・Linux のクリップボード履歴アプリ</p>
+        <h1>さっきコピーしたあれ、<br />まだあります。</h1>
+        <p class="lead">うろ覚えの言葉から探して、いくつかまとめて貼り付け。<br />コピー履歴は、あなたのパソコンの中だけに。</p>
+        <div class="get">
+          <div data-get="mac">
+            <div class="command"><code>brew install --cask mhiro2/tap/nagori</code><button type="button" data-copy="コピー済み">コピー</button></div>
+            <p class="note">macOS 26 以降の Apple シリコン搭載 Mac 用。<a href="#install">Windows・Linux 版と他のインストール方法</a></p>
+          </div>
+          <div data-get="windows">
+            <a class="button" href="https://github.com/mhiro2/nagori/releases/latest">Windows 版をダウンロード</a>
+            <p class="note">Windows 10（1809）以降。初回起動時に SmartScreen の警告が出ます（<a href="#install">対処方法</a>）。</p>
+          </div>
+          <div data-get="linux">
+            <a class="button" href="https://github.com/mhiro2/nagori/releases/latest">Linux 版をダウンロード</a>
+            <p class="note">実験的な対応で、Wayland のみ、GNOME では動きません（<a href="#install">動作条件</a>）。</p>
+          </div>
+          <div data-get="other">
+            <a class="button" href="#install">インストール方法を見る</a>
+            <p class="note">Mac・Windows・Linux のパソコンで使えます。</p>
+          </div>
+        </div>
+        <p class="promises"><span>無料・オープンソース</span> <span>アカウント不要</span> <a href="#demo">実際の操作を見る ↓</a></p>
+      </div>
+
+      <div class="wrap line">
+        <div class="try" hidden>
+          <label for="try">うろ覚えの言葉で探してみる</label>
+          <input id="try" type="search" autocomplete="off" spellcheck="false" />
+          <span class="chips"><button type="button">なごり</button><button type="button">見積</button><button type="button">kube</button></span>
+          <output for="try" data-none="この中にはありません。別の言葉でどうぞ。" data-one="ありました。" data-many="{n} 枚ありました。"></output>
+        </div>
+        <p class="only">通常の貼り付け</p>
+        <p class="all">Nagori なら、これも全部</p>
+        <svg class="thread" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M-900 -30C-300 8 0 18 100 25S240 32 300 34S430 37 500 37S640 36.5 700 34S840 29 900 27S1040 24 1100 23S1600 14 2100 -30" /></svg>
+        <ul class="tags" aria-label="コピーしたものの例（新しい順）">
+          <li data-text="18時に駅で待ち合わせ">
+            <span class="what">18時に駅で待ち合わせ</span>
+            <span class="when">今</span>
+          </li>
+          <li data-text="https://docs.example.com/orbit">
+            <span class="what"><code>https://docs.example.com/orbit</code></span>
+            <span class="when">3分前</span>
+          </li>
+          <li data-text="">
+            <span class="what"><img src="../media/screenshot.webp" width="320" height="240" alt="ダッシュボードのスクリーンショット" /></span>
+            <span class="when">20分前</span>
+          </li>
+          <li data-text="kubectl logs -f deploy/api">
+            <span class="what"><code>kubectl logs -f deploy/api</code></span>
+            <span class="when">1時間前</span>
+          </li>
+          <li data-text="夏のナゴリを惜しむ">
+            <span class="what">夏のナゴリを惜しむ</span>
+            <span class="when">昨日</span>
+          </li>
+          <li data-text="見積書_最終_v3.xlsx">
+            <span class="what"><code>見積書_最終_v3.xlsx</code></span>
+            <span class="when">先週</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <main>
+      <section class="wrap real" id="demo">
+        <h2>開いて、探して、すぐ元の作業へ</h2>
+        <ol class="steps">
+          <li><kbd>⌘⇧V</kbd> で開く（Windows は <kbd>Ctrl+Shift+V</kbd>）</li>
+          <li>覚えている言葉を打つ</li>
+          <li><kbd>↩</kbd> で元の場所に貼り付く</li>
+        </ol>
+        <div class="screen">
+            <video src="../media/flow-ja.mp4" poster="../media/flow-ja.webp" width="1640" height="1066" muted loop playsinline preload="none" aria-label="手順書のコマンドをコピーし、パレットを開いて kube と入力すると見つかり、Enter でターミナルに貼り付けられる。"></video>
+            <button type="button" data-play="再生" data-pause="停止" hidden></button>
+          </div>
+        <p class="fine">自動で貼り付けるには、Mac では許可が必要で、Linux では最初はオフです。使わない場合、Enter はコピーになり、貼り付けは自分で行います。<a href="#install">OS ごとの設定</a></p>
+      </section>
+
+      <section class="wrap facts">
+        <h2>少し前のコピーも、先週のコピーも。</h2>
+        <dl>
+          <div><dt>90 日</dt><dd>標準の保存期間</dd></div>
+          <div><dt>1 万件</dt><dd>標準の履歴の上限</dd></div>
+          <div><dt>漢字 1 文字</dt><dd>から検索。ひらがなでカタカナも見つかる</dd></div>
+        </dl>
+        <p class="fine">期間と件数は設定で変えられます。ピン留めした項目は、自分で消すまで残ります。</p>
+      </section>
+
+      <section class="wrap combine" id="features">
+        <div>
+          <h2>3 回コピーして、<br />1 回で貼り付ける。</h2>
+          <p><kbd>⇧</kbd> <kbd>↓</kbd> かチェックボックスで必要なものを選び、順番と区切りを整えて、そのまま貼り付け。アプリを何度も行き来せずに済みます。文章を一度に 100 件まで選べます。</p>
+        </div>
+        <div class="screen">
+            <video src="../media/combine-ja.mp4" poster="../media/combine-ja.webp" width="1640" height="902" muted loop playsinline preload="none" aria-label="3 つの作業を選び、順番を逆にして、チェックリストへまとめて貼り付ける。"></video>
+            <button type="button" data-play="再生" data-pause="停止" hidden></button>
+          </div>
+      </section>
+
+      <section class="wrap preview">
+        <h2>貼る前に、中身を確かめる。</h2>
+        <p>長い文章も、コードも、画像も。履歴を選ぶだけで、貼り付ける内容をその場で確認できます。</p>
+        <div class="screen">
+            <video src="../media/preview-ja.mp4" poster="../media/preview-ja.webp" width="1640" height="826" muted loop playsinline preload="none" aria-label="選んだ行に合わせて、コード、スクリーンショット、長いメモのプレビューが一覧の横に表示される。"></video>
+            <button type="button" data-play="再生" data-pause="停止" hidden></button>
+          </div>
+        <p class="fine">コンパクト表示での操作例です。標準表示では、一覧とプレビューが横に並びます。</p>
+      </section>
+
+      <section class="wrap small">
+        <h2>毎日の作業を、もう少し便利に。</h2>
+        <div class="three">
+          <article>
+            <img src="../media/search-ja.webp" width="784" height="504" loading="lazy" alt="「なごり」で検索すると、ひらがなの「なごり」とカタカナの「ナゴリ」を含む項目が並ぶ。" />
+            <h3>「なごり」で「ナゴリ」も見つかる</h3>
+            <p>ひらがなとカタカナを区別せずに探せます。長い文章の途中にある言葉も対象です。</p>
+          </article>
+          <article>
+            <img src="../media/pins-ja.webp" width="784" height="504" loading="lazy" alt="署名とサーバーの接続先が、名前付きで履歴の上にピン留めされている。" />
+            <h3>よく使う文章は、いつも手元に</h3>
+            <p>ピン留めして名前を付けられます。<code>{{宛名}}</code> のような空欄は、使うたびに埋められます。</p>
+          </article>
+          <article>
+            <img src="../media/ai-ja.webp" width="700" height="450" loading="lazy" alt="英語のメッセージと、その下に日本語の翻訳。" />
+            <h3>その場で翻訳・要約</h3>
+            <p><kbd>⌘K</kbd> から、Apple のオンデバイスモデルで。Mac だけの機能で、最初はオフです。</p>
+          </article>
+        </div>
+        <div class="cli">
+          <div>
+            <h3>ターミナルからも、同じ履歴を</h3>
+            <p>検索も追加も貼り付けも、コマンドで行えます。JSON で出力できるので、スクリプトや AI エージェントにも渡せます。<a href="https://github.com/mhiro2/nagori/blob/main/docs/cli.md">コマンドの説明（英語）</a></p>
+          </div>
+          <pre class="terminal"><code><b>$</b> nagori search logs --json | jq -r '.[0].preview'
+kubectl logs -f deploy/api</code></pre>
+        </div>
+      </section>
+
+      <section class="keep" id="privacy">
+        <div class="wrap">
+          <div>
+            <h2>機密情報は、保存する前に検出。</h2>
+            <p>コピーしたものが全部残るなら、パスワードはどうなるのか。Nagori は決まった形式の機密情報を検出し、伏せ字にしたり、記録を見送ったりします。</p>
+            <ul>
+          <li>アカウントも、同期も、利用状況の収集もありません。</li>
+          <li>Nagori が自分から行う通信は更新の確認だけで、オフにできます。</li>
+          <li>記録しない文字のパターンは自分でも決められます。Mac と Windows では、アプリごとの除外もできます。</li>
+            </ul>
+          </div>
+          <div>
+          <table>
+            <thead><tr><th scope="col">コピーしたもの</th><th scope="col">標準の設定で残るもの</th></tr></thead>
+            <tbody>
+            <tr><th scope="row">メールの一文</th><td class="kept">そのまま残る</td></tr>
+            <tr><th scope="row">API キーを含む設定テキスト</th><td class="masked"><code>APP_ENV=production <mark>[REDACTED]</mark></code></td></tr>
+            <tr><th scope="row">検出したカード番号</th><td class="masked"><code><mark>[REDACTED ••••1111]</mark></code></td></tr>
+            <tr><th scope="row">検出したワンタイムコード</th><td class="gone">残らない</td></tr>
+            <tr><th scope="row">対応するパスワード管理アプリからのコピー</th><td class="gone">残らない</td></tr>
+            </tbody>
+          </table>
+          <p class="fine">すべての機密情報を検出できるわけではありません。 <a href="https://github.com/mhiro2/nagori/blob/main/docs/privacy.md">検出の条件と対応アプリ（英語）</a></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap install" id="install">
+        <h2>インストール</h2>
+        <p class="intro">無料のオープンソース（MIT ライセンス）です。<code>nagori</code> コマンドも一緒に入ります。</p>
+        <div class="systems">
+          <div class="system">
+            <h3>macOS</h3>
+            <p class="needs">macOS 26 以降、Apple シリコン</p>
+            <div class="command"><code>brew install --cask mhiro2/tap/nagori</code><button type="button" data-copy="コピー済み">コピー</button></div>
+            <p><a href="https://github.com/mhiro2/nagori/releases/latest">.dmg</a> からインストールすると、初回起動時に macOS の警告が出ます。起動する前に、<a href="https://github.com/mhiro2/nagori#macos-26-apple-silicon">ターミナルで警告を解除</a>してください。</p>
+            <p>自動で貼り付けるには許可が必要で、設定はアプリが案内します。許可しない場合、Enter はコピーになります。</p>
+          </div>
+          <div class="system">
+            <h3>Windows</h3>
+            <p class="needs">Windows 10（1809）以降、x86_64</p>
+            <p><a href="https://github.com/mhiro2/nagori/releases/latest">インストーラー</a>（<code>.exe</code>）をダウンロードします。</p>
+            <p>インストーラーにはまだデジタル署名が付いていないため、初回起動時に SmartScreen の警告が出ます。<b>詳細情報</b>、<b>実行</b>の順に選んでください。</p>
+          </div>
+          <div class="system">
+            <h3>Linux（実験的）</h3>
+            <p class="needs">Wayland、x86_64</p>
+            <p><a href="https://github.com/mhiro2/nagori/releases/latest">.deb または AppImage</a> をダウンロードします。</p>
+            <p>sway、Hyprland、KDE Plasma 5.27 以降などで動きます。<b>GNOME と X11 には対応していません。</b></p>
+            <p>ホットキーの代わりにトレイアイコンから開きます。<a href="https://github.com/mhiro2/nagori/blob/main/docs/platforms.md#linux-requirements">自動貼り付けを有効</a>にするまで、Enter はコピーになります。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap faq">
+        <h2>よくある質問</h2>
+        <div>
+          <details>
+            <summary>パソコンに元からある履歴機能と何が違いますか？</summary>
+            <p>標準の機能は、少し前のコピーに戻るためのものです。Windows は 25 件までで、固定したもの以外は再起動すると消えます。macOS は最長 7 日です（macOS 26.1 時点）。Nagori は標準で 90 日残り、一部の文字から探せて、まとめて貼り付けたり、検出した機密情報を伏せ字にしたりできます。</p>
+          </details>
+          <details>
+            <summary>コピーはいつまで残りますか？</summary>
+            <p>標準では 90 日、1 万件までです。どちらも設定で変えられます。ピン留めした項目は、自分で消すまで残ります。</p>
+          </details>
+          <details>
+            <summary>履歴はどこに保存されますか？</summary>
+            <p>このパソコンの、自分のユーザーフォルダにあるデータベースだけです。<a href="https://github.com/mhiro2/nagori#faq">具体的な場所</a>は README にあります。</p>
+          </details>
+          <details>
+            <summary>履歴は暗号化されますか？</summary>
+            <p>いいえ。ほかのユーザーからは読めませんが、自分が動かすプログラムからは読めます。FileVault、BitLocker、LUKS などのディスク暗号化を有効にし、クラウド同期の対象から外してください。<a href="https://github.com/mhiro2/nagori/blob/main/docs/privacy.md">理由と、残す量を減らす設定（英語）</a></p>
+          </details>
+          <details>
+            <summary>機密情報はすべて検出できますか？</summary>
+            <p>いいえ。検出するのは、よくある形式と、多くのパスワード管理アプリがコピーに付ける印です。別の場所からコピーした、普通の文字列に見えるパスワードは記録されることがあります。その項目は削除でき、アプリや文字のパターンごとに記録を止める設定もあります。</p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p class="last"><a class="button" href="#install">Nagori をインストール</a></p>
+        <p class="name"><span>名残</span> <b>なごり</b> 過ぎたあとに、なお残るもの</p>
+        <nav>
+          <a href="https://github.com/mhiro2/nagori">GitHub のソースコード</a>
+          <a href="https://github.com/mhiro2/nagori/blob/main/docs/usage.md">使い方（英語）</a>
+          <a href="https://github.com/mhiro2/nagori/blob/main/docs/privacy.md">プライバシー（英語）</a>
+          <a href="https://github.com/mhiro2/nagori/releases">リリース一覧</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

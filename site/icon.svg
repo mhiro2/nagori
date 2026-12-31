@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- An N of three tags: two fading behind, the newest in front. Source of every app icon; see scripts/build-icons.mjs. -->
+  <defs>
+    <path id="tag" d="M0 26A26 26 0 0 1 26 0H134A26 26 0 0 1 160 26V486A26 26 0 0 1 134 512H26A26 26 0 0 1 0 486Z"/>
+    <path id="diagonal" d="M264 256H398Q424 256 438.3 277.7L760 768H600Z"/>
+    <radialGradient id="tile" cx=".5" cy=".1" r="1">
+      <stop offset="0" stop-color="#2B3F6C"/>
+      <stop offset=".55" stop-color="#15223F"/>
+      <stop offset="1" stop-color="#0A1122"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9FB2D6" stop-opacity=".7"/>
+      <stop offset=".5" stop-color="#9FB2D6" stop-opacity=".08"/>
+    </linearGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7C91B7"/>
+      <stop offset="1" stop-color="#566B93"/>
+    </linearGradient>
+    <linearGradient id="middle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#B4C3DB"/>
+      <stop offset="1" stop-color="#889BBC"/>
+    </linearGradient>
+    <linearGradient id="near" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FAF0DC"/>
+      <stop offset="1" stop-color="#E6D3B1"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E1CBA0"/>
+      <stop offset="1" stop-color="#C0A06E"/>
+    </linearGradient>
+    <!-- Keeps the diagonal inside the outlines of the two tags it joins. -->
+    <clipPath id="between">
+      <use href="#tag" x="264" y="256"/>
+      <path d="M344 256H653V742H600V768H344Z"/>
+    </clipPath>
+    <clipPath id="on-diagonal"><use href="#diagonal"/></clipPath>
+    <clipPath id="in-tag"><use href="#tag" x="600" y="256"/></clipPath>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="16"/></filter>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#tile)"/>
+  <rect x="103" y="103" width="818" height="818" rx="183" fill="none" stroke="url(#rim)" stroke-width="6"/>
+  <use href="#tag" x="264" y="256" fill="url(#far)"/>
+  <g clip-path="url(#between)">
+    <use href="#diagonal" fill="url(#middle)"/>
+    <!-- The only cast shadow: one under the fold would turn the N into a folded ribbon. -->
+    <g clip-path="url(#on-diagonal)">
+      <use href="#tag" x="586" y="266" fill="#0B1428" opacity=".55" filter="url(#soft)"/>
+    </g>
+  </g>
+  <use href="#tag" x="600" y="256" fill="url(#near)"/>
+  <g clip-path="url(#in-tag)">
+    <use href="#tag" x="600" y="256" fill="none" stroke="#fff" stroke-width="7" opacity=".6"/>
+  </g>
+  <circle id="ring" cx="680" cy="344" r="42" fill="url(#gold)"/>
+  <circle cx="680" cy="344" r="32" fill="#121D37"/>
+</svg>
