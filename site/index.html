@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Everything comes from this site: no analytics, no fonts or scripts from elsewhere. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'" />
+    <title>Nagori: clipboard history for Mac, Windows and Linux</title>
+    <meta name="description" content="That thing you copied earlier? Still here. Find it with just a few letters and paste several things at once. Free, open source, and kept on your own computer." />
+    <link rel="canonical" href="https://mhiro2.github.io/nagori/" />
+    <link rel="alternate" hreflang="en" href="https://mhiro2.github.io/nagori/" />
+    <link rel="alternate" hreflang="ja" href="https://mhiro2.github.io/nagori/ja/" />
+    <link rel="alternate" hreflang="x-default" href="https://mhiro2.github.io/nagori/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mhiro2.github.io/nagori/" />
+    <meta property="og:title" content="Nagori: clipboard history for Mac, Windows and Linux" />
+    <meta property="og:description" content="That thing you copied earlier? Still here. Find it with just a few letters and paste several things at once. Free, open source, and kept on your own computer." />
+    <meta property="og:image" content="https://mhiro2.github.io/nagori/media/social-en.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <div class="top">
+      <header class="wrap bar">
+        <a class="brand" href="./"><img src="icon.svg" alt="" />Nagori</a>
+        <a class="wide" href="#features">Features</a>
+        <a class="wide" href="#privacy">Privacy</a>
+        <a class="wide" href="#install">Install</a>
+        <a href="https://github.com/mhiro2/nagori">GitHub</a>
+        <a href="ja/" lang="ja" hreflang="ja">日本語</a>
+      </header>
+
+      <div class="wrap hero">
+        <p class="category">Clipboard history for Mac, Windows and Linux</p>
+        <h1>That thing you copied earlier?<br />Still here.</h1>
+        <p class="lead">Find it with just a few letters, and paste several things in one go. Your history stays on your own computer.</p>
+        <div class="get">
+          <div data-get="mac">
+            <div class="command"><code>brew install --cask mhiro2/tap/nagori</code><button type="button" data-copy="Copied">Copy</button></div>
+            <p class="note">macOS 26 or later on Apple silicon. <a href="#install">Other ways to install, Windows and Linux</a></p>
+          </div>
+          <div data-get="windows">
+            <a class="button" href="https://github.com/mhiro2/nagori/releases/latest">Download for Windows</a>
+            <p class="note">Windows 10 (1809) or later. SmartScreen warns on first launch: <a href="#install">what to do</a>.</p>
+          </div>
+          <div data-get="linux">
+            <a class="button" href="https://github.com/mhiro2/nagori/releases/latest">Download for Linux</a>
+            <p class="note">Experimental: Wayland only, and not on GNOME. <a href="#install">Check the requirements</a>.</p>
+          </div>
+          <div data-get="other">
+            <a class="button" href="#install">See how to install</a>
+            <p class="note">For Mac, Windows and Linux computers.</p>
+          </div>
+        </div>
+        <p class="promises"><span>Free and open source</span> <span>No account</span> <a href="#demo">See it in use ↓</a></p>
+      </div>
+
+      <div class="wrap line">
+        <div class="try" hidden>
+          <label for="try">Remember just part of it?</label>
+          <input id="try" type="search" autocomplete="off" spellcheck="false" />
+          <span class="chips"><button type="button">harb</button><button type="button">kube</button><button type="button">quote</button></span>
+          <output for="try" data-none="None of these. Try another word." data-one="Found it." data-many="Found {n}."></output>
+        </div>
+        <p class="only">A regular paste</p>
+        <p class="all">With Nagori, any of these</p>
+        <svg class="thread" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M-900 -30C-300 8 0 18 100 25S240 32 300 34S430 37 500 37S640 36.5 700 34S840 29 900 27S1040 24 1100 23S1600 14 2100 -30" /></svg>
+        <ul class="tags" aria-label="Examples of things you copied, newest first">
+          <li data-text="Meet at the station at 6">
+            <span class="what">Meet at the station at 6</span>
+            <span class="when">just now</span>
+          </li>
+          <li data-text="https://docs.example.com/orbit">
+            <span class="what"><code>https://docs.example.com/orbit</code></span>
+            <span class="when">3 minutes ago</span>
+          </li>
+          <li data-text="">
+            <span class="what"><img src="media/screenshot.webp" width="320" height="240" alt="Screenshot of a dashboard" /></span>
+            <span class="when">20 minutes ago</span>
+          </li>
+          <li data-text="kubectl logs -f deploy/api">
+            <span class="what"><code>kubectl logs -f deploy/api</code></span>
+            <span class="when">1 hour ago</span>
+          </li>
+          <li data-text="14 Harbour Street, Unit 3B">
+            <span class="what">14 Harbour Street, Unit 3B</span>
+            <span class="when">yesterday</span>
+          </li>
+          <li data-text="quote_final_v3.xlsx">
+            <span class="what"><code>quote_final_v3.xlsx</code></span>
+            <span class="when">last week</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <main>
+      <section class="wrap real" id="demo">
+        <h2>Open, find, back to work</h2>
+        <ol class="steps">
+          <li><kbd>⌘⇧V</kbd> opens it (<kbd>Ctrl+Shift+V</kbd> on Windows)</li>
+          <li>Type what you remember</li>
+          <li><kbd>↩</kbd> pastes it where you were</li>
+        </ol>
+        <div class="screen">
+            <video src="media/flow-en.mp4" poster="media/flow-en.webp" width="1640" height="1066" muted loop playsinline preload="none" aria-label="A command is copied from a guide, the palette opens, typing kube finds it, and Enter pastes it into the terminal."></video>
+            <button type="button" data-play="Play" data-pause="Pause" hidden></button>
+          </div>
+        <p class="fine">Pasting for you needs a permission on a Mac and is off at first on Linux. Without it, Enter copies the entry and you paste it. <a href="#install">Setup by system</a></p>
+      </section>
+
+      <section class="wrap facts">
+        <h2>From a few minutes ago to last week</h2>
+        <dl>
+          <div><dt>90 days</dt><dd>kept by default</dd></div>
+          <div><dt>10,000 entries</dt><dd>stored by default</dd></div>
+          <div><dt>Any part of a word</dt><dd>is enough to search</dd></div>
+        </dl>
+        <p class="fine">You can change both limits. Pinned entries stay until you remove them.</p>
+      </section>
+
+      <section class="wrap combine" id="features">
+        <div>
+          <h2>Copy three times. Paste once.</h2>
+          <p>Pick what you need with <kbd>⇧</kbd> <kbd>↓</kbd> or the checkboxes, set the order and the separator, and paste it all together. No more going back and forth between apps. Up to 100 text entries at a time.</p>
+        </div>
+        <div class="screen">
+            <video src="media/combine-en.mp4" poster="media/combine-en.webp" width="1640" height="902" muted loop playsinline preload="none" aria-label="Three tasks are selected, their order is reversed, and they are pasted together into a checklist."></video>
+            <button type="button" data-play="Play" data-pause="Pause" hidden></button>
+          </div>
+      </section>
+
+      <section class="wrap preview">
+        <h2>Look before you paste</h2>
+        <p>Long text, code or an image: select an entry and see what you are about to paste.</p>
+        <div class="screen">
+            <video src="media/preview-en.mp4" poster="media/preview-en.webp" width="1640" height="826" muted loop playsinline preload="none" aria-label="A preview beside the list follows the highlighted row through code, a screenshot and a long note."></video>
+            <button type="button" data-play="Play" data-pause="Pause" hidden></button>
+          </div>
+        <p class="fine">Shown in the compact layout. The standard layout has the list and the preview side by side.</p>
+      </section>
+
+      <section class="wrap small">
+        <h2>Small things that help every day</h2>
+        <div class="three">
+          <article>
+            <img src="media/search-en.webp" width="784" height="504" loading="lazy" alt="Typing deploy finds it in code, a message, a link and a command." />
+            <h3>Any part of a word will do</h3>
+            <p>Matches light up in the list and the preview, even deep in a long note.</p>
+          </article>
+          <article>
+            <img src="media/pins-en.webp" width="784" height="504" loading="lazy" alt="A signature and a server address are pinned by name above the history." />
+            <h3>Keep what you use every day</h3>
+            <p>Pin frequently used text and give it a name. Blanks such as <code>{{name}}</code> can be filled in each time.</p>
+          </article>
+          <article>
+            <img src="media/ai-en.webp" width="700" height="450" loading="lazy" alt="An English message and, below it, its Japanese translation." />
+            <h3>Translate or summarize it on the spot</h3>
+            <p>From <kbd>⌘K</kbd>, with Apple’s on-device models. On a Mac only, and off until you turn it on.</p>
+          </article>
+        </div>
+        <div class="cli">
+          <div>
+            <h3>The same history in your terminal</h3>
+            <p>Search, add and paste from the command line. The JSON output suits scripts and AI agents. <a href="https://github.com/mhiro2/nagori/blob/main/docs/cli.md">Command reference</a></p>
+          </div>
+          <pre class="terminal"><code><b>$</b> nagori search logs --json | jq -r '.[0].preview'
+kubectl logs -f deploy/api</code></pre>
+        </div>
+      </section>
+
+      <section class="keep" id="privacy">
+        <div class="wrap">
+          <div>
+            <h2>Nagori looks for secrets before it stores anything</h2>
+            <p>A history of everything you copy would be a bad place for passwords. Nagori looks for the kinds of secrets it knows, then masks them or leaves the copy out.</p>
+            <ul>
+          <li>No account, no sync, no telemetry.</li>
+          <li>The only request Nagori makes by itself is an update check, which you can turn off.</li>
+          <li>On a Mac and Windows you can exclude more apps, and everywhere anything that matches a pattern.</li>
+            </ul>
+          </div>
+          <div>
+          <table>
+            <thead><tr><th scope="col">You copy</th><th scope="col">Nagori keeps, by default</th></tr></thead>
+            <tbody>
+            <tr><th scope="row">A sentence from an email</th><td class="kept">The sentence, as it is</td></tr>
+            <tr><th scope="row">Settings text with an API key in it</th><td class="masked"><code>APP_ENV=production <mark>[REDACTED]</mark></code></td></tr>
+            <tr><th scope="row">A card number it detects</th><td class="masked"><code><mark>[REDACTED ••••1111]</mark></code></td></tr>
+            <tr><th scope="row">A one-time code it detects</th><td class="gone">Nothing</td></tr>
+            <tr><th scope="row">A copy from a supported password manager</th><td class="gone">Nothing</td></tr>
+            </tbody>
+          </table>
+          <p class="fine">It cannot recognize every secret. <a href="https://github.com/mhiro2/nagori/blob/main/docs/privacy.md">What it detects, and which apps it covers</a></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap install" id="install">
+        <h2>Install Nagori</h2>
+        <p class="intro">Free and open source under the MIT License. The <code>nagori</code> command comes with the app.</p>
+        <div class="systems">
+          <div class="system">
+            <h3>macOS</h3>
+            <p class="needs">macOS 26 or later, Apple silicon</p>
+            <div class="command"><code>brew install --cask mhiro2/tap/nagori</code><button type="button" data-copy="Copied">Copy</button></div>
+            <p>The app is not signed by Apple yet. If you use the <a href="https://github.com/mhiro2/nagori/releases/latest">.dmg</a> instead, you have to <a href="https://github.com/mhiro2/nagori#macos-26-apple-silicon">clear the quarantine flag</a> yourself.</p>
+            <p>Pasting for you needs a permission, which the app helps you set up. Without it, Enter copies the entry.</p>
+          </div>
+          <div class="system">
+            <h3>Windows</h3>
+            <p class="needs">Windows 10 (1809) or later, x86_64</p>
+            <p><a href="https://github.com/mhiro2/nagori/releases/latest">Download the installer</a> (<code>.exe</code>).</p>
+            <p>It is not signed yet, so SmartScreen warns on first launch. Choose <b>More info</b>, then <b>Run anyway</b>.</p>
+          </div>
+          <div class="system">
+            <h3>Linux (experimental)</h3>
+            <p class="needs">Wayland, x86_64</p>
+            <p><a href="https://github.com/mhiro2/nagori/releases/latest">Download the .deb or AppImage</a>.</p>
+            <p>Works on sway, Hyprland, KDE Plasma 5.27+ and similar. <b>GNOME and X11 are not supported.</b></p>
+            <p>The palette opens from the tray icon instead of a hotkey, and Enter copies unless you <a href="https://github.com/mhiro2/nagori/blob/main/docs/platforms.md#linux-requirements">turn on auto-paste</a>.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap faq">
+        <h2>Questions</h2>
+        <div>
+          <details>
+            <summary>My computer already has a clipboard history. Why this?</summary>
+            <p>The built-in ones are for the last little while. The one in Windows holds 25 entries and, apart from pinned ones, is emptied when you restart; the one in macOS keeps up to 7 days (as of macOS 26.1). Nagori keeps 90 days unless you change it, finds entries by any part of them, pastes several at once and masks the secrets it recognizes.</p>
+          </details>
+          <details>
+            <summary>How long do copies stay?</summary>
+            <p>Up to 90 days and 10,000 entries, unless you change either in the settings. Pinned entries stay until you remove them.</p>
+          </details>
+          <details>
+            <summary>Where is my history stored?</summary>
+            <p>In a database in your user folder, on this computer only. <a href="https://github.com/mhiro2/nagori#faq">The exact locations</a> are in the README.</p>
+          </details>
+          <details>
+            <summary>Is the history encrypted?</summary>
+            <p>No. Its files are readable only by your user account, but any program you run can read them too. Turn on full-disk encryption (FileVault, BitLocker or LUKS) and keep the folder out of cloud sync. <a href="https://github.com/mhiro2/nagori/blob/main/docs/privacy.md">Why, and how to keep less</a>.</p>
+          </details>
+          <details>
+            <summary>Does it catch every secret?</summary>
+            <p>No. It recognizes common formats, and the marker that many password managers put on what they copy. An ordinary-looking password copied from somewhere else can still be recorded. You can delete it, and exclude apps or patterns in the settings.</p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p class="last"><a class="button" href="#install">Install Nagori</a></p>
+        <p class="name"><span lang="ja">名残</span> <b>nagori</b> what lingers after something has passed</p>
+        <nav>
+          <a href="https://github.com/mhiro2/nagori">Source on GitHub</a>
+          <a href="https://github.com/mhiro2/nagori/blob/main/docs/usage.md">User guide</a>
+          <a href="https://github.com/mhiro2/nagori/blob/main/docs/privacy.md">Privacy</a>
+          <a href="https://github.com/mhiro2/nagori/releases">Releases</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
