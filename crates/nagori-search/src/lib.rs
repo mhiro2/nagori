@@ -4,7 +4,7 @@ pub mod ranker;
 
 pub use nagori_core::has_cjk;
 pub use ngram::{
-    MAX_NGRAM_INPUT_CHARS, generate_document_ngrams, generate_query_ngrams,
+    MAX_NGRAM_INPUT_CHARS, fold_kana, generate_document_ngrams, generate_query_ngrams,
     ngram_input_was_truncated,
 };
 pub use normalizer::normalize_text;

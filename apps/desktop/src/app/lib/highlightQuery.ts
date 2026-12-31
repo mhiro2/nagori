@@ -3,9 +3,10 @@
 // tokenizer in `components/tokenize.ts`: that one colours code by grammar,
 // this one marks where the user's search query lands in the displayed text.
 //
-// Matching is intentionally simple — a case-insensitive raw substring scan,
-// one independent pass per whitespace-separated query term. We do NOT apply
-// the backend's NFKC normalisation: mapping a normalised hit position back
+// Matching is intentionally simple — a substring scan that ignores case and
+// the kana script, one independent pass per whitespace-separated query term.
+// The kana fold mirrors `fold_kana` in nagori-search, so a `なごり` query marks
+// the `ナゴリ` it found. We do NOT apply the backend's NFKC normalisation: mapping a normalised hit position back
 // onto the raw preview is fiddly and not worth it for a visual cue. The
 // consequence (a half-width `ABC` query does not mark a full-width `ＡＢＣ`
 // body, and vice-versa) is an accepted limitation; FTS / semantic hits that
@@ -33,15 +34,20 @@ const MAX_HIGHLIGHT_CHARS = 32 * 1024;
 // count; once we hit the cap the rest of the body stays unmarked.
 const MAX_MATCH_RANGES = 500;
 
+// Katakana to Hiragana, one code unit for one, so match offsets still index the
+// original text. `ー` and the few katakana without a hiragana form stay.
+const foldKana = (text: string): string =>
+  text.replaceAll(/[ァ-ヶヽヾ]/g, (kana) => String.fromCharCode(kana.charCodeAt(0) - 0x60));
+
 /**
  * Merged, ordered `[start, end)` ranges where any whitespace-separated term of
- * `query` occurs in `text` (case-insensitive raw substring). Empty when the
+ * `query` occurs in `text`, ignoring case and the kana script. Empty when the
  * query is blank or nothing matches. Only the first `MAX_HIGHLIGHT_CHARS`
  * code units are scanned and at most `MAX_MATCH_RANGES` hits are collected.
  */
 export const matchRanges = (text: string, query: string | undefined): MatchRange[] => {
   if (text.length === 0) return [];
-  const trimmed = query?.trim().toLowerCase() ?? '';
+  const trimmed = foldKana(query?.trim().toLowerCase() ?? '');
   if (trimmed === '') return [];
   // Dedupe so a repeated term ("foo foo") doesn't do redundant scans; the
   // longest-first order makes overlapping terms merge into the widest span
@@ -53,7 +59,7 @@ export const matchRanges = (text: string, query: string | undefined): MatchRange
 
   const scanLimit = Math.min(text.length, MAX_HIGHLIGHT_CHARS);
   const original = text.slice(0, scanLimit);
-  const haystack = original.toLowerCase();
+  const haystack = foldKana(original.toLowerCase());
   // `toLowerCase()` is length-preserving for ASCII / CJK / most scripts, but a
   // few code points (e.g. `İ`) fold to a different length, which would
   // misalign the indices we slice back out of `text`. Rather than risk a

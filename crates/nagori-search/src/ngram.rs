@@ -28,7 +28,8 @@ pub const MAX_NGRAM_INPUT_CHARS: usize = 4096;
 /// [`generate_document_ngrams`] / [`generate_query_ngrams`]), so a Katakana
 /// clip recalls against a Hiragana query and vice versa without touching the
 /// stored `normalized_text`, the FTS index, or the semantic embedding input.
-fn fold_kana(ch: char) -> char {
+#[must_use]
+pub fn fold_kana(ch: char) -> char {
     match ch as u32 {
         cp @ 0x30A1..=0x30F6 => char::from_u32(cp - 0x60).unwrap_or(ch),
         0x30FD => 'ゝ',

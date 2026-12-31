@@ -67,6 +67,18 @@ describe('highlightQuery', () => {
     expect(rebuilt(segments)).toBe('東京都の天気');
   });
 
+  it.each([
+    ['なごり', '夏のナゴリを惜しむ', 'ナゴリ'],
+    ['ナゴリ', '冬のなごり、春のきざし', 'なごり'],
+    ['さーばー', 'サーバーの設定', 'サーバー'],
+    ['ゔぁいおりん', 'ヴァイオリン', 'ヴァイオリン'],
+    ['いすゞ', 'イスヾ', 'イスヾ'],
+  ])('marks the other kana script for %s', (query, text, marked) => {
+    const segments = highlightQuery(text, query);
+    expect(matches(segments)).toEqual([marked]);
+    expect(rebuilt(segments)).toBe(text);
+  });
+
   it('returns no marks when no term occurs (FTS/semantic hits)', () => {
     const segments = highlightQuery('totally unrelated body', 'needle');
     expect(matches(segments)).toEqual([]);
