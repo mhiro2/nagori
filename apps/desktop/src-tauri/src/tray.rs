@@ -518,6 +518,28 @@ mod tests {
     }
 
     #[test]
+    fn app_icon_is_transparent_outside_its_tile() {
+        // An opaque surround shows up as a square around the rounded tile in
+        // every launcher that does not mask icons itself.
+        for png in [
+            include_bytes!("../icons/icon.png").as_slice(),
+            include_bytes!("../icons/32x32.png").as_slice(),
+        ] {
+            let (rgba, width, height) = decode_icon_rgba(png);
+            let alpha = |x: u32, y: u32| rgba[((y * width + x) * 4 + 3) as usize];
+            for (x, y) in [
+                (0, 0),
+                (width - 1, 0),
+                (0, height - 1),
+                (width - 1, height - 1),
+            ] {
+                assert_eq!(alpha(x, y), 0, "{width}px icon at {x},{y}");
+            }
+            assert_eq!(alpha(width / 2, height / 2), 255);
+        }
+    }
+
+    #[test]
     fn indexed_png_with_transparency_decodes_to_rgba() {
         // Exercises the hardened path directly: `pngquant` emits exactly
         // this shape (a palette plus a `tRNS` chunk), which is what broke
