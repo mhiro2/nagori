@@ -12,21 +12,34 @@ use objc2::rc::Retained;
 use objc2_app_kit::NSPasteboardItem;
 use objc2_foundation::{NSArray, NSString};
 
-/// Publish an `NSPasteboardItem` carrying `types` (each with a dummy
-/// string payload) onto an *isolated* `pasteboardWithUniqueName`, so the
+/// Publish onto an *isolated* `pasteboardWithUniqueName`, so the
 /// marker-detection tests never touch — or race on — the shared general
 /// pasteboard that `make test` runs against.
 ///
-/// The publish is retried because `writeObjects:` returns `NO` for a few
-/// percent of calls when several test processes reach the pasteboard
-/// server at once — nextest runs one process per test, so these four all
-/// arrive together. A refusal there says nothing about the marker
-/// detection under test, and it was observed failing a different one of
-/// the four on each occurrence.
+/// The publish is retried because the pasteboard server refuses a few
+/// percent of writes when several test processes reach it at once —
+/// nextest runs one process per test, so these all arrive together. A
+/// refusal there says nothing about the marker detection under test, and
+/// it was observed failing a different test on each occurrence.
 ///
-/// Each attempt builds a fresh pasteboard *and* a fresh item: an
-/// `NSPasteboardItem` may only be written once, and a pasteboard that
-/// already refused a write is not worth a second one.
+/// Each attempt gets a fresh pasteboard: one that already refused a write
+/// is not worth a second one. `write` returns whether it was accepted.
+fn publish_with_retry(what: &str, write: impl Fn(&NSPasteboard) -> bool) -> Retained<NSPasteboard> {
+    const ATTEMPTS: u32 = 5;
+    for attempt in 1..=ATTEMPTS {
+        let pb = NSPasteboard::pasteboardWithUniqueName();
+        if write(&pb) {
+            return pb;
+        }
+        if attempt < ATTEMPTS {
+            std::thread::sleep(Duration::from_millis(20 * u64::from(attempt)));
+        }
+    }
+    panic!("NSPasteboard refused {what} {ATTEMPTS} times");
+}
+
+/// Publish an `NSPasteboardItem` carrying `types`, each with a dummy string
+/// payload.
 fn pasteboard_with_types(types: &[&str]) -> Retained<NSPasteboard> {
     let pairs: Vec<_> = types.iter().map(|ty| (*ty, "marker")).collect();
     pasteboard_with_strings(&pairs)
@@ -34,10 +47,10 @@ fn pasteboard_with_types(types: &[&str]) -> Retained<NSPasteboard> {
 
 /// [`pasteboard_with_types`] with a chosen string payload per type.
 fn pasteboard_with_strings(pairs: &[(&str, &str)]) -> Retained<NSPasteboard> {
-    const ATTEMPTS: u32 = 5;
-    for attempt in 1..=ATTEMPTS {
-        let pb = NSPasteboard::pasteboardWithUniqueName();
+    publish_with_retry(&format!("an item with {pairs:?}"), |pb| {
         pb.clearContents();
+        // An `NSPasteboardItem` may only be written once, so each attempt
+        // builds its own.
         let item = NSPasteboardItem::new();
         for (ty, value) in pairs {
             assert!(
@@ -45,14 +58,8 @@ fn pasteboard_with_strings(pairs: &[(&str, &str)]) -> Retained<NSPasteboard> {
                 "NSPasteboardItem rejected type {ty}"
             );
         }
-        if write_pasteboard_items(&pb, vec![item]) {
-            return pb;
-        }
-        if attempt < ATTEMPTS {
-            std::thread::sleep(Duration::from_millis(20 * u64::from(attempt)));
-        }
-    }
-    panic!("NSPasteboard refused the marker item {ATTEMPTS} times (types: {pairs:?})");
+        write_pasteboard_items(pb, vec![item])
+    })
 }
 
 #[test]
@@ -139,16 +146,14 @@ fn exclusion_for_prefers_legacy_concealed_over_transient() {
 fn exclusion_for_detects_legacy_declared_expander_type() {
     const LEGACY: &str = "Pasteboard generator type";
     objc2::rc::autoreleasepool(|_| {
-        let pb = NSPasteboard::pasteboardWithUniqueName();
         let ty = NSString::from_str(LEGACY);
         let types = NSArray::from_retained_slice(std::slice::from_ref(&ty));
-        // SAFETY: a `nil` owner means no lazy data provider is registered,
-        // so the pasteboard never calls back into us.
-        unsafe { pb.declareTypes_owner(&types, None) };
-        assert!(
-            pb.setString_forType(&NSString::from_str("snippet"), &ty),
-            "pasteboard rejected the legacy declared type"
-        );
+        let pb = publish_with_retry("the legacy declared type", |pb| {
+            // SAFETY: a `nil` owner means no lazy data provider is registered,
+            // so the pasteboard never calls back into us.
+            unsafe { pb.declareTypes_owner(&types, None) };
+            pb.setString_forType(&NSString::from_str("snippet"), &ty)
+        });
         assert_eq!(exclusion_for(&pb), Some(ClipboardExclusionKind::Transient));
     });
 }
@@ -158,19 +163,17 @@ fn exclusion_for_detects_legacy_declared_expander_type() {
 #[test]
 fn concealed_copy_back_items_read_back_as_concealed() {
     objc2::rc::autoreleasepool(|_| {
-        let item = NSPasteboardItem::new();
-        assert!(item.setString_forType(
-            &NSString::from_str("hunter2"),
-            &NSString::from_str("public.utf8-plain-text"),
-        ));
-        let items = vec![item];
-        mark_items_concealed(&items).expect("marker accepted");
-        let pb = NSPasteboard::pasteboardWithUniqueName();
-        pb.clearContents();
-        assert!(
-            write_pasteboard_items(&pb, items),
-            "pasteboard accepted the item"
-        );
+        let pb = publish_with_retry("the marked copy-back items", |pb| {
+            let item = NSPasteboardItem::new();
+            assert!(item.setString_forType(
+                &NSString::from_str("hunter2"),
+                &NSString::from_str("public.utf8-plain-text"),
+            ));
+            let items = vec![item];
+            mark_items_concealed(&items).expect("marker accepted");
+            pb.clearContents();
+            write_pasteboard_items(pb, items)
+        });
         assert_eq!(exclusion_for(&pb), Some(ClipboardExclusionKind::Concealed));
     });
 }
@@ -180,11 +183,12 @@ fn concealed_copy_back_items_read_back_as_concealed() {
 #[test]
 fn concealed_item_publish_carries_payload_and_marker() {
     objc2::rc::autoreleasepool(|_| {
-        let item = NSPasteboardItem::new();
         let text_type = NSString::from_str("public.utf8-plain-text");
-        assert!(item.setString_forType(&NSString::from_str("hunter2"), &text_type));
-        let pb = NSPasteboard::pasteboardWithUniqueName();
-        publish_concealed_item(&pb, item).expect("concealed publish");
+        let pb = publish_with_retry("the concealed publish", |pb| {
+            let item = NSPasteboardItem::new();
+            assert!(item.setString_forType(&NSString::from_str("hunter2"), &text_type));
+            publish_concealed_item(pb, item).is_ok()
+        });
         assert_eq!(exclusion_for(&pb), Some(ClipboardExclusionKind::Concealed));
         assert_eq!(
             pb.stringForType(&text_type)

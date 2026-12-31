@@ -8,7 +8,10 @@ pre-commit:
     fmt-check:
       run: make fmt-check
     lint:
-      run: make lint
+      # clippy can make SwiftPM check out a package. With the variables Git sets
+      # for a hook still in place, that checkout overwrites the index being
+      # committed.
+      run: unset $(git rev-parse --local-env-vars) && make lint
     typecheck:
       run: make desktop-typecheck
 
