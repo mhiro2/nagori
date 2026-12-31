@@ -1453,6 +1453,29 @@ async fn excerpt_matches_ascii_case_insensitively_and_keeps_original_case() {
 }
 
 #[tokio::test]
+async fn excerpt_finds_a_match_in_the_other_kana_script() {
+    let store = SqliteStore::open_memory().unwrap();
+    let opening = "読書メモ。三章まで読んだ。季節の終わりの描き方がとてもよい。";
+    let katakana = insert_text(&store, &format!("{opening}夏のナゴリを惜しむ")).await;
+    let hiragana = insert_text(&store, &format!("{opening}冬のなごりと春")).await;
+
+    for query in ["なごり", "ナゴリ"] {
+        let results = store
+            .search(SearchQuery::new(query, normalize_text(query), 10))
+            .await
+            .unwrap();
+        for (id, shown) in [
+            (katakana, "夏のナゴリを惜しむ"),
+            (hiragana, "冬のなごりと春"),
+        ] {
+            let row = results.iter().find(|r| r.entry_id == id).unwrap();
+            assert!(row.preview.starts_with('…'), "{query}: {}", row.preview);
+            assert!(row.preview.ends_with(shown), "{query}: {}", row.preview);
+        }
+    }
+}
+
+#[tokio::test]
 async fn excerpt_is_not_built_for_masked_rows_or_recent_listings() {
     let store = SqliteStore::open_memory().unwrap();
     let text = format!("{} needle-value", "filler text ".repeat(10));

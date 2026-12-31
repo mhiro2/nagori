@@ -18,6 +18,7 @@ mod thumbnail;
 use std::{path::Path, sync::Arc, time::Instant};
 
 use nagori_core::{AppError, Result};
+use nagori_search::fold_kana;
 use rusqlite::{Connection, functions::FunctionFlags, types::ValueRef};
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
@@ -323,7 +324,26 @@ fn configure_connection(conn: &Connection) -> Result<()> {
     .map_err(storage_err)?;
     conn.pragma_update(None, "mmap_size", MMAP_SIZE)
         .map_err(storage_err)?;
-    register_char_count(conn)
+    register_char_count(conn)?;
+    register_fold_kana(conn)
+}
+
+/// `fold_kana(text)`: `text` with its katakana as hiragana, NULL for NULL.
+///
+/// The n-gram index already ignores the kana script, so locating the match in
+/// a body has to as well. Every character maps to one character, which keeps
+/// the offsets `instr` returns valid for the original text.
+fn register_fold_kana(conn: &Connection) -> Result<()> {
+    conn.create_scalar_function(
+        "fold_kana",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            let text: Option<String> = ctx.get(0)?;
+            Ok(text.map(|text| text.chars().map(fold_kana).collect::<String>()))
+        },
+    )
+    .map_err(storage_err)
 }
 
 /// `char_count(text)`: the number of characters in `text`, 0 for NULL.

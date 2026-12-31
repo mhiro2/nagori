@@ -11,8 +11,8 @@ use nagori_core::{
     SearchRepository, SearchResult, SearchService,
 };
 use nagori_search::{
-    DefaultRanker, MAX_NGRAM_INPUT_CHARS, generate_document_ngrams, generate_query_ngrams, has_cjk,
-    ngram_input_was_truncated,
+    DefaultRanker, MAX_NGRAM_INPUT_CHARS, fold_kana, generate_document_ngrams,
+    generate_query_ngrams, has_cjk, ngram_input_was_truncated,
 };
 use rusqlite::{Connection, OptionalExtension, ToSql, TransactionBehavior, params};
 use tokio_util::sync::CancellationToken;
@@ -66,10 +66,12 @@ const LABEL_MATCH_SQL: &str = "CASE
 /// masked class since, so the current sensitivity is checked here again. Each
 /// stage is `MATERIALIZED` so the body is read and lowercased once and every
 /// `instr` runs once; only the window crosses into Rust. `lower()` folds
-/// ASCII only, so it keeps character offsets aligned with the original text
-/// and the match offset is exact; a term that only matches after NFKC folding
-/// (full-width Latin, for example) finds nothing and the row keeps its head
-/// preview. Unused term slots are bound to NULL, which `instr` maps to NULL.
+/// ASCII only and `fold_kana()` maps one character to one, so character
+/// offsets stay aligned with the original text and the match offset is exact.
+/// The kana fold copies the body, so it runs only for terms that hold kana. A
+/// term that only matches after NFKC folding (full-width Latin, for example)
+/// finds nothing and the row keeps its head preview. Unused term slots are
+/// bound to NULL, which `instr` maps to NULL.
 const MATCH_WINDOW_SQL: &str = "WITH src AS MATERIALIZED (
          SELECT CASE WHEN e.content_kind = 'image'
                      THEN (SELECT r.text FROM entry_text_recognition r
@@ -81,7 +83,8 @@ const MATCH_WINDOW_SQL: &str = "WITH src AS MATERIALIZED (
          WHERE e.id = ?1 AND e.deleted_at IS NULL
            AND e.sensitivity IN ('public', 'unknown')
      ), low AS MATERIALIZED (
-         SELECT plain, image, lower(plain) AS l FROM src WHERE plain IS NOT NULL
+         SELECT plain, image, CASE WHEN ?9 THEN fold_kana(lower(plain)) ELSE lower(plain) END AS l
+         FROM src WHERE plain IS NOT NULL
      ), pos AS MATERIALIZED (
          SELECT plain, image, instr(l, ?2) AS p1, instr(l, ?3) AS p2,
                 instr(l, ?4) AS p3, instr(l, ?5) AS p4
@@ -818,7 +821,7 @@ impl SearchCandidateProvider for SqliteStore {
         let entry_ids = entry_ids.to_vec();
         let mut slots: [Option<String>; MAX_EXCERPT_TERMS] = Default::default();
         for (slot, term) in slots.iter_mut().zip(terms) {
-            *slot = Some(term.clone());
+            *slot = Some(term.chars().map(fold_kana).collect());
         }
         let longest = slots
             .iter()
@@ -826,6 +829,10 @@ impl SearchCandidateProvider for SqliteStore {
             .map(|term| term.chars().count())
             .max()
             .unwrap_or(0);
+        let has_kana = slots
+            .iter()
+            .flatten()
+            .any(|term| term.contains(|ch| matches!(ch, '\u{3041}'..='\u{30FE}')));
         let before = i64::try_from(MATCH_WINDOW_BEFORE_CHARS).unwrap_or(i64::MAX);
         let head = i64::try_from(MATCH_EXCERPT_HEAD_CHARS).unwrap_or(i64::MAX);
         let span = i64::try_from(MATCH_WINDOW_BEFORE_CHARS + longest + MATCH_WINDOW_AFTER_CHARS)
@@ -846,6 +853,7 @@ impl SearchCandidateProvider for SqliteStore {
                             before,
                             head,
                             span,
+                            has_kana,
                         ],
                         |row| {
                             Ok((

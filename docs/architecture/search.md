@@ -114,9 +114,10 @@ function that counts them from the raw bytes.
 
 **Excerpts.** A stored preview is the start of the body. For the final page
 only, `match_windows` fetches a short passage around the first match when that
-lies further down. Masked entries keep their redacted preview, since the
-excerpt would come from the stored body. A failure here leaves the previews as
-they were.
+lies further down. It and the palette's match marks fold kana as the n-gram
+index does; otherwise a match in the other script would not show where it is.
+Masked entries keep their redacted preview, since the excerpt would come from
+the stored body. A failure here leaves the previews as they were.
 
 ## Pinned section
 
