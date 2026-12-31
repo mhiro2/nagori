@@ -8,6 +8,7 @@
 </p>
 
 <p align="center">
+  <a href="https://mhiro2.github.io/nagori/">Website</a> (<a href="https://mhiro2.github.io/nagori/ja/">日本語</a>) ·
   <a href="#install">Install</a> ·
   <a href="#usage">Usage</a> ·
   <a href="./docs/usage.md">User guide</a> ·
