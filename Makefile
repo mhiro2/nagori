@@ -134,6 +134,10 @@ bench-palette: ## Time the palette's rendering in WKWebView against a synthetic 
 
 ## Build & Run ##
 
+.PHONY: icons
+icons: ## Render the bundled icons from assets/brand (macOS).
+	node scripts/build-icons.mjs
+
 .PHONY: build
 build: rust-build desktop-build ## Build Rust crates and the desktop app together.
 
