@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b>Local-first clipboard history for keyboard-driven people.</b><br/>
-  Hit a hotkey, find anything you've copied, paste it back — nothing leaves your machine.
+  <b>Clipboard history that stays on your machine.</b><br/>
+  Hit a hotkey, type a fragment of anything you've copied, and paste it back.
 </p>
 
 <p align="center">

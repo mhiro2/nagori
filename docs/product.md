@@ -6,8 +6,8 @@ attacks Nagori does and does not defend against are in
 [`threat-model.md`](./threat-model.md); how the code is built is in
 [`ARCHITECTURE.md`](../ARCHITECTURE.md).
 
-Nagori is a local clipboard history for people who work from the keyboard. It
-does three things:
+Nagori is a local clipboard history, fast from the keyboard and complete with
+the mouse. It does three things:
 
 1. The latest copy can be pasted at once.
 2. An old copy can be found from a fragment of it, Japanese included.
