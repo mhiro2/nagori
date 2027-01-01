@@ -19,8 +19,47 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  source:
+    name: Check the tagged commit is on main
+    # Catches a misplaced tag, not a hostile one: this workflow comes from the
+    # tagged commit.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the commit is on main
+        run: scripts/check-release-commit.sh main "${GITHUB_SHA}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  checks:
+    name: Wait for CI and E2E on the tagged commit
+    # Holds back only `publish`. On a failure the draft stays: re-run the failed
+    # check, then this workflow's failed jobs.
+    needs: source
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wait for the checks to pass
+        run: scripts/check-release-commit.sh checks "${GITHUB_SHA}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   prepare:
     name: Prepare draft release
+    needs: source
     # Create (or reuse) the draft release once, up front, and hand its
     # `releaseId` to every bundle row. `tauri-action`'s `getOrCreateRelease`
     # has no concurrency guard: with the matrix parallelised, several rows
@@ -44,9 +83,15 @@ jobs:
         run: |
           # A draft release can't be fetched by tag via the API, so list
           # releases and match on tag_name (mirrors tauri-action). Reusing an
-          # existing draft keeps re-runs of the same tag idempotent.
-          release_id="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" \
-            --jq ".[] | select(.tag_name == \"${TAG}\") | .id" | head -n1)"
+          # existing draft keeps re-runs of the same tag idempotent. A published
+          # release is refused: the bundle jobs would replace its files in place.
+          existing="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" \
+            --jq ".[] | select(.tag_name == \"${TAG}\") | \"\(.id) \(.draft)\"" | head -n1)"
+          read -r release_id draft <<<"${existing}"
+          if [ -n "${release_id}" ] && [ "${draft}" != "true" ]; then
+            echo "::error::${TAG} is already published; release a new version instead of re-running this one."
+            exit 1
+          fi
           if [ -z "${release_id}" ]; then
             echo "No release found for ${TAG}; creating a draft."
             release_id="$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
@@ -89,16 +134,27 @@ jobs:
           - os: macos-26
             target: aarch64-apple-darwin
             bundles: app,dmg
+            artifacts: |
+              target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+              target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             bundles: deb,appimage
+            artifacts: |
+              target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
+              target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             bundles: nsis
+            artifacts: |
+              target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     permissions:
       contents: write
+      # For the provenance step.
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
@@ -190,6 +246,10 @@ jobs:
           # Setting this false only skips manifest generation here — the
           # signed updater artifacts (`.sig`) are still uploaded.
           uploadUpdaterJson: false
+      - name: Attest build provenance
+        uses: actions/attest@v4.2.2
+        with:
+          subject-path: ${{ matrix.artifacts }}
 
   updater:
     name: Generate updater manifest
@@ -277,13 +337,29 @@ jobs:
 
   publish:
     name: Publish release
-    needs: updater
+    needs: [checks, updater]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
       actions: write
+      attestations: read
     steps:
+      - name: Verify the provenance of every bundle
+        # Also catches a bundle missing from the matrix `artifacts`.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release download "${TAG}" --repo "${GITHUB_REPOSITORY}" --dir assets
+          rm -f assets/*.sig assets/latest.json
+          for asset in assets/*; do
+            echo "${asset}"
+            gh attestation verify "${asset}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --signer-workflow "${GITHUB_REPOSITORY}/.github/workflows/release.yaml" \
+              --source-digest "${GITHUB_SHA}"
+          done
       - name: Publish draft release
         run: gh release edit "${GITHUB_REF_NAME}" --draft=false --repo "${GITHUB_REPOSITORY}"
         env:
