@@ -60,14 +60,8 @@ jobs:
   prepare:
     name: Prepare draft release
     needs: source
-    # Create (or reuse) the draft release once, up front, and hand its
-    # `releaseId` to every bundle row. `tauri-action`'s `getOrCreateRelease`
-    # has no concurrency guard: with the matrix parallelised, several rows
-    # would each find no draft for a fresh tag and all call `createRelease`,
-    # producing duplicate drafts with the same tag and scattering bundles
-    # across them. Passing `releaseId` makes each row skip the get-or-create
-    # path entirely (see `if (tagName && !releaseId)` in tauri-action), so the
-    # draft is authored exactly once here.
+    # Created once up front: `tauri-action` has no concurrency guard, so parallel
+    # bundle rows would each create a draft for the same tag.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -81,10 +75,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
-          # A draft release can't be fetched by tag via the API, so list
-          # releases and match on tag_name (mirrors tauri-action). Reusing an
-          # existing draft keeps re-runs of the same tag idempotent. A published
-          # release is refused: the bundle jobs would replace its files in place.
+          # A draft can't be fetched by tag, so list the releases. A re-run reuses the
+          # draft, but not a published release: its files would be replaced in place.
           existing="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" \
             --jq ".[] | select(.tag_name == \"${TAG}\") | \"\(.id) \(.draft)\"" | head -n1)"
           read -r release_id draft <<<"${existing}"
@@ -108,27 +100,11 @@ jobs:
   bundle:
     name: Bundle (${{ matrix.target }})
     needs: prepare
-    # Platform policy (see README → "Platform support" and the updater notes
-    # in docs/architecture/desktop.md): every target ships an installer bundle and an
-    # `updater` companion (created by `bundle.createUpdaterArtifacts`
-    # in tauri.conf.json). macOS arm64 delivers `.app`/`.dmg`,
-    # Linux ships `deb` (Debian/Ubuntu family) plus `appimage` (any
-    # distro + the only Linux format the updater plugin can install
-    # in place), and Windows ships an unsigned NSIS `.exe`. The
-    # runtime always probes `latest.json` and reports the in-app
-    # install capability per bundle type, so users on `deb` see an
-    # availability notice and follow the GitHub release link.
-    # Windows code-signing is still pending — until an EV cert lands
-    # the NSIS bundle triggers a SmartScreen warning on first launch.
+    # What each platform ships, and which bundles can update in place, is in
+    # docs/platforms.md. AppImage is there because the updater cannot install a
+    # `deb`.
     strategy:
       fail-fast: false
-      # Every row builds in parallel with `uploadUpdaterJson: false`, so no
-      # row writes `latest.json` and the per-row asset uploads never race on
-      # it (each platform's bundles/signatures have distinct names). The
-      # `tauri-action` updater JSON upload is the only part gated by
-      # `uploadUpdaterJson`; the signed updater artifacts (`.sig`) are
-      # uploaded unconditionally. The consolidated manifest is assembled once
-      # afterwards by the `updater` job from those attached artifacts.
       matrix:
         include:
           - os: macos-26
@@ -186,12 +162,7 @@ jobs:
             | jq -r '.packages[] | select(.name=="nagori-desktop") | .version')"
           test "${TAG_VERSION}" = "${CARGO_VERSION}"
       - name: Verify updater pubkey is configured
-        # `tauri-plugin-updater` rejects every payload when the bundled
-        # `pubkey` is empty, which would silently break in-app upgrades.
-        # Fail the release tag instead of shipping an unverifiable bundle.
-        # Strip whitespace and refuse common placeholders before
-        # checking length — a config like `pubkey: " "` or
-        # `pubkey: "TODO"` would otherwise sneak past a bare `-z` test.
+        # An empty or placeholder `pubkey` would break in-app updates silently.
         run: |
           RAW="$(jq -r '.plugins.updater.pubkey // ""' apps/desktop/src-tauri/tauri.conf.json)"
           PUBKEY="$(printf '%s' "${RAW}" | tr -d '[:space:]')"
@@ -201,9 +172,7 @@ jobs:
               exit 1
               ;;
           esac
-          # Tauri's signer prints minisign-style base64 pubkeys (~84
-          # chars). Anything shorter than 32 chars is almost certainly
-          # truncated or a stub.
+          # A real key is about 84 characters.
           if [ "${#PUBKEY}" -lt 32 ]; then
             echo "::error::plugins.updater.pubkey looks too short (${#PUBKEY} chars after trimming) — verify you copied the full base64 string from 'pnpm --dir apps/desktop exec tauri signer generate'."
             exit 1
@@ -216,35 +185,17 @@ jobs:
         uses: tauri-apps/tauri-action@v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Tauri updater signing — generate with
-          # `pnpm --dir apps/desktop exec tauri signer generate` and add as repo
-          # secrets to enable signed updates.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: apps/desktop
-          # `tauri-action` defaults to `npm run tauri` but this repo is
-          # pnpm-only (`pnpm-workspace.yaml` at the root, no per-package
-          # lockfile under `apps/desktop`), so the auto-detected manager
-          # falls back to npm and `npm run tauri` fails with
-          # `Missing script: "tauri"`. Invoke the CLI through pnpm exec
-          # directly so the binary resolves via the workspace install
-          # the previous step already populated.
+          # `tauri-action` would pick npm: it does not see the root pnpm lockfile.
           tauriScript: pnpm exec tauri
-          # `tauri.bundle.conf.json` adds `bundle.externalBin` so the `nagori`
-          # CLI rides inside the app bundle. It is merged only here (not in the
-          # base config) so plain `cargo` workspace builds don't require the
-          # staged sidecar that tauri-build validates when externalBin is set.
+          # Adds the `nagori` CLI to the bundle. Not in the base config, because
+          # tauri-build would then want the staged CLI for every workspace build.
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/tauri.bundle.conf.json
-          # Upload into the draft authored by the `prepare` job. Passing
-          # `releaseId` (instead of `tagName`/`releaseName`) skips
-          # tauri-action's get-or-create path, so parallel rows can't each
-          # create a duplicate draft for a fresh tag.
           releaseId: ${{ needs.prepare.outputs.releaseId }}
-          # `latest.json` is built once by the `updater` job (see the matrix
-          # strategy note) to avoid parallel rows racing on the same asset.
-          # Setting this false only skips manifest generation here — the
-          # signed updater artifacts (`.sig`) are still uploaded.
+          # The `updater` job writes `latest.json`. `.sig` files are still uploaded.
           uploadUpdaterJson: false
       - name: Attest build provenance
         uses: actions/attest@v4.2.2
@@ -260,15 +211,9 @@ jobs:
       contents: write
     steps:
       - name: Build and upload latest.json
-        # `tauri-action`'s `uploadVersionJSON` does a read-modify-write on the
-        # release's `latest.json` (read existing → merge this row's platform →
-        # delete → re-upload) with no locking, so running it per matrix row in
-        # parallel races and only the last writer's platforms survive. The
-        # bundle matrix therefore skips it (`uploadUpdaterJson: false`) and we
-        # assemble the full manifest here, once, from the signed updater
-        # artifacts already attached to the draft release. Mapping (platform
-        # key -> updater artifact) mirrors what `tauri-action` would emit; keep
-        # it in sync with the `bundles` produced by the matrix.
+        # `tauri-action` updates `latest.json` with an unlocked read-modify-write, so
+        # parallel rows would lose each other's entries. Keep the keys in sync with
+        # the matrix `bundles`.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
@@ -281,10 +226,7 @@ jobs:
           gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" --json assets \
             --jq '.assets[].name' > assets.txt
 
-          # Resolve an updater artifact's asset name by filename suffix. Asset
-          # names embed the version for Linux/Windows but not macOS, so match on
-          # the suffix rather than reconstructing the full name. `|| true` keeps
-          # an empty result from tripping `pipefail`; `add` validates presence.
+          # Find an asset by suffix. `|| true` leaves a missing one for `add` to report.
           resolve() {
             grep -E "$1" assets.txt | grep -v '\.sig$' | head -n1 || true
           }
@@ -308,13 +250,7 @@ jobs:
           deb="$(resolve '\.deb$')"
           nsis="$(resolve 'x64-setup\.exe$')"
 
-          # No `darwin-x86_64` keys: Intel macOS is no longer a release
-          # target. The plugin's `get_urls` resolves the running host's key
-          # before it compares versions, so an Intel install from v0.1.1 or
-          # earlier gets `TargetsNotFound` out of `updater.check()` rather
-          # than an arm64 bundle it cannot launch. The launch probe only
-          # logs that; the manual Settings → Advanced check shows it as a
-          # failed check.
+          # No `darwin-x86_64`: an old Intel install must not be offered an arm64 bundle.
           add 'darwin-aarch64'        "${mac_arm}"
           add 'darwin-aarch64-app'    "${mac_arm}"
           add 'linux-x86_64'          "${appimage}"
@@ -365,11 +301,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Trigger Homebrew tap bump
-        # Flipping the draft to published with the default GITHUB_TOKEN does
-        # NOT emit a `release: published` event that starts other workflows
-        # (GitHub blocks that to avoid recursive runs). So dispatch brew-bump
-        # explicitly here — workflow_dispatch is one of the two events the
-        # GITHUB_TOKEN is allowed to trigger.
+        # Publishing with GITHUB_TOKEN does not trigger `release: published`.
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
