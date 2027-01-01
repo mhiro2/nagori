@@ -103,6 +103,19 @@ Settings after updating to keep it working. The macOS `.app` /
 NSIS bundle is not Authenticode-signed (SmartScreen warns on first
 launch).
 
+### Verifying a download
+
+Bundles released after v0.8.1 carry a build provenance attestation: a signed
+record that GitHub Actions built the file from this repository. To check one
+with the [GitHub CLI](https://cli.github.com/):
+
+```sh
+gh attestation verify Nagori_<version>_aarch64.dmg --repo mhiro2/nagori
+```
+
+This is separate from code signing. The Gatekeeper and SmartScreen warnings
+still appear.
+
 ## Linux requirements
 
 Linux support targets Wayland compositors that expose

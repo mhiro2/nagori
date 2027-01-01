@@ -459,3 +459,14 @@ release fails if it is empty; the private half is in the
 `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` secrets.
 The bundles are not signed for macOS Gatekeeper or Windows SmartScreen; the
 minisign signature covers updates only.
+
+A tag is released only if its commit is on `main` and CI and the three E2E
+workflows passed on that exact commit (`scripts/check-release-commit.sh`). The
+first is checked before anything is built. It catches a misplaced tag, not a
+hostile one, since the workflow itself comes from the tagged commit. The second
+holds back only the publish step, so a failed check leaves a draft that can be
+resumed. A tag that is already published is refused, because a re-run would
+replace its files in place. Each bundle gets a build provenance attestation in
+the job that built it, and publishing verifies every uploaded bundle against
+it. Provenance says where a file came from; it does not replace code signing,
+and neither Gatekeeper nor SmartScreen looks at it.
