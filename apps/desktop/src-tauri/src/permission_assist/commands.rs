@@ -5,7 +5,7 @@
 
 use serde::Deserialize;
 use tauri::ipc::Channel;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use super::{AssistMode, IconRect, PermissionAssist, PermissionAssistSnapshot, WINDOW_LABEL};
 use crate::error::{CommandError, CommandResult};
@@ -143,7 +143,6 @@ pub async fn close_permissions_window(
 
 /// Open Settings on its Shortcuts page (the welcome row's "Set shortcut…").
 /// The destination is fixed.
-#[allow(clippy::unused_async)]
 #[tauri::command]
 pub async fn open_shortcut_settings(
     app: AppHandle,
@@ -155,9 +154,7 @@ pub async fn open_shortcut_settings(
     if assist.current_generation() != generation {
         return Ok(());
     }
-    crate::commands::show_settings_window(&app, Some(&window))?;
-    let _ = app.emit_to("settings", crate::NAVIGATE_EVENT, "shortcuts");
-    Ok(())
+    crate::commands::settings_window::show(&app, Some(&window), Some("shortcuts")).await
 }
 
 /// The window's own close button (and ⌘W) ends the session like the page's

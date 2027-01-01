@@ -54,6 +54,10 @@ pub(crate) const UPDATE_PROGRESS_EVENT: &str = "nagori://update_progress";
 /// second settings invoke) cannot start a parallel download and install.
 static UPDATE_INSTALL_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
+pub(super) fn update_install_in_flight() -> bool {
+    UPDATE_INSTALL_IN_FLIGHT.load(Ordering::SeqCst)
+}
+
 /// Keeps the bundle swap and app exit apart; see `InstallExitGate`.
 static INSTALL_EXIT_GATE: Mutex<InstallExitGate> = Mutex::new(InstallExitGate::new());
 

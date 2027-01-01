@@ -26,7 +26,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tauri::tray::{TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
-use crate::commands::show_settings_window;
+use crate::commands::settings_window;
 use crate::permission_assist::{AssistMode, PermissionAssist};
 use crate::state::AppState;
 use crate::toggle_main_palette;
@@ -490,14 +490,12 @@ fn open_permissions(app: &AppHandle) {
 }
 
 fn open_settings(app: &AppHandle) {
-    // Settings lives in its own native window (declared in
-    // `tauri.conf.json` with `decorations: true` and `alwaysOnTop: false`)
-    // so the OS supplies a close button, drag-by-titlebar, and standard
-    // Cmd+Tab / Alt+Tab membership. The tray entry just brings that
-    // window forward.
-    if let Err(err) = show_settings_window(app, None) {
-        tracing::warn!(error = %err.message, "tray_open_settings_failed");
-    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(err) = settings_window::show(&app, None, None).await {
+            tracing::warn!(error = %err.message, "tray_open_settings_failed");
+        }
+    });
 }
 
 #[cfg(test)]

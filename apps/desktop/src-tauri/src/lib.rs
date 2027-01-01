@@ -59,11 +59,9 @@ const SETTINGS_CHANGED_EVENT: &str = "nagori://settings_changed";
 /// is the only way back into the app.
 const PALETTE_SHORTCUT_CHANGED_EVENT: &str = "nagori://palette_shortcut_changed";
 
-/// Event used to hand the Settings webview an initial page after
-/// `open_settings` shows the window. Payload is a `SettingsView` page name
-/// (e.g. `"privacy"` from the palette's notice chip, `"shortcuts"` from the
-/// permissions window); the `SettingsView` subscribes via
-/// `TAURI_EVENTS.navigate` and switches to it. Keep the literal in lockstep
+/// Tells an open Settings window which page to show. A new window gets it in
+/// its URL instead. Payload is a `SettingsView` page name (e.g. `"privacy"`
+/// from the palette's notice chip). Keep the literal in lockstep
 /// with `TAURI_EVENTS.navigate` in `lib/tauri.ts`.
 pub(crate) const NAVIGATE_EVENT: &str = "nagori://navigate";
 
@@ -97,6 +95,7 @@ pub fn run() {
     nagori_core::panic_report::install_hook();
     let builder = tauri::Builder::default()
         .manage(permission_assist::PermissionAssist::new())
+        .manage(commands::settings_window::SettingsWindow::default())
         // The sole log sink for this binary: it captures `log`-crate records,
         // and `tracing` events reach it via the `tracing/log` bridge (enabled
         // in Cargo.toml) since no `tracing` subscriber is installed here. That
@@ -164,11 +163,6 @@ pub fn run() {
             // unconditionally at launch means a crashed / force-quit session
             // never leaves a previewed `Public` body lingering in `/tmp`.
             commands::purge_preview_temp_dir();
-
-            #[cfg(target_os = "macos")]
-            if let Some(settings) = app.get_webview_window("settings") {
-                commands::join_active_space(&settings);
-            }
 
             let state = match AppState::try_new() {
                 Ok(state) => state,
@@ -382,8 +376,8 @@ pub fn run() {
             commands::settings_commands::open_url_external,
             commands::window_commands::toggle_palette,
             commands::window_commands::hide_palette,
-            commands::window_commands::open_settings,
-            commands::window_commands::close_settings,
+            commands::settings_window::open_settings,
+            commands::settings_window::close_settings,
             commands::updater::check_for_updates,
             commands::updater::open_release_page,
             commands::updater::install_update,
@@ -496,15 +490,9 @@ fn on_run_event(handle: &tauri::AppHandle, event: &tauri::RunEvent) {
             label,
             event: tauri::WindowEvent::CloseRequested { api, .. },
             ..
-        } if label == "settings" => {
-            // Match the palette: intercept the OS close (red traffic-light
-            // on macOS, Alt+F4 on Windows/Linux) and hide instead of
-            // destroying, so re-opening Settings from the tray reuses the
-            // already-loaded webview instead of paying the cold-load cost.
+        } if label == commands::settings_window::LABEL => {
             api.prevent_close();
-            if let Some(window) = handle.get_webview_window("settings") {
-                let _ = window.hide();
-            }
+            let _ = commands::settings_window::close(handle);
         }
         tauri::RunEvent::WindowEvent {
             label,

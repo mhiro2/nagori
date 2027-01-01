@@ -14,6 +14,7 @@ pub mod palette_stage;
 pub mod paste_commands;
 pub mod preview;
 pub mod settings_commands;
+pub mod settings_window;
 pub mod updater;
 pub mod window_commands;
 
@@ -30,7 +31,7 @@ pub(crate) use self::preview::{
 pub(crate) use paste_commands::{emit_paste_failed_with_reason, paste_failure_reason};
 pub(crate) use window_commands::{
     hide_palette_window, note_palette_moved, recenter_palette_on_cursor_monitor,
-    refocus_kept_open_palette, show_settings_window,
+    refocus_kept_open_palette,
 };
 #[cfg(target_os = "macos")]
 pub(crate) use window_commands::{join_active_space, place_on_working_display};
