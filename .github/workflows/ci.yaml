@@ -47,22 +47,21 @@ jobs:
       # dev profile, bump `prefix-key` here and in the Windows job: otherwise the
       # old cache still counts as an exact match, so every run rebuilds all the
       # dependencies and none of them saves the result.
+      #
+      # Saved only on main: caches of pull requests would push the shared ones out
+      # of the repository's 10 GB.
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2.9.3
         with:
           prefix-key: v1-rust
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install cargo-llvm-cov and cargo-nextest
         uses: taiki-e/install-action@v2.91.12
         with:
           tool: cargo-llvm-cov,cargo-nextest
-      # Installed with plain apt-get rather than a caching action on purpose.
-      # awalsh128/cache-apt-pkgs-action re-downloads every dependency at the
-      # exact version already pinned on the runner image, so a package the
-      # mirror has since superseded (gst-plugins-good1.0, pulled in by
-      # libwebkit2gtk) 404s. The action treats that as success and stores a
-      # metadata-only cache, and every later run restores 0 packages and dies
-      # in glib-sys with "glib-2.0 not found". apt-get just installs whatever
-      # the refreshed index offers, and fails loudly when it cannot.
+      # Not a caching action: awalsh128/cache-apt-pkgs-action saves an empty cache
+      # when the mirror has replaced a pinned package, and every later run then fails
+      # with "glib-2.0 not found".
       - name: Install Linux WebKit build deps
         if: matrix.os == 'ubuntu-latest'
         run: |
@@ -101,6 +100,7 @@ jobs:
         uses: Swatinem/rust-cache@v2.9.3
         with:
           prefix-key: v1-rust
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install cargo-nextest
         uses: taiki-e/install-action@v2.91.12
         with:
@@ -130,6 +130,8 @@ jobs:
           toolchain: stable
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install cargo-deny
         uses: taiki-e/install-action@v2.91.12
         with:
@@ -165,7 +167,6 @@ jobs:
       - name: Setup pnpm with runtime
         uses: pnpm/setup@v3.2.0
         with:
-          cache: true
           require-lockfile: true
       - name: Check formatting
         run: make desktop-fmt-check
@@ -199,10 +200,10 @@ jobs:
         uses: Swatinem/rust-cache@v2.9.3
         with:
           key: release-dryrun-macos
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Setup pnpm with runtime
         uses: pnpm/setup@v3.2.0
         with:
-          cache: true
           require-lockfile: true
       - name: Build desktop frontend
         run: pnpm --filter @nagori/desktop build

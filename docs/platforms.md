@@ -32,9 +32,9 @@ Windows guarantee does not hold on every Linux desktop.
 The clipboard pipeline (capture of text / image / file-list, copy-back,
 and `nagori paste` auto-paste) is covered by per-OS CI smoke tests:
 macOS and Windows run on PRs that touch relevant paths (and on every
-push to `main`), and Linux Wayland runs on a nightly schedule. The
-desktop shell's palette UI flow is not yet exercised by an automated
-WebView test — that work is tracked separately for tauri-driver.
+push to `main`), and Linux Wayland runs on every push to `main` and
+nightly. The desktop shell's palette UI flow is not yet exercised by an
+automated WebView test — that work is tracked separately for tauri-driver.
 
 Owner "do not record" exclusion markers are honoured on every platform
 (always on, no setting), each via the host convention:
@@ -102,6 +102,19 @@ Settings after updating to keep it working. The macOS `.app` /
 `.dmg` are not codesigned (Gatekeeper warns on first launch) and the
 NSIS bundle is not Authenticode-signed (SmartScreen warns on first
 launch).
+
+### Verifying a download
+
+Bundles released after v0.8.1 carry a build provenance attestation: a signed
+record that GitHub Actions built the file from this repository. To check one
+with the [GitHub CLI](https://cli.github.com/):
+
+```sh
+gh attestation verify Nagori_<version>_aarch64.dmg --repo mhiro2/nagori
+```
+
+This is separate from code signing. The Gatekeeper and SmartScreen warnings
+still appear.
 
 ## Linux requirements
 

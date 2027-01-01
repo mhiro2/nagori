@@ -115,7 +115,8 @@ How to use them is in [`docs/usage.md`](./docs/usage.md).
 
 Download bundles from [GitHub Releases](https://github.com/mhiro2/nagori/releases).
 The `nagori` CLI ships inside the desktop bundle — there is one app to
-install and update.
+install and update. You can
+[check that a bundle was built from this repository](./docs/platforms.md#verifying-a-download).
 
 ### macOS 26+ (Apple Silicon)
 
