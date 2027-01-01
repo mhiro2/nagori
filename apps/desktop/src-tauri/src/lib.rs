@@ -199,6 +199,12 @@ pub fn run() {
                 }
             };
             app.manage(state);
+            #[cfg(target_os = "macos")]
+            {
+                app.manage(commands::palette_memory::PaletteMemory::default());
+                // Painted once at launch, perhaps long before it is opened.
+                commands::palette_memory::release_when_idle(app.handle());
+            }
             app.state::<AppState>()
                 .spawn_background_tasks(app.handle().clone());
             spawn_exit_on_runtime_shutdown(app.handle());
@@ -1009,7 +1015,7 @@ pub(crate) fn toggle_main_palette(app: &tauri::AppHandle) {
     {
         return;
     }
-    if window.is_visible().unwrap_or(false) {
+    if commands::palette_is_shown(&window) {
         if let Some(state) = app.try_state::<AppState>() {
             state.end_palette_session();
         }

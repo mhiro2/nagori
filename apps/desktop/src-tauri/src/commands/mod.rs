@@ -10,6 +10,8 @@ use crate::error::CommandError;
 pub mod ai_commands;
 pub mod entry_commands;
 pub mod installer;
+#[cfg(target_os = "macos")]
+pub mod palette_memory;
 pub mod palette_stage;
 pub mod paste_commands;
 pub mod preview;
@@ -30,7 +32,7 @@ pub(crate) use self::preview::{
 // re-exports.
 pub(crate) use paste_commands::{emit_paste_failed_with_reason, paste_failure_reason};
 pub(crate) use window_commands::{
-    hide_palette_window, note_palette_moved, recenter_palette_on_cursor_monitor,
+    hide_palette_window, note_palette_moved, palette_is_shown, recenter_palette_on_cursor_monitor,
     refocus_kept_open_palette,
 };
 #[cfg(target_os = "macos")]

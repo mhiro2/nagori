@@ -216,6 +216,24 @@ text selection and one blur that means "the user left".
 - The system shadow keeps the outline it was first drawn for, so the cards
   draw their own.
 
+### Memory while closed (macOS)
+
+WebKit keeps the drawing buffers of a hidden page: about 78 MB for the compact
+stage and 30 MB for the standard layout. It replaces them only while the window
+is on screen, so shrinking a hidden page frees nothing. A minute after the
+palette closed, and after launch, its page is therefore drawn 64 points high
+for half a second in a window that is on screen but fully clear
+(`commands/palette_memory.rs`). That leaves about 2 MB.
+
+- Only the webview is resized. The window keeps its frame, so nothing in
+  placement has to know.
+- The clear window takes neither the focus nor clicks, and it does not count as
+  a shown palette: the shortcut opens the palette then instead of closing it.
+  While Nagori is the active app this waits, because closing its front window
+  would hand the keyboard to the clear one.
+- The next showing gives the page its size back first. It is painted about
+  25 ms later than one whose buffers were kept.
+
 ### Keeping a list current
 
 - A search asks for 50 rows, and the rest is read in pages of 100 only when the
