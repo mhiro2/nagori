@@ -27,7 +27,8 @@ pub use permissions::{AccessibilityPromptWatch, MacosPermissionChecker};
 pub use preview::MacosPreviewController;
 #[cfg(target_os = "macos")]
 pub use window::{
-    MacosWindowBehavior, join_active_space, mouse_button_held, observe_app_activations,
+    MacosWindowBehavior, draw_small_unseen, end_unseen, fill_window, join_active_space,
+    mouse_button_held, observe_app_activations,
 };
 
 #[cfg(not(target_os = "macos"))]

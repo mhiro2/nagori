@@ -29,6 +29,75 @@ pub unsafe fn join_active_space(raw: *mut std::ffi::c_void) {
     window.setCollectionBehavior(behavior);
 }
 
+/// How high a page is drawn while nobody sees it, in points.
+const UNSEEN_HEIGHT: f64 = 64.0;
+
+/// Draw `webview` a few rows high, in its window put on screen fully clear and
+/// without taking the focus.
+///
+/// `WebKit` replaces the large buffers of a page only while its window is on
+/// screen. Returns `false`, doing nothing, when the window is on screen
+/// already or this app is in front: closing its front window would then hand
+/// the keyboard to the clear one. End it with [`end_unseen`] or
+/// [`fill_window`].
+///
+/// # Safety
+/// The caller must pass a live `WKWebView` on the main thread.
+#[must_use]
+pub unsafe fn draw_small_unseen(webview: *mut std::ffi::c_void) -> bool {
+    // SAFETY: the caller keeps the view alive, and a `WKWebView` is an `NSView`.
+    let view = unsafe { &*webview.cast::<objc2_app_kit::NSView>() };
+    let Some(window) = view.window().filter(|window| !window.isVisible()) else {
+        return false;
+    };
+    if NSRunningApplication::currentApplication().isActive() {
+        return false;
+    }
+    window.setAlphaValue(0.0);
+    window.setIgnoresMouseEvents(true);
+    let mut frame = view.frame();
+    frame.size.height = UNSEEN_HEIGHT;
+    view.setFrame(frame);
+    window.orderFrontRegardless();
+    true
+}
+
+/// Take the clear window of [`draw_small_unseen`] off screen again. The page
+/// stays small.
+///
+/// # Safety
+/// As for [`draw_small_unseen`].
+pub unsafe fn end_unseen(webview: *mut std::ffi::c_void) {
+    // SAFETY: as in `draw_small_unseen`.
+    let view = unsafe { &*webview.cast::<objc2_app_kit::NSView>() };
+    if let Some(window) = view.window() {
+        window.orderOut(None);
+        window.setAlphaValue(1.0);
+        window.setIgnoresMouseEvents(false);
+    }
+}
+
+/// Let `webview` fill its window again, and the window be seen if it was
+/// `unseen`, that is on screen for [`draw_small_unseen`].
+///
+/// # Safety
+/// As for [`draw_small_unseen`].
+pub unsafe fn fill_window(webview: *mut std::ffi::c_void, unseen: bool) {
+    // SAFETY: as in `draw_small_unseen`.
+    let view = unsafe { &*webview.cast::<objc2_app_kit::NSView>() };
+    // SAFETY: the superview is read and used within this call.
+    if let Some(parent) = unsafe { view.superview() } {
+        let bounds = parent.bounds();
+        if view.frame() != bounds {
+            view.setFrame(bounds);
+        }
+    }
+    if unseen {
+        // SAFETY: as above.
+        unsafe { end_unseen(webview) };
+    }
+}
+
 /// Whether any mouse button is down right now, in whichever app it was
 /// pressed.
 #[must_use]

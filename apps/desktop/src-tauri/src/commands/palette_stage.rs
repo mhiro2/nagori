@@ -275,9 +275,7 @@ fn watch_pointer(app: AppHandle) {
 fn look_at_pointer(app: &AppHandle) -> Option<Duration> {
     let app_state = app.try_state::<AppState>()?;
     let window = app.get_webview_window("main");
-    let visible = window
-        .as_ref()
-        .is_some_and(|window| window.is_visible().unwrap_or(false));
+    let visible = window.as_ref().is_some_and(super::palette_is_shown);
     let mut stage = app_state.palette_stage.lock();
     let Some(window) = window.filter(|_| visible && !stage.regions.is_empty()) else {
         stage.watching = false;

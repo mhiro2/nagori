@@ -36,7 +36,7 @@ pub fn toggle_palette(state: State<'_, AppState>, window: WebviewWindow) -> Comm
     };
     if refocus_kept_open_palette(app, &state) {
         Ok(())
-    } else if target.is_visible().unwrap_or(false) {
+    } else if palette_is_shown(&target) {
         state.end_palette_session();
         hide_main_palette(app)
     } else {
@@ -131,6 +131,14 @@ fn show_main_palette(app: &AppHandle) -> CommandResult<()> {
     Ok(())
 }
 
+/// Whether the palette is on screen for the user.
+pub(crate) fn palette_is_shown(window: &WebviewWindow) -> bool {
+    #[cfg(target_os = "macos")]
+    return super::palette_memory::is_shown(window);
+    #[cfg(not(target_os = "macos"))]
+    window.is_visible().unwrap_or(false)
+}
+
 /// Re-center the palette on whichever monitor currently holds the mouse
 /// cursor, leaving it ready for `show()`.
 ///
@@ -174,6 +182,8 @@ fn show_main_palette(app: &AppHandle) -> CommandResult<()> {
 /// they press the hotkey, and the two agree in the common single-app-per-screen
 /// case.
 pub(crate) fn recenter_palette_on_cursor_monitor(window: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    super::palette_memory::restore(window.app_handle());
     place_palette_for_open(window, None, None);
 }
 
@@ -904,6 +914,8 @@ pub(crate) fn hide_palette_window(window: &WebviewWindow) -> tauri::Result<()> {
         state.runtime.close_search_session();
     }
     let _ = window.emit_to(window.label(), crate::PALETTE_HIDDEN_EVENT, ());
+    #[cfg(target_os = "macos")]
+    super::palette_memory::release_when_idle(window.app_handle());
     Ok(())
 }
 
