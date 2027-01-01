@@ -11,14 +11,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
-      - "crates/**"
-      - "apps/desktop/src-tauri/**"
-      - "scripts/e2e-linux.sh"
-      - ".github/workflows/e2e-linux.yaml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}

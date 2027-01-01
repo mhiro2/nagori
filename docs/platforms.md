@@ -32,9 +32,9 @@ Windows guarantee does not hold on every Linux desktop.
 The clipboard pipeline (capture of text / image / file-list, copy-back,
 and `nagori paste` auto-paste) is covered by per-OS CI smoke tests:
 macOS and Windows run on PRs that touch relevant paths (and on every
-push to `main`), and Linux Wayland runs on a nightly schedule. The
-desktop shell's palette UI flow is not yet exercised by an automated
-WebView test — that work is tracked separately for tauri-driver.
+push to `main`), and Linux Wayland runs on every push to `main` and
+nightly. The desktop shell's palette UI flow is not yet exercised by an
+automated WebView test — that work is tracked separately for tauri-driver.
 
 Owner "do not record" exclusion markers are honoured on every platform
 (always on, no setting), each via the host convention:

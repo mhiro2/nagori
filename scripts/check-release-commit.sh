@@ -20,14 +20,6 @@ fail() {
   exit 1
 }
 
-fail_missing() {
-  local hint="tag the commit main was pushed at, not one inside a merged branch"
-  # The only one with a path filter, and the only one that can be started by hand.
-  [[ "$1" != e2e-linux.yaml ]] ||
-    hint="the push touched none of its paths; run 'gh workflow run $1 --ref <tag>', then re-run this job"
-  fail "$1 has no run for $2: ${hint}"
-}
-
 check_main() {
   local sha="$1" status
   # "behind" means main already contains the commit.
@@ -68,7 +60,7 @@ check_runs() {
           ;;
         missing)
           ((elapsed < APPEAR_SECONDS)) ||
-            fail_missing "${workflow}" "${sha}"
+            fail "${workflow} has no run for ${sha}: tag the commit main was pushed at, not one inside a merged branch"
           next+=("${workflow}")
           ;;
         *) next+=("${workflow}") ;;
