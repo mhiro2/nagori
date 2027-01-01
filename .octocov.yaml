@@ -8,10 +8,6 @@ diff:
   datastores:
     - artifact://${GITHUB_REPOSITORY}/octocov-report
 
-comment:
-  if: is_pull_request
-  hideFooterLink: false
-
 summary:
   if: is_pull_request
   hideFooterLink: false
