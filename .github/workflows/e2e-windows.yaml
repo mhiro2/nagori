@@ -47,6 +47,7 @@ jobs:
         uses: Swatinem/rust-cache@v2.9.3
         with:
           key: e2e-windows
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build nagori CLI (release)
         run: cargo build --release -p nagori-cli
       - name: Run clipboard E2E

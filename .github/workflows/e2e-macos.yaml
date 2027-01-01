@@ -48,6 +48,7 @@ jobs:
         uses: Swatinem/rust-cache@v2.9.3
         with:
           key: e2e-macos
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build nagori CLI (release)
         id: build
         run: cargo build --release -p nagori-cli
