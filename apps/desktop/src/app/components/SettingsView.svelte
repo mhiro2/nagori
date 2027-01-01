@@ -75,6 +75,7 @@
     'cli',
     'advanced',
   ];
+  const knownTab = (name: unknown): Tab | null => TABS.find((tab) => tab === name) ?? null;
   // Sidebar groups, top to bottom. The first holds what most people change,
   // the second the data / integration pages.
   const TAB_GROUPS: readonly (readonly Tab[])[] = [
@@ -335,13 +336,15 @@
     document.addEventListener('visibilitychange', clampBodyScrollWhenShown);
     return () => document.removeEventListener('visibilitychange', clampBodyScrollWhenShown);
   });
-  // A tab asked for before the capability snapshot loaded — by a
-  // `navigate` hint. It is parked here
+  // A tab asked for before the capability snapshot loaded — by the URL of a
+  // new window or by a `navigate` hint to an open one. It is parked here
   // and applied once capabilities arrive, so (a) a gated tab never flashes
   // its content before its capability is known (e.g. Windows must not show
   // the macOS Accessibility copy for even a frame), and (b) a hint for a
   // genuinely-visible tab is not dropped just because it raced the probe.
-  let requestedTab: Tab | null = $state(null);
+  let requestedTab: Tab | null = $state(
+    knownTab(new URLSearchParams(window.location.search).get('page')),
+  );
 
   // AI is a per-host capability: the tab only appears where a backend is
   // wired (today macOS). Gating on the capability — not a hardcoded
@@ -1153,8 +1156,8 @@
       },
       () => void readPaletteShortcutBound(),
     );
-    // Tab-hint listener. `open_settings` re-emits its `route` argument
-    // on the Settings webview after showing the window so a caller that
+    // Tab-hint listener. `open_settings` emits its `route` argument to a
+    // Settings window that is already loaded, so a caller that
     // already knows where the user needs to land (e.g. the Palette
     // accessibility indicator) can jump straight there instead of
     // waiting on the first-launch heuristic — which would land on
@@ -1164,16 +1167,13 @@
       if (updateInstalling) updateInstallProgress = payload;
     });
     const offNavigate = subscribe<string>(TAURI_EVENTS.navigate, (payload) => {
-      if (typeof payload !== 'string') return;
-      const tab = payload as Tab;
+      const tab = knownTab(payload);
       // Accept any known tab; visibility is enforced by the resolver. Route
       // through `requestedTab` rather than asserting `activeTab` here so a
       // hint that beats the capability probe (e.g. the StatusBar Setup
       // affordance clicked right as Settings opens) is not silently dropped
       // — it applies the moment the snapshot lands.
-      if ((TABS as readonly string[]).includes(tab)) {
-        requestedTab = tab;
-      }
+      if (tab !== null) requestedTab = tab;
     });
     return () => {
       window.removeEventListener('focus', onWindowFocus);

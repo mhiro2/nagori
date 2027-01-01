@@ -983,68 +983,6 @@ pub(crate) fn join_active_space(window: &WebviewWindow) {
     });
 }
 
-/// Show Settings on the display the user works on (see
-/// [`place_on_working_display`]) — placed before it is ordered front, so it
-/// never flashes on the old display or Space — then end the palette's
-/// showing. `source` is the window it was opened from, `None` from the tray.
-pub(crate) fn show_settings_window(
-    app: &AppHandle,
-    source: Option<&WebviewWindow>,
-) -> CommandResult<()> {
-    #[cfg(not(target_os = "macos"))]
-    let _ = source;
-    let target = app.get_webview_window("settings").ok_or_else(|| {
-        CommandError::internal("settings window is not registered in tauri.conf.json".to_string())
-    })?;
-    #[cfg(target_os = "macos")]
-    place_on_working_display(&target, source);
-    target
-        .show()
-        .and_then(|()| target.unminimize())
-        .and_then(|()| target.set_focus())
-        .map_err(|err| CommandError::internal(err.to_string()))?;
-    if let Some(palette) = app.get_webview_window("main") {
-        // Hiding the palette here ends its showing like any other dismissal.
-        if let Some(state) = app.try_state::<AppState>() {
-            state.end_palette_session();
-        }
-        let _ = hide_palette_window(&palette);
-    }
-    Ok(())
-}
-
-fn hide_settings_window(app: &AppHandle) -> CommandResult<()> {
-    let target = app.get_webview_window("settings").ok_or_else(|| {
-        CommandError::internal("settings window is not registered in tauri.conf.json".to_string())
-    })?;
-    target
-        .hide()
-        .map_err(|err| CommandError::internal(err.to_string()))?;
-    Ok(())
-}
-
-#[allow(clippy::needless_pass_by_value)]
-#[tauri::command]
-pub fn open_settings(window: WebviewWindow, route: Option<String>) -> CommandResult<()> {
-    let app = window.app_handle();
-    show_settings_window(app, Some(&window))?;
-    // Emit *after* the window is shown so the Settings webview is mounted
-    // and its `nagori://navigate` listener is attached. `emit_to` scopes
-    // the broadcast to the Settings window only — the palette's own
-    // navigate handler (App.svelte) would otherwise interpret a tab name
-    // as a view name and ignore it, but routing keeps the wire clean.
-    if let Some(route) = route {
-        let _ = app.emit_to("settings", crate::NAVIGATE_EVENT, route);
-    }
-    Ok(())
-}
-
-#[allow(clippy::needless_pass_by_value)]
-#[tauri::command]
-pub fn close_settings(window: WebviewWindow) -> CommandResult<()> {
-    hide_settings_window(window.app_handle())
-}
-
 #[cfg(test)]
 mod placement_tests {
     use super::{

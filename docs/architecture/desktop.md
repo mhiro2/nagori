@@ -306,6 +306,21 @@ On macOS both windows join the active Space when they are ordered front
 (`MoveToActiveSpace`, never `CanJoinAllSpaces`), so opening one never switches
 Space, and they open on the display they were opened from.
 
+The Settings window exists only while it is used
+(`src-tauri/src/commands/settings_window.rs`), because a hidden webview keeps
+its process and its drawing buffers: about 50 MB on macOS, for a window most
+sessions never open. Creating it takes about 0.1 s.
+
+- A closed window is hidden at once and destroyed a minute later. Destroying a
+  webview runs no page teardown, so the delay is what lets a debounced save or
+  its retry finish.
+- It is not destroyed while an update installs, since it shows the progress and
+  the outcome.
+- A new window takes its page from the URL, because nothing listens for
+  `nagori://navigate` yet; an open one gets the event.
+- Only async code may create it: on Windows a synchronous command or a menu
+  handler would deadlock.
+
 The permissions window grants auto-paste in one step
 (`src-tauri/src/permission_assist/`, native parts in
 `nagori-platform-macos::permission_assist`). It is macOS only.
@@ -373,7 +388,7 @@ would flicker each time the palette shows. The switch waits for the tray
 because an app with neither would be reachable only through a hotkey that may
 have failed to register.
 
-`WindowEvent::CloseRequested` hides the window instead of closing it, so ⌘W or
+`WindowEvent::CloseRequested` hides the palette instead of closing it, so ⌘W or
 Alt+F4 does not stop capture.
 
 ### Global hotkeys and auto-launch

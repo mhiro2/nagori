@@ -323,6 +323,17 @@ describe('SettingsView', () => {
     });
   });
 
+  it('opens on the page named in the URL of a new window', async () => {
+    window.history.replaceState(null, '', '?page=privacy');
+    try {
+      const { findByRole } = render(SettingsView);
+      const privacyTab = await findByRole('tab', { name: 'Privacy' });
+      await waitFor(() => expect(privacyTab.getAttribute('aria-selected')).toBe('true'));
+    } finally {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  });
+
   it('switches the visible fieldset when a tab is clicked', async () => {
     const { findByRole, queryByText } = render(SettingsView);
     const privacyTab = await findByRole('tab', { name: 'Privacy' });
