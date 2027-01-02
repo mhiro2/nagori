@@ -498,6 +498,8 @@ pub async fn update_entry_text(
 ) -> CommandResult<()> {
     let entry_id = parse_entry_id(&id)?;
     state.runtime.update_entry_text(entry_id, text).await?;
+    // The Quick Look file still holds the old body.
+    remove_preview_temp_files_for(entry_id);
     Ok(())
 }
 

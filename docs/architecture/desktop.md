@@ -304,19 +304,23 @@ taken as a decision. The macOS webview shows no JavaScript dialogs, so
 ## Quick Look (macOS)
 
 ⌘Y runs `preview_entry`, which writes a `Public` entry to `<temp
-dir>/nagori-preview/<entry_id>.<ext>` with private permissions and starts
-`qlmanage -p`. It lives in the desktop process because the daemon has no AppKit
+dir>/nagori-preview/<entry_id>.<content tag>.<ext>` with private permissions and
+starts `qlmanage -p`. It lives in the desktop process because the daemon has no AppKit
 event loop, and uses `qlmanage` instead of an in-process `QLPreviewPanel` to
 avoid the ObjC data-source protocol. Other platforms report `preview_quick_look
 = Unsupported` and the shortcut does nothing.
 
-The files are plaintext, so every path that erases history also erases them.
-Launch wipes the directory, a delete in the app removes the entry's file, and
-*Clear history* and clear on quit purge the directory. A delete over IPC and
-the retention sweep do not pass through those commands, so the desktop compares
-the directory with the store after each of them
-(`prune_orphaned_preview_temp_files`). All of this is best effort: a file that
-cannot be removed is logged and left for the next pass or launch.
+The files are plaintext, so one may stay only while its entry is live, still
+`Public` and still has the same content, which is what the tag in the name is
+for. Launch wipes the directory, a delete or an edit in the app removes the
+entry's file, and *Clear history* and clear on quit purge the directory. Other
+changes do not pass through those commands: a delete over IPC, the retention
+sweep, an image masked for its recognized text, a new copy that is classified
+stricter. The desktop compares the directory with the store after each of them
+(`prune_outdated_preview_temp_files`), and `preview_entry` checks again once its
+file is written. All of this is best effort: a file that cannot be removed is
+logged and left for the next pass or launch. A panel that is already open keeps
+showing what it loaded.
 
 ## Settings and permissions windows
 

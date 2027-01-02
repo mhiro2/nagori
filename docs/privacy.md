@@ -473,13 +473,14 @@ settings and capture resumes.
   removes the thumbnail whenever the source entry is deleted.
 - Quick Look (macOS Cmd+Y) materialises the previewed `Public` entry to
   a plaintext temp file under
-  `std::env::temp_dir()/nagori-preview/<entry_id>.<ext>` so the OS
-  preview generator can read it. That cache is scrubbed at every
+  `std::env::temp_dir()/nagori-preview/<entry_id>.<content tag>.<ext>` so
+  the OS preview generator can read it. That cache is scrubbed at every
   history-erasure point: the whole directory is wiped at app launch, a
-  delete in the app removes the entry's file, and **Clear history** /
-  **clear-on-quit** purge the directory. After a delete from the CLI or
-  by retention, the app removes the file in a follow-up pass, so it can
-  outlive its row briefly. A file that cannot be removed is retried on a
+  delete or an edit in the app removes the entry's file, and **Clear
+  history** / **clear-on-quit** purge the directory. After a delete from
+  the CLI or by retention, or when an entry turns private or secret, the
+  app removes the file in a follow-up pass, so it can remain briefly. A
+  Quick Look panel that is already open keeps showing what it loaded. A file that cannot be removed is retried on a
   later pass or at the next launch. The files are regenerated on demand
   on the next preview, so the scrub is lossless.
 - The "open URL in browser" action from the expanded preview is

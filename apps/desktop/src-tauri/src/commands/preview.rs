@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use nagori_core::{AppError, EntryId, Sensitivity};
+use nagori_core::{AppError, ClipboardEntry, EntryId, Sensitivity};
 use nagori_daemon::NagoriRuntime;
 use nagori_platform::PreviewItem;
 use tauri::State;
@@ -118,7 +118,7 @@ pub async fn get_entry_preview_full(
 ///
 /// `FileList` entries hand the stored paths to the preview API
 /// directly; image entries write the payload bytes to a temp file
-/// keyed on the entry id; text-flavoured entries render through a
+/// named after the entry and its content; text-flavoured entries render through a
 /// `.txt` temp file so Quick Look's text preview can syntax-highlight.
 /// Empty / unrecoverable payloads return `InvalidInput` so the palette
 /// can fall back to its in-line preview pane.
@@ -158,7 +158,7 @@ pub async fn preview_entry(state: State<'_, AppState>, entry_id: String) -> Comm
                     "image payload is no longer stored",
                 ));
             };
-            let path = write_preview_temp_file(entry_id, &bytes, extension_for_image_mime(&mime))?;
+            let path = write_preview_temp_file(&entry, &bytes, extension_for_image_mime(&mime))?;
             vec![PreviewItem::new(path)]
         }
         nagori_core::ClipboardContent::Text(_)
@@ -171,7 +171,7 @@ pub async fn preview_entry(state: State<'_, AppState>, entry_id: String) -> Comm
                     "entry has no previewable plain text",
                 ));
             };
-            let path = write_preview_temp_file(entry_id, text.as_bytes(), "txt")?;
+            let path = write_preview_temp_file(&entry, text.as_bytes(), "txt")?;
             vec![PreviewItem::new(path)]
         }
     };
@@ -180,13 +180,25 @@ pub async fn preview_entry(state: State<'_, AppState>, entry_id: String) -> Comm
             "entry has no content to preview",
         ));
     }
-    // The entry may have been deleted elsewhere (CLI over IPC, retention)
-    // while its body was being written out, after the orphan prune for that
-    // delete had already scanned the directory. Re-check now that the file
-    // exists, so a deleted body is not left behind in the temp directory.
-    if state.runtime.get_entry(entry_id).await?.is_none() {
+    // The entry may have been deleted, edited or masked while its body was
+    // being written out, after the prune for that change had already scanned
+    // the directory. Re-check now that the file exists, so an outdated body is
+    // neither shown nor left behind in the temp directory.
+    let current = state
+        .runtime
+        .get_entry(entry_id)
+        .await
+        .inspect_err(|_| remove_preview_temp_files_for(entry_id))?;
+    if !current
+        .as_ref()
+        .is_some_and(|current| may_keep_preview(current, &content_tag(&entry)))
+    {
         remove_preview_temp_files_for(entry_id);
-        return Err(AppError::NotFound.into());
+        return Err(match current {
+            Some(_) => AppError::EntriesChanged,
+            None => AppError::NotFound,
+        }
+        .into());
     }
     state.preview.preview(&items).await?;
     Ok(())
@@ -208,33 +220,66 @@ fn extension_for_image_mime(mime: &str) -> &'static str {
     }
 }
 
-/// Directory holding the Quick Look preview temp files (`<entry_id>.<ext>`).
+/// Directory holding the Quick Look preview temp files
+/// (`<entry_id>.<content tag>.<ext>`).
 ///
 /// Lives under `std::env::temp_dir()` so it survives only as long as the OS
-/// keeps `/tmp`; nagori additionally wipes it at startup and prunes it on
-/// delete / clear so a previewed `Public` body never outlives its history row.
+/// keeps `/tmp`; nagori additionally wipes it at startup and prunes it when an
+/// entry is deleted, edited or masked, so a file never outlives the `Public`
+/// body it was written from.
 pub(crate) fn preview_temp_dir() -> PathBuf {
     std::env::temp_dir().join("nagori-preview")
 }
 
-/// Write `bytes` to `<preview_temp_dir>/<entry>.<ext>` and return the
-/// path. The directory is created with the same private-mode helper the
-/// `SQLite` store uses so the temp payload is not world-readable; reusing
-/// the entry id as the filename means repeated previews of the same
-/// entry overwrite a single file rather than littering the directory.
+/// The part of a preview file's name that ties it to the body it holds.
+fn content_tag(entry: &ClipboardEntry) -> String {
+    entry
+        .metadata
+        .content_hash
+        .value
+        .chars()
+        .take(CONTENT_TAG_CHARS)
+        .collect()
+}
+
+/// Hex characters of the content hash in a preview file's name: enough to
+/// tell the bodies of one entry apart, and short because Quick Look shows the
+/// name as its title.
+const CONTENT_TAG_CHARS: usize = 16;
+
+/// Whether a preview file tagged `tag` may stay: `entry`, as it is now, still
+/// has that body and is still `Public`, the only class that is previewed.
+fn may_keep_preview(entry: &ClipboardEntry, tag: &str) -> bool {
+    entry.sensitivity == Sensitivity::Public && content_tag(entry) == tag
+}
+
+/// Write `bytes`, the body of `entry`, to
+/// `<preview_temp_dir>/<entry_id>.<content tag>.<ext>` and return the path.
+/// The directory is created with the same private-mode helper the
+/// `SQLite` store uses so the temp payload is not world-readable. The name
+/// depends only on the entry and its body, so repeated previews overwrite a
+/// single file rather than littering the directory.
 fn write_preview_temp_file(
-    entry_id: EntryId,
+    entry: &ClipboardEntry,
     bytes: &[u8],
     extension: &str,
 ) -> Result<PathBuf, CommandError> {
-    let dir = preview_temp_dir();
-    nagori_storage::ensure_private_directory(&dir).map_err(|err| {
+    write_preview_temp_file_in(&preview_temp_dir(), entry, bytes, extension)
+}
+
+fn write_preview_temp_file_in(
+    dir: &Path,
+    entry: &ClipboardEntry,
+    bytes: &[u8],
+    extension: &str,
+) -> Result<PathBuf, CommandError> {
+    nagori_storage::ensure_private_directory(dir).map_err(|err| {
         CommandError::internal(format!(
             "could not prepare preview temp dir {}: {err}",
             dir.display()
         ))
     })?;
-    let file = dir.join(format!("{entry_id}.{extension}"));
+    let file = dir.join(format!("{}.{}.{extension}", entry.id, content_tag(entry)));
     std::fs::write(&file, bytes).map_err(|err| {
         CommandError::internal(format!(
             "could not write preview temp file {}: {err}",
@@ -269,33 +314,34 @@ fn purge_preview_temp_dir_in(dir: &Path) {
     }
 }
 
-/// Remove any preview temp file keyed on `entry_id` (`<entry_id>.<ext>`,
-/// regardless of extension) so a deleted entry's previously-previewed body
+/// Remove any preview temp file keyed on `entry_id` (`<entry_id>.…`) so a deleted entry's previously-previewed body
 /// does not linger in `/tmp`. Best-effort, matching [`purge_preview_temp_dir`]:
 /// a missing directory / file is a no-op and IO errors are logged at debug.
 pub(crate) fn remove_preview_temp_files_for(entry_id: EntryId) {
     remove_preview_temp_files_in(&preview_temp_dir(), entry_id);
 }
 
-/// Remove the preview temp files of entries that are no longer live.
+/// Remove the preview temp files whose entry is gone (hard-deleted or
+/// tombstoned), no longer has that body or is no longer `Public`.
 ///
-/// The interactive delete / clear commands drop their entry's file directly,
-/// but history also leaves through paths that never reach them: a CLI
-/// `delete` / `clear` routed over IPC, and the retention sweep. Those only
-/// surface as an IPC mutation or a finished maintenance run, so the desktop
-/// reconciles the cache against the store at both points instead — any file
-/// whose entry is gone (hard-deleted or tombstoned) is removed. Best-effort
+/// The interactive delete / clear / edit commands drop their entry's file
+/// directly, but entries also change through paths that never reach them: a
+/// CLI `delete` / `clear` routed over IPC, the retention sweep, text recognized
+/// in an image that masks it, and a new copy of the same content that is
+/// classified stricter. Those only surface as a mutation, a finished
+/// maintenance run or a capture, so the desktop reconciles the cache against
+/// the store at each of these points instead. Best-effort
 /// like the other cleanup helpers: a store error keeps the file for the next
 /// pass rather than guessing.
-pub(crate) async fn prune_orphaned_preview_temp_files(runtime: &NagoriRuntime) {
-    prune_orphaned_preview_temp_files_in(&preview_temp_dir(), runtime).await;
+pub(crate) async fn prune_outdated_preview_temp_files(runtime: &NagoriRuntime) {
+    prune_outdated_preview_temp_files_in(&preview_temp_dir(), runtime).await;
 }
 
-async fn prune_orphaned_preview_temp_files_in(dir: &Path, runtime: &NagoriRuntime) {
-    for (entry_id, path) in preview_temp_files_in(dir) {
+async fn prune_outdated_preview_temp_files_in(dir: &Path, runtime: &NagoriRuntime) {
+    for (entry_id, tag, path) in preview_temp_files_in(dir) {
         match runtime.get_entry(entry_id).await {
-            Ok(Some(_)) => {}
-            Ok(None) => remove_preview_temp_file(&path),
+            Ok(Some(entry)) if may_keep_preview(&entry, &tag) => {}
+            Ok(_) => remove_preview_temp_file(&path),
             Err(err) => tracing::debug!(
                 path = %path.display(),
                 error = %err,
@@ -305,10 +351,10 @@ async fn prune_orphaned_preview_temp_files_in(dir: &Path, runtime: &NagoriRuntim
     }
 }
 
-/// Every `<entry_id>.<ext>` file in the preview temp directory, paired with
-/// the entry id its name carries. Files that do not follow that shape are not
-/// ours to judge and are skipped.
-fn preview_temp_files_in(dir: &Path) -> Vec<(EntryId, PathBuf)> {
+/// Every `<entry_id>.<content tag>.<ext>` file in the preview temp directory,
+/// with the entry id and tag its name carries. Files that do not follow that
+/// shape are not ours to judge and are skipped.
+fn preview_temp_files_in(dir: &Path) -> Vec<(EntryId, String, PathBuf)> {
     let Ok(read_dir) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -316,11 +362,12 @@ fn preview_temp_files_in(dir: &Path) -> Vec<(EntryId, PathBuf)> {
         .flatten()
         .filter_map(|entry| {
             let path = entry.path();
-            let entry_id = path
+            let (entry_id, tag) = path
                 .file_stem()
                 .and_then(|stem| stem.to_str())
-                .and_then(|stem| stem.parse::<EntryId>().ok())?;
-            Some((entry_id, path))
+                .and_then(|stem| stem.split_once('.'))?;
+            let entry_id = entry_id.parse::<EntryId>().ok()?;
+            Some((entry_id, tag.to_owned(), path))
         })
         .collect()
 }
@@ -344,7 +391,7 @@ fn remove_preview_temp_files_in(dir: &Path, entry_id: EntryId) {
     let prefix = entry_id.to_string();
     for entry in read_dir.flatten() {
         let path = entry.path();
-        // Match exactly `<entry_id>.<ext>`: strip the id and require a literal
+        // Match exactly `<entry_id>.…`: strip the id and require a literal
         // dot next, so id `…0001` cannot also sweep id `…00010`'s file.
         let matches = path
             .file_name()
@@ -419,43 +466,56 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn prune_removes_files_of_entries_deleted_outside_the_desktop() {
+    async fn prune_removes_files_that_no_longer_show_their_entry() {
         use nagori_core::{EntryFactory, EntryRepository};
 
         let store = nagori_storage::SqliteStore::open_memory().expect("memory store");
         let runtime = NagoriRuntime::builder(store.clone()).build_for_test();
-        let live = store
-            .insert(EntryFactory::from_text("still in history"))
-            .await
-            .expect("insert");
-        let tombstoned = store
-            .insert(EntryFactory::from_text("deleted from the CLI"))
-            .await
-            .expect("insert");
-        let purged = store
-            .insert(EntryFactory::from_text("aged out by retention"))
-            .await
-            .expect("insert");
-        store.mark_deleted(tombstoned).await.expect("tombstone");
-        store.hard_delete_entry(purged).await.expect("hard delete");
-
         let dir = scratch_preview_dir();
-        let live_file = dir.join(format!("{live}.txt"));
-        let tombstoned_file = dir.join(format!("{tombstoned}.txt"));
-        let purged_file = dir.join(format!("{purged}.png"));
+        let mut files = Vec::new();
+        for text in ["kept", "tombstoned", "purged", "edited", "masked"] {
+            let mut entry = EntryFactory::from_text(text);
+            entry.sensitivity = Sensitivity::Public;
+            let id = store.insert(entry.clone()).await.expect("insert");
+            entry.id = id;
+            let file = write_preview_temp_file_in(&dir, &entry, text.as_bytes(), "txt")
+                .expect("write preview file");
+            files.push((id, file));
+        }
+        let [kept, tombstoned, purged, edited, masked] = files.try_into().expect("five entries");
         let foreign_file = dir.join("not-an-entry.txt");
-        for path in [&live_file, &tombstoned_file, &purged_file, &foreign_file] {
-            std::fs::write(path, b"x").expect("write fixture");
+        std::fs::write(&foreign_file, b"x").expect("write fixture");
+
+        prune_outdated_preview_temp_files_in(&dir, &runtime).await;
+        for (_, file) in [&kept, &tombstoned, &purged, &edited, &masked] {
+            assert!(file.exists(), "an unchanged entry keeps its preview file");
         }
 
-        prune_orphaned_preview_temp_files_in(&dir, &runtime).await;
+        store.mark_deleted(tombstoned.0).await.expect("tombstone");
+        store
+            .hard_delete_entry(purged.0)
+            .await
+            .expect("hard delete");
+        runtime
+            .update_entry_text(edited.0, "new body".to_owned())
+            .await
+            .expect("edit");
+        // The same content, copied again and classified stricter this time.
+        let mut recaptured = EntryFactory::from_text("masked");
+        recaptured.sensitivity = Sensitivity::Secret;
+        assert_eq!(store.insert(recaptured).await.expect("merge"), masked.0);
 
-        assert!(live_file.exists(), "a live entry keeps its preview file");
-        assert!(
-            !tombstoned_file.exists(),
-            "a deleted entry's file is pruned"
-        );
-        assert!(!purged_file.exists(), "a purged entry's file is pruned");
+        prune_outdated_preview_temp_files_in(&dir, &runtime).await;
+
+        assert!(kept.1.exists(), "an unchanged entry keeps its preview file");
+        for (what, (_, file)) in [
+            ("tombstoned", &tombstoned),
+            ("purged", &purged),
+            ("edited", &edited),
+            ("masked", &masked),
+        ] {
+            assert!(!file.exists(), "the file of a {what} entry is pruned");
+        }
         assert!(
             foreign_file.exists(),
             "files that are not ours are left alone"

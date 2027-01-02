@@ -25,7 +25,7 @@ pub mod window_commands;
 // `lib.rs` (startup wipe, exit cleanup) keep referring to them by their
 // original paths.
 pub(crate) use self::preview::{
-    prune_orphaned_preview_temp_files, purge_preview_temp_dir, remove_preview_temp_files_for,
+    prune_outdated_preview_temp_files, purge_preview_temp_dir, remove_preview_temp_files_for,
 };
 // Helpers invoked from outside their defining submodule (the tray, the global
 // hotkeys, and `lib.rs`) keep their original `commands::*` paths via these
