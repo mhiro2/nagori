@@ -44,6 +44,7 @@ use self::doctor::UpdateProbeState;
 pub use self::clipboard::{
     COMBINED_PREVIEW_MAX_CHARS, ClipboardLease, ClipboardPublish, CombinedPreview,
 };
+pub use self::entries::EditableText;
 
 mod actions;
 mod clipboard;

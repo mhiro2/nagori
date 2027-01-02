@@ -922,7 +922,7 @@ mod tests {
             .clone();
         // The body changes while the old body's vector is being computed.
         store
-            .replace_content(id, EntryFactory::from_text("new body"))
+            .replace_content(id, old_hash.clone(), EntryFactory::from_text("new body"))
             .await
             .unwrap();
         store

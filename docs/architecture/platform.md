@@ -187,6 +187,13 @@ derived from a protected body reaches the webview. The joined
 text is stored only after the clipboard write landed, so a dropped copy leaves
 no history row.
 
+**One body per operation.** A copy reads the entry and its representations in
+one transaction (`get_with_representations`): read apart, an edit in between
+pairs the old sensitivity with the new text, and a secret goes out without its
+marker. The palette also names the body it showed, by the content hash of the
+row: a single copy or paste is refused like a combined one once the entry holds
+another body, and so is an edit that started from an older one.
+
 ## Publish-then-paste atomicity
 
 Putting an entry on the clipboard and sending ⌘V are two side effects on shared

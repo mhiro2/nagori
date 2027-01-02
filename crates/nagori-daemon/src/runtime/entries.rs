@@ -16,6 +16,14 @@ use crate::search_cache::CacheSuspension;
 
 use super::{NagoriRuntime, elapsed_ms};
 
+/// The body of an entry handed out for editing, with the content hash the
+/// edit must name to be saved (see [`NagoriRuntime::update_entry_text`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditableText {
+    pub text: String,
+    pub content_hash: String,
+}
+
 impl NagoriRuntime {
     /// Write to the entries, dropping cached searches before *and* after.
     ///
@@ -65,14 +73,27 @@ impl NagoriRuntime {
     ///
     /// [`AppError::NotFound`] for a missing or deleted entry,
     /// [`AppError::InvalidInput`] for an entry that is not text-shaped or is
-    /// masked, or whose new body another entry already holds, and the
-    /// [`Self::add_text`] policy errors for the new body.
-    pub async fn update_entry_text(&self, id: EntryId, text: String) -> Result<()> {
+    /// masked, or whose new body another entry already holds,
+    /// [`AppError::EntriesChanged`] when the entry no longer has the body
+    /// `expected_hash` names, and the [`Self::add_text`] policy errors for the
+    /// new body.
+    ///
+    /// Returns the content hash of the new body, for the next edit.
+    pub async fn update_entry_text(
+        &self,
+        id: EntryId,
+        expected_hash: String,
+        text: String,
+    ) -> Result<String> {
         self.editable_entry(id).await?;
         let replacement = self.prepare_text_entry(text).await?;
+        let content_hash = replacement.metadata.content_hash.value.clone();
         let store = self.store.clone();
-        self.change_entries(async move { store.replace_content(id, replacement).await })
-            .await
+        self.change_entries(
+            async move { store.replace_content(id, expected_hash, replacement).await },
+        )
+        .await?;
+        Ok(content_hash)
     }
 
     /// The full plain-text body of an entry the user may edit, for an
@@ -81,9 +102,12 @@ impl NagoriRuntime {
     /// # Errors
     ///
     /// See [`Self::update_entry_text`].
-    pub async fn editable_entry_text(&self, id: EntryId) -> Result<String> {
+    pub async fn editable_entry_text(&self, id: EntryId) -> Result<EditableText> {
         let entry = self.editable_entry(id).await?;
-        Ok(entry.plain_text().unwrap_or_default().to_owned())
+        Ok(EditableText {
+            text: entry.plain_text().unwrap_or_default().to_owned(),
+            content_hash: entry.metadata.content_hash.value,
+        })
     }
 
     async fn editable_entry(&self, id: EntryId) -> Result<ClipboardEntry> {
@@ -370,11 +394,14 @@ impl NagoriRuntime {
     /// re-read from storage (not the search snapshot) so the options reflect
     /// what is actually publishable right now.
     pub async fn list_paste_options(&self, id: EntryId) -> Result<Vec<PasteOption>> {
-        let entry = self.store.get(id).await?.ok_or(AppError::NotFound)?;
+        let (entry, representations) = self
+            .store
+            .get_with_representations(id)
+            .await?
+            .ok_or(AppError::NotFound)?;
         if matches!(entry.sensitivity, Sensitivity::Blocked) {
             return Ok(Vec::new());
         }
-        let representations = self.store.list_representations(id).await?;
         Ok(build_paste_options(&representations))
     }
 

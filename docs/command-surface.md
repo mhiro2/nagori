@@ -62,7 +62,7 @@ deleted; nothing leaves the machine.
 | `get_semantic_index_status` | settings | Semantic index build progress. |
 | `cli_install_status` | settings | Whether the CLI is linked onto `PATH`. |
 | `get_entry_label` | palette | An entry's user-given name and aliases, for the name editor. |
-| `get_editable_entry_text` | palette | Full body of a `Public` / `Unknown` text entry for the inspector's editor; refused for masked and non-text entries. |
+| `get_editable_entry_text` | palette | Full body of a `Public` / `Unknown` text entry for the inspector's editor, with its content hash; refused for masked and non-text entries. |
 | `run_quick_action` | palette | Deterministic text transform; returns text, persists nothing. |
 | `start_ai_action` | palette | Streams on-device model output on the caller's own IPC channel, so no other window receives it; persists nothing (`save_ai_result` promotes it). |
 | `cancel_ai_action` | palette | Cancels an in-flight streaming run. |
@@ -76,7 +76,7 @@ Mutates local state — the clipboard, history rows, pins, or settings.
 | Command | Window | Notes |
 | --- | --- | --- |
 | `copy_entry` | internal | Write an entry to the system clipboard; bump use-count. |
-| `copy_entry_from_palette` | palette | Copy, hide the palette, restore source focus. |
+| `copy_entry_from_palette` | palette | Copy, hide the palette, restore source focus. Like every command here that copies one entry, it comes with the content hash of its row, if the row has one, and is refused (`entries_changed`) once the entry holds another body. |
 | `copy_entry_in_palette` | palette | Copy and leave the palette open (the preview's copy button). |
 | `preview_entries_combined` | palette | What `copy_entries_combined` would produce, read-only: the first 4,000 characters of the join, refused where the copy would be and redacted wherever it is sensitive (also under `StoreFull`, whose copy keeps the raw text), with no audit row written, how many entries it takes and whether it would exceed the size limits. Same admission rules; nothing is stored or published. |
 | `paste_entries_combined` | palette | Join selected text like `copy_entries_combined` (same rules, same new history entry), then hide the palette, restore source focus and paste it. |
@@ -85,7 +85,7 @@ Mutates local state — the clipboard, history rows, pins, or settings.
 | `pin_entry` | palette | Toggle an entry's pin flag. |
 | `recognize_image_text` | palette | Recognize the text in a `Public` / `Unknown` image entry on device (Vision on macOS). Answered from the stored recognition when there is one; while *Search text in images* is on, a fresh recognition is stored and indexed (and can raise the entry's sensitivity, see [privacy.md](privacy.md#text-in-images-macos)). |
 | `set_entry_label` | palette | Name an entry (which also pins it) with optional aliases, or clear its name. |
-| `update_entry_text` | palette | Replace a `Public` / `Unknown` text entry's body with an edited one, classified and policy-checked like a new entry; the old body's representations, index rows, thumbnail and embedding go with it. |
+| `update_entry_text` | palette | Replace a `Public` / `Unknown` text entry's body with an edited one, classified and policy-checked like a new entry; the old body's representations, index rows, thumbnail and embedding go with it. Comes with the content hash the edit started from and is refused (`entries_changed`) if the entry holds another body by now. |
 | `set_capture_enabled` | palette | Persist the capture pause/resume toggle. |
 | `update_settings` | settings | Persist settings (compare-and-swap on the revision token). |
 | `save_ai_result` | palette | Promote a generated AI result to a new history entry. |

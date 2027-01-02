@@ -12,8 +12,8 @@ use nagori_search::normalize_text;
 use tauri::State;
 
 use crate::dto::{
-    EntryDto, EntryLabelDto, FileSummaryDto, SearchCursorDto, SearchPageDto, SearchRequestDto,
-    SearchResponseDto, SearchResultDto,
+    EditableEntryTextDto, EntryDto, EntryLabelDto, FileSummaryDto, SearchCursorDto, SearchPageDto,
+    SearchRequestDto, SearchResponseDto, SearchResultDto,
 };
 use crate::error::{CommandError, CommandResult};
 use crate::state::AppState;
@@ -476,31 +476,38 @@ pub async fn set_entry_label(
     Ok(())
 }
 
-/// The full body of a text entry for the inspector's editor. Refused for
-/// masked and non-text entries, like `update_entry_text`.
+/// The full body of a text entry for the inspector's editor, with the content
+/// hash `update_entry_text` wants back. Refused for masked and non-text
+/// entries, like `update_entry_text`.
 #[tauri::command]
 pub async fn get_editable_entry_text(
     state: State<'_, AppState>,
     id: String,
-) -> CommandResult<String> {
+) -> CommandResult<EditableEntryTextDto> {
     let entry_id = parse_entry_id(&id)?;
-    Ok(state.runtime.editable_entry_text(entry_id).await?)
+    Ok(state.runtime.editable_entry_text(entry_id).await?.into())
 }
 
 /// Replace a text entry's stored body with an edited one (the "update the
 /// saved item" path; pasting an edited copy once goes through
-/// `paste_text_from_palette` and stores nothing).
+/// `paste_text_from_palette` and stores nothing). `content_hash` names the body
+/// the edit started from; the entry is left alone if it holds another by now.
+/// Returns the hash of the new body.
 #[tauri::command]
 pub async fn update_entry_text(
     state: State<'_, AppState>,
     id: String,
+    content_hash: String,
     text: String,
-) -> CommandResult<()> {
+) -> CommandResult<String> {
     let entry_id = parse_entry_id(&id)?;
-    state.runtime.update_entry_text(entry_id, text).await?;
+    let updated = state
+        .runtime
+        .update_entry_text(entry_id, content_hash, text)
+        .await?;
     // The Quick Look file still holds the old body.
     remove_preview_temp_files_for(entry_id);
-    Ok(())
+    Ok(updated)
 }
 
 #[cfg(test)]

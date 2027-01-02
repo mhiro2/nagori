@@ -13,6 +13,7 @@ import type {
   AppDenyRule,
   CombinedPreview,
   CombinePart,
+  EditableEntryText,
   CombineSeparator,
   AppSettings,
   CliInstallResult,
@@ -133,15 +134,23 @@ export const setPaletteRegions = (
 // The palette clipboard commands name the showing they were sent from
 // (`session`, see `currentShowing`): the backend drops one whose showing is no
 // longer the open one, so a request still on its way when the palette was
-// dismissed and shown again cannot act for the new showing.
+// dismissed and shown again cannot act for the new showing. Those that act on
+// one entry also name the body its row showed (`contentHash`): the backend
+// refuses with `entries_changed` once the entry holds another.
 
 // Every palette format respects the user's auto-paste setting.
 export const pasteEntryFromPalette = (
   entryId: string,
   format?: PasteFormat,
   session?: number,
+  contentHash?: string,
 ): Promise<void> =>
-  invoke('paste_entry_from_palette', { entryId, format, session: session ?? null });
+  invoke('paste_entry_from_palette', {
+    entryId,
+    format,
+    session: session ?? null,
+    contentHash: contentHash ?? null,
+  });
 
 // Paste exactly one chosen representation of an entry (the "paste as PNG /
 // plain text / files" picker). `mime` must be one returned by
@@ -151,8 +160,14 @@ export const pasteEntryRepresentationFromPalette = (
   entryId: string,
   mime: string,
   session?: number,
+  contentHash?: string,
 ): Promise<void> =>
-  invoke('paste_entry_representation_from_palette', { entryId, mime, session: session ?? null });
+  invoke('paste_entry_representation_from_palette', {
+    entryId,
+    mime,
+    session: session ?? null,
+    contentHash: contentHash ?? null,
+  });
 
 // The distinct representations the entry can be pasted as, in canonical order.
 // Empty when the entry has nothing extra to offer (or is blocked); the caller
@@ -166,13 +181,29 @@ export const copyTextFromPalette = (text: string, session?: number): Promise<voi
 export const pasteTextFromPalette = (text: string, session?: number): Promise<void> =>
   invoke('paste_text_from_palette', { text, session: session ?? null });
 
-export const copyEntryFromPalette = (entryId: string, session?: number): Promise<void> =>
-  invoke('copy_entry_from_palette', { entryId, session: session ?? null });
+export const copyEntryFromPalette = (
+  entryId: string,
+  session?: number,
+  contentHash?: string,
+): Promise<void> =>
+  invoke('copy_entry_from_palette', {
+    entryId,
+    session: session ?? null,
+    contentHash: contentHash ?? null,
+  });
 
 // Copy an entry and leave the palette open on it: no hide, no paste. Dropped
 // (as cancelled) once the palette has been dismissed.
-export const copyEntryInPalette = (entryId: string, session?: number): Promise<void> =>
-  invoke('copy_entry_in_palette', { entryId, session: session ?? null });
+export const copyEntryInPalette = (
+  entryId: string,
+  session?: number,
+  contentHash?: string,
+): Promise<void> =>
+  invoke('copy_entry_in_palette', {
+    entryId,
+    session: session ?? null,
+    contentHash: contentHash ?? null,
+  });
 
 export const getEntryPreview = (entryId: string, query?: string): Promise<EntryPreviewDto> =>
   invoke('get_entry_preview', { entryId, query: query?.trim() ? query : undefined });
@@ -229,13 +260,15 @@ export const setEntryLabel = (id: string, name: string | null, aliases: string[]
 
 // The full body of a text entry for the inspector's editor. Rejected for
 // masked and non-text entries.
-export const getEditableEntryText = (id: string): Promise<string> =>
+export const getEditableEntryText = (id: string): Promise<EditableEntryText> =>
   invoke('get_editable_entry_text', { id });
 
 // Replaces the stored body of a text entry (pasting an edited copy once uses
-// `pasteTextFromPalette` and stores nothing).
-export const updateEntryText = (id: string, text: string): Promise<void> =>
-  invoke('update_entry_text', { id, text });
+// `pasteTextFromPalette` and stores nothing). `contentHash` is the body the edit
+// started from: rejected with `entries_changed` if the entry holds another by
+// now. Resolves to the hash of the new body.
+export const updateEntryText = (id: string, contentHash: string, text: string): Promise<string> =>
+  invoke('update_entry_text', { id, contentHash, text });
 
 // Recognizes the text in an image entry on device. Rejected for masked and
 // non-image entries, and where the host has no recognizer.

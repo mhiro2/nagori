@@ -87,10 +87,17 @@ impl SqliteStore {
     ///
     /// # Errors
     ///
-    /// [`AppError::NotFound`] when the entry is missing or deleted, and
-    /// [`AppError::InvalidInput`] when another live entry already holds the
+    /// [`AppError::NotFound`] when the entry is missing or deleted,
+    /// [`AppError::EntriesChanged`] when its body is no longer the one
+    /// `expected_hash` names (the edit started from an older body and would
+    /// silently undo what replaced it), and [`AppError::InvalidInput`] when another live entry already holds the
     /// same content (the history keeps one row per distinct content).
-    pub async fn replace_content(&self, id: EntryId, replacement: ClipboardEntry) -> Result<()> {
+    pub async fn replace_content(
+        &self,
+        id: EntryId,
+        expected_hash: String,
+        replacement: ClipboardEntry,
+    ) -> Result<()> {
         self.run_blocking(move |store| {
             let content_hash = replacement.metadata.content_hash.value.clone();
             let representation_set_hash = replacement
@@ -105,7 +112,18 @@ impl SqliteStore {
             let tx = conn
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(storage_err)?;
-            ensure_live(&tx, id)?;
+            let current_hash: String = tx
+                .query_row(
+                    "SELECT content_hash FROM entries WHERE id = ?1 AND deleted_at IS NULL",
+                    params![id_str],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(storage_err)?
+                .ok_or(AppError::NotFound)?;
+            if current_hash != expected_hash {
+                return Err(AppError::EntriesChanged);
+            }
             let duplicate = tx
                 .query_row(
                     "SELECT 1 FROM entries

@@ -382,6 +382,8 @@ export const fr: Messages = {
     updateEntry: "Mettre à jour l'élément",
     updated: 'Mis à jour',
     updateFailed: "Impossible de mettre à jour l'élément :",
+    updateChanged:
+      'Il a été modifié entre-temps. Enregistrez votre texte comme nouvelle entrée, ou rouvrez l’éditeur pour partir du texte actuel.',
     fillTemplate: 'Remplir les champs…',
     fillForm: {
       title: 'Remplir les champs',

@@ -477,6 +477,9 @@ export type Messages = {
     updateEntry: string;
     updated: string;
     updateFailed: string;
+    // Follows `updateFailed`: the stored body is no longer the one that was
+    // opened for editing.
+    updateChanged: string;
     // Picker item on a named text pin: fill its `{{field}}` placeholders.
     fillTemplate: string;
     fillForm: {
@@ -1377,6 +1380,8 @@ export const en: Messages = {
     updateEntry: 'Update item',
     updated: 'Updated',
     updateFailed: "Couldn't update the item:",
+    updateChanged:
+      'It changed since you opened it. Save your text as a new entry, or reopen the editor to start from the current text.',
     fillTemplate: 'Fill in fields…',
     fillForm: {
       title: 'Fill in fields',

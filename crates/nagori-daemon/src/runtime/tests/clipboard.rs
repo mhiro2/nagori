@@ -1009,9 +1009,42 @@ async fn copy_entries_combined_refuses_an_entry_whose_body_changed_since_it_was_
         .expect("add edited");
     let parts = parts_of(&runtime, &[kept, edited]).await;
     runtime
-        .update_entry_text(edited, "after".to_owned())
+        .update_entry_text(edited, parts[1].content_hash.clone(), "after".to_owned())
         .await
         .expect("edit entry");
 
     assert_join_refused(&runtime, &clipboard, &parts).await;
+}
+
+#[tokio::test]
+async fn a_copy_refuses_an_entry_whose_body_changed_since_it_was_shown() {
+    let (runtime, clipboard) = runtime_with_memory_clipboard();
+    let id = runtime.add_text("before".to_owned()).await.expect("add");
+    let shown = runtime.editable_entry_text(id).await.expect("text");
+    let edited = runtime
+        .update_entry_text(id, shown.content_hash.clone(), "after".to_owned())
+        .await
+        .expect("edit entry");
+
+    let mut lease = runtime.clipboard_lease().await;
+    lease.expect_content(Some(shown.content_hash));
+    for refused in [
+        lease
+            .copy_entry_with_format(id, PasteFormat::Preserve)
+            .await,
+        lease
+            .copy_entry_with_format(id, PasteFormat::PlainText)
+            .await,
+        lease.copy_entry_representation(id, "text/plain").await,
+    ] {
+        assert!(matches!(refused, Err(AppError::EntriesChanged)));
+    }
+    assert_eq!(clipboard.current_text(), None);
+
+    lease.expect_content(Some(edited));
+    let _publish = lease
+        .copy_entry_with_format(id, PasteFormat::Preserve)
+        .await
+        .expect("the body on screen is the stored one");
+    assert_eq!(clipboard.current_text().as_deref(), Some("after"));
 }

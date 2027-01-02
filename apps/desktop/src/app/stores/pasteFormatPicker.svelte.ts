@@ -10,6 +10,8 @@ type PasteFormatPickerState = {
   // The entry the picker acts on, captured when it opens. Palette navigation
   // is frozen while the picker is open, so this id can't drift mid-choice.
   targetId: string | undefined;
+  // The body its row showed then (see `SearchResultDto.contentHash`).
+  contentHash: string | undefined;
   // The distinct pasteable representations, in canonical order, as returned by
   // the backend `list_paste_options`.
   options: PasteOption[];
@@ -18,6 +20,7 @@ type PasteFormatPickerState = {
 export const pasteFormatPickerState = $state<PasteFormatPickerState>({
   open: false,
   targetId: undefined,
+  contentHash: undefined,
   options: [],
 });
 
@@ -30,8 +33,13 @@ let dismissGeneration = 0;
 
 export const pasteFormatPickerGeneration = (): number => dismissGeneration;
 
-export const openPasteFormatPicker = (targetId: string, options: PasteOption[]): void => {
+export const openPasteFormatPicker = (
+  targetId: string,
+  options: PasteOption[],
+  contentHash?: string,
+): void => {
   pasteFormatPickerState.targetId = targetId;
+  pasteFormatPickerState.contentHash = contentHash;
   pasteFormatPickerState.options = options;
   pasteFormatPickerState.open = true;
 };
@@ -40,5 +48,6 @@ export const closePasteFormatPicker = (): void => {
   dismissGeneration += 1;
   pasteFormatPickerState.open = false;
   pasteFormatPickerState.targetId = undefined;
+  pasteFormatPickerState.contentHash = undefined;
   pasteFormatPickerState.options = [];
 };

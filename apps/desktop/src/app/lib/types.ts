@@ -141,8 +141,9 @@ export type SearchResultDto = {
   createdAt: string;
   pinned: boolean;
   sensitivity: Sensitivity;
-  // Hash of the body behind the row, on rows a combined copy takes. Absent on
-  // the rest: images, files and masked entries.
+  // Hash of the body behind the row, sent back when it is copied or pasted so
+  // the backend can refuse an entry edited since. Absent on images, files and
+  // masked entries, which cannot be edited.
   contentHash?: string;
   rankReasons: RankReason[];
   sourceAppName?: string;
@@ -340,6 +341,9 @@ export type SearchFilters = {
   createdAfter?: string;
   createdBefore?: string;
 };
+
+// A text entry's body for the editor, with the hash the edit is saved against.
+export type EditableEntryText = { text: string; contentHash: string };
 
 // One entry of a combined copy / paste, with the `contentHash` its row carried:
 // the daemon refuses the join once the entry is gone, masked or edited.

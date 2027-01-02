@@ -383,6 +383,8 @@ export const de: Messages = {
     updateEntry: 'Eintrag aktualisieren',
     updated: 'Aktualisiert',
     updateFailed: 'Eintrag konnte nicht aktualisiert werden:',
+    updateChanged:
+      'Er wurde inzwischen geändert. Speichere deinen Text als neuen Eintrag, oder öffne den Editor erneut, um vom aktuellen Text auszugehen.',
     fillTemplate: 'Felder ausfüllen…',
     fillForm: {
       title: 'Felder ausfüllen',

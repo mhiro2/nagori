@@ -79,8 +79,9 @@ use std::time::{Duration, Instant, SystemTime};
 use nagori_core::{
     AppError, ClipboardContent, ClipboardEntry, ClipboardSequence, CombinePart, CombineSeparator,
     EntryFactory, EntryId, EntryRepository, MAX_COMBINED_COPY_ENTRIES, MAX_ENTRY_SIZE_BYTES,
-    MAX_ENTRY_TEXT_WIRE_BYTES, PasteFailureReason, PasteFormat, Result, Sensitivity,
-    StoredClipboardRepresentation, joins_as_text, json_escaped_len, select_representation,
+    MAX_ENTRY_TEXT_WIRE_BYTES, PasteFailureReason, PasteFormat, RepresentationDataRef,
+    RepresentationRole, Result, Sensitivity, StoredClipboardRepresentation, joins_as_text,
+    json_escaped_len, select_representation,
 };
 use nagori_platform::{PreparedClipboardWrite, RestoreTarget, SelfWriteTracking};
 use tokio::sync::{Mutex as AsyncMutex, OwnedMutexGuard, oneshot};
@@ -203,6 +204,8 @@ pub struct ClipboardLease {
     /// Asked right before each publish whether it may still go ahead; set by
     /// [`Self::require_before_publish`].
     publish_check: Option<Box<dyn Fn() -> Result<()> + Send + Sync>>,
+    /// See [`Self::expect_content`].
+    expected_content: Option<String>,
 }
 
 impl std::fmt::Debug for ClipboardLease {
@@ -253,6 +256,17 @@ impl ClipboardLease {
         self.publish_check = Some(Box::new(check));
     }
 
+    /// Have every later copy of an entry on this lease refuse with
+    /// [`AppError::EntriesChanged`] unless the entry still has the body
+    /// `content_hash` names; `None` takes whatever the entry holds.
+    ///
+    /// For a front-end that shows the entry before it is picked: an edit that
+    /// lands in between must not put another text on the clipboard than the
+    /// one on screen.
+    pub fn expect_content(&mut self, content_hash: Option<String>) {
+        self.expected_content = content_hash;
+    }
+
     fn check_before_publish(&self) -> Result<()> {
         self.publish_check.as_ref().map_or(Ok(()), |check| check())
     }
@@ -273,7 +287,10 @@ impl ClipboardLease {
         // task, so what survives a cancellation is one clipboard write already
         // under way — never a request that times out mid-query and publishes
         // over the user's clipboard much later.
-        let prepared = self.runtime.prepare_entry_publish(id, format).await?;
+        let prepared = self
+            .runtime
+            .prepare_entry_publish(id, format, self.expected_content.as_deref())
+            .await?;
         let write = self.runtime.prepare_clipboard_write(prepared).await?;
         self.check_before_publish()?;
         let write_started_at = SystemTime::now();
@@ -293,7 +310,7 @@ impl ClipboardLease {
     ) -> Result<ClipboardPublish> {
         let prepared = self
             .runtime
-            .prepare_representation_publish(id, mime)
+            .prepare_representation_publish(id, mime, self.expected_content.as_deref())
             .await?;
         let write = self.runtime.prepare_clipboard_write(prepared).await?;
         self.check_before_publish()?;
@@ -602,6 +619,7 @@ impl NagoriRuntime {
             lease,
             ledger: Some(ledger),
             publish_check: None,
+            expected_content: None,
         }
     }
 
@@ -612,8 +630,11 @@ impl NagoriRuntime {
         &self,
         id: EntryId,
         format: PasteFormat,
+        expected_content: Option<&str>,
     ) -> Result<PreparedPublish> {
-        let entry = self.load_publishable_entry(id).await?;
+        let (mut entry, representations) =
+            self.load_publishable_entry(id, expected_content).await?;
+        hydrate_image(&mut entry, &representations);
         match format {
             // Re-offer every stored representation so a receiver that
             // understands HTML / RTF / image bytes can pick the richest
@@ -626,7 +647,7 @@ impl NagoriRuntime {
             // delegates to `write_entry`.
             PasteFormat::Preserve => Ok(PreparedPublish::Preserve {
                 entry,
-                representations: self.store.list_representations(id).await?,
+                representations,
             }),
             PasteFormat::PlainText => Ok(PreparedPublish::Plain(entry)),
         }
@@ -639,10 +660,9 @@ impl NagoriRuntime {
         &self,
         id: EntryId,
         mime: &str,
+        expected_content: Option<&str>,
     ) -> Result<PreparedPublish> {
-        let entry = self.store.get(id).await?.ok_or(AppError::NotFound)?;
-        refuse_blocked(&entry)?;
-        let representations = self.store.list_representations(id).await?;
+        let (entry, representations) = self.load_publishable_entry(id, expected_content).await?;
         let representation = select_representation(&representations, mime).ok_or_else(|| {
             // Deliberately MIME- and payload-free: the error reaches the UI
             // toast, and the requested format is the only safe detail.
@@ -690,24 +710,26 @@ impl NagoriRuntime {
         }
     }
 
-    /// Load an entry ready for a copy-back: refused if `Blocked`, with image
-    /// bytes hydrated from the payload table.
-    async fn load_publishable_entry(&self, id: EntryId) -> Result<ClipboardEntry> {
-        let mut entry = self.store.get(id).await?.ok_or(AppError::NotFound)?;
+    /// Load an entry and its representations for a copy-back: refused if
+    /// `Blocked`, or if its body is not the one `expected_content` names.
+    ///
+    /// Both come from one read, so an edit landing meanwhile can neither mix
+    /// two bodies nor offer a secret one under the old body's sensitivity.
+    async fn load_publishable_entry(
+        &self,
+        id: EntryId,
+        expected_content: Option<&str>,
+    ) -> Result<(ClipboardEntry, Vec<StoredClipboardRepresentation>)> {
+        let (entry, representations) = self
+            .store
+            .get_with_representations(id)
+            .await?
+            .ok_or(AppError::NotFound)?;
         refuse_blocked(&entry)?;
-        // Image bytes survive capture in an `entry_representations` row
-        // whose `ImageContent.pending_bytes` is dropped on deserialise, so
-        // hydrate the bytes before the platform writer needs them.
-        if let ClipboardContent::Image(image) = &mut entry.content
-            && image.pending_bytes.is_none()
-            && let Some((bytes, mime)) = self.store.get_payload(id).await?
-        {
-            image.pending_bytes = Some(bytes.into());
-            if image.mime_type.is_none() {
-                image.mime_type = Some(mime);
-            }
+        if expected_content.is_some_and(|hash| hash != entry.metadata.content_hash.value) {
+            return Err(AppError::EntriesChanged);
         }
-        Ok(entry)
+        Ok((entry, representations))
     }
 
     /// Record that an entry was re-used, so the ranker reflects the copy-back.
@@ -945,6 +967,29 @@ impl NagoriRuntime {
             append(if index == 0 { "" } else { separator.as_str() }, text)?;
         }
         Ok(unique.len())
+    }
+}
+
+/// Put the bytes of an image back into its entry, which is stored without
+/// them: they live in the primary representation, and the platform writer
+/// needs them.
+fn hydrate_image(entry: &mut ClipboardEntry, representations: &[StoredClipboardRepresentation]) {
+    let ClipboardContent::Image(image) = &mut entry.content else {
+        return;
+    };
+    if image.pending_bytes.is_some() {
+        return;
+    }
+    let primary = representations
+        .iter()
+        .filter(|representation| representation.role == RepresentationRole::Primary)
+        .find_map(|representation| match &representation.data {
+            RepresentationDataRef::DatabaseBlob(bytes) => Some((bytes, &representation.mime_type)),
+            _ => None,
+        });
+    if let Some((bytes, mime)) = primary {
+        image.pending_bytes = Some(bytes.clone());
+        image.mime_type.get_or_insert_with(|| mime.clone());
     }
 }
 

@@ -6,6 +6,7 @@ use nagori_core::{
     AppError, CombinePart, CombineSeparator, EntryId, MAX_PASTE_DELAY_MS, PasteFailureReason,
     PasteFormat,
 };
+use nagori_daemon::{ClipboardLease, ClipboardPublish};
 use nagori_platform::RestoreTarget;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 
@@ -447,10 +448,27 @@ fn unless_kept_target_moved(
 /// chosen MIME. `Text` is a quick-action result: published as plain text and
 /// never stored, so it has no entry to record as the last paste.
 enum PaletteCopyTarget {
-    Format(EntryId, Option<PasteFormat>),
-    Representation(EntryId, String),
+    Format(PickedEntry, Option<PasteFormat>),
+    Representation(PickedEntry, String),
     Text(String),
     Combined(Vec<CombinePart>, CombineSeparator),
+}
+
+/// The entry a palette command acts on, with the content hash its row carried.
+/// The copy is refused if the entry holds another body by then. Rows that
+/// cannot be edited (images, files, masked entries) carry no hash.
+struct PickedEntry {
+    id: EntryId,
+    content_hash: Option<String>,
+}
+
+impl PickedEntry {
+    fn parse(id: &str, content_hash: Option<String>) -> CommandResult<Self> {
+        Ok(Self {
+            id: parse_entry_id(id)?,
+            content_hash,
+        })
+    }
 }
 
 /// The palette showing a palette command acts for. `requested` is the showing
@@ -477,12 +495,13 @@ pub async fn paste_entry_from_palette(
     entry_id: String,
     format: Option<PasteFormatDto>,
     session: Option<u64>,
+    content_hash: Option<String>,
 ) -> CommandResult<()> {
-    let entry_id = parse_entry_id(&entry_id)?;
+    let entry = PickedEntry::parse(&entry_id, content_hash)?;
     run_palette_paste(
         &app,
         &state,
-        PaletteCopyTarget::Format(entry_id, format.map(Into::into)),
+        PaletteCopyTarget::Format(entry, format.map(Into::into)),
         session,
     )
     .await
@@ -499,12 +518,13 @@ pub async fn paste_entry_representation_from_palette(
     entry_id: String,
     mime: String,
     session: Option<u64>,
+    content_hash: Option<String>,
 ) -> CommandResult<()> {
-    let entry_id = parse_entry_id(&entry_id)?;
+    let entry = PickedEntry::parse(&entry_id, content_hash)?;
     run_palette_paste(
         &app,
         &state,
-        PaletteCopyTarget::Representation(entry_id, mime),
+        PaletteCopyTarget::Representation(entry, mime),
         session,
     )
     .await
@@ -570,6 +590,36 @@ pub async fn list_paste_options(
     Ok(options.iter().map(PasteOptionDto::from_option).collect())
 }
 
+/// The copy step of [`run_palette_paste`]. Returns the publish and the entry it
+/// was for, if it was for one.
+async fn copy_palette_target(
+    lease: &mut ClipboardLease,
+    copy: PaletteCopyTarget,
+    default_format: PasteFormat,
+) -> nagori_core::Result<(ClipboardPublish, Option<EntryId>)> {
+    match copy {
+        PaletteCopyTarget::Format(entry, format) => {
+            lease.expect_content(entry.content_hash);
+            lease
+                .copy_entry_with_format(entry.id, format.unwrap_or(default_format))
+                .await
+                .map(|publish| (publish, Some(entry.id)))
+        }
+        PaletteCopyTarget::Representation(entry, mime) => {
+            lease.expect_content(entry.content_hash);
+            lease
+                .copy_entry_representation(entry.id, &mime)
+                .await
+                .map(|publish| (publish, Some(entry.id)))
+        }
+        PaletteCopyTarget::Text(text) => lease.publish_text(text).await.map(|p| (p, None)),
+        PaletteCopyTarget::Combined(parts, separator) => lease
+            .copy_entries_combined(&parts, separator)
+            .await
+            .map(|(publish, id)| (publish, Some(id))),
+    }
+}
+
 /// The shared palette-paste flow: copy the chosen representation, hide the
 /// palette, restore the source app's focus, then — when auto-paste is on —
 /// synthesise the keystroke, emitting `nagori://paste_failed` for the failures
@@ -611,21 +661,7 @@ async fn run_palette_paste(
     // Reading the entry and preparing the write (a large image) take time as
     // well; the lease asks once more right before writing.
     lease.require_before_publish(unless_palette_dismissed(state, session));
-    let copied = match copy {
-        PaletteCopyTarget::Format(entry_id, format) => lease
-            .copy_entry_with_format(entry_id, format.unwrap_or(settings.paste_format_default))
-            .await
-            .map(|publish| (publish, Some(entry_id))),
-        PaletteCopyTarget::Representation(entry_id, mime) => lease
-            .copy_entry_representation(entry_id, &mime)
-            .await
-            .map(|publish| (publish, Some(entry_id))),
-        PaletteCopyTarget::Text(text) => lease.publish_text(text).await.map(|p| (p, None)),
-        PaletteCopyTarget::Combined(parts, separator) => lease
-            .copy_entries_combined(&parts, separator)
-            .await
-            .map(|(publish, id)| (publish, Some(id))),
-    };
+    let copied = copy_palette_target(&mut lease, copy, settings.paste_format_default).await;
     let (publish, entry_id) = copied.map_err(|err| copy_failure(state, session, err))?;
     // The write itself can take a while (a large image). If the palette was
     // dismissed while it ran, the clipboard keeps the entry but nothing else
@@ -789,12 +825,13 @@ pub async fn copy_entry_from_palette(
     state: State<'_, AppState>,
     entry_id: String,
     session: Option<u64>,
+    content_hash: Option<String>,
 ) -> CommandResult<()> {
-    let entry_id = parse_entry_id(&entry_id)?;
+    let entry = PickedEntry::parse(&entry_id, content_hash)?;
     // Same session rule as the paste path: a copy requested from a palette
     // that has since been dismissed is dropped, and one whose palette was
     // dismissed (or reopened) during the copy must not hide what is on screen.
-    copy_from_palette(&app, &state, entry_id, session).await
+    copy_from_palette(&app, &state, entry, session).await
 }
 
 /// The palette copy flow behind [`copy_entry_from_palette`], over the
@@ -802,7 +839,7 @@ pub async fn copy_entry_from_palette(
 async fn copy_from_palette(
     app: &impl PaletteWindow,
     state: &AppState,
-    entry_id: EntryId,
+    entry: PickedEntry,
     requested: Option<u64>,
 ) -> CommandResult<()> {
     // A showing kept open when the copy is asked for stays up on it, with its
@@ -810,7 +847,7 @@ async fn copy_from_palette(
     // own record of how the showing ends agrees with what happens here.
     let kept_open = palette_command_ticket(state, requested)
         .is_some_and(|ticket| state.palette_kept_open(ticket));
-    let session = copy_entry_while_palette_open(state, entry_id, requested).await?;
+    let session = copy_entry_while_palette_open(state, entry, requested).await?;
     if kept_open {
         return Ok(());
     }
@@ -827,9 +864,10 @@ pub async fn copy_entry_in_palette(
     state: State<'_, AppState>,
     entry_id: String,
     session: Option<u64>,
+    content_hash: Option<String>,
 ) -> CommandResult<()> {
-    let entry_id = parse_entry_id(&entry_id)?;
-    copy_entry_while_palette_open(&state, entry_id, session)
+    let entry = PickedEntry::parse(&entry_id, content_hash)?;
+    copy_entry_while_palette_open(&state, entry, session)
         .await
         .map(drop)
 }
@@ -839,7 +877,7 @@ pub async fn copy_entry_in_palette(
 /// hide the palette must still find current.
 async fn copy_entry_while_palette_open(
     state: &AppState,
-    entry_id: EntryId,
+    entry: PickedEntry,
     requested: Option<u64>,
 ) -> CommandResult<PaletteTicket> {
     let Some(session) = palette_command_ticket(state, requested) else {
@@ -854,9 +892,10 @@ async fn copy_entry_while_palette_open(
         return Err(CommandError::cancelled());
     }
     lease.require_before_publish(unless_palette_dismissed(state, session));
+    lease.expect_content(entry.content_hash);
     // Copy-only: no paste follows, so the publish token is not needed.
     lease
-        .copy_entry_with_format(entry_id, PasteFormat::Preserve)
+        .copy_entry_with_format(entry.id, PasteFormat::Preserve)
         .await
         .map(drop)
         .map_err(|err| copy_failure(state, session, err))?;
@@ -1665,13 +1704,66 @@ mod palette_session_tests {
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
 
-        copy_from_palette(&h.window, &h.state, id, None)
+        copy_from_palette(&h.window, &h.state, picked(id), None)
             .await
             .expect("copy");
 
         assert_eq!(h.clipboard.inner.current_text().as_deref(), Some("kept"));
         assert_eq!(h.window.hidden(), 1);
         assert_eq!(h.state.palette_ticket(), None);
+    }
+
+    fn picked(id: nagori_core::EntryId) -> PickedEntry {
+        PickedEntry {
+            id,
+            content_hash: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_row_whose_entry_was_edited_since_is_neither_copied_nor_pasted() {
+        let h = harness(HeldClipboard::default(), 0).await;
+        let runtime = &h.state.runtime;
+        let id = runtime
+            .add_text("shown".to_owned())
+            .await
+            .expect("add entry");
+        let shown = runtime.editable_entry_text(id).await.expect("text");
+        runtime
+            .update_entry_text(id, shown.content_hash.clone(), "edited".to_owned())
+            .await
+            .expect("edit entry");
+        h.state
+            .begin_palette_session_with(Some(target("com.example.editor")));
+        let row = || PickedEntry {
+            id,
+            content_hash: Some(shown.content_hash.clone()),
+        };
+
+        let refused = [
+            copy_from_palette(&h.window, &h.state, row(), None).await,
+            run_palette_paste(
+                &h.window,
+                &h.state,
+                PaletteCopyTarget::Format(row(), None),
+                None,
+            )
+            .await,
+            run_palette_paste(
+                &h.window,
+                &h.state,
+                PaletteCopyTarget::Representation(row(), "text/plain".to_owned()),
+                None,
+            )
+            .await,
+        ];
+
+        for result in refused {
+            assert_eq!(result.expect_err("refused").code, "entries_changed");
+        }
+        assert_eq!(h.clipboard.inner.current_text(), None);
+        assert_eq!(h.window.hidden(), 0);
+        assert!(h.state.palette_ticket().is_some(), "the palette stays open");
     }
 
     #[tokio::test]
@@ -1688,7 +1780,7 @@ mod palette_session_tests {
         let ticket = h.state.palette_ticket().expect("open");
         assert!(h.state.set_palette_kept_open(ticket, true));
 
-        copy_from_palette(&h.window, &h.state, id, None)
+        copy_from_palette(&h.window, &h.state, picked(id), None)
             .await
             .expect("copy");
 
@@ -1773,7 +1865,7 @@ mod palette_session_tests {
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
 
-        copy_entry_while_palette_open(&h.state, id, None)
+        copy_entry_while_palette_open(&h.state, picked(id), None)
             .await
             .expect("copy");
 
@@ -1796,7 +1888,7 @@ mod palette_session_tests {
             .expect("add entry");
 
         assert_cancelled(
-            copy_entry_while_palette_open(&h.state, id, None)
+            copy_entry_while_palette_open(&h.state, picked(id), None)
                 .await
                 .map(drop),
         );
@@ -1815,7 +1907,7 @@ mod palette_session_tests {
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
         let lease = h.state.runtime.clipboard_lease().await;
-        let copy = copy_from_palette(&h.window, &h.state, id, None);
+        let copy = copy_from_palette(&h.window, &h.state, picked(id), None);
         tokio::pin!(copy);
         run_until_parked(&mut copy).await;
 
