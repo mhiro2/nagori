@@ -93,7 +93,13 @@ loop's job.
 adapter records the sequence of each write (`SelfWriteTracker`), and the loop
 skips a sequence it recognises. Without that, using an old entry would move it
 to the top or store it twice. The reader and the writer must be the same
-adapter instance. Wayland does not record its writes yet.
+adapter instance. On Wayland a write returns before its selection event, so it
+waits for the event (500 ms at most) and a reader waits for the write. The event
+counts as Nagori's own only if it is the next one and offers the types written;
+otherwise another app copied at the same time and nothing is recorded, because a
+second look at an old entry is cheaper than a lost copy. A private MIME type in
+the offer was rejected: `wl-clipboard-rs` offers the types in no fixed order, and
+a reader that takes the first one (`wl-paste` for an image) could get the marker.
 
 **An empty read is not a decision.** On macOS the clear and the write of one
 copy share a `changeCount`, so a read in between sees nothing. The loop
