@@ -112,8 +112,8 @@
   {/if}
   <ul class="files">
     {#each entries as entry, i (i)}
-      {@const dim = dimDir(entry.parentDisplay, commonParentDisplay)}
-      {@const category = dotCategory(entry)}
+      {const dim = $derived(dimDir(entry.parentDisplay, commonParentDisplay))}
+      {const category = $derived(dotCategory(entry))}
       <!-- `title` is a mouse hover affordance only; screen readers do not
            announce it reliably, so the accessible name comes from the
            basename-first `aria-label`. -->

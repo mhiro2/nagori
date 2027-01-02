@@ -276,8 +276,7 @@
   <button
     bind:this={triggerEl}
     type="button"
-    class="tool"
-    class:active={count > 0}
+    class={['tool', { active: count > 0 }]}
     data-testid="filter-menu-trigger"
     aria-haspopup="dialog"
     aria-expanded={open}
@@ -294,8 +293,7 @@
     <div
       bind:this={panelEl}
       id={panelId}
-      class="panel"
-      class:compact
+      class={['panel', { compact }]}
       role="dialog"
       aria-label={f.menuLabel}
       tabindex="-1"
@@ -336,8 +334,7 @@
           <button
             bind:this={sourceRowEl}
             type="button"
-            class="source-row"
-            class:active={filterState.sourceApp !== undefined}
+            class={['source-row', { active: filterState.sourceApp !== undefined }]}
             data-testid="filter-source-row"
             aria-describedby={`${panelId}-source`}
             disabled={appItems.length === 0}

@@ -57,7 +57,7 @@
   <fieldset class="themes">
     <legend class="visually-hidden">{t.settings.appearance.theme}</legend>
     {#each THEMES as theme (theme)}
-      <label class="theme" class:selected={settings.appearance === theme}>
+      <label class={['theme', { selected: settings.appearance === theme }]}>
         <input
           type="radio"
           name="{uid}-theme"
@@ -88,7 +88,7 @@
   <fieldset class="themes layouts">
     <legend class="visually-hidden">{t.settings.display.paletteLayout}</legend>
     {#each LAYOUTS as layout (layout)}
-      <label class="theme" class:selected={settings.paletteLayout === layout}>
+      <label class={['theme', { selected: settings.paletteLayout === layout }]}>
         <input
           type="radio"
           name="{uid}-layout"

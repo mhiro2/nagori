@@ -1216,7 +1216,7 @@
   });
 </script>
 
-<section class="settings" class:standalone={isStandaloneSettingsWindow}>
+<section class={['settings', { standalone: isStandaloneSettingsWindow }]}>
   {#if settings}
     <SettingsSidebar
       groups={navGroups}

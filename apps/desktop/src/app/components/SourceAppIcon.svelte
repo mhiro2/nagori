@@ -50,7 +50,7 @@
            never shows the previous app's icon. -->
       {#key iconKey}
         <img
-          class:loaded
+          class={{ loaded }}
           data-testid="source-app-icon"
           data-key={iconKey}
           src={buildAppIconUrl(entryId)}

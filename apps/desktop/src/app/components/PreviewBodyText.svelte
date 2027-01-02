@@ -57,8 +57,7 @@
 {#snippet token(tok: MarkedSpan)}
   {#if tok.matchIndex !== undefined}
     <mark
-      class="match {tok.kind}"
-      class:current={tok.matchIndex === currentMatch}
+      class={['match', tok.kind, { current: tok.matchIndex === currentMatch }]}
       data-match={tok.matchIndex}
     >
       {tok.text}

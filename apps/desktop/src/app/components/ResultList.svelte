@@ -326,13 +326,12 @@
     <div class="section-header">
       <button
         type="button"
-        class="section-toggle"
+        class={['section-toggle', { held: headerHeld }]}
         data-testid="pinned-section-toggle"
         aria-expanded={pinnedExpanded}
         aria-controls={listboxId}
         aria-describedby={headerDescribedBy}
         aria-disabled={headerHeld ? 'true' : undefined}
-        class:held={headerHeld}
         title={headerHeld ? t.palette.pinnedSection.held : undefined}
         disabled={locked}
         onclick={onTogglePinned}
@@ -344,7 +343,7 @@
         <span class="section-pin"><Icon name="pin" size={17} /></span>
         <span class="section-title">{t.palette.pinnedSection.title}</span>
         <span class="section-count">{pinnedCount.toLocaleString()}</span>
-        <span class="section-chevron" class:open={pinnedExpanded}>
+        <span class={['section-chevron', { open: pinnedExpanded }]}>
           <Icon name="chevron" size={14} />
         </span>
       </button>
@@ -387,7 +386,7 @@
       <p class="empty">{effectiveEmpty}</p>
     {:else}
       {#each rendered as { item, index, gap } (item.id)}
-        {@const headed = visiblePins > 0 && index === visiblePins}
+        {const headed = $derived(visiblePins > 0 && index === visiblePins)}
         {#if headed}
           <!-- Visual divider only: rows stay direct options of the listbox, and
                every pin row already reads as pinned. -->

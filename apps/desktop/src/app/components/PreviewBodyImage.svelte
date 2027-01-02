@@ -304,8 +304,8 @@
 </script>
 
 {#if imageSrc && !imageFailed}
-  <div class="image-viewer" class:expanded>
-    <div class="image-frame" class:expanded class:loaded={imageLoaded} bind:this={frameEl}>
+  <div class={['image-viewer', { expanded }]}>
+    <div class={['image-frame', { expanded, loaded: imageLoaded }]} bind:this={frameEl}>
       <div class="image-stage" style:--zoom-pct={zoomStagePercent}>
         {#snippet picture()}
           <img

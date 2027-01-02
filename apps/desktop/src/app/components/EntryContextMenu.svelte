@@ -348,8 +348,7 @@
     {:else}
       <button
         type="button"
-        class="item"
-        class:danger={row.danger}
+        class={['item', { danger: row.danger }]}
         role="menuitem"
         data-testid={`context-menu-${row.key}`}
         disabled={row.disabledReason !== undefined}

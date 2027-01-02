@@ -134,7 +134,7 @@
     {#snippet below()}
       {#if updateStatus}
         <div class="update-status">
-          <p class:muted={updateStatusKind !== 'error'} class:error={updateStatusKind === 'error'}>
+          <p class={{ muted: updateStatusKind !== 'error', error: updateStatusKind === 'error' }}>
             {updateStatus}
           </p>
           {#if updateReleaseVersion}

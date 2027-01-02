@@ -74,7 +74,7 @@
           aria-selected={active === item.page}
           aria-controls={panelId}
           tabindex={active === item.page ? 0 : -1}
-          class:active={active === item.page}
+          class={{ active: active === item.page }}
           onclick={() => onSelect(item.page)}
           onkeydown={(event) => onKeydown(event, item.page)}
         >

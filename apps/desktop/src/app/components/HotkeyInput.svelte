@@ -236,10 +236,7 @@
     type="button"
     {id}
     bind:this={buttonEl}
-    class="display"
-    class:recording
-    class:empty={!showingKey}
-    class:invalid
+    class={['display', { recording, empty: !showingKey, invalid }]}
     aria-label={buttonAriaLabel}
     aria-describedby={describedBy}
     onclick={startRecording}
@@ -266,8 +263,7 @@
   {#each trailing as kind (kind)}
     <button
       type="button"
-      class="clear"
-      class:text-chip={kind === 'restore'}
+      class={['clear', { 'text-chip': kind === 'restore' }]}
       aria-label={trailingLabel(kind)}
       title={trailingLabel(kind)}
       onclick={(event) => handleTrailing(event, kind)}

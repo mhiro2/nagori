@@ -37,8 +37,7 @@
     <li>
       <button
         type="button"
-        class="action"
-        class:ai={item.isAi}
+        class={['action', { ai: item.isAi }]}
         data-testid={item.key}
         data-action
         disabled={item.disabled}

@@ -76,9 +76,7 @@
 {#if src}
   {#if fallback && !loaded}{@render fallback()}{/if}
   <img
-    class="thumb {variant}"
-    class:loaded
-    class:behind={fallback !== undefined}
+    class={['thumb', variant, { loaded, behind: fallback !== undefined }]}
     data-testid={testId}
     {src}
     {alt}

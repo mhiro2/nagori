@@ -22,8 +22,7 @@
 {#each segments as segment, index (index)}
   {#if segment.match}
     <mark
-      class="match"
-      class:current={segment.matchIndex === currentMatch}
+      class={['match', { current: segment.matchIndex === currentMatch }]}
       data-match={segment.matchIndex}
     >
       {segment.text}

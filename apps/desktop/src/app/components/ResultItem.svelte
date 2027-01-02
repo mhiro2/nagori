@@ -237,10 +237,7 @@
      container; its interactive children carry the real roles. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-  class="result-row"
-  class:selected
-  class:locked
-  class:multi={multiActive}
+  class={['result-row', { selected, locked, multi: multiActive }]}
   style:margin-top={spaceBefore}
   oncontextmenu={(event) => onContextMenu(index, event)}
 >
@@ -248,10 +245,14 @@
        so a click selects the row for bulk actions instead of pasting it. -->
   <button
     type="button"
-    class="multi-toggle"
-    class:on={marked}
-    class:left-out={marked && joinPosition === undefined}
-    class:range-start={marked && rangeStart}
+    class={[
+      'multi-toggle',
+      {
+        on: marked,
+        'left-out': marked && joinPosition === undefined,
+        'range-start': marked && rangeStart,
+      },
+    ]}
     data-testid="row-multi-toggle"
     disabled={locked}
     tabindex="-1"
@@ -268,9 +269,7 @@
   {/if}
   <button
     type="button"
-    class="result-item"
-    class:selected
-    class:marked
+    class={['result-item', { selected, marked }]}
     id={resultOptionId(item.id)}
     role="option"
     aria-selected={marked}
@@ -391,8 +390,7 @@
        toggles the pin without bubbling into the row's paste handler. -->
   <button
     type="button"
-    class="pin-toggle"
-    class:active={item.pinned}
+    class={['pin-toggle', { active: item.pinned }]}
     data-testid={item.pinned ? 'row-pinned' : undefined}
     disabled={locked}
     tabindex="-1"

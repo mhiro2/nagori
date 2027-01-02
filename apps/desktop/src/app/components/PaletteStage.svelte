@@ -209,8 +209,7 @@
 <svelte:window onfocus={onFocus} />
 
 <div
-  class="stage"
-  class:staged
+  class={['stage', { staged }]}
   style:--compact-list-width="{COMPACT_LIST_WIDTH}px"
   data-testid="palette-stage"
 >
@@ -231,8 +230,7 @@
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
     <div
       bind:this={cardEl}
-      class="floating-card"
-      class:unplaced={placement === undefined}
+      class={['floating-card', { unplaced: placement === undefined }]}
       data-testid="floating-preview"
       data-side={placement?.side}
       inert={inert || placement === undefined}
