@@ -10,7 +10,7 @@ use nagori_platform::{
     has_publishable_representation,
 };
 #[cfg(target_os = "linux")]
-use nagori_platform::{ClipboardExclusionKind, SNAPSHOT_CAPTURE_MAX_RETRIES};
+use nagori_platform::{ClipboardExclusionKind, SNAPSHOT_CAPTURE_MAX_RETRIES, SelfWriteTracker};
 #[cfg(target_os = "linux")]
 use std::collections::HashSet;
 #[cfg(target_os = "linux")]
@@ -23,6 +23,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 #[cfg(target_os = "linux")]
 use time::OffsetDateTime;
+#[cfg(target_os = "linux")]
+use tokio::sync::Mutex as AsyncMutex;
 #[cfg(target_os = "linux")]
 use wl_clipboard_rs::copy::{self, MimeSource, MimeType as CopyMimeType, Options, Source};
 
@@ -109,6 +111,12 @@ const KDE_PASSWORD_MANAGER_HINT_MIME: &str = "x-kde-passwordManagerHint";
 #[cfg(target_os = "linux")]
 const WATCHER_RESTART_INTERVAL: Duration = Duration::from_secs(5);
 
+/// How long a write waits for its own selection event, and a reader for a write
+/// under way. The event normally takes milliseconds; the bound only keeps a
+/// compositor that never sends it from holding up a copy or the capture loop.
+#[cfg(target_os = "linux")]
+const OWN_WRITE_SETTLE_TIMEOUT: Duration = Duration::from_millis(500);
+
 /// Linux (Wayland) clipboard adapter.
 ///
 /// Talks directly to the Wayland `ext_data_control_v1` /
@@ -126,9 +134,21 @@ const WATCHER_RESTART_INTERVAL: Duration = Duration::from_secs(5);
 /// connection open and numbers every `selection` event, and that generation
 /// is the clipboard sequence. Reads go through the offer the generation
 /// names; writes use `wl-clipboard-rs`.
+///
+/// A write returns before its selection event arrives on the watcher's
+/// connection, so it waits for that event to learn which generation is its own
+/// (see [`own_write_generation`]). Marking the offer with a private MIME type
+/// instead would not need the wait, but `wl-clipboard-rs` offers the types in
+/// no particular order, and a reader that takes the first one, as `wl-paste`
+/// does for an image, would then get the marker.
 pub struct LinuxClipboard {
     #[cfg(target_os = "linux")]
     watcher: Mutex<WatcherSlot>,
+    #[cfg(target_os = "linux")]
+    self_write: SelfWriteTracker,
+    /// Held by a write until its generation is recorded.
+    #[cfg(target_os = "linux")]
+    writing: Arc<AsyncMutex<()>>,
 }
 
 /// The live selection watcher plus what is needed to replace it if its
@@ -158,6 +178,8 @@ impl LinuxClipboard {
                 watcher: Arc::new(watcher),
                 last_restart: None,
             }),
+            self_write: SelfWriteTracker::default(),
+            writing: Arc::default(),
         })
     }
 
@@ -230,6 +252,86 @@ impl LinuxClipboard {
         slot.watcher = Arc::clone(&watcher);
         Ok(watcher)
     }
+
+    /// Let a write under way record its generation. A reader calls this after
+    /// it has read a generation and before it reports it, so the capture loop
+    /// never sees the app's own write before it can be recognised.
+    async fn settle_own_write(&self) {
+        let _ = tokio::time::timeout(OWN_WRITE_SETTLE_TIMEOUT, self.writing.lock()).await;
+    }
+
+    /// Offer `sources` as one selection, adding the concealment hint when
+    /// `conceal` is set, and record the generation the write produced.
+    /// `copy_multi` advertises every MIME atomically.
+    async fn offer_sources(
+        &self,
+        op: &'static str,
+        sources: Vec<MimeSource>,
+        conceal: bool,
+    ) -> Result<()> {
+        let sources = with_concealment(sources, conceal);
+        let offered = offered_mime_types(&sources);
+        let writing = Arc::clone(&self.writing).lock_owned().await;
+        // Without a watcher the write still goes ahead, only unrecognised.
+        let watcher = self.watcher().await.ok();
+        let self_write = self.self_write.clone();
+        run_clipboard_write(op, move || -> Result<()> {
+            // Lives in the worker: if the caller goes away the write still
+            // lands, and readers must go on waiting for it.
+            let _writing = writing;
+            let before = watcher.as_ref().and_then(|w| w.generation().ok());
+            copy::copy_multi(Options::new(), sources)
+                .map_err(|err| AppError::Platform(format!("wl-clipboard {op} failed: {err}")))?;
+            let own = watcher.zip(before).and_then(|(watcher, before)| {
+                let (generation, mime_types) =
+                    watcher.wait_past(before, OWN_WRITE_SETTLE_TIMEOUT)?;
+                own_write_generation(before, generation, &mime_types, &offered)
+            });
+            if let Some(generation) = own {
+                self_write.record(generation_sequence(generation));
+            } else {
+                tracing::debug!(op, "clipboard_own_write_not_identified");
+            }
+            Ok(())
+        })
+        .await
+    }
+}
+
+/// The generation that is the app's own write: the first one after `before`,
+/// if it offers what the write `offered`.
+///
+/// When another app copied at about the same time the watcher is further
+/// along, or the offer looks different. Nothing is recognised then, because
+/// storing the app's own write again costs a duplicate look at an entry, while
+/// taking a foreign copy for ours would lose it.
+///
+/// A foreign copy of the same types landing between the sample of `before` and
+/// our write is still mistaken for ours. Our write has replaced it by then, so
+/// no copy on the clipboard is lost, but ours is recorded like a foreign one.
+#[cfg(target_os = "linux")]
+fn own_write_generation(
+    before: u64,
+    generation: u64,
+    mime_types: &HashSet<String>,
+    offered: &[String],
+) -> Option<u64> {
+    (generation == before.wrapping_add(1) && offered.iter().all(|mime| mime_types.contains(mime)))
+        .then_some(generation)
+}
+
+/// The MIME types `sources` name. `wl-clipboard-rs` offers more spellings of
+/// plain text next to them.
+#[cfg(target_os = "linux")]
+fn offered_mime_types(sources: &[MimeSource]) -> Vec<String> {
+    sources
+        .iter()
+        .filter_map(|source| match &source.mime_type {
+            CopyMimeType::Specific(mime) => Some(mime.clone()),
+            CopyMimeType::Text => Some("text/plain".to_owned()),
+            CopyMimeType::Autodetect => None,
+        })
+        .collect()
 }
 
 #[async_trait]
@@ -242,6 +344,7 @@ impl ClipboardReader for LinuxClipboard {
                 ReadBudget::new(INTERNAL_BODY_CEILING_BYTES, INTERNAL_BODY_CEILING_BYTES),
             )
             .await?;
+            self.settle_own_write().await;
             // The unbounded path returns a plain snapshot, so an
             // owner-excluded clip yields an empty snapshot — its body was
             // never read (mirroring the macOS adapter).
@@ -273,12 +376,21 @@ impl ClipboardReader for LinuxClipboard {
                 .await?
                 .generation()
                 .map_err(|message| watcher_stopped(&message))?;
+            self.settle_own_write().await;
             Ok(generation_sequence(generation))
         }
         #[cfg(not(target_os = "linux"))]
         {
             Err(unsupported_off_target())
         }
+    }
+
+    // `self_write_tracking` stays `Untracked`: a write whose event is late or
+    // ambiguous is not recorded, which the paste check would take for a changed
+    // clipboard and refuse to paste.
+    #[cfg(target_os = "linux")]
+    fn matches_self_write(&self, sequence: &ClipboardSequence) -> bool {
+        self.self_write.matches(sequence)
     }
 
     #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
@@ -292,6 +404,7 @@ impl ClipboardReader for LinuxClipboard {
         #[cfg(target_os = "linux")]
         {
             let pass = read_selection(self.watcher().await?, budget).await?;
+            self.settle_own_write().await;
             let sequence = pass.sequence;
             Ok(match pass.outcome {
                 // Owner exclusion is decided from the offer's types before
@@ -503,7 +616,8 @@ impl LinuxClipboard {
             // synchronously and are mapped to `AppError::Platform` because
             // by this point we have already validated the protocol is
             // exposed.
-            offer_sources("write_text", vec![source], conceal).await
+            self.offer_sources("write_text", vec![source], conceal)
+                .await
         }
         #[cfg(not(target_os = "linux"))]
         {
@@ -533,25 +647,6 @@ fn with_concealment(mut sources: Vec<MimeSource>, conceal: bool) -> Vec<MimeSour
     sources
 }
 
-/// Offer `sources` as one selection, adding the concealment hint when
-/// `conceal` is set. A single source goes through `copy::copy`, several
-/// through `copy::copy_multi`, which advertises every MIME atomically.
-#[cfg(target_os = "linux")]
-async fn offer_sources(op: &'static str, sources: Vec<MimeSource>, conceal: bool) -> Result<()> {
-    let mut sources = with_concealment(sources, conceal);
-    run_clipboard_write(op, move || -> Result<()> {
-        if sources.len() == 1
-            && let Some(MimeSource { source, mime_type }) = sources.pop()
-        {
-            return copy::copy(Options::new(), source, mime_type)
-                .map_err(|err| AppError::Platform(format!("wl-clipboard {op} failed: {err}")));
-        }
-        copy::copy_multi(Options::new(), sources)
-            .map_err(|err| AppError::Platform(format!("wl-clipboard {op} failed: {err}")))
-    })
-    .await
-}
-
 #[cfg(target_os = "linux")]
 impl LinuxClipboard {
     async fn publish_representations(
@@ -577,12 +672,8 @@ impl LinuxClipboard {
                 "no representable bytes for Wayland multi-rep publish".to_owned(),
             ));
         }
-        let sources = with_concealment(sources, conceal);
-        run_clipboard_write("publish_representations", move || -> Result<()> {
-            copy::copy_multi(Options::new(), sources)
-                .map_err(|err| AppError::Platform(format!("wl-clipboard copy_multi failed: {err}")))
-        })
-        .await
+        self.offer_sources("publish_representations", sources, conceal)
+            .await
     }
 
     async fn write_files(&self, paths: Vec<String>, conceal: bool) -> Result<()> {
@@ -601,7 +692,8 @@ impl LinuxClipboard {
             source: Source::Bytes(body.into_bytes().into_boxed_slice()),
             mime_type: CopyMimeType::Specific("text/uri-list".to_owned()),
         };
-        offer_sources("write_files", vec![source], conceal).await
+        self.offer_sources("write_files", vec![source], conceal)
+            .await
     }
 
     async fn write_image_bytes(&self, bytes: Bytes, conceal: bool) -> Result<()> {
@@ -619,7 +711,8 @@ impl LinuxClipboard {
             source: Source::Bytes(Box::from(&bytes[..])),
             mime_type: CopyMimeType::Specific(mime.to_owned()),
         };
-        offer_sources("write_image_bytes", vec![source], conceal).await
+        self.offer_sources("write_image_bytes", vec![source], conceal)
+            .await
     }
 }
 
@@ -1217,8 +1310,8 @@ mod tests {
 
     use super::{
         IMAGE_MIME_PRIORITY, KDE_PASSWORD_MANAGER_HINT_MIME, MultiReadState, PIPE_CHUNK,
-        TimeoutPipeReader, offer_exclusion, parse_uri_list, pick_image_mime, pick_text_mime,
-        serialize_uri_list, with_concealment,
+        TimeoutPipeReader, offer_exclusion, offered_mime_types, own_write_generation,
+        parse_uri_list, pick_image_mime, pick_text_mime, serialize_uri_list, with_concealment,
     };
     use wl_clipboard_rs::copy::{MimeSource, MimeType as CopyMimeType, Source};
 
@@ -1262,6 +1355,24 @@ mod tests {
         let sources = with_concealment(vec![plain_source()], false);
         assert_eq!(sources.len(), 1);
         assert!(specific_mimes(&sources).is_empty());
+    }
+
+    #[test]
+    fn only_the_next_generation_with_the_offered_types_is_the_own_write() {
+        let sources = with_concealment(vec![plain_source()], true);
+        let offered = offered_mime_types(&sources);
+        assert_eq!(offered, ["text/plain", KDE_PASSWORD_MANAGER_HINT_MIME]);
+        let types = |mimes: &[&str]| -> HashSet<String> {
+            mimes.iter().map(|mime| (*mime).to_owned()).collect()
+        };
+        let own = types(&["text/plain", "UTF8_STRING", KDE_PASSWORD_MANAGER_HINT_MIME]);
+        assert_eq!(own_write_generation(4, 5, &own, &offered), Some(5));
+        // Another copy landed as well: which one is ours is not known.
+        assert_eq!(own_write_generation(4, 6, &own, &offered), None);
+        // Another app's copy, or a cleared clipboard.
+        for foreign in [types(&["text/plain"]), types(&[])] {
+            assert_eq!(own_write_generation(4, 5, &foreign, &offered), None);
+        }
     }
 
     /// `Read` impl that always returns `TimedOut` — lets us exercise

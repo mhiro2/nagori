@@ -244,8 +244,10 @@ cannot lock out, the user copying in another app during the delay.
 - On macOS a publish older than the 30 s host-pause threshold is refused even
   when the number matches, because `changeCount` can lap across sleep. Windows'
   number is stable.
-- Wayland does not record its writes, so the state is *unverifiable* and the
-  paste goes ahead.
+- Wayland cannot record every write (see [Which copies count as
+  new](./capture.md#which-copies-count-as-new)), and refusing to paste after an
+  unrecorded one would be wrong, so the state is *unverifiable* and the paste
+  goes ahead.
 
 **What stays open.** No OS writes and returns the sequence atomically, a
 foreign write can land between the probe and the keystroke, and the target

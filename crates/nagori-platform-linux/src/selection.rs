@@ -19,8 +19,9 @@ use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::io::{self, PipeReader, PipeWriter, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use wayland_client::backend::WaylandError;
 use wayland_client::globals::{GlobalError, GlobalListContents, registry_queue_init};
@@ -189,13 +190,40 @@ struct Shared {
     failure: Option<String>,
 }
 
+/// The tracked selection, shared between the dispatch thread and the readers.
+struct Selection {
+    shared: Mutex<Shared>,
+    /// Notified after every selection event and when the watcher stops.
+    changed: Condvar,
+}
+
+impl Selection {
+    fn lock(&self) -> MutexGuard<'_, Shared> {
+        // The critical sections only update plain bookkeeping, so a panic in
+        // one cannot leave the tracker half-written in a way later readers
+        // could trip over; keep serving it rather than propagating the poison.
+        self.shared.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn select(&self, offer: Option<Offer>) -> Option<Offer> {
+        let previous = self.lock().tracker.select(offer);
+        self.changed.notify_all();
+        previous
+    }
+
+    fn fail(&self, message: String) {
+        self.lock().failure = Some(message);
+        self.changed.notify_all();
+    }
+}
+
 /// Dispatch state owned by the watcher thread.
 struct WatchState {
     manager: Manager,
     /// Registry name and proxy of the seat whose selection we follow.
     seat: Option<(u32, WlSeat)>,
     device: Option<Device>,
-    shared: Arc<Mutex<Shared>>,
+    selection: Arc<Selection>,
     /// Set by the data device's `finished` event: the device can no longer
     /// report selections, so the dispatch loop exits and the adapter starts
     /// a fresh watcher.
@@ -203,10 +231,6 @@ struct WatchState {
 }
 
 impl WatchState {
-    fn lock(&self) -> MutexGuard<'_, Shared> {
-        lock_shared(&self.shared)
-    }
-
     /// Follow the seat advertised as registry global `name`. The first seat
     /// wins; like `wl-paste` without `--seat`, a multi-seat session tracks a
     /// single seat.
@@ -227,18 +251,18 @@ impl WatchState {
             device.destroy();
         }
         self.seat = None;
-        let previous = self.lock().tracker.select(None);
+        let previous = self.selection.select(None);
         if let Some(offer) = previous {
             offer.destroy();
         }
     }
 
     fn on_data_offer(&self, offer: Offer) {
-        self.lock().tracker.introduce(offer);
+        self.selection.lock().tracker.introduce(offer);
     }
 
     fn on_selection(&self, offer: Option<Offer>) {
-        let previous = self.lock().tracker.select(offer);
+        let previous = self.selection.select(offer);
         if let Some(offer) = previous {
             offer.destroy();
         }
@@ -246,12 +270,12 @@ impl WatchState {
 
     fn on_primary_selection(&self, offer: Option<Offer>) {
         if let Some(offer) = offer {
-            self.lock().tracker.discard(offer).destroy();
+            self.selection.lock().tracker.discard(offer).destroy();
         }
     }
 
     fn on_mime_type(&self, offer: &Offer, mime_type: String) {
-        self.lock().tracker.advertise(offer, mime_type);
+        self.selection.lock().tracker.advertise(offer, mime_type);
     }
 }
 
@@ -262,13 +286,6 @@ fn first_seat(list: &[wayland_client::globals::Global], except: Option<u32>) -> 
         .map(|global| global.name)
         .filter(|name| Some(*name) != except)
         .min()
-}
-
-fn lock_shared(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
-    // The critical sections only update plain bookkeeping, so a panic in one
-    // cannot leave the tracker half-written in a way later readers could
-    // trip over; keep serving it rather than propagating the poison.
-    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Dispatch<WlRegistry, GlobalListContents> for WatchState {
@@ -426,7 +443,7 @@ impl Dispatch<ZwlrDataControlOfferV1, ()> for WatchState {
 /// selection events. Dropping it stops and joins the thread.
 pub struct SelectionWatcher {
     conn: Connection,
-    shared: Arc<Mutex<Shared>>,
+    selection: Arc<Selection>,
     /// Closing the write end wakes the dispatch thread's `poll` to exit.
     stop: Option<PipeWriter>,
     /// A byte written here makes the dispatch thread retry its flush.
@@ -462,15 +479,18 @@ impl SelectionWatcher {
             })
             .map_err(|_| WatchError::MissingProtocol)?;
 
-        let shared = Arc::new(Mutex::new(Shared {
-            tracker: SelectionTracker::new(start_generation),
-            failure: None,
-        }));
+        let selection = Arc::new(Selection {
+            shared: Mutex::new(Shared {
+                tracker: SelectionTracker::new(start_generation),
+                failure: None,
+            }),
+            changed: Condvar::new(),
+        });
         let mut state = WatchState {
             manager,
             seat: None,
             device: None,
-            shared: Arc::clone(&shared),
+            selection: Arc::clone(&selection),
             finished: false,
         };
         if let Some(name) = globals.contents().with_list(|list| first_seat(list, None)) {
@@ -487,7 +507,7 @@ impl SelectionWatcher {
         let (wake_rx, wake_tx) = std::io::pipe().map_err(pipe_error)?;
         set_nonblocking(wake_rx.as_fd()).map_err(pipe_error)?;
         set_nonblocking(wake_tx.as_fd()).map_err(pipe_error)?;
-        let thread_shared = Arc::clone(&shared);
+        let thread_selection = Arc::clone(&selection);
         let thread = std::thread::Builder::new()
             .name("nagori-wl-selection".to_owned())
             .spawn(move || {
@@ -497,13 +517,13 @@ impl SelectionWatcher {
                 };
                 if let Err(message) = dispatch_until_stopped(&mut queue, &mut state, &wakers) {
                     tracing::warn!(error = %message, "clipboard_selection_watcher_stopped");
-                    lock_shared(&thread_shared).failure = Some(message);
+                    thread_selection.fail(message);
                 }
             })
             .map_err(|err| WatchError::Communication(err.to_string()))?;
         Ok(Self {
             conn,
-            shared,
+            selection,
             stop: Some(stop_tx),
             wake: wake_tx,
             thread: Some(thread),
@@ -512,7 +532,7 @@ impl SelectionWatcher {
 
     /// The current generation and offer, or the reason the watcher stopped.
     pub fn current(&self) -> Result<SelectionState<Offer>, String> {
-        let shared = lock_shared(&self.shared);
+        let shared = self.selection.lock();
         match &shared.failure {
             Some(message) => Err(message.clone()),
             None => Ok(shared.tracker.current()),
@@ -520,21 +540,45 @@ impl SelectionWatcher {
     }
 
     pub fn generation(&self) -> Result<u64, String> {
-        let shared = lock_shared(&self.shared);
+        let shared = self.selection.lock();
         match &shared.failure {
             Some(message) => Err(message.clone()),
             None => Ok(shared.tracker.generation()),
         }
     }
 
+    /// Wait, at most `timeout`, for a selection newer than `generation`, and
+    /// return it with the MIME types it offers. `None` when none came or the
+    /// watcher stopped. Blocking.
+    pub fn wait_past(
+        &self,
+        generation: u64,
+        timeout: Duration,
+    ) -> Option<(u64, Arc<HashSet<String>>)> {
+        let (shared, _) = self
+            .selection
+            .changed
+            .wait_timeout_while(self.selection.lock(), timeout, |shared| {
+                shared.failure.is_none() && shared.tracker.generation() == generation
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        let current = shared.tracker.current();
+        drop(shared);
+        if current.generation == generation {
+            return None;
+        }
+        let mime_types = current.offer.map(|(_, mime_types)| mime_types);
+        Some((current.generation, mime_types.unwrap_or_default()))
+    }
+
     /// The last generation issued, whether or not the watcher is still
     /// running.
     pub fn last_generation(&self) -> u64 {
-        lock_shared(&self.shared).tracker.generation()
+        self.selection.lock().tracker.generation()
     }
 
     pub fn is_stopped(&self) -> bool {
-        lock_shared(&self.shared).failure.is_some()
+        self.selection.lock().failure.is_some()
     }
 
     /// Ask the owner of `offer` to write its `mime_type` body into a new

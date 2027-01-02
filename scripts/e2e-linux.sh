@@ -238,6 +238,27 @@ if [[ "${PASTED}" != "${MARKER}" ]]; then
   exit 1
 fi
 
+step "copy: the daemon does not record its own write"
+# Recording it would move the copied entry back to the top of the history.
+latest_is() {
+  [[ "$(run_cli list --limit 1 --json 2> "${CLI_ERR}" \
+    | jq -r '.[0].text // .[0].preview // ""')" == "$1" ]]
+}
+NEWER="nagori e2e newer ${RANDOM}${RANDOM}"
+printf %s "${NEWER}" | wl-copy
+wait_for "the newer copy" latest_is "${NEWER}"
+run_cli copy "${ENTRY_ID}" >/dev/null
+# Ten capture ticks.
+sleep 2
+if ! latest_is "${NEWER}"; then
+  echo "the daemon recorded its own clipboard write" >&2
+  exit 1
+fi
+# The next copy from another app is still recorded.
+AFTER_OWN="nagori e2e after own write ${RANDOM}${RANDOM}"
+printf %s "${AFTER_OWN}" | wl-copy
+wait_for "a copy after the daemon's own write" latest_is "${AFTER_OWN}"
+
 step "paste: refused by default on Linux Wayland"
 # Linux auto-paste is opt-in (`NAGORI_LINUX_AUTO_PASTE=1`): Wayland cannot
 # confirm which surface receives the synthesised Ctrl+V after the palette
