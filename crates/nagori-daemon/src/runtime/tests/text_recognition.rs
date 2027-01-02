@@ -210,16 +210,19 @@ async fn secret_text_masks_the_image_even_with_image_text_search_off() {
 /// Recognizer that waits for a release before answering, to land a result
 /// after the setting changed.
 struct GatedRecognizer {
+    line: &'static str,
+    started: tokio::sync::Notify,
     release: tokio::sync::Notify,
 }
 
 #[async_trait]
 impl TextRecognizer for GatedRecognizer {
     async fn recognize(&self, _image: Bytes) -> Result<RecognizedText> {
+        self.started.notify_one();
         self.release.notified().await;
         Ok(RecognizedText {
             lines: vec![RecognizedLine {
-                text: "late result".to_owned(),
+                text: self.line.to_owned(),
                 bounds: TextBounds {
                     x: 0.0,
                     y: 0.0,
@@ -234,6 +237,8 @@ impl TextRecognizer for GatedRecognizer {
 #[tokio::test]
 async fn a_read_finishing_after_the_setting_is_turned_off_is_not_stored() {
     let recognizer = Arc::new(GatedRecognizer {
+        line: "late result",
+        started: tokio::sync::Notify::new(),
         release: tokio::sync::Notify::new(),
     });
     let runtime = NagoriRuntime::builder(SqliteStore::open_memory().expect("memory store"))
@@ -252,4 +257,43 @@ async fn a_read_finishing_after_the_setting_is_turned_off_is_not_stored() {
     assert_eq!(extracted.text.text(), "late result");
     assert!(search(&runtime, "late").await.is_empty());
     assert!(!runtime.store.has_text_recognition().await.expect("probe"));
+}
+
+#[tokio::test]
+async fn turning_the_setting_off_during_a_background_read_still_masks_a_secret_image() {
+    let recognizer = Arc::new(GatedRecognizer {
+        line: "token ghp_aBcDeFgHiJkLmNoPqRsTuVwXyZ0123456789",
+        started: tokio::sync::Notify::new(),
+        release: tokio::sync::Notify::new(),
+    });
+    let runtime = NagoriRuntime::builder(SqliteStore::open_memory().expect("memory store"))
+        .text_recognizer(recognizer.clone())
+        .build_for_test();
+    enable_image_text_index(&runtime, true).await;
+    let id = add_image_entry(&runtime).await;
+    let shutdown = runtime.shutdown_handle();
+    let indexer = tokio::spawn(
+        runtime
+            .clone()
+            .run_text_recognition_indexer(shutdown.clone()),
+    );
+    recognizer.started.notified().await;
+    enable_image_text_index(&runtime, false).await;
+    recognizer.release.notify_one();
+
+    let masked = async {
+        loop {
+            let entry = runtime.get_entry(id).await.expect("get").expect("entry");
+            if entry.sensitivity == Sensitivity::Secret {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), masked)
+        .await
+        .expect("the image is masked");
+    assert!(!runtime.store.has_text_recognition().await.expect("probe"));
+    shutdown.cancel();
+    indexer.await.expect("join");
 }

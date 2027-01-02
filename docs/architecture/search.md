@@ -75,10 +75,15 @@ so every branch finds it.
   the picture still shows the content.
 - Each row stores the fingerprint of the privacy rules it was checked under. A
   rule change removes the old text, and the image is read again unless it was
-  masked meanwhile.
-- Turning the setting off erases all recognized text. Storing and erasing are
-  ordered by a lock, under which a store checks the setting again, so a late
-  result is not written back.
+  masked meanwhile. Turning the setting off removes all of it.
+- Removing has two steps. The transaction that saves the settings blanks the
+  rows and deletes the embeddings (`withdraw_recognized_text`), and every
+  branch that matches text leaves out an image with a blank row, so the text is
+  out of the search when the save returns. The background worker then takes it
+  out of the indexes in small batches. Doing that in the save would block every
+  write: about 15 ms per image of 1,500 characters, 22 s for 1,500 images.
+- A store checks the committed settings in its own transaction, so a read that
+  was in flight during a change is not written back.
 - *Extract text* works with the setting off, but then stores nothing.
 
 ## Ranking

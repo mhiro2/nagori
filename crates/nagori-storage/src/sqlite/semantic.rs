@@ -521,10 +521,11 @@ impl SqliteStore {
                 // entry's body can be replaced while a batch is in flight, and
                 // writing the old body's vector back would keep (and, if the
                 // new body is never embedded, strand) data derived from text
-                // the entry no longer holds. Nor for an entry that has since
-                // been deleted or raised to `Secret` / `Blocked`: raising
-                // purges the vector, and a batch embedded before the raise
-                // must not write it back.
+                // the entry no longer holds. An image can lose its recognized
+                // text without its content hash changing, so that is checked
+                // too. Nor for an entry that has since been deleted or raised
+                // to `Secret` / `Blocked`: raising purges the vector, and a
+                // batch embedded before the raise must not write it back.
                 let mut stmt = tx
                     .prepare_cached(
                         "INSERT INTO entry_embeddings
@@ -536,6 +537,9 @@ impl SqliteStore {
                                AND content_hash = ?4
                                AND deleted_at IS NULL
                                AND sensitivity NOT IN ('blocked', 'secret')
+                               AND (content_kind != 'image' OR EXISTS (
+                                   SELECT 1 FROM entry_text_recognition r
+                                   WHERE r.entry_id = ?1 AND r.policy_hash != ''))
                          )
                          ON CONFLICT(entry_id) DO UPDATE SET
                             vector = excluded.vector,
@@ -671,6 +675,9 @@ impl SqliteStore {
                      WHERE e.deleted_at IS NULL
                        AND e.sensitivity NOT IN ('blocked', 'secret')
                        AND length(d.normalized_text) > 0
+                       AND NOT EXISTS (
+                           SELECT 1 FROM entry_text_recognition wr
+                           WHERE wr.entry_id = e.id AND wr.policy_hash = '')
                        AND (em.entry_id IS NULL OR em.content_hash != e.content_hash)
                        AND (ex.entry_id IS NULL OR ex.content_hash != e.content_hash)
                      ORDER BY e.created_at DESC
