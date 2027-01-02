@@ -301,9 +301,9 @@ pub(super) async fn finalize_captured(
     budget: ReadBudget,
 ) -> Result<CapturedSnapshot> {
     let CapturedSnapshot::Captured(mut snapshot) = captured else {
-        // `Oversized` was already decided on raw pasteboard sizes, and
-        // `Excluded` skipped the body read entirely — neither has anything to
-        // transcode, so pass them through untouched.
+        // `Oversized` was already decided on raw pasteboard sizes, `Excluded`
+        // skipped the body read entirely and `Torn` discarded it — none has
+        // anything to transcode, so pass them through untouched.
         return Ok(captured);
     };
     snapshot.representations = transcode_representations(snapshot.representations).await?;

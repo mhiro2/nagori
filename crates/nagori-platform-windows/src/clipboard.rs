@@ -16,7 +16,7 @@ use nagori_platform::{
     ClipboardWriter, PreparedClipboardWrite, SNAPSHOT_CAPTURE_MAX_RETRIES, SelfWriteTracker,
     SelfWriteTracking, SharedReadGate, SingleFlightGate, clipboard_write_blocking,
     conceals_copy_back, decode_rgba_with_pixel_cap, has_publishable_representation,
-    lock_clipboard_for_write, lock_clipboard_recovering, platform_err,
+    lock_clipboard_for_write, lock_clipboard_recovering, platform_err, torn_snapshot_error,
 };
 use time::OffsetDateTime;
 
@@ -29,6 +29,7 @@ use time::OffsetDateTime;
 /// address space. Mirrors the macOS adapter's `MAX_TEXT_REP_BYTES` and the
 /// Linux adapter's `INTERNAL_BODY_CEILING_BYTES` — 256 MiB is far above any
 /// realistic copied document.
+#[cfg(windows)]
 const MAX_TEXT_REP_BYTES: usize = 256 * 1024 * 1024;
 
 /// Brief pause between torn-snapshot retries.
@@ -96,8 +97,8 @@ impl ClipboardReader for WindowsClipboard {
         // file list). `GetClipboardSequenceNumber` bumps on every
         // clipboard change and is documented thread-safe, so we sample
         // it before and after the reads; if the value drifted we retry
-        // up to `MAX_RETRIES` times before giving up and accepting the
-        // last attempt. The retry bound prevents an infinite loop if a
+        // up to `MAX_RETRIES` times before giving up with an error. The
+        // retry bound prevents an infinite loop if a
         // process is steadily flooding the clipboard.
         //
         // Snapshot reads take the adapter mutex, so they go through the
@@ -116,6 +117,7 @@ impl ClipboardReader for WindowsClipboard {
         // clipboard lock above.
         match finalize_capture(captured, image, None).await? {
             CapturedSnapshot::Captured(snapshot) => Ok(snapshot),
+            CapturedSnapshot::Torn { .. } => Err(torn_snapshot_error()),
             CapturedSnapshot::Oversized { .. } => unreachable!("unbounded capture cannot skip"),
             // The unbounded path has no `CapturedSnapshot` to return, so an
             // owner-excluded clip yields an empty snapshot — we never
@@ -684,8 +686,8 @@ enum MarkerProbe {
 enum OwnerExclusionProbe {
     /// No marker present — proceed to the body read.
     Absent,
-    /// Marker present and the sequence settled (stable or final retry):
-    /// return an `Excluded` snapshot anchored at `sequence`.
+    /// Marker present on a stable sequence: return an `Excluded` snapshot
+    /// anchored at `sequence`.
     Settled {
         kind: ClipboardExclusionKind,
         sequence: u32,
@@ -694,6 +696,10 @@ enum OwnerExclusionProbe {
     /// the clipboard, with retries left — discard and re-read rather than
     /// anchoring a torn or unscreened observation.
     Retry,
+    /// Marker present, but the sequence drifted on the final attempt too, so
+    /// the marker may belong to an earlier clip than the one at `sequence`:
+    /// return a `Torn` snapshot.
+    Torn { sequence: u32 },
     /// The probe still could not open the clipboard on the final attempt.
     /// The capture fails closed: it returns an error without anchoring the
     /// sequence, so the next tick re-reads the clip instead of storing a body
@@ -706,7 +712,7 @@ enum OwnerExclusionProbe {
 /// Applies the same settle-or-retry decision the oversized path uses: the
 /// presence probe runs in its own clipboard session, so a marker found on a
 /// sequence that drifted from `before` is retried (up to
-/// [`SNAPSHOT_CAPTURE_MAX_RETRIES`]) with the final attempt accepted.
+/// [`SNAPSHOT_CAPTURE_MAX_RETRIES`]) and then reported as torn.
 /// `sequence_after` is sampled only when a marker is present. An
 /// `Unavailable` probe retries too, and on the final attempt it is
 /// [`OwnerExclusionProbe::Unverified`] — never `Absent` — so a clipboard
@@ -723,13 +729,15 @@ fn decide_owner_exclusion(
         MarkerProbe::Absent => OwnerExclusionProbe::Absent,
         MarkerProbe::Present(kind) => {
             let after = sequence_after();
-            if before == after || !retries_left {
+            if before == after {
                 OwnerExclusionProbe::Settled {
                     kind,
                     sequence: after,
                 }
-            } else {
+            } else if retries_left {
                 OwnerExclusionProbe::Retry
+            } else {
+                OwnerExclusionProbe::Torn { sequence: after }
             }
         }
         MarkerProbe::Unavailable if retries_left => OwnerExclusionProbe::Retry,
@@ -809,6 +817,37 @@ fn excluded_snapshot(kind: ClipboardExclusionKind, sequence: u32) -> CapturedSna
     }
 }
 
+/// `Torn` snapshot after the last attempt: what was read is discarded, and the
+/// clip at `sequence` is left for the capture loop's next tick.
+fn torn_snapshot(sequence: u32) -> CapturedSnapshot {
+    CapturedSnapshot::Torn {
+        sequence: ClipboardSequence::native(i64::from(sequence)),
+    }
+}
+
+/// Read the plain text under the arboard lock.
+///
+/// Defence-in-depth text ceiling for the unbounded path (the bounded path is
+/// already covered by `win::oversized_payload`): probe the `CF_UNICODETEXT`
+/// byte length before `get_text` copies it so a hostile multi-GB string never
+/// lands in our heap.
+#[cfg_attr(not(windows), allow(unused_variables))]
+fn read_plain_text(guard: &mut Clipboard, budget: Option<ReadBudget>) -> Result<Option<String>> {
+    #[cfg(windows)]
+    if budget.is_none() && win::unicode_text_over_ceiling(MAX_TEXT_REP_BYTES) {
+        tracing::warn!(
+            ceiling = MAX_TEXT_REP_BYTES,
+            "clipboard_text_rep_exceeds_ceiling"
+        );
+        return Ok(None);
+    }
+    match guard.get_text() {
+        Ok(text) => Ok(Some(text)),
+        Err(arboard::Error::ContentNotAvailable) => Ok(None),
+        Err(err) => Err(platform_err(&err)),
+    }
+}
+
 fn capture_snapshot(
     clipboard: &Mutex<Clipboard>,
     budget: Option<ReadBudget>,
@@ -834,6 +873,7 @@ fn capture_snapshot(
                 return Ok((excluded_snapshot(kind, sequence), None));
             }
             OwnerExclusionProbe::Retry => continue,
+            OwnerExclusionProbe::Torn { sequence } => return Ok((torn_snapshot(sequence), None)),
             OwnerExclusionProbe::Unverified => return Err(exclusion_unverified_error()),
             OwnerExclusionProbe::Absent => {}
         }
@@ -845,10 +885,10 @@ fn capture_snapshot(
                 // `last_sequence` to a *different* clip we never sized — and
                 // the capture loop, which dedupes on sequence equality, would
                 // skip that clip forever. Mirror the settled path below:
-                // accept on a stable sequence or the final retry, otherwise
-                // discard and retry rather than committing a torn observation.
+                // accept only on a stable sequence, otherwise discard and
+                // retry rather than committing a torn observation.
                 let after = native_sequence_number();
-                if before == after || attempt >= MAX_RETRIES {
+                if before == after {
                     return Ok((
                         CapturedSnapshot::Oversized {
                             sequence: ClipboardSequence::native(i64::from(after)),
@@ -858,6 +898,9 @@ fn capture_snapshot(
                         None,
                     ));
                 }
+                if attempt >= MAX_RETRIES {
+                    return Ok((torn_snapshot(after), None));
+                }
                 continue;
             }
             #[cfg(not(windows))]
@@ -865,28 +908,7 @@ fn capture_snapshot(
         }
 
         let mut guard = lock_clipboard_recovering(clipboard);
-        // Defence-in-depth text ceiling for the unbounded path (the bounded
-        // path is already covered by `win::oversized_payload` above). Probe the
-        // `CF_UNICODETEXT` byte length before `get_text` copies it so a hostile
-        // multi-GB string never lands in our heap.
-        #[cfg(windows)]
-        let skip_oversized_text =
-            budget.is_none() && win::unicode_text_over_ceiling(MAX_TEXT_REP_BYTES);
-        #[cfg(not(windows))]
-        let skip_oversized_text = false;
-        let plain = if skip_oversized_text {
-            tracing::warn!(
-                ceiling = MAX_TEXT_REP_BYTES,
-                "clipboard_text_rep_exceeds_ceiling"
-            );
-            None
-        } else {
-            match guard.get_text() {
-                Ok(text) => Some(text),
-                Err(arboard::Error::ContentNotAvailable) => None,
-                Err(err) => return Err(platform_err(&err)),
-            }
-        };
+        let plain = read_plain_text(&mut guard, budget)?;
         // Copy the *raw* clipboard image bytes (registered "PNG" then
         // `CF_DIBV5`, the same order arboard's `get_image` honours) out under
         // the lock, but defer the decode + PNG re-encode to `finalize_capture`
@@ -943,12 +965,13 @@ fn capture_snapshot(
                 return Ok((excluded_snapshot(kind, sequence), None));
             }
             OwnerExclusionProbe::Retry => continue,
+            OwnerExclusionProbe::Torn { sequence } => return Ok((torn_snapshot(sequence), None)),
             OwnerExclusionProbe::Unverified => return Err(exclusion_unverified_error()),
             OwnerExclusionProbe::Absent => {}
         }
 
         let after = native_sequence_number();
-        if before == after || attempt >= MAX_RETRIES {
+        if before == after {
             let snapshot = ClipboardSnapshot {
                 sequence: ClipboardSequence::native(i64::from(after)),
                 captured_at: OffsetDateTime::now_utc(),
@@ -961,6 +984,9 @@ fn capture_snapshot(
                 CapturedSnapshot::Captured(snapshot),
                 image.map(|img| (image_index, img)),
             ));
+        }
+        if attempt >= MAX_RETRIES {
+            return Ok((torn_snapshot(after), None));
         }
     }
 }
@@ -983,7 +1009,8 @@ async fn finalize_capture(
     budget: Option<ReadBudget>,
 ) -> Result<CapturedSnapshot> {
     let CapturedSnapshot::Captured(snapshot) = captured else {
-        // `Oversized` was already decided on raw clipboard sizes.
+        // `Oversized` was already decided on raw clipboard sizes; `Excluded`
+        // and `Torn` carry no body.
         return Ok(captured);
     };
     let encoded = if let Some((index, image)) = image {
@@ -2418,10 +2445,7 @@ mod tests {
         );
         assert_eq!(
             decide_owner_exclusion(marked, 7, || 8, LAST_ATTEMPT),
-            OwnerExclusionProbe::Settled {
-                kind: ClipboardExclusionKind::Concealed,
-                sequence: 8,
-            }
+            OwnerExclusionProbe::Torn { sequence: 8 }
         );
     }
 

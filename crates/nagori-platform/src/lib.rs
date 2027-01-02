@@ -21,6 +21,7 @@ pub use clipboard::{
     CapturedSnapshot, ClipboardExclusionKind, ClipboardReader, ClipboardWriter, MemoryClipboard,
     PreparedClipboardWrite, SNAPSHOT_CAPTURE_MAX_RETRIES, SelfWriteTracker, SelfWriteTracking,
     conceals_copy_back, has_publishable_representation, lock_err, platform_err,
+    torn_snapshot_error,
 };
 pub use hotkey::{Hotkey, HotkeyManager, HotkeyModifier};
 pub use image_decode::{DecodeRgbaError, decode_rgba_with_pixel_cap};

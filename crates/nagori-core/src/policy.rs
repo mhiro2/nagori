@@ -292,7 +292,8 @@ impl SensitivityClassifier {
     }
 
     /// Whether `source` matches any configured `app_denylist` rule.
-    fn source_denylisted(&self, source: &SourceApp) -> bool {
+    #[must_use]
+    pub fn source_denylisted(&self, source: &SourceApp) -> bool {
         let source_text = [
             source.name.as_deref(),
             source.bundle_id.as_deref(),

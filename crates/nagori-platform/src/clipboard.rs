@@ -14,9 +14,9 @@ use time::OffsetDateTime;
 /// Maximum number of torn-read retries a polling clipboard adapter makes when
 /// the change-count moves between the pre-read probe and the byte read.
 ///
-/// macOS and Windows both re-probe up to this many times before accepting the
-/// most recent read; sharing the bound here keeps the two adapters from
-/// drifting apart.
+/// macOS and Windows both re-probe up to this many times before reporting
+/// [`CapturedSnapshot::Torn`]; sharing the bound here keeps the two adapters
+/// from drifting apart.
 pub const SNAPSHOT_CAPTURE_MAX_RETRIES: usize = 3;
 
 /// How authoritative an adapter's self-write sequence is.
@@ -82,6 +82,11 @@ pub enum ClipboardExclusionKind {
 /// clip without emitting its body, normally without reading it at all. It
 /// carries the `sequence` so the capture loop anchors dedup and skips the
 /// clip without ever materialising it as an entry.
+///
+/// `Torn` means the clipboard changed during every attempt of the read, so
+/// what was read (body, size or marker) may belong to different copies and
+/// was discarded. `sequence` is the newest one seen: its copy is still
+/// undecided and has to be read again.
 #[derive(Debug)]
 pub enum CapturedSnapshot {
     Captured(ClipboardSnapshot),
@@ -94,6 +99,16 @@ pub enum CapturedSnapshot {
         sequence: ClipboardSequence,
         kind: ClipboardExclusionKind,
     },
+    Torn {
+        sequence: ClipboardSequence,
+    },
+}
+
+/// The error an unbounded `current_snapshot` returns where the bounded read
+/// reports [`CapturedSnapshot::Torn`].
+#[must_use]
+pub fn torn_snapshot_error() -> AppError {
+    AppError::Platform("the clipboard kept changing while it was read".to_owned())
 }
 
 /// Tracks the clipboard sequence an adapter most recently *wrote itself*.

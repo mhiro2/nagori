@@ -101,6 +101,16 @@ re-reads that sequence, at growing intervals while it stays empty, and keeps
 the source app of the first read so that switching apps does not escape a
 denylist rule.
 
+**A torn read is not a decision either.** On macOS and Windows one read takes
+several clipboard queries. If the sequence moves between the first and the
+last, body, size and marker may belong to different copies. The adapter retries
+a few times and then reports `CapturedSnapshot::Torn`: nothing of the read is
+kept, and the newest sequence is read again on the next tick like an empty one,
+with the source app of the torn tick, or with the app in front at the re-read if
+that one is denylisted: the newer copy can come from either. It is not an error,
+so it does not slow the loop down. Wayland reads one offer and cannot tear. A copy replaced before
+any read of it finished is lost, as with any polling.
+
 **After sleep.** `changeCount` can lap across sleep. A wall-clock gap of 30 s
 or more between two ticks makes the next one compare the content hash even if
 the number matches. The clock is `SystemTime`, because `Instant` stops during
@@ -126,8 +136,6 @@ and has no setting for it. Every adapter reports it as
 - **macOS:** the nspasteboard.org types and the older app-specific ones
   (`CONCEALED_MARKERS`, `TRANSIENT_MARKERS`). They are checked before the read
   and again after it, because a marker can arrive while the body is being read.
-  What remains is three foreign writes within one sub-millisecond read, which
-  is accepted because dropping every torn read would lose real copies.
 - **Windows:** `Clipboard Viewer Ignore`,
   `ExcludeClipboardContentFromMonitorProcessing`, and
   `CanIncludeInClipboardHistory` set to `0` (an unreadable value counts as
