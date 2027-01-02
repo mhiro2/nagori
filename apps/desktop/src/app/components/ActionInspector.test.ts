@@ -35,6 +35,7 @@ vi.mock('../stores/searchPreview.svelte', () => ({
 
 import {
   cancelAiAction,
+  copySelectionFromPalette,
   copyTextFromPalette,
   getAiAvailability,
   getEditableEntryText,
@@ -142,6 +143,14 @@ const startAfterEvents = (): ((id: string) => void) => {
     }),
   );
   return (id) => resolveStart?.(id);
+};
+
+/// Select part of a text node and dispatch the copy the webview would.
+const copySelection = (node: Node, start: number, end: number): Event => {
+  window.getSelection()?.setBaseAndExtent(node, start, node, end);
+  const copy = new Event('copy', { bubbles: true, cancelable: true });
+  node.parentElement?.dispatchEvent(copy);
+  return copy;
 };
 
 describe('ActionInspector', () => {
@@ -896,10 +905,10 @@ describe('ActionInspector', () => {
       const copy = new Event('copy', { bubbles: true, cancelable: true });
       editor.dispatchEvent(copy);
       expect(copy.defaultPrevented).toBe(true);
-      expect(copyTextFromPalette).toHaveBeenLastCalledWith('Ada', undefined);
+      expect(copySelectionFromPalette).toHaveBeenLastCalledWith('Ada', 'Hi Ada!', undefined);
       editor.setSelectionRange(0, 3);
       editor.dispatchEvent(new Event('cut', { bubbles: true, cancelable: true }));
-      expect(copyTextFromPalette).toHaveBeenLastCalledWith('Hi ', undefined);
+      expect(copySelectionFromPalette).toHaveBeenLastCalledWith('Hi ', 'Hi Ada!', undefined);
       await flush();
       expect(editor.value).toBe('Ada!');
     });
@@ -916,7 +925,7 @@ describe('ActionInspector', () => {
       await user.click(getByTestId('template-fill-submit'));
       const editor = getByTestId('action-result-editor') as HTMLTextAreaElement;
 
-      vi.mocked(copyTextFromPalette).mockRejectedValueOnce(new Error('clipboard busy'));
+      vi.mocked(copySelectionFromPalette).mockRejectedValueOnce(new Error('clipboard busy'));
       editor.setSelectionRange(0, 3);
       editor.dispatchEvent(new Event('cut', { bubbles: true, cancelable: true }));
       await flush();
@@ -943,7 +952,7 @@ describe('ActionInspector', () => {
       await user.click(getByTestId('template-fill-submit'));
       const editor = getByTestId('action-result-editor') as HTMLTextAreaElement;
       let finish: (() => void) | undefined;
-      vi.mocked(copyTextFromPalette).mockImplementationOnce(
+      vi.mocked(copySelectionFromPalette).mockImplementationOnce(
         () => new Promise<void>((resolve) => (finish = resolve)),
       );
       editor.setSelectionRange(0, 3);
@@ -955,6 +964,46 @@ describe('ActionInspector', () => {
       await flush();
       expect(queryByTestId('action-result-editor')).toBeNull();
       expect(queryByTestId('action-result')).toBeNull();
+    });
+
+    it('routes the copy and cut of an edited item through the app clipboard path', async () => {
+      const user = userEvent.setup();
+      vi.mocked(getEditableEntryText).mockResolvedValue(editable('key: token-123'));
+      const { getByTestId } = render(ActionInspector, {
+        props: { open: true, target: namedPin(), onClose: () => {} },
+      });
+      await user.click(getByTestId('entry-edit'));
+      await flush();
+      const editor = getByTestId('action-result-editor') as HTMLTextAreaElement;
+
+      editor.setSelectionRange(5, 14);
+      const copy = new Event('copy', { bubbles: true, cancelable: true });
+      editor.dispatchEvent(copy);
+      expect(copy.defaultPrevented).toBe(true);
+      expect(copySelectionFromPalette).toHaveBeenCalledExactlyOnceWith(
+        'token-123',
+        'key: token-123',
+        undefined,
+      );
+      await flush();
+      expect(editor.value).toBe('key: token-123');
+
+      vi.mocked(copySelectionFromPalette).mockRejectedValueOnce(new Error('clipboard busy'));
+      editor.dispatchEvent(new Event('cut', { bubbles: true, cancelable: true }));
+      await flush();
+      expect(editor.value).toBe('key: token-123');
+
+      editor.dispatchEvent(new Event('cut', { bubbles: true, cancelable: true }));
+      await flush();
+      expect(copySelectionFromPalette).toHaveBeenLastCalledWith(
+        'token-123',
+        'key: token-123',
+        undefined,
+      );
+      expect(editor.value).toBe('key: ');
+      // The cut is an edit: *Update item* stores what is left.
+      await user.click(getByTestId('action-update-entry'));
+      expect(vi.mocked(updateEntryText).mock.lastCall?.[2]).toBe('key: ');
     });
 
     it('keeps focus inside the panel after filling or cancelling', async () => {
@@ -1553,6 +1602,27 @@ describe('ActionInspector', () => {
     expect(getByTestId('action-inspector').contains(document.activeElement)).toBe(true);
     await user.keyboard('{Meta>}k{/Meta}');
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('routes a copy of selected result text through the app clipboard path', async () => {
+    const user = userEvent.setup();
+    vi.mocked(runQuickAction).mockResolvedValue({ text: 'key: token-123', warnings: [] });
+    const { findByText, getByTestId } = render(ActionInspector, {
+      props: { open: true, target: sample(), onClose: () => {} },
+    });
+    await user.click(getByTestId('quick-FormatJson'));
+    const result = await findByText('key: token-123');
+    expect(copySelection(result.firstChild as Node, 5, 14).defaultPrevented).toBe(true);
+    expect(copySelectionFromPalette).toHaveBeenCalledExactlyOnceWith(
+      'token-123',
+      'key: token-123',
+      undefined,
+    );
+
+    // Text selected elsewhere stays the webview's own copy.
+    const title = document.getElementById('action-inspector-title');
+    expect(copySelection(title?.firstChild as Node, 0, 1).defaultPrevented).toBe(false);
+    expect(copySelectionFromPalette).toHaveBeenCalledTimes(1);
   });
 
   it('forwards the result body to saveAiResult on save', async () => {
