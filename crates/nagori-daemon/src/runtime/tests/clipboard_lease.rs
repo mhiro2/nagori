@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 use async_trait::async_trait;
 use nagori_core::{
     AppError, ClipboardEntry, ClipboardSequence, ClipboardSnapshot, PasteFailureReason,
-    PasteFormat, Result, SettingsRepository, StoredClipboardRepresentation,
+    PasteFormat, Result, Sensitivity, SettingsRepository, StoredClipboardRepresentation,
 };
 use nagori_platform::{
     ClipboardReader, ClipboardWriter, PasteResult, PreparedClipboardWrite, SelfWriteTracker,
@@ -1036,6 +1036,60 @@ async fn copy_text_refuses_empty_text() {
         .await
         .expect("copy text");
     assert_eq!(clipboard.current_text().as_deref(), Some("copied result"));
+}
+
+/// Records what each plain write hands the adapter.
+#[derive(Debug, Default)]
+struct RecordingWriter(Mutex<Vec<(String, Sensitivity)>>);
+
+#[async_trait]
+impl ClipboardWriter for RecordingWriter {
+    async fn write_entry(&self, entry: &ClipboardEntry) -> Result<()> {
+        self.write_plain(entry).await
+    }
+    async fn write_plain(&self, entry: &ClipboardEntry) -> Result<()> {
+        self.0.lock().unwrap().push((
+            entry.plain_text().unwrap_or_default().to_owned(),
+            entry.sensitivity,
+        ));
+        Ok(())
+    }
+    async fn write_text(&self, _text: &str) -> Result<()> {
+        unreachable!("a one-off copy carries its sensitivity")
+    }
+}
+
+#[tokio::test]
+async fn one_off_copies_of_sensitive_text_carry_the_do_not_record_marker() {
+    let writer = Arc::new(RecordingWriter::default());
+    let store = SqliteStore::open_memory().expect("memory store");
+    store
+        .save_settings(AppSettings {
+            regex_denylist: vec!["ACME-\\d+".to_owned()],
+            ..AppSettings::default()
+        })
+        .await
+        .expect("save settings");
+    let runtime = NagoriRuntime::builder(store)
+        .clipboard(writer.clone())
+        .build_for_test();
+
+    let token = "token ghp_abcdefghijklmnopqrstuvwxyz123456";
+    for (text, concealed) in [
+        ("plain result", false),
+        (token, true),
+        // Refused outright at capture, so it is marked all the more.
+        ("ticket ACME-1234", true),
+    ] {
+        runtime.copy_text(text.to_owned()).await.expect("copy text");
+        let (written, sensitivity) = writer.0.lock().unwrap().pop().expect("one write");
+        assert_eq!(written, text, "the text itself is not redacted");
+        assert_eq!(
+            nagori_platform::conceals_copy_back(sensitivity),
+            concealed,
+            "{text:?} was published as {sensitivity:?}",
+        );
+    }
 }
 
 fn restore_target(bundle_id: &str) -> nagori_platform::RestoreTarget {

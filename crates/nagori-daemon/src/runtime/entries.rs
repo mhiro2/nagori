@@ -247,6 +247,28 @@ impl NagoriRuntime {
         })
     }
 
+    /// The sensitivity to publish text under that is not a history entry.
+    ///
+    /// It only decides the "do not record" marker, which `Blocked` does not
+    /// get because a blocked entry is never published; here it maps to
+    /// `Secret`. So does a policy that cannot be evaluated: a marker too many
+    /// costs less than a missing one.
+    pub(super) async fn one_off_sensitivity(&self, entry: &ClipboardEntry) -> Sensitivity {
+        let classified = async {
+            let classifier = SensitivityClassifier::try_new(self.store.get_settings().await?)?;
+            Ok::<_, AppError>(classifier.classify(entry).sensitivity)
+        }
+        .await;
+        match classified {
+            Ok(Sensitivity::Blocked) => Sensitivity::Secret,
+            Ok(sensitivity) => sensitivity,
+            Err(err) => {
+                tracing::warn!(error = %err, "one_off_copy_classification_failed");
+                Sensitivity::Secret
+            }
+        }
+    }
+
     pub async fn copy_entry(&self, id: EntryId) -> Result<()> {
         self.copy_entry_with_format(id, PasteFormat::Preserve).await
     }

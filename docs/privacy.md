@@ -353,7 +353,9 @@ on the clipboard: `org.nspasteboard.ConcealedType` on macOS,
 Windows, and `x-kde-passwordManagerHint` on Wayland. Other clipboard managers,
 Windows clipboard history and the Windows cloud clipboard therefore do not
 keep an item nagori itself treats as sensitive. Other items are copied back
-unmarked.
+unmarked. The same goes for text that is not in the history, such as an edited
+copy, a filled-in template or the result of an action: it is copied as it is,
+and marked if nagori would mask or refuse to record it.
 
 ## Password fields (macOS, always on)
 

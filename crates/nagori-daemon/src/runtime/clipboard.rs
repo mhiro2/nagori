@@ -353,6 +353,10 @@ impl ClipboardLease {
     /// skips it (on adapters that track self-writes; see
     /// `nagori_platform::SelfWriteTracker`). Keeping a result in the history
     /// stays an explicit, separate action.
+    ///
+    /// The text is published as it is, since the user asked for exactly this
+    /// text. What the capture policy would mask or refuse gets the adapter's
+    /// "do not record" marker, as a sensitive entry does.
     pub async fn publish_text(&mut self, text: String) -> Result<ClipboardPublish> {
         if text.is_empty() {
             return Err(AppError::InvalidInput("nothing to copy".to_owned()));
@@ -362,7 +366,8 @@ impl ClipboardLease {
                 "text exceeds the {MAX_ENTRY_SIZE_BYTES}-byte clipboard limit"
             )));
         }
-        let entry = EntryFactory::from_text(text);
+        let mut entry = EntryFactory::from_text(text);
+        entry.sensitivity = self.runtime.one_off_sensitivity(&entry).await;
         let write = self
             .runtime
             .prepare_clipboard_write(PreparedPublish::Plain(entry))
