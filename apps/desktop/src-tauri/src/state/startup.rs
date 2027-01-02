@@ -349,6 +349,12 @@ fn spawn_capture_supervisor(
                         // is disabled / unsupported).
                         runtime_for_notify.notify_semantic_capture();
                         runtime_for_notify.notify_text_recognition_capture();
+                        // The copy can have masked an entry that was previewed
+                        // while it was still public.
+                        let runtime = runtime_for_notify.clone();
+                        tauri::async_runtime::spawn(async move {
+                            crate::commands::prune_outdated_preview_temp_files(&runtime).await;
+                        });
                     });
                     let app_for_skip_event = app.clone();
                     let capture_skip_notifier = Arc::new(move |notice: CaptureSkipNotice| {
@@ -432,9 +438,10 @@ fn spawn_ipc_mutation_forwarder(
                     }
                     let _ = app.emit(crate::CLIPBOARD_CHANGED_EVENT, serde_json::json!({}));
                     // An IPC delete / clear never reaches the desktop's own
-                    // delete commands, so drop the Quick Look files of
-                    // whatever it removed here.
-                    crate::commands::prune_orphaned_preview_temp_files(&runtime).await;
+                    // delete commands, and neither does an image masked for
+                    // its recognized text, so drop the Quick Look files of
+                    // whatever changed here.
+                    crate::commands::prune_outdated_preview_temp_files(&runtime).await;
                 }
             }
         }
@@ -481,7 +488,7 @@ fn spawn_maintenance_supervisor(
                         // Retention and the tombstone purge remove entries
                         // without going through the delete commands, so prune
                         // the Quick Look files they left behind.
-                        crate::commands::prune_orphaned_preview_temp_files(&runtime).await;
+                        crate::commands::prune_outdated_preview_temp_files(&runtime).await;
                         // A failed sweep has already consumed whatever woke it,
                         // so waiting the full interval would leave a cleared
                         // history's tombstoned bodies on disk for another 30
