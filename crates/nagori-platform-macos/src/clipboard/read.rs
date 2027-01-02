@@ -9,7 +9,7 @@ use nagori_core::{
 };
 use nagori_platform::{
     CLIPBOARD_OP_TIMEOUT, CapturedSnapshot, ClipboardReader, SNAPSHOT_CAPTURE_MAX_RETRIES,
-    SelfWriteTracking, lock_clipboard_recovering, platform_err,
+    SelfWriteTracking, lock_clipboard_recovering, platform_err, torn_snapshot_error,
 };
 use time::OffsetDateTime;
 
@@ -88,6 +88,7 @@ impl ClipboardReader for MacosClipboard {
                 source: None,
                 representations: Vec::new(),
             },
+            CapturedSnapshot::Torn { .. } => return Err(torn_snapshot_error()),
             CapturedSnapshot::Oversized { .. } => {
                 unreachable!("the unbounded current_snapshot path has no size budget")
             }
@@ -162,17 +163,11 @@ impl ClipboardReader for MacosClipboard {
 ///
 /// `Torn` means the pasteboard `changeCount` drifted between the attempt's
 /// `before` baseline and its final sample — the collected representations
-/// (or the oversize observation) may be stitched across two distinct
-/// publish events. The attempt's result is still carried so the *final*
-/// retry can accept it (matching Windows' behaviour): torn snapshots
-/// surface as a normal entry rather than as a hard error that pauses
-/// capture. Returning the torn `Oversized` sequence matters for the same
-/// reason as on the clean path — anchoring `last_sequence` to an older
-/// changeCount would make the capture loop skip the next clip, because it
-/// dedupes on sequence equality.
+/// (or the oversize / exclusion observation) may be stitched across two
+/// distinct publish events, so only the newest changeCount is kept.
 pub(super) enum CaptureAttempt {
     Settled(CapturedSnapshot),
-    Torn(CapturedSnapshot),
+    Torn { sequence: ClipboardSequence },
 }
 
 /// Bounded snapshot read with torn-snapshot retry.
@@ -186,8 +181,9 @@ pub(super) enum CaptureAttempt {
 /// `crates/nagori-platform-windows/src/clipboard.rs::capture_snapshot`) to
 /// catch torn snapshots and retry rather than store a stitched entry whose
 /// representations came from different writes. Bounded to `MAX_RETRIES` so
-/// a write storm can't park the capture loop here forever; the final
-/// attempt accepts whatever it observed.
+/// a write storm can't park the capture loop here forever; past that the read
+/// reports [`CapturedSnapshot::Torn`] and the loop reads again on its next
+/// tick.
 fn capture_snapshot_with_max(
     clipboard: &Mutex<Clipboard>,
     budget: ReadBudget,
@@ -251,8 +247,8 @@ async fn name_after_origin(captured: CapturedSnapshot, _origin: Origin) -> Captu
 }
 
 /// Drive the torn-snapshot retry loop: return the first `Settled` snapshot, or
-/// — once `max_retries` is exhausted — the last `Torn` one (anchoring
-/// `last_sequence` to the freshest changeCount we saw). Decoupled from the
+/// — once `max_retries` is exhausted — [`CapturedSnapshot::Torn`] with the
+/// freshest changeCount we saw. Decoupled from the
 /// pasteboard so the orchestration is exercised with a scripted attempt source
 /// instead of a live `NSPasteboard` racing a foreign writer.
 pub(super) fn resolve_capture_attempts(
@@ -263,9 +259,9 @@ pub(super) fn resolve_capture_attempts(
     for n in 1..=max_retries {
         match attempt()? {
             CaptureAttempt::Settled(snapshot) => return Ok(snapshot),
-            CaptureAttempt::Torn(snapshot) => {
+            CaptureAttempt::Torn { sequence } => {
                 if n == max_retries {
-                    return Ok(snapshot);
+                    return Ok(CapturedSnapshot::Torn { sequence });
                 }
                 // Foreign writer landed mid-attempt — back off briefly so a
                 // write storm doesn't consume every retry in the same instant,
@@ -430,8 +426,8 @@ fn capture_attempt(
     // Re-check the exclusion marker *after* the body read. The pre-read probe
     // and `get_text` are two separate pasteboard queries, so a marker can
     // appear between them within a single publish (macOS folds a
-    // clear-then-write into one `changeCount`, and the final torn retry below
-    // accepts whatever it read). Re-probing here binds the skip decision to a
+    // clear-then-write into one `changeCount`, so the settle check below
+    // cannot see it). Re-probing here binds the skip decision to a
     // post-read confirmation: the `representations` we just built — including
     // any secret body — are dropped unreturned, so a marked clip is never
     // emitted to the capture loop even when it landed mid-attempt.
@@ -439,13 +435,9 @@ fn capture_attempt(
     // This covers every single-publish ordering (the concealed *type* is
     // observable at-or-before its data under both `writeObjects` and
     // `declareTypes` + `setData`, so a body we could read was always
-    // accompanied by a marker one of the two probes sees). The one residual is
-    // a *multi*-publish torn race — an unmarked clip, then a marked one whose
-    // body `get_text` samples, then another unmarked one before this probe —
-    // on the final retry, where `before != after` is accepted unconditionally
-    // below. That requires three foreign publishes inside this sub-millisecond
-    // attempt and is the same torn-snapshot tradeoff every capture makes; we
-    // accept it rather than dropping every torn body.
+    // accompanied by a marker one of the two probes sees). A marked clip that
+    // comes and goes between the two probes takes several publishes, which
+    // move the `changeCount` and make the attempt torn.
     //
     // Chromium writes its source tag after the text under the same
     // `changeCount`, so an untagged clip may still be mid-publish: wait once
@@ -471,15 +463,6 @@ fn capture_attempt(
         };
 
     let after = pasteboard_sequence();
-    // While an extension is excluded, a torn attempt keeps no body. The body
-    // may be an extension's copy read before its tag landed, and the tag the
-    // probe saw (or waited for) may already belong to a later clip, so that
-    // body cannot be cleared for capture. The attempt is retried, and if the
-    // final retry ends here too, the empty snapshot makes the capture loop
-    // read the sequence again on its next tick.
-    if !extensions.is_empty() && after != before {
-        representations.clear();
-    }
     drop(guard);
     // Report the extension a settled read's copy came from; it is named once
     // the read is over. A torn read is not named: its tag may belong to a
@@ -524,6 +507,8 @@ pub(super) fn settle(
     if before == after {
         CaptureAttempt::Settled(snapshot)
     } else {
-        CaptureAttempt::Torn(snapshot)
+        CaptureAttempt::Torn {
+            sequence: after.clone(),
+        }
     }
 }

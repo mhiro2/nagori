@@ -13,6 +13,12 @@ fn tagged(tag: &str) -> CapturedSnapshot {
     }
 }
 
+fn torn(tag: &str) -> CaptureAttempt {
+    CaptureAttempt::Torn {
+        sequence: ClipboardSequence::content_hash(tag),
+    }
+}
+
 fn snapshot_tag(snapshot: &CapturedSnapshot) -> Option<ClipboardSequence> {
     match snapshot {
         CapturedSnapshot::Oversized { sequence, .. } => Some(sequence.clone()),
@@ -30,7 +36,7 @@ fn settle_classifies_by_changecount_stability() {
     ));
     assert!(matches!(
         settle(&a, &b, tagged("x")),
-        CaptureAttempt::Torn(_)
+        CaptureAttempt::Torn { sequence } if sequence == b
     ));
 }
 
@@ -55,7 +61,7 @@ fn resolve_capture_attempts_retries_past_torn_until_settled() {
     let result = resolve_capture_attempts(3, std::time::Duration::ZERO, || {
         calls += 1;
         if calls < 3 {
-            Ok(CaptureAttempt::Torn(tagged("torn")))
+            Ok(torn("torn"))
         } else {
             Ok(CaptureAttempt::Settled(tagged("settled")))
         }
@@ -69,20 +75,20 @@ fn resolve_capture_attempts_retries_past_torn_until_settled() {
 }
 
 #[test]
-fn resolve_capture_attempts_accepts_the_last_torn_when_retries_exhaust() {
+fn resolve_capture_attempts_discards_the_last_torn_when_retries_exhaust() {
     let mut calls = 0;
     let result = resolve_capture_attempts(3, std::time::Duration::ZERO, || {
         calls += 1;
-        Ok(CaptureAttempt::Torn(tagged(&format!("torn{calls}"))))
+        Ok(torn(&format!("torn{calls}")))
     })
-    .expect("final torn attempt is accepted");
+    .expect("a torn read is an outcome, not an error");
     assert_eq!(calls, 3, "every retry is consumed");
-    // The freshest (last) torn snapshot wins so `last_sequence` anchors to
-    // the newest changeCount and the next clip is not skipped.
-    assert_eq!(
-        snapshot_tag(&result),
-        Some(ClipboardSequence::content_hash("torn3"))
-    );
+    // Nothing read is handed over, only the newest changeCount, whose clip the
+    // capture loop still has to read.
+    assert!(matches!(
+        result,
+        CapturedSnapshot::Torn { sequence } if sequence == ClipboardSequence::content_hash("torn3")
+    ));
 }
 
 #[test]

@@ -504,10 +504,34 @@ mod mid_write {
 
     use async_trait::async_trait;
     use nagori_core::{
-        ClipboardData, ClipboardRepresentation, ClipboardSequence, ClipboardSnapshot, Result,
+        ClipboardData, ClipboardRepresentation, ClipboardSequence, ClipboardSnapshot, ReadBudget,
+        Result, SourceApp,
     };
-    use nagori_platform::ClipboardReader;
+    use nagori_platform::{CapturedSnapshot, ClipboardReader, FrontmostApp, WindowBehavior};
     use time::OffsetDateTime;
+
+    /// A window whose frontmost app the test switches by bundle ID.
+    pub(super) struct SwitchingFrontmost(pub(super) std::sync::Arc<Mutex<&'static str>>);
+
+    #[async_trait]
+    impl WindowBehavior for SwitchingFrontmost {
+        async fn frontmost_app(&self) -> Result<Option<FrontmostApp>> {
+            Ok(Some(FrontmostApp {
+                source: SourceApp {
+                    bundle_id: Some((*self.0.lock().unwrap()).to_owned()),
+                    name: None,
+                    executable_path: None,
+                },
+                window_title: None,
+            }))
+        }
+        async fn show_palette(&self) -> Result<()> {
+            Ok(())
+        }
+        async fn hide_palette(&self) -> Result<()> {
+            Ok(())
+        }
+    }
 
     pub(super) struct MidWriteReader {
         pub(super) sequence: Mutex<ClipboardSequence>,
@@ -520,6 +544,9 @@ mod mid_write {
         /// The sequence a body read reports when it differs from the probe's
         /// (a write landing between the two).
         pub(super) snapshot_sequence: Mutex<Option<ClipboardSequence>>,
+        /// The next bounded read is torn: it ends at this sequence, where the
+        /// probe then finds the clipboard too.
+        pub(super) torn_at: Mutex<Option<ClipboardSequence>>,
     }
 
     impl MidWriteReader {
@@ -530,7 +557,15 @@ mod mid_write {
                 reads: AtomicUsize::new(0),
                 self_write: Mutex::new(None),
                 snapshot_sequence: Mutex::new(None),
+                torn_at: Mutex::new(None),
             }
+        }
+
+        /// Another writer puts `text` on the clipboard, at `sequence`, while
+        /// the next body read runs.
+        pub(super) fn tear_next_read(&self, sequence: &str, text: &str) {
+            *self.torn_at.lock().unwrap() = Some(ClipboardSequence::content_hash(sequence));
+            *self.text.lock().unwrap() = Some(text.to_owned());
         }
 
         /// Another writer took the clipboard: a new sequence holding `text`.
@@ -572,6 +607,16 @@ mod mid_write {
                 source: None,
                 representations,
             })
+        }
+        async fn current_snapshot_with_max(&self, _: ReadBudget) -> Result<CapturedSnapshot> {
+            let torn_at = self.torn_at.lock().unwrap().take();
+            if let Some(sequence) = torn_at {
+                *self.sequence.lock().unwrap() = sequence.clone();
+                return Ok(CapturedSnapshot::Torn { sequence });
+            }
+            self.current_snapshot()
+                .await
+                .map(CapturedSnapshot::Captured)
         }
         async fn current_sequence(&self) -> Result<ClipboardSequence> {
             Ok(self.sequence.lock().unwrap().clone())
@@ -786,37 +831,11 @@ async fn late_content_keeps_the_source_of_the_app_that_cleared_the_clipboard() {
     // while it is in front; by the time its content lands at the same
     // sequence the user is in another app. The content is still the
     // password manager's, so its denylist rule applies.
-    use async_trait::async_trait;
-    use nagori_core::SourceApp;
-    use nagori_platform::{FrontmostApp, WindowBehavior};
-
-    struct SwitchingFrontmost(Arc<std::sync::Mutex<&'static str>>);
-
-    #[async_trait]
-    impl WindowBehavior for SwitchingFrontmost {
-        async fn frontmost_app(&self) -> Result<Option<FrontmostApp>> {
-            Ok(Some(FrontmostApp {
-                source: SourceApp {
-                    bundle_id: Some((*self.0.lock().unwrap()).to_owned()),
-                    name: None,
-                    executable_path: None,
-                },
-                window_title: None,
-            }))
-        }
-        async fn show_palette(&self) -> Result<()> {
-            Ok(())
-        }
-        async fn hide_palette(&self) -> Result<()> {
-            Ok(())
-        }
-    }
-
     let frontmost = Arc::new(std::sync::Mutex::new("com.example.editor"));
     let reader = mid_write::MidWriteReader::new("seq-baseline", Some("baseline clip"));
     let store = SqliteStore::open_memory().expect("memory store");
     let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default())
-        .with_window(Arc::new(SwitchingFrontmost(frontmost.clone())));
+        .with_window(Arc::new(mid_write::SwitchingFrontmost(frontmost.clone())));
     loop_.dedup.pristine = false;
     let t0 = SystemTime::now();
     loop_
@@ -847,6 +866,139 @@ async fn late_content_keeps_the_source_of_the_app_that_cleared_the_clipboard() {
         );
     }
     assert_eq!(store.list_recent(10).await.unwrap().len(), 1);
+}
+
+/// A loop past its launch baseline, its window and the store it writes to.
+fn loop_with_frontmost(
+    bundle_id: &'static str,
+) -> (
+    CaptureLoop<mid_write::MidWriteReader, SqliteStore, SqliteStore>,
+    Arc<std::sync::Mutex<&'static str>>,
+    SqliteStore,
+) {
+    let frontmost = Arc::new(std::sync::Mutex::new(bundle_id));
+    let reader = mid_write::MidWriteReader::new("seq-old", Some("older copy"));
+    let store = SqliteStore::open_memory().expect("memory store");
+    let mut loop_ = CaptureLoop::new(reader, store.clone(), store.clone(), AppSettings::default())
+        .with_window(Arc::new(mid_write::SwitchingFrontmost(frontmost.clone())));
+    loop_.dedup.pristine = false;
+    (loop_, frontmost, store)
+}
+
+#[tokio::test]
+async fn a_copy_that_lands_during_a_torn_read_is_captured_on_the_next_tick() {
+    let (mut loop_, _frontmost, store) = loop_with_frontmost("com.example.editor");
+    loop_.reader.tear_next_read("seq-new", "newer copy");
+    let t0 = SystemTime::now();
+    assert!(
+        loop_.capture_once_at(t0).await.unwrap().is_none(),
+        "a torn read stores nothing",
+    );
+    let id = loop_
+        .capture_once_at(t0 + Duration::from_secs(1))
+        .await
+        .unwrap()
+        .expect("the newer copy is read again, not dedup-skipped");
+    let stored = store.get(id).await.unwrap().expect("stored row");
+    assert_eq!(stored.plain_text(), Some("newer copy"));
+    assert!(
+        loop_
+            .capture_once_at(t0 + Duration::from_secs(2))
+            .await
+            .unwrap()
+            .is_none(),
+        "once captured, the sequence is decided",
+    );
+}
+
+#[tokio::test]
+async fn a_copy_after_a_torn_read_keeps_the_source_of_the_torn_tick() {
+    // The user copies in the password manager and switches away before the
+    // clip is read again. Its denylist rule still has to apply.
+    let (mut loop_, frontmost, store) = loop_with_frontmost("com.agilebits.onepassword7");
+    loop_.reader.tear_next_read("seq-new", "vault secret");
+    let t0 = SystemTime::now();
+    assert!(loop_.capture_once_at(t0).await.unwrap().is_none());
+    *frontmost.lock().unwrap() = "com.example.editor";
+    for tick in 1..=3 {
+        loop_
+            .capture_once_at(t0 + Duration::from_secs(tick))
+            .await
+            .unwrap();
+    }
+    assert!(store.list_recent(10).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_copy_that_tears_a_read_is_judged_by_the_app_now_in_front_too() {
+    // The frontmost app is sampled, then the user switches to the password
+    // manager and its copy lands during the read. The re-read still finds it
+    // in front, and its denylist rule applies even if the content lands later.
+    for content_is_late in [false, true] {
+        let (mut loop_, frontmost, store) = loop_with_frontmost("com.example.editor");
+        loop_.reader.tear_next_read("seq-new", "vault secret");
+        let t0 = SystemTime::now();
+        assert!(loop_.capture_once_at(t0).await.unwrap().is_none());
+        *frontmost.lock().unwrap() = "com.agilebits.onepassword7";
+        if content_is_late {
+            loop_.reader.set("seq-new", None);
+            let t1 = t0 + Duration::from_secs(1);
+            assert!(loop_.capture_once_at(t1).await.unwrap().is_none());
+            *frontmost.lock().unwrap() = "com.example.editor";
+            loop_.reader.set("seq-new", Some("vault secret"));
+        }
+        for tick in 2..=5 {
+            loop_
+                .capture_once_at(t0 + Duration::from_secs(tick))
+                .await
+                .unwrap();
+        }
+        assert!(store.list_recent(10).await.unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn the_apps_own_write_that_tears_a_read_is_not_captured() {
+    let (mut loop_, _frontmost, store) = loop_with_frontmost("com.example.editor");
+    loop_.reader.tear_next_read("seq-own-write", "copied back");
+    *loop_.reader.self_write.lock().unwrap() = Some(nagori_core::ClipboardSequence::content_hash(
+        "seq-own-write",
+    ));
+    let t0 = SystemTime::now();
+    for tick in 0..=2 {
+        loop_
+            .capture_once_at(t0 + Duration::from_secs(tick))
+            .await
+            .unwrap();
+    }
+    assert!(store.list_recent(10).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_torn_launch_read_leaves_the_baseline_to_the_next_tick() {
+    // Nothing was read to tell the clip from before launch apart, so it is
+    // not recorded: the next tick seeds the baseline instead.
+    let (mut loop_, _frontmost, store) = loop_with_frontmost("com.example.editor");
+    loop_.dedup.pristine = true;
+    loop_
+        .reader
+        .tear_next_read("seq-launch", "copied at launch");
+    let t0 = SystemTime::now();
+    for tick in 0..=2 {
+        loop_
+            .capture_once_at(t0 + Duration::from_secs(tick))
+            .await
+            .unwrap();
+    }
+    assert!(store.list_recent(10).await.unwrap().is_empty());
+    loop_.reader.set("seq-after", Some("copied after launch"));
+    assert!(
+        loop_
+            .capture_once_at(t0 + Duration::from_secs(3))
+            .await
+            .unwrap()
+            .is_some()
+    );
 }
 
 #[tokio::test]

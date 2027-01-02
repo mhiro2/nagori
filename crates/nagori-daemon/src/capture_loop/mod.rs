@@ -221,7 +221,8 @@ const EMPTY_REREAD_EAGER: u32 = 4;
 /// reading empty.
 const EMPTY_REREAD_MAX_SKIP: u32 = 16;
 
-/// A sequence whose body read empty.
+/// A sequence whose body read empty, or was not read at all because the
+/// clipboard kept changing under the read ([`CapturedSnapshot::Torn`]).
 ///
 /// An empty read can be a copy caught between its owner clearing the
 /// clipboard and writing to it — on macOS the clear and the write are a
@@ -246,6 +247,10 @@ struct EmptyRead {
     /// is frontmost by the re-read: the copy started in the app that cleared
     /// the clipboard, and the source denylist must see that app.
     source: Option<nagori_core::SourceApp>,
+    /// The sequence appeared while an older clip was being read, after
+    /// `source` was sampled. The copy can then come from that app or from the
+    /// one in front at the re-read, so a denylisted one of the two wins.
+    torn: bool,
     /// Empty reads of this sequence so far.
     reads: u32,
     /// Ticks still to skip before the next re-read.
@@ -264,7 +269,9 @@ impl EmptyRead {
         let previous = previous.filter(|previous| previous.sequence == sequence);
         let source = previous
             .as_ref()
+            .filter(|previous| !previous.torn)
             .map_or(source, |previous| previous.source.clone());
+        let torn = previous.as_ref().is_some_and(|previous| previous.torn);
         let reads = previous
             .map_or(0, |previous| previous.reads)
             .saturating_add(1);
@@ -280,8 +287,21 @@ impl EmptyRead {
         Self {
             sequence,
             source,
+            torn,
             reads,
             skip,
+        }
+    }
+
+    /// The state after a read that tore at `sequence`.
+    fn after_tear(
+        previous: Option<Self>,
+        sequence: ClipboardSequence,
+        source: Option<nagori_core::SourceApp>,
+    ) -> Self {
+        Self {
+            torn: true,
+            ..Self::after(previous, sequence, source)
         }
     }
 }
@@ -1132,7 +1152,9 @@ where
     /// `pristine` flips only after the snapshot read succeeds — a transient
     /// platform error propagates first, keeping us in the pristine state so
     /// the next tick retries instead of stranding the loop with no baseline.
-    async fn seed_baseline(&mut self) -> Result<()> {
+    /// Returns `false`, with nothing changed, when the clipboard kept changing
+    /// under the read: the caller seeds again on the next tick.
+    async fn seed_baseline(&mut self) -> Result<bool> {
         // The same per-kind ceilings every capture reads against.
         match self
             .reader
@@ -1170,9 +1192,11 @@ where
                 self.dedup.anchor_decided(sequence);
                 self.dedup.last_content_hash = None;
             }
+            // Nothing was read to anchor. Seed again next tick.
+            CapturedSnapshot::Torn { .. } => return Ok(false),
         }
         self.dedup.pristine = false;
-        Ok(())
+        Ok(true)
     }
 
     /// Apply the pause gate for one tick. Returns `true` when the tick must
@@ -1198,10 +1222,11 @@ where
         if !self.dedup.reseed_on_resume {
             return Ok(false);
         }
-        self.seed_baseline().await?;
-        self.dedup.force_content_check = false;
-        self.dedup.empty_read = None;
-        self.dedup.reseed_on_resume = false;
+        if self.seed_baseline().await? {
+            self.dedup.force_content_check = false;
+            self.dedup.empty_read = None;
+            self.dedup.reseed_on_resume = false;
+        }
         Ok(true)
     }
 
@@ -1408,19 +1433,47 @@ where
         true
     }
 
+    /// Leave the clip at `read` for the next tick: the clipboard kept changing
+    /// while it was read, so nothing that was read can be trusted to belong to
+    /// it. Handled like an empty read, which reads the sequence again and keeps
+    /// this tick's source for it.
+    fn defer_torn_read(
+        &mut self,
+        probed: &ClipboardSequence,
+        read: ClipboardSequence,
+        force_content_check: bool,
+        frontmost_source: Option<nagori_core::SourceApp>,
+    ) {
+        if self.skip_own_write_read(probed, &read, force_content_check) {
+            return;
+        }
+        info!("capture_deferred reason=clipboard_changed_during_read");
+        let rollback = self.dedup.begin_clip(read.clone(), force_content_check);
+        let source = self.capture_source(&rollback, &read, frontmost_source);
+        self.dedup.empty_read = Some(EmptyRead::after_tear(rollback.empty_read, read, source));
+    }
+
     /// The source to attribute the clip read at `read_sequence` to: the
-    /// source of an earlier empty read of the same sequence (see
-    /// [`EmptyRead`]), else [`Self::recovered_capture_source`].
+    /// source of an earlier empty or torn read of the same sequence (see
+    /// [`EmptyRead`]), else [`Self::recovered_capture_source`]. After a torn
+    /// read the app in front now wins if it is denylisted.
     fn capture_source(
         &self,
         rollback: &DedupRollback,
         read_sequence: &ClipboardSequence,
         frontmost_source: Option<nagori_core::SourceApp>,
     ) -> Option<nagori_core::SourceApp> {
-        rollback
+        let earlier = rollback
             .empty_read
             .as_ref()
-            .filter(|empty| &empty.sequence == read_sequence)
+            .filter(|empty| &empty.sequence == read_sequence);
+        if earlier.is_some_and(|read| read.torn)
+            && let (Ok(classifier), Some(source)) = (&self.classifier, &frontmost_source)
+            && classifier.source_denylisted(source)
+        {
+            return frontmost_source;
+        }
+        earlier
             .and_then(|empty| empty.source.clone())
             .or_else(|| self.recovered_capture_source(read_sequence, frontmost_source))
     }
@@ -1445,6 +1498,34 @@ where
             .as_ref()
             .filter(|rec| &rec.sequence == snapshot_sequence)
             .map_or(frontmost_source, |rec| rec.source.clone())
+    }
+
+    /// Record a clip the bounded read refused for its size, and anchor its
+    /// sequence so the next poll skips it without re-probing clipboard sizes.
+    /// An oversized pre-read is a decided outcome, so there is nothing to roll
+    /// back.
+    async fn skip_oversized_read(
+        &mut self,
+        sequence: ClipboardSequence,
+        observed_bytes: usize,
+        limit: usize,
+    ) {
+        warn!(
+            bytes = observed_bytes,
+            limit, "capture_skipped reason=oversized stage=pre_read"
+        );
+        let _ = self
+            .audit
+            .record(
+                "capture_skipped",
+                None,
+                Some(&format!("oversized:pre_read:{observed_bytes}>{limit}")),
+            )
+            .await;
+        self.note_capture_drop(CaptureEventCategory::OversizedDrop);
+        self.dedup.force_content_check = false;
+        self.dedup.pristine = false;
+        self.dedup.anchor_decided(sequence);
     }
 
     /// Honour an owner-declared exclusion marker (nspasteboard.org Concealed /
@@ -1803,32 +1884,18 @@ where
                 observed_bytes,
                 limit,
             } => {
-                warn!(
-                    bytes = observed_bytes,
-                    limit, "capture_skipped reason=oversized stage=pre_read"
-                );
-                let _ = self
-                    .audit
-                    .record(
-                        "capture_skipped",
-                        None,
-                        Some(&format!("oversized:pre_read:{observed_bytes}>{limit}")),
-                    )
+                self.skip_oversized_read(sequence, observed_bytes, limit)
                     .await;
-                self.note_capture_drop(CaptureEventCategory::OversizedDrop);
-                // Anchor the sequence so the next poll skips this same
-                // oversized clip without re-probing pasteboard sizes.
-                // (Equivalent to `begin_clip` minus the rollback handle —
-                // an oversized pre-read is a decided outcome, never undone.)
-                self.dedup.force_content_check = false;
-                self.dedup.pristine = false;
-                self.dedup.anchor_decided(sequence);
                 return Ok(None);
             }
             CapturedSnapshot::Excluded { sequence, kind } => {
                 // The clipboard owner published a "do not record" marker and
                 // the adapter skipped the body read — honour the contract.
                 self.skip_owner_exclusion(sequence, kind).await;
+                return Ok(None);
+            }
+            CapturedSnapshot::Torn { sequence: read } => {
+                self.defer_torn_read(&sequence, read, force_content_check, frontmost_source);
                 return Ok(None);
             }
         };

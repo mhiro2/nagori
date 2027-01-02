@@ -319,11 +319,9 @@ marker that races in mid-publish still discards the just-read body without
 storing it. The skip is audited as `capture_skipped` (`concealed_marker` /
 `transient_marker`); when both markers are present, the concealed one wins.
 
-This is robust for every normal single-publish copy. The one residual gap is
-a multi-publish torn race — a different app's clipboard write flickering an
-unmarked → marked → unmarked sequence inside the same sub-millisecond read —
-which is the same torn-snapshot tradeoff every capture makes and is not a
-realistic accident or attack vector.
+If the clipboard changes while it is being read, on macOS or Windows, nothing
+from that read is stored, since its text and its marker could come from two
+different copies. The newest copy is read again at the next check.
 
 This is **always on and has no setting**. The marker is the source app's
 explicit non-persistence contract — exposing a toggle would only let nagori
