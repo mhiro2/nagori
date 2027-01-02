@@ -259,6 +259,24 @@ impl From<FileSummary> for FileSummaryDto {
     }
 }
 
+/// A text entry's body for the inspector's editor. `content_hash` goes back
+/// with the edit, which is refused if the entry holds another body by then.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditableEntryTextDto {
+    pub text: String,
+    pub content_hash: String,
+}
+
+impl From<nagori_daemon::EditableText> for EditableEntryTextDto {
+    fn from(value: nagori_daemon::EditableText) -> Self {
+        Self {
+            text: value.text,
+            content_hash: value.content_hash,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchResultDto {
@@ -287,8 +305,9 @@ pub struct SearchResultDto {
     /// User-given name, shown ahead of the preview.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
-    /// Hash of the body behind this row, for rows a combined copy takes; sent
-    /// back with the copy (see `nagori_core::CombinePart`).
+    /// Hash of the body behind this row, for text rows that are not masked;
+    /// sent back with a copy or paste, which is refused once the entry holds
+    /// another body.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content_hash: Option<String>,
     pub representation_summary: Vec<RepresentationSummaryDto>,

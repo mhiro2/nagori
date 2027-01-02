@@ -339,6 +339,8 @@ export const zhHant: Messages = {
     updateEntry: '更新項目',
     updated: '已更新',
     updateFailed: '無法更新項目：',
+    updateChanged:
+      '此項目的內容已變更。請將你的文字儲存為新項目，或重新開啟編輯器，從目前的內容開始編輯。',
     fillTemplate: '填寫欄位…',
     fillForm: {
       title: '填寫欄位',

@@ -16,8 +16,8 @@ export const isSettingsConflict = (err: unknown): boolean =>
 export const isCancelledError = (err: unknown): boolean =>
   err !== null && typeof err === 'object' && 'code' in err && err.code === 'cancelled';
 
-// True for the backend `entries_changed` CommandError: an entry of a combined
-// copy is gone, masked or edited since its row was read, and nothing was copied.
+// True for the backend `entries_changed` CommandError: an entry was edited (or,
+// in a combined copy, is gone or masked) since it was read, and nothing was done.
 export const isEntriesChangedError = (err: unknown): boolean =>
   err !== null && typeof err === 'object' && 'code' in err && err.code === 'entries_changed';
 

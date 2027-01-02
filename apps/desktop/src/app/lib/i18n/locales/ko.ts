@@ -358,6 +358,8 @@ export const ko: Messages = {
     updateEntry: '항목 업데이트',
     updated: '업데이트됨',
     updateFailed: '항목을 업데이트하지 못했습니다:',
+    updateChanged:
+      '그사이 내용이 바뀌었습니다. 이 텍스트를 새 항목으로 저장하거나, 편집기를 다시 열어 현재 내용에서 시작하세요.',
     fillTemplate: '필드 채우기…',
     fillForm: {
       title: '필드 채우기',

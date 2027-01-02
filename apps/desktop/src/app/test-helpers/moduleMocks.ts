@@ -74,7 +74,7 @@ export const commandsMock = (overrides: Record<string, unknown> = {}): Record<st
   getEntryLabel: vi.fn(async () => null),
   setEntryLabel: vi.fn(async () => undefined),
   getEditableEntryText: vi.fn(),
-  updateEntryText: vi.fn(async () => undefined),
+  updateEntryText: vi.fn(async () => 'hash-updated'),
   recognizeImageText: vi.fn(),
   runQuickAction: vi.fn(),
   startAiAction: vi.fn(),

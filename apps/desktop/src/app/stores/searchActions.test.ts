@@ -142,13 +142,30 @@ describe('confirmSelection', () => {
   it('pastes the current selection through the palette command (honouring auto-paste)', async () => {
     vi.mocked(pasteEntryFromPalette).mockResolvedValue();
     await confirmSelection();
-    expect(pasteEntryFromPalette).toHaveBeenCalledWith('r1', undefined, undefined);
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('r1', undefined, undefined, 'hash-r1');
   });
 
   it('records an errorMessage when the paste command rejects', async () => {
     vi.mocked(pasteEntryFromPalette).mockRejectedValue(new Error('clipboard busy'));
     await confirmSelection();
     expect(searchState.errorMessage).toBe('clipboard busy');
+  });
+
+  it('reads a row edited since again, so the next try pastes what is on screen', async () => {
+    vi.mocked(pasteEntryFromPalette).mockRejectedValueOnce({
+      code: 'entries_changed',
+      message: 'changed',
+      recoverable: true,
+    });
+    vi.mocked(searchClipboard).mockResolvedValue(
+      listing([result({ id: 'r1', contentHash: 'edited' })]),
+    );
+    await confirmSelection();
+    expect(searchState.errorMessage).toBe(messages().palette.combine.changed);
+
+    vi.mocked(pasteEntryFromPalette).mockResolvedValue();
+    await confirmSelection();
+    expect(pasteEntryFromPalette).toHaveBeenLastCalledWith('r1', undefined, undefined, 'edited');
   });
 
   it('skips the IPC when there is no selection', async () => {
@@ -178,7 +195,7 @@ describe('confirmClickedEntry', () => {
     searchState.results = [result({ id: 'a' }), result({ id: 'b' })];
     searchState.query = 'typed-but-not-searched';
     await confirmClickedEntry('b');
-    expect(pasteEntryFromPalette).toHaveBeenCalledWith('b', undefined, undefined);
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('b', undefined, undefined, 'hash-b');
     expect(searchClipboard).not.toHaveBeenCalled();
   });
 
@@ -218,7 +235,7 @@ describe('selection-based actions during a refresh', () => {
     const refresh = runQuery('');
     await confirmSelection();
     await refresh;
-    expect(pasteEntryFromPalette).toHaveBeenCalledWith('b', undefined, undefined);
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('b', undefined, undefined, 'hash-b');
   });
 
   it('targets the new list when a filter changed and its results had not landed', async () => {
@@ -276,7 +293,7 @@ describe('selection-based actions during a refresh', () => {
     searchState.query = 'x';
     refreshReturning('x1');
     await confirmSelection();
-    expect(pasteEntryFromPalette).toHaveBeenCalledWith('x1', undefined, undefined);
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('x1', undefined, undefined, 'hash-x1');
   });
 });
 
@@ -344,6 +361,7 @@ describe('confirmPasteFormat', () => {
   beforeEach(() => {
     pasteFormatPickerState.open = true;
     pasteFormatPickerState.targetId = 'r1';
+    pasteFormatPickerState.contentHash = 'hash-r1';
     pasteFormatPickerState.options = [{ mime: 'image/png', category: 'image' }];
   });
 
@@ -351,7 +369,7 @@ describe('confirmPasteFormat', () => {
     vi.mocked(pasteEntryFromPalette).mockResolvedValue();
     await confirmPasteFormat(undefined);
     // "Keep original" changes only the format; the backend applies auto-paste settings.
-    expect(pasteEntryFromPalette).toHaveBeenCalledWith('r1', 'preserve', undefined);
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('r1', 'preserve', undefined, 'hash-r1');
     expect(pasteEntryRepresentationFromPalette).not.toHaveBeenCalled();
     expect(pasteFormatPickerState.open).toBe(false);
   });
@@ -359,7 +377,12 @@ describe('confirmPasteFormat', () => {
   it('pastes exactly the chosen representation and closes the picker', async () => {
     vi.mocked(pasteEntryRepresentationFromPalette).mockResolvedValue();
     await confirmPasteFormat({ mime: 'image/png', category: 'image' });
-    expect(pasteEntryRepresentationFromPalette).toHaveBeenCalledWith('r1', 'image/png', undefined);
+    expect(pasteEntryRepresentationFromPalette).toHaveBeenCalledWith(
+      'r1',
+      'image/png',
+      undefined,
+      'hash-r1',
+    );
     expect(pasteFormatPickerState.open).toBe(false);
   });
 
@@ -376,7 +399,7 @@ describe('copySelection', () => {
     searchState.selectedIndex = 1;
     vi.mocked(copyEntryFromPalette).mockResolvedValue();
     await copySelection();
-    expect(copyEntryFromPalette).toHaveBeenCalledWith('b', undefined);
+    expect(copyEntryFromPalette).toHaveBeenCalledWith('b', undefined, 'hash-b');
     expect(searchState.errorMessage).toBeUndefined();
   });
 
@@ -956,7 +979,7 @@ describe('copyEntryKeepingPalette', () => {
   it('copies in place, leaving the palette session open', async () => {
     vi.mocked(copyEntryInPalette).mockResolvedValue();
     await expect(copyEntryKeepingPalette('r1')).resolves.toBe(true);
-    expect(copyEntryInPalette).toHaveBeenCalledWith('r1', undefined);
+    expect(copyEntryInPalette).toHaveBeenCalledWith('r1', undefined, 'hash-r1');
     expect(copyEntryFromPalette).not.toHaveBeenCalled();
   });
 
@@ -983,13 +1006,13 @@ describe('explicit-target context-menu wrappers', () => {
     searchState.results = [result({ id: 'other' })];
     searchState.selectedIndex = 0;
     await copyEntryById('r1');
-    expect(copyEntryFromPalette).toHaveBeenCalledWith('r1', undefined);
+    expect(copyEntryFromPalette).toHaveBeenCalledWith('r1', undefined, undefined);
   });
 
   it('pasteEntryById pastes the given id honouring auto-paste (no forced synthesis)', async () => {
     vi.mocked(pasteEntryFromPalette).mockResolvedValue();
     await pasteEntryById('r1');
-    expect(pasteEntryFromPalette).toHaveBeenCalledWith('r1', undefined, undefined);
+    expect(pasteEntryFromPalette).toHaveBeenCalledWith('r1', undefined, undefined, 'hash-r1');
   });
 
   it('openPasteFormatPickerFor opens the picker against the given id', async () => {
@@ -1000,6 +1023,7 @@ describe('explicit-target context-menu wrappers', () => {
     await openPasteFormatPickerFor('r1');
     expect(pasteFormatPickerState.open).toBe(true);
     expect(pasteFormatPickerState.targetId).toBe('r1');
+    expect(pasteFormatPickerState.contentHash).toBe('hash-r1');
     expect(pasteFormatPickerState.options).toHaveLength(2);
   });
 

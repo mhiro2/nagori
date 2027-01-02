@@ -339,6 +339,8 @@ export const zhHans: Messages = {
     updateEntry: '更新项目',
     updated: '已更新',
     updateFailed: '无法更新项目：',
+    updateChanged:
+      '该项目的内容已更改。请将你的文本保存为新条目，或重新打开编辑器，从当前内容开始编辑。',
     fillTemplate: '填写字段…',
     fillForm: {
       title: '填写字段',

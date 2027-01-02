@@ -192,7 +192,11 @@ async fn an_edit_cannot_repeat_a_copied_text() {
         .unwrap();
     let edited = insert_text(&store, "to be edited").await;
     let err = store
-        .replace_content(edited, EntryFactory::from_text("already copied"))
+        .replace_content(
+            edited,
+            body_hash("to be edited"),
+            EntryFactory::from_text("already copied"),
+        )
         .await
         .expect_err("another entry holds the text");
     assert!(matches!(err, AppError::InvalidInput(_)), "got: {err}");
@@ -1845,7 +1849,10 @@ async fn replace_content_rewrites_body_and_index_but_keeps_identity() {
 
     let mut replacement = EntryFactory::from_text("Dear team, the release moved to Friday.");
     replacement.search.normalized_text = normalize_text(replacement.plain_text().unwrap());
-    store.replace_content(id, replacement).await.unwrap();
+    store
+        .replace_content(id, before.metadata.content_hash.value.clone(), replacement)
+        .await
+        .unwrap();
 
     let after = store.get(id).await.unwrap().unwrap();
     assert_eq!(
@@ -1890,7 +1897,9 @@ async fn replace_content_refuses_a_body_another_entry_holds() {
     let mut replacement = EntryFactory::from_text("second");
     replacement.search.normalized_text = normalize_text("second");
     assert!(matches!(
-        store.replace_content(id, replacement).await,
+        store
+            .replace_content(id, body_hash("first"), replacement)
+            .await,
         Err(AppError::InvalidInput(_))
     ));
     assert_eq!(
@@ -1967,4 +1976,46 @@ async fn a_name_is_not_kept_when_pinning_the_entry_fails() {
     assert!(err.to_string().contains("pin refused"), "{err}");
     assert_eq!(store.get_label(id).await.unwrap(), None);
     assert!(!store.get(id).await.unwrap().unwrap().lifecycle.pinned);
+}
+
+fn body_hash(text: &str) -> String {
+    EntryFactory::from_text(text).metadata.content_hash.value
+}
+
+#[tokio::test]
+async fn replace_content_refuses_an_edit_of_an_older_body() {
+    let store = SqliteStore::open_memory().unwrap();
+    let id = insert_text(&store, "first").await;
+    store
+        .replace_content(id, body_hash("first"), EntryFactory::from_text("second"))
+        .await
+        .unwrap();
+    assert!(matches!(
+        store
+            .replace_content(id, body_hash("first"), EntryFactory::from_text("third"))
+            .await,
+        Err(AppError::EntriesChanged)
+    ));
+    let (entry, representations) = store
+        .get_with_representations(id)
+        .await
+        .unwrap()
+        .expect("live entry");
+    assert_eq!(entry.plain_text(), Some("second"));
+    assert!(matches!(
+        &representations[..],
+        [only] if matches!(
+            &only.data,
+            nagori_core::RepresentationDataRef::InlineText(text) if text == "second"
+        )
+    ));
+
+    store.mark_deleted(id).await.unwrap();
+    assert!(store.get_with_representations(id).await.unwrap().is_none());
+    assert!(matches!(
+        store
+            .replace_content(id, body_hash("second"), EntryFactory::from_text("third"))
+            .await,
+        Err(AppError::NotFound)
+    ));
 }

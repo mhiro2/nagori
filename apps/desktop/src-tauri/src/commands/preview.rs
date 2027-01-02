@@ -497,7 +497,14 @@ mod tests {
             .await
             .expect("hard delete");
         runtime
-            .update_entry_text(edited.0, "new body".to_owned())
+            .update_entry_text(
+                edited.0,
+                EntryFactory::from_text("edited")
+                    .metadata
+                    .content_hash
+                    .value,
+                "new body".to_owned(),
+            )
             .await
             .expect("edit");
         // The same content, copied again and classified stricter this time.

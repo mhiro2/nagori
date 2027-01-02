@@ -94,19 +94,19 @@ describe('command wrappers', () => {
       name: 'pasteEntryFromPalette',
       run: () => commands.pasteEntryFromPalette('e'),
       cmd: 'paste_entry_from_palette',
-      args: { entryId: 'e', format: undefined, session: null },
+      args: { entryId: 'e', format: undefined, session: null, contentHash: null },
     },
     {
       name: 'pasteEntryFromPalette (plain text)',
       run: () => commands.pasteEntryFromPalette('e', 'plain_text'),
       cmd: 'paste_entry_from_palette',
-      args: { entryId: 'e', format: 'plain_text', session: null },
+      args: { entryId: 'e', format: 'plain_text', session: null, contentHash: null },
     },
     {
       name: 'pasteEntryRepresentationFromPalette',
       run: () => commands.pasteEntryRepresentationFromPalette('e', 'image/png'),
       cmd: 'paste_entry_representation_from_palette',
-      args: { entryId: 'e', mime: 'image/png', session: null },
+      args: { entryId: 'e', mime: 'image/png', session: null, contentHash: null },
     },
     {
       name: 'listPasteOptions',
@@ -118,7 +118,7 @@ describe('command wrappers', () => {
       name: 'copyEntryFromPalette',
       run: () => commands.copyEntryFromPalette('e'),
       cmd: 'copy_entry_from_palette',
-      args: { entryId: 'e', session: null },
+      args: { entryId: 'e', session: null, contentHash: null },
     },
     {
       name: 'getEntryPreview',

@@ -15,7 +15,7 @@
     startAiAction,
     updateEntryText,
   } from '../lib/commands';
-  import { describeError, isCancelledError } from '../lib/errors';
+  import { describeError, isCancelledError, isEntriesChangedError } from '../lib/errors';
   import { i18nState, messages, SUPPORTED_LOCALES } from '../lib/i18n/index.svelte';
   import { isImeComposing, menuStepChord } from '../lib/keybindings';
   import { MAX_TEXT_ENTRY_SIZE_BYTES } from '../lib/limits';
@@ -130,12 +130,13 @@
   let pasteError = $state<string | undefined>(undefined);
   let panelEl: HTMLElement | undefined = $state();
 
-  // Editing: the settled result shows in a textarea. `editedEntryId` is set
+  // Editing: the settled result shows in a textarea. `editedEntry` is set
   // when the work area holds the target's own body (the Edit action), which
   // is the only case where the edit may replace the stored entry; edits of a
-  // transform result are pasted, copied, or saved as a new item instead.
+  // transform result are pasted, copied, or saved as a new item instead. Its
+  // hash names the stored body the edit started from.
   let editing = $state(false);
-  let editedEntryId = $state<string | undefined>(undefined);
+  let editedEntry = $state<{ id: string; contentHash: string } | undefined>(undefined);
   let updating = $state(false);
   let updateOk = $state(false);
   let updateError = $state<string | undefined>(undefined);
@@ -243,7 +244,7 @@
       phase !== 'idle' &&
       !naming &&
       filling === undefined &&
-      editedEntryId === undefined &&
+      editedEntry === undefined &&
       !filledOutput,
   );
 
@@ -544,7 +545,7 @@
 
   const leaveEditAndNaming = (): void => {
     editing = false;
-    editedEntryId = undefined;
+    editedEntry = undefined;
     naming = false;
     namingError = undefined;
     filling = undefined;
@@ -577,11 +578,11 @@
     // stay in the editor, where typing would remember it as a transform result.
     lastResult = undefined;
     try {
-      const text = await getEditableEntryText(entryId);
+      const { text, contentHash } = await getEditableEntryText(entryId);
       if (token !== runToken) return;
       lastResult = text;
       editing = true;
-      editedEntryId = entryId;
+      editedEntry = { id: entryId, contentHash };
     } catch (err) {
       if (token !== runToken) return;
       runError = describeError(err);
@@ -608,7 +609,7 @@
     resetResultFeedback();
     leaveEditAndNaming();
     try {
-      const text = await getEditableEntryText(entryId);
+      const { text, contentHash } = await getEditableEntryText(entryId);
       const limit = MAX_TEXT_ENTRY_SIZE_BYTES;
       if (token !== runToken) return;
       const fields = templateFieldNames(text);
@@ -616,7 +617,7 @@
         activeKey = 'entry-edit';
         lastResult = text;
         editing = true;
-        editedEntryId = entryId;
+        editedEntry = { id: entryId, contentHash };
         return;
       }
       if (fields.length === 0) {
@@ -651,7 +652,7 @@
     fillError = undefined;
     lastResult = filled;
     editing = true;
-    editedEntryId = undefined;
+    editedEntry = undefined;
     filledOutput = true;
     void focusAfterFillForm();
   };
@@ -736,20 +737,21 @@
   const editText = (text: string): void => {
     lastResult = text;
     updateOk = false;
-    if (target && editedEntryId === undefined && !filledOutput) {
+    if (target && editedEntry === undefined && !filledOutput) {
       rememberActionResult(target.id, text);
     }
   };
 
   const updateEntry = async (): Promise<void> => {
     const text = lastResult;
-    const entryId = editedEntryId;
-    if (text === undefined || entryId === undefined || !isTauri() || updating) return;
+    const edited = editedEntry;
+    if (text === undefined || edited === undefined || !isTauri() || updating) return;
+    const entryId = edited.id;
     const token = runToken;
     updating = true;
     updateError = undefined;
     try {
-      await updateEntryText(entryId, text);
+      const contentHash = await updateEntryText(entryId, edited.contentHash, text);
       // The stored body changed whether or not the editor is still open:
       // closing it (or moving to another row) while the update was on its
       // way must not leave the old body cached, or Enter would paste a body
@@ -757,6 +759,8 @@
       void reloadPreview(entryId);
       void refreshCurrent([entryId]);
       if (token !== runToken) return;
+      // The next update goes on from the body this one stored.
+      editedEntry = { id: entryId, contentHash };
       // The editor stays live while the update is in flight: confirm only
       // the text that was saved, not one typed after it was sent.
       if (lastResult !== text) return;
@@ -767,7 +771,14 @@
         updateOk = false;
       }, FLASH_MS);
     } catch (err) {
-      if (token === runToken) updateError = describeError(err);
+      const changed = isEntriesChangedError(err);
+      if (changed) {
+        void reloadPreview(entryId);
+        void refreshCurrent([entryId]);
+      }
+      if (token === runToken) {
+        updateError = changed ? t.actionMenu.updateChanged : describeError(err);
+      }
     } finally {
       if (token === runToken) updating = false;
     }
@@ -1478,7 +1489,7 @@
     }}
     {restored}
     {editing}
-    canUpdate={editing && editedEntryId !== undefined && editedEntryId === target?.id}
+    canUpdate={editing && editedEntry !== undefined && editedEntry.id === target?.id}
     {updateOk}
     {updating}
     onStartEdit={() => void startEditResult()}

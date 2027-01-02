@@ -44,6 +44,7 @@ import {
   toggleMultiSelect,
 } from './searchMultiSelect.svelte';
 import { refreshCurrent, settleActedRows } from './searchPages.svelte';
+import { reloadPreview } from './searchPreview.svelte';
 import {
   anchoredSelectionId,
   cancelPendingQuery,
@@ -85,6 +86,12 @@ const settledTarget = async (): Promise<SearchResultDto | undefined> => {
   return target;
 };
 
+// What a copy or paste of one entry names: its id, and the body its row showed
+// when it was picked, so the backend refuses an entry edited since.
+type PickedRow = { id: string; contentHash?: string | undefined };
+
+const pickedRow = (id: string): PickedRow => searchState.results.find((r) => r.id === id) ?? { id };
+
 // Surface a failed session-ending action in the palette. A `cancelled` result
 // means the backend dropped the action because the palette was dismissed before
 // it could act; the palette is gone, so there is nothing to show.
@@ -93,22 +100,31 @@ const reportSessionEndingFailure = (err: unknown): void => {
   searchState.errorMessage = describeError(err);
 };
 
-// Paste a specific entry id, sharing the hide-on-return + diagnostics contract.
-// Callers capture the id up front so an async step (or the picker) can never let
+// The same for a copy or paste of the entry `id`. One edited since its row was
+// read is read again, so the next try acts on what the palette then shows.
+const reportEntryFailure = async (err: unknown, id: string): Promise<void> => {
+  reportSessionEndingFailure(err);
+  if (!isEntriesChangedError(err)) return;
+  void reloadPreview(id);
+  await refreshPreservingError(searchState.errorMessage, searchState.query, [id]);
+};
+
+// Paste a specific entry, sharing the hide-on-return + diagnostics contract.
+// Callers capture the row up front so an async step (or the picker) can never let
 // the live selection drift onto a different entry before the paste lands.
 // Changing format never changes the user's auto-paste policy.
-const pasteEntryId = async (id: string, format?: PasteFormat): Promise<void> => {
+const pasteRow = async ({ id, contentHash }: PickedRow, format?: PasteFormat): Promise<void> => {
   // The Tauri command hides the palette on its way out; drop any pending
   // throttled search so a keystroke typed within the throttle interval before
   // the paste doesn't land a runQuery against the now-hidden webview.
   cancelPendingQuery();
   try {
-    await runSessionEndingAction((session) => pasteEntryCmd(id, format, session));
+    await runSessionEndingAction((session) => pasteEntryCmd(id, format, session, contentHash));
     // A clean paste makes any prior failure diagnostic stale — drop the
     // StatusBar chip so it doesn't linger across a now-working paste.
     clearPasteDiagnostics();
   } catch (err) {
-    reportSessionEndingFailure(err);
+    await reportEntryFailure(err, id);
   }
 };
 
@@ -122,7 +138,7 @@ export const confirmSelection = async (format?: PasteFormat): Promise<void> => {
   const target = await settledTarget();
   if (!target) return;
   // Plain Enter honours the user's auto-paste setting (no forced synthesis).
-  await pasteEntryId(target.id, format);
+  await pasteRow(target, format);
 };
 
 // Load the entry's pasteable representations for the picker, bailing (with
@@ -170,9 +186,9 @@ const loadPasteOptions = async (id: string): Promise<PasteOption[] | undefined> 
 // real choice (two or more distinct pasteable formats). Shared by the keyboard
 // chord and the right-click menu so both apply the same gate to the same
 // captured id.
-const offerPasteFormats = async (id: string): Promise<void> => {
+const offerPasteFormats = async ({ id, contentHash }: PickedRow): Promise<void> => {
   const options = await loadPasteOptions(id);
-  if (options !== undefined) openPasteFormatPicker(id, options);
+  if (options !== undefined) openPasteFormatPicker(id, options, contentHash);
 };
 
 /// A pointer click on a row pastes exactly that row: what the user pointed at
@@ -182,11 +198,12 @@ const offerPasteFormats = async (id: string): Promise<void> => {
 /// nothing — with the status note — rather than whichever entry took its row.
 export const confirmClickedEntry = async (id: string): Promise<void> => {
   if (!isTauri()) return;
-  if (!searchState.results.some((r) => r.id === id)) {
+  const row = searchState.results.find((r) => r.id === id);
+  if (row === undefined) {
     searchState.errorMessage = messages().palette.selectionLeftList;
     return;
   }
-  await pasteEntryId(id);
+  await pasteRow(row);
 };
 
 export const confirmSelectionWithAlternateFormat = async (): Promise<void> => {
@@ -195,7 +212,7 @@ export const confirmSelectionWithAlternateFormat = async (): Promise<void> => {
   // throttled search is about to replace; bail if they could not be settled.
   const target = await settledTarget();
   if (!target) return;
-  await offerPasteFormats(target.id);
+  await offerPasteFormats(target);
 };
 
 // Apply a choice from the representation picker. `undefined` is the "keep
@@ -204,21 +221,21 @@ export const confirmSelectionWithAlternateFormat = async (): Promise<void> => {
 // exactly its representation. Shares the hide-on-return + diagnostics contract;
 // the target is the id captured when the picker opened, not the live selection.
 export const confirmPasteFormat = async (option: PasteOption | undefined): Promise<void> => {
-  const targetId = pasteFormatPickerState.targetId;
+  const { targetId, contentHash } = pasteFormatPickerState;
   closePasteFormatPicker();
   if (targetId === undefined || !isTauri()) return;
   if (option === undefined) {
-    await pasteEntryId(targetId, 'preserve');
+    await pasteRow({ id: targetId, contentHash }, 'preserve');
     return;
   }
   cancelPendingQuery();
   try {
     await runSessionEndingAction((session) =>
-      pasteEntryRepresentationCmd(targetId, option.mime, session),
+      pasteEntryRepresentationCmd(targetId, option.mime, session, contentHash),
     );
     clearPasteDiagnostics();
   } catch (err) {
-    reportSessionEndingFailure(err);
+    await reportEntryFailure(err, targetId);
   }
 };
 
@@ -237,9 +254,9 @@ export const copySelection = async (): Promise<void> => {
   // the IPC so the throttled search can't fire post-hide.
   cancelPendingQuery();
   try {
-    await runSessionEndingAction((session) => copyEntryCmd(target.id, session));
+    await runSessionEndingAction((session) => copyEntryCmd(target.id, session, target.contentHash));
   } catch (err) {
-    reportSessionEndingFailure(err);
+    await reportEntryFailure(err, target.id);
   }
 };
 
@@ -516,10 +533,11 @@ export const copyEntryById = async (id: string): Promise<void> => {
   // Same hide-on-return contract as `copySelection` — cancel the throttled search
   // before the IPC so it can't fire a query post-hide.
   cancelPendingQuery();
+  const { contentHash } = pickedRow(id);
   try {
-    await runSessionEndingAction((session) => copyEntryCmd(id, session));
+    await runSessionEndingAction((session) => copyEntryCmd(id, session, contentHash));
   } catch (err) {
-    reportSessionEndingFailure(err);
+    await reportEntryFailure(err, id);
   }
 };
 
@@ -532,11 +550,12 @@ export const copyEntryKeepingPalette = async (id: string): Promise<boolean> => {
   if (!isTauri()) return false;
   const queryBeforeAction = searchState.query;
   try {
-    await copyEntryInPlaceCmd(id, showingNumber());
+    await copyEntryInPlaceCmd(id, showingNumber(), pickedRow(id).contentHash);
   } catch (err) {
     // The palette was dismissed before the copy landed: nothing to report.
     if (isCancelledError(err)) return false;
     inPlaceCopyError = describeError(err);
+    if (isEntriesChangedError(err)) void reloadPreview(id);
     await refreshPreservingError(inPlaceCopyError, queryBeforeAction, [id]);
     return false;
   }
@@ -550,7 +569,7 @@ export const copyEntryKeepingPalette = async (id: string): Promise<boolean> => {
 export const pasteEntryById = async (id: string): Promise<void> => {
   if (!isTauri()) return;
   // Honour the auto-paste setting, exactly like a plain Enter / row click.
-  await pasteEntryId(id);
+  await pasteRow(pickedRow(id));
 };
 
 // The right-click menu's "paste as…" entry. The menu only shows it when the
@@ -559,7 +578,7 @@ export const pasteEntryById = async (id: string): Promise<void> => {
 // leaves a status note instead of opening a picker with nothing to pick.
 export const openPasteFormatPickerFor = async (id: string): Promise<void> => {
   if (!isTauri()) return;
-  await offerPasteFormats(id);
+  await offerPasteFormats(pickedRow(id));
 };
 
 export const deleteEntryById = async (id: string): Promise<void> => {

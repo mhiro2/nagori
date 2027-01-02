@@ -259,7 +259,7 @@ describe('typing right before the palette hides', () => {
 
     await confirmSelection();
     expect(pasteEntryCmd).toHaveBeenCalledTimes(1);
-    expect(pasteEntryCmd).toHaveBeenCalledWith('new-hit', undefined, undefined);
+    expect(pasteEntryCmd).toHaveBeenCalledWith('new-hit', undefined, undefined, undefined);
 
     await hideMidThrottle();
     searchReturning('new-hit');
@@ -542,7 +542,7 @@ describe('action helpers', () => {
   it('copySelection forwards the selected id to copyEntry', async () => {
     selectByIndex(1);
     await copySelection();
-    expect(copyEntryCmd).toHaveBeenCalledWith('b', undefined);
+    expect(copyEntryCmd).toHaveBeenCalledWith('b', undefined, undefined);
   });
 
   it('action helpers are noops outside of Tauri', async () => {

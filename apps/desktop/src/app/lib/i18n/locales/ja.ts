@@ -360,6 +360,8 @@ export const ja: Messages = {
     updateEntry: '項目を更新',
     updated: '更新しました',
     updateFailed: '項目を更新できませんでした:',
+    updateChanged:
+      '編集中に内容が変わりました。この文章を残すには新しいエントリとして保存し、今の内容から編集するには編集を開き直してください。',
     fillTemplate: '入力欄を埋めて使う…',
     fillForm: {
       title: '入力欄を埋める',

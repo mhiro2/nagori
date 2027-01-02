@@ -95,6 +95,28 @@ impl SqliteStore {
         .await
     }
 
+    /// A live entry together with its stored representations, both from one
+    /// snapshot of the database.
+    ///
+    /// Reading them with [`EntryRepository::get`] and
+    /// [`EntryRepository::list_representations`] can straddle an edit, and
+    /// then pairs the sensitivity of one body with the text of another.
+    pub async fn get_with_representations(
+        &self,
+        id: EntryId,
+    ) -> Result<Option<(ClipboardEntry, Vec<StoredClipboardRepresentation>)>> {
+        self.run_blocking(move |store| {
+            let conn = store.conn()?;
+            // Read-only, so dropping it rolls back nothing.
+            let tx = conn.unchecked_transaction().map_err(storage_err)?;
+            let Some(entry) = read_entry(&tx, id)? else {
+                return Ok(None);
+            };
+            Ok(Some((entry, read_representations(&tx, id)?)))
+        })
+        .await
+    }
+
     /// Returns the primary representation's payload bytes and recorded MIME
     /// for an entry, or `None` if no representation row carries inline bytes
     /// (e.g. text-shaped entries) or the entry has been soft-deleted.
@@ -347,20 +369,8 @@ impl EntryRepository for SqliteStore {
     }
 
     async fn get(&self, id: EntryId) -> Result<Option<ClipboardEntry>> {
-        self.run_blocking(move |store| {
-            let conn = store.conn()?;
-            conn.query_row(
-                "SELECT e.*, d.title, d.preview, d.normalized_text, d.language
-                 FROM entries e
-                 LEFT JOIN search_documents d ON d.entry_id = e.id
-                 WHERE e.id = ?1 AND e.deleted_at IS NULL",
-                params![id.to_string()],
-                row_to_entry,
-            )
-            .optional()
-            .map_err(storage_err)
-        })
-        .await
+        self.run_blocking(move |store| read_entry(&*store.conn()?, id))
+            .await
     }
 
     async fn update_metadata(&self, id: EntryId, metadata: EntryMetadata) -> Result<()> {
@@ -486,56 +496,8 @@ impl EntryRepository for SqliteStore {
         &self,
         id: EntryId,
     ) -> Result<Vec<StoredClipboardRepresentation>> {
-        self.run_blocking(move |store| {
-            let conn = store.conn()?;
-            // Role precedence keeps the replay order stable even if a future
-            // schema relaxes the per-role ordinal monotonicity invariant.
-            let mut stmt = conn
-                .prepare_cached(
-                    "SELECT r.role, r.mime_type, r.ordinal, r.text_content, r.payload_blob
-                     FROM entry_representations r
-                     JOIN entries e ON e.id = r.entry_id
-                     WHERE e.id = ?1 AND e.deleted_at IS NULL
-                     ORDER BY
-                         CASE r.role
-                             WHEN 'primary' THEN 0
-                             WHEN 'plain_fallback' THEN 1
-                             WHEN 'alternative' THEN 2
-                             ELSE 3
-                         END,
-                         r.ordinal ASC",
-                )
-                .map_err(storage_err)?;
-            let rows = stmt
-                .query_map(params![id.to_string()], |row| {
-                    let role: String = row.get(0)?;
-                    let mime: String = row.get(1)?;
-                    let ordinal: i64 = row.get(2)?;
-                    let text: Option<String> = row.get(3)?;
-                    let blob: Option<Vec<u8>> = row.get(4)?;
-                    Ok((role, mime, ordinal, text, blob))
-                })
-                .map_err(storage_err)?;
-            let mut out = Vec::new();
-            for row in rows {
-                let (role_str, mime, ordinal, text, blob) = row.map_err(storage_err)?;
-                let role = RepresentationRole::from_db_str(&role_str).ok_or_else(|| {
-                    AppError::storage(format!("unknown representation role: {role_str}"))
-                })?;
-                let ordinal = u32::try_from(ordinal).map_err(|err| {
-                    AppError::storage(format!("representation ordinal out of range: {err}"))
-                })?;
-                let data = decode_representation_payload(&mime, text, blob)?;
-                out.push(StoredClipboardRepresentation {
-                    role,
-                    mime_type: mime,
-                    ordinal,
-                    data,
-                });
-            }
-            Ok(out)
-        })
-        .await
+        self.run_blocking(move |store| read_representations(&*store.conn()?, id))
+            .await
     }
 
     async fn list_representation_summaries(
@@ -673,6 +635,70 @@ impl EntryRepository for SqliteStore {
 /// `text_content` / `payload_blob` is set, and the MIME tells us whether
 /// a text row was originally a `FilePaths` list (`text/uri-list`) or a
 /// plain/HTML/RTF inline text payload.
+fn read_entry(conn: &rusqlite::Connection, id: EntryId) -> Result<Option<ClipboardEntry>> {
+    conn.query_row(
+        "SELECT e.*, d.title, d.preview, d.normalized_text, d.language
+         FROM entries e
+         LEFT JOIN search_documents d ON d.entry_id = e.id
+         WHERE e.id = ?1 AND e.deleted_at IS NULL",
+        params![id.to_string()],
+        row_to_entry,
+    )
+    .optional()
+    .map_err(storage_err)
+}
+
+fn read_representations(
+    conn: &rusqlite::Connection,
+    id: EntryId,
+) -> Result<Vec<StoredClipboardRepresentation>> {
+    // Role precedence keeps the replay order stable even if a future
+    // schema relaxes the per-role ordinal monotonicity invariant.
+    let mut stmt = conn
+        .prepare_cached(
+            "SELECT r.role, r.mime_type, r.ordinal, r.text_content, r.payload_blob
+             FROM entry_representations r
+             JOIN entries e ON e.id = r.entry_id
+             WHERE e.id = ?1 AND e.deleted_at IS NULL
+             ORDER BY
+                 CASE r.role
+                     WHEN 'primary' THEN 0
+                     WHEN 'plain_fallback' THEN 1
+                     WHEN 'alternative' THEN 2
+                     ELSE 3
+                 END,
+                 r.ordinal ASC",
+        )
+        .map_err(storage_err)?;
+    let rows = stmt
+        .query_map(params![id.to_string()], |row| {
+            let role: String = row.get(0)?;
+            let mime: String = row.get(1)?;
+            let ordinal: i64 = row.get(2)?;
+            let text: Option<String> = row.get(3)?;
+            let blob: Option<Vec<u8>> = row.get(4)?;
+            Ok((role, mime, ordinal, text, blob))
+        })
+        .map_err(storage_err)?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (role_str, mime, ordinal, text, blob) = row.map_err(storage_err)?;
+        let role = RepresentationRole::from_db_str(&role_str)
+            .ok_or_else(|| AppError::storage(format!("unknown representation role: {role_str}")))?;
+        let ordinal = u32::try_from(ordinal).map_err(|err| {
+            AppError::storage(format!("representation ordinal out of range: {err}"))
+        })?;
+        let data = decode_representation_payload(&mime, text, blob)?;
+        out.push(StoredClipboardRepresentation {
+            role,
+            mime_type: mime,
+            ordinal,
+            data,
+        });
+    }
+    Ok(out)
+}
+
 fn decode_representation_payload(
     mime: &str,
     text: Option<String>,

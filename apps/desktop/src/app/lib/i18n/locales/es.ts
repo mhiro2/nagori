@@ -383,6 +383,8 @@ export const es: Messages = {
     updateEntry: 'Actualizar elemento',
     updated: 'Actualizado',
     updateFailed: 'No se pudo actualizar el elemento:',
+    updateChanged:
+      'Ha cambiado desde que lo abriste. Guarda tu texto como nueva entrada o vuelve a abrir el editor para partir del texto actual.',
     fillTemplate: 'Rellenar campos…',
     fillForm: {
       title: 'Rellenar campos',

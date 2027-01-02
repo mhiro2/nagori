@@ -52,6 +52,7 @@ import type {
   AiActionId,
   AiAvailability,
   AiStreamEvent,
+  EditableEntryText,
   EntryDto,
   SearchResultDto,
 } from '../lib/types';
@@ -83,6 +84,8 @@ const REVIEW =
   '{{対象}} のレビューをお願いします。希望日は {{期限}} です。気になる点は {{対象}} の PR にコメントしてください。';
 const namedPin = (overrides: Partial<SearchResultDto> = {}): SearchResultDto =>
   sample({ pinned: true, label: 'レビュー依頼', ...overrides });
+
+const editable = (text: string): EditableEntryText => ({ text, contentHash: 'hash-opened' });
 
 // The streaming text actions the inspector surfaces.
 const TEXT_ACTIONS: AiActionId[] = [
@@ -219,7 +222,7 @@ describe('ActionInspector', () => {
     expect(getByTestId('action-source').textContent).toContain('{"a":1}');
     // The entry's own body in the editor has no "before" to compare with.
     await user.click(getByTestId('action-back'));
-    vi.mocked(getEditableEntryText).mockResolvedValueOnce('{"a":1}');
+    vi.mocked(getEditableEntryText).mockResolvedValueOnce(editable('{"a":1}'));
     await user.click(getByTestId('entry-edit'));
     await findByTestId('action-result-editor');
     expect(queryByTestId('action-source')).toBeNull();
@@ -435,7 +438,7 @@ describe('ActionInspector', () => {
 
   it('opens straight into the editor and leaves it on Escape', async () => {
     const user = userEvent.setup();
-    vi.mocked(getEditableEntryText).mockResolvedValue('draft');
+    vi.mocked(getEditableEntryText).mockResolvedValue(editable('draft'));
     const onClose = vi.fn();
     const { getByTestId, queryByTestId } = render(ActionInspector, {
       props: { open: true, target: sample(), onClose, startWith: 'entry-edit' },
@@ -452,7 +455,7 @@ describe('ActionInspector', () => {
   });
 
   it('opens a named pin straight into its fields', async () => {
-    vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+    vi.mocked(getEditableEntryText).mockResolvedValue(editable('Hi {{name}}'));
     const { getByTestId } = render(ActionInspector, {
       props: {
         open: true,
@@ -466,7 +469,7 @@ describe('ActionInspector', () => {
   });
 
   it('edits a named pin whose whole body turns out to have no fields', async () => {
-    vi.mocked(getEditableEntryText).mockResolvedValue('No fields here');
+    vi.mocked(getEditableEntryText).mockResolvedValue(editable('No fields here'));
     const { getByTestId } = render(ActionInspector, {
       props: { open: true, target: namedPin(), onClose: () => {}, startWith: 'entry-edit' },
     });
@@ -477,7 +480,7 @@ describe('ActionInspector', () => {
   });
 
   it('fills in a named pin whose fields lie past the shown preview', async () => {
-    vi.mocked(getEditableEntryText).mockResolvedValue(`${'x'.repeat(10)} {{name}}`);
+    vi.mocked(getEditableEntryText).mockResolvedValue(editable(`${'x'.repeat(10)} {{name}}`));
     const { getByTestId } = render(ActionInspector, {
       props: { open: true, target: namedPin(), onClose: () => {}, startWith: 'entry-edit' },
     });
@@ -501,7 +504,7 @@ describe('ActionInspector', () => {
 
   it('edits the entry body, pastes the edit once, and can update the item', async () => {
     const user = userEvent.setup();
-    vi.mocked(getEditableEntryText).mockResolvedValue('SELECT * FROM t WHERE id = 1');
+    vi.mocked(getEditableEntryText).mockResolvedValue(editable('SELECT * FROM t WHERE id = 1'));
     const { getByTestId, getByRole, queryByTestId } = render(ActionInspector, {
       props: { open: true, target: sample(), onClose: () => {} },
     });
@@ -520,23 +523,31 @@ describe('ActionInspector', () => {
     expect(updateEntryText).not.toHaveBeenCalled();
 
     await user.click(getByTestId('action-update-entry'));
-    expect(updateEntryText).toHaveBeenCalledWith('entry-id', 'SELECT * FROM t WHERE id = 42');
+    expect(updateEntryText).toHaveBeenCalledWith(
+      'entry-id',
+      'hash-opened',
+      'SELECT * FROM t WHERE id = 42',
+    );
     expect(refreshCurrent).toHaveBeenCalledWith(['entry-id']);
     expect(reloadPreview).toHaveBeenCalledWith('entry-id');
     expect(getByTestId('action-update-entry').textContent).toBe('Updated');
 
     // Typing while an update is in flight: the saved text is not what the
     // editor shows, so it must not read as updated.
-    let finish: (() => void) | undefined;
+    let finish: ((contentHash: string) => void) | undefined;
     vi.mocked(updateEntryText).mockImplementationOnce(
-      () => new Promise<void>((resolve) => (finish = resolve)),
+      () => new Promise<string>((resolve) => (finish = resolve)),
     );
     await user.type(editor, ' LIMIT 1');
     await user.click(getByTestId('action-update-entry'));
     await user.type(editor, '0');
-    finish?.();
+    finish?.('hash-second');
     await flush();
     expect(getByTestId('action-update-entry').textContent).toBe('Update item');
+    // Each update goes on from the body the one before it stored.
+    expect(vi.mocked(updateEntryText).mock.lastCall?.[1]).toBe('hash-updated');
+    await user.click(getByTestId('action-update-entry'));
+    expect(vi.mocked(updateEntryText).mock.lastCall?.[1]).toBe('hash-second');
 
     // A transform result is editable too, but it is not the entry's body, so
     // it can only be pasted, copied or saved as a new item.
@@ -549,23 +560,45 @@ describe('ActionInspector', () => {
     expect(queryByTestId('action-update-entry')).toBeNull();
   });
 
+  it('keeps the edit on screen when the entry changed since it was opened', async () => {
+    const user = userEvent.setup();
+    vi.mocked(reloadPreview).mockClear();
+    vi.mocked(getEditableEntryText).mockResolvedValue(editable('old body'));
+    vi.mocked(updateEntryText).mockRejectedValueOnce({
+      code: 'entries_changed',
+      message: 'changed',
+      recoverable: true,
+    });
+    const { getByTestId, findByText } = render(ActionInspector, {
+      props: { open: true, target: sample(), onClose: () => {} },
+    });
+    await user.click(getByTestId('entry-edit'));
+    await user.type(getByTestId('action-result-editor'), ' edited');
+    await user.click(getByTestId('action-update-entry'));
+    expect(await findByText(/It changed since you opened it/)).toBeTruthy();
+    expect((getByTestId('action-result-editor') as HTMLTextAreaElement).value).toBe(
+      'old body edited',
+    );
+    expect(reloadPreview).toHaveBeenCalledWith('entry-id');
+  });
+
   it('clears the previous edit while the entry body reloads', async () => {
     const user = userEvent.setup();
-    vi.mocked(getEditableEntryText).mockResolvedValueOnce('first body');
+    vi.mocked(getEditableEntryText).mockResolvedValueOnce(editable('first body'));
     const { getByTestId, queryByTestId } = render(ActionInspector, {
       props: { open: true, target: sample(), onClose: () => {} },
     });
     await user.click(getByTestId('entry-edit'));
     await user.type(getByTestId('action-result-editor'), ' edited');
-    let finish: ((text: string) => void) | undefined;
+    let finish: ((body: EditableEntryText) => void) | undefined;
     vi.mocked(getEditableEntryText).mockImplementationOnce(
-      () => new Promise<string>((resolve) => (finish = resolve)),
+      () => new Promise<EditableEntryText>((resolve) => (finish = resolve)),
     );
     await user.click(getByTestId('action-back'));
     await user.click(getByTestId('entry-edit'));
     expect(queryByTestId('action-result-editor')).toBeNull();
     expect(queryByTestId('action-result')).toBeNull();
-    finish?.('first body');
+    finish?.(editable('first body'));
     await flush();
     expect((getByTestId('action-result-editor') as HTMLTextAreaElement).value).toBe('first body');
   });
@@ -577,20 +610,20 @@ describe('ActionInspector', () => {
     vi.mocked(reloadPreview).mockClear();
     vi.mocked(refreshCurrent).mockClear();
     const user = userEvent.setup();
-    vi.mocked(getEditableEntryText).mockResolvedValue('old body');
+    vi.mocked(getEditableEntryText).mockResolvedValue(editable('old body'));
     const { getByTestId, rerender } = render(ActionInspector, {
       props: { open: true, target: sample(), onClose: () => {} },
     });
     await user.click(getByTestId('entry-edit'));
     await user.type(getByTestId('action-result-editor'), ' edited');
-    let finish: (() => void) | undefined;
+    let finish: ((contentHash: string) => void) | undefined;
     vi.mocked(updateEntryText).mockImplementationOnce(
-      () => new Promise<void>((resolve) => (finish = resolve)),
+      () => new Promise<string>((resolve) => (finish = resolve)),
     );
     await user.click(getByTestId('action-update-entry'));
     await rerender({ ...next, onClose: () => {} });
     expect(reloadPreview).not.toHaveBeenCalled();
-    finish?.();
+    finish?.('hash-updated');
     await flush();
     // The saved body replaced the old one, so the old one may not stay
     // cached for the next Enter to paste.
@@ -690,7 +723,7 @@ describe('ActionInspector', () => {
 
     it('asks once per field and opens the filled text as a one-off output', async () => {
       const user = userEvent.setup();
-      vi.mocked(getEditableEntryText).mockResolvedValue(REVIEW);
+      vi.mocked(getEditableEntryText).mockResolvedValue(editable(REVIEW));
       const { getByTestId, getAllByTestId, getByRole, queryByTestId, queryByRole } = render(
         ActionInspector,
         { props: { open: true, target: namedPin(), onClose: () => {} } },
@@ -726,7 +759,7 @@ describe('ActionInspector', () => {
 
     it('does not remember the filled text for the session', async () => {
       const user = userEvent.setup();
-      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+      vi.mocked(getEditableEntryText).mockResolvedValue(editable('Hi {{name}}'));
       const target = namedPin();
       const { getByTestId, queryByTestId, rerender } = render(ActionInspector, {
         props: { open: true, target, onClose: () => {} },
@@ -744,7 +777,7 @@ describe('ActionInspector', () => {
 
     it('discards the typed values on cancel without touching the clipboard', async () => {
       const user = userEvent.setup();
-      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+      vi.mocked(getEditableEntryText).mockResolvedValue(editable('Hi {{name}}'));
       const { getByTestId, getByRole, queryByTestId } = render(ActionInspector, {
         props: { open: true, target: namedPin(), onClose: () => {} },
       });
@@ -760,7 +793,7 @@ describe('ActionInspector', () => {
 
     it('drops the form when re-targeted to another entry', async () => {
       const user = userEvent.setup();
-      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+      vi.mocked(getEditableEntryText).mockResolvedValue(editable('Hi {{name}}'));
       const { getByTestId, queryByTestId, rerender } = render(ActionInspector, {
         props: { open: true, target: namedPin(), onClose: () => {} },
       });
@@ -771,7 +804,7 @@ describe('ActionInspector', () => {
 
     it('says so when the pin has no fields, leaving unclosed braces alone', async () => {
       const user = userEvent.setup();
-      vi.mocked(getEditableEntryText).mockResolvedValue('fn main() { {{ }} {{open');
+      vi.mocked(getEditableEntryText).mockResolvedValue(editable('fn main() { {{ }} {{open'));
       const { getByTestId, queryByTestId, getByRole } = render(ActionInspector, {
         props: { open: true, target: namedPin(), onClose: () => {} },
       });
@@ -783,7 +816,7 @@ describe('ActionInspector', () => {
     it('refuses a filled text larger than the entry size limit', async () => {
       const user = userEvent.setup();
       limits.MAX_TEXT_ENTRY_SIZE_BYTES = 16;
-      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+      vi.mocked(getEditableEntryText).mockResolvedValue(editable('Hi {{name}}'));
       const { getByTestId, queryByTestId, getByRole } = render(ActionInspector, {
         props: { open: true, target: namedPin(), onClose: () => {} },
       });
@@ -797,7 +830,7 @@ describe('ActionInspector', () => {
     it('keeps an edited fill within the size limit on copy and paste', async () => {
       const user = userEvent.setup();
       limits.MAX_TEXT_ENTRY_SIZE_BYTES = 16;
-      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+      vi.mocked(getEditableEntryText).mockResolvedValue(editable('Hi {{name}}'));
       const { getByTestId, getByRole, getAllByRole } = render(ActionInspector, {
         props: { open: true, target: namedPin(), onClose: () => {} },
       });
@@ -814,7 +847,7 @@ describe('ActionInspector', () => {
 
     it('drops the filled text as soon as another action starts', async () => {
       const user = userEvent.setup();
-      vi.mocked(getEditableEntryText).mockResolvedValueOnce('Hi {{name}}');
+      vi.mocked(getEditableEntryText).mockResolvedValueOnce(editable('Hi {{name}}'));
       const { getByTestId, queryByTestId, queryByRole } = render(ActionInspector, {
         props: { open: true, target: namedPin(), onClose: () => {} },
       });
@@ -822,15 +855,15 @@ describe('ActionInspector', () => {
       await user.type(getByTestId('template-field'), 'Ada');
       await user.click(getByTestId('template-fill-submit'));
       // Edit text: its body is still loading when the work area resets.
-      let finish: ((text: string) => void) | undefined;
+      let finish: ((body: EditableEntryText) => void) | undefined;
       vi.mocked(getEditableEntryText).mockImplementationOnce(
-        () => new Promise<string>((resolve) => (finish = resolve)),
+        () => new Promise<EditableEntryText>((resolve) => (finish = resolve)),
       );
       await user.click(getByTestId('action-back'));
       await user.click(getByTestId('entry-edit'));
       expect(queryByTestId('action-result-editor')).toBeNull();
       expect(queryByRole('button', { name: 'Save as new entry' })).toBeNull();
-      finish?.('Hi {{name}}');
+      finish?.(editable('Hi {{name}}'));
       await flush();
       expect((getByTestId('action-result-editor') as HTMLTextAreaElement).value).toBe(
         'Hi {{name}}',
@@ -840,7 +873,7 @@ describe('ActionInspector', () => {
     it('refuses a pin with more fields than the form offers', async () => {
       const user = userEvent.setup();
       const text = Array.from({ length: 40 }, (_, index) => `{{f${index}}}`).join(' ');
-      vi.mocked(getEditableEntryText).mockResolvedValue(text);
+      vi.mocked(getEditableEntryText).mockResolvedValue(editable(text));
       const { getByTestId, queryByTestId, getByRole } = render(ActionInspector, {
         props: { open: true, target: namedPin(), onClose: () => {} },
       });
@@ -851,7 +884,7 @@ describe('ActionInspector', () => {
 
     it('routes the editor copy and cut of a filled text through the app clipboard path', async () => {
       const user = userEvent.setup();
-      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}!');
+      vi.mocked(getEditableEntryText).mockResolvedValue(editable('Hi {{name}}!'));
       const { getByTestId } = render(ActionInspector, {
         props: { open: true, target: namedPin(), onClose: () => {} },
       });
@@ -874,7 +907,7 @@ describe('ActionInspector', () => {
     it('keeps the cut text in the editor when the copy fails or is refused', async () => {
       const user = userEvent.setup();
       limits.MAX_TEXT_ENTRY_SIZE_BYTES = 16;
-      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}!');
+      vi.mocked(getEditableEntryText).mockResolvedValue(editable('Hi {{name}}!'));
       const { getByTestId } = render(ActionInspector, {
         props: { open: true, target: namedPin(), onClose: () => {} },
       });
@@ -900,7 +933,7 @@ describe('ActionInspector', () => {
 
     it('does not revive a filled text when a slow cut lands after the inspector closed', async () => {
       const user = userEvent.setup();
-      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}!');
+      vi.mocked(getEditableEntryText).mockResolvedValue(editable('Hi {{name}}!'));
       const target = namedPin();
       const { getByTestId, queryByTestId, rerender } = render(ActionInspector, {
         props: { open: true, target, onClose: () => {} },
@@ -926,7 +959,7 @@ describe('ActionInspector', () => {
 
     it('keeps focus inside the panel after filling or cancelling', async () => {
       const user = userEvent.setup();
-      vi.mocked(getEditableEntryText).mockResolvedValue('Hi {{name}}');
+      vi.mocked(getEditableEntryText).mockResolvedValue(editable('Hi {{name}}'));
       const { getByTestId, getByRole } = render(ActionInspector, {
         props: { open: true, target: namedPin(), onClose: () => {} },
       });
@@ -946,7 +979,7 @@ describe('ActionInspector', () => {
     it('accepts a whitespace-only value and clears a stale size error on input', async () => {
       const user = userEvent.setup();
       limits.MAX_TEXT_ENTRY_SIZE_BYTES = 16;
-      vi.mocked(getEditableEntryText).mockResolvedValue('a{{sep}}b');
+      vi.mocked(getEditableEntryText).mockResolvedValue(editable('a{{sep}}b'));
       const { getByTestId, queryByRole } = render(ActionInspector, {
         props: { open: true, target: namedPin(), onClose: () => {} },
       });
