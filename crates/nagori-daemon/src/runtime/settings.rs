@@ -52,6 +52,8 @@ impl NagoriRuntime {
         self.run_to_completion(async move {
             let _write_lock = write_lock;
             let saved = save.await?;
+            // The save may have withdrawn recognized text from the search.
+            runtime.invalidate_search_cache();
             runtime.publish_settings(settings);
             Ok(saved)
         })

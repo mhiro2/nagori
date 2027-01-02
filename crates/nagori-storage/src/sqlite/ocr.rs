@@ -1,5 +1,6 @@
 use nagori_core::{
-    AppError, EntryId, RecognizedText, Result, SearchDocument, Sensitivity, normalize_text,
+    AppError, AppSettings, EntryId, RecognizedText, Result, SearchDocument, Sensitivity,
+    normalize_text,
 };
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use time::OffsetDateTime;
@@ -12,6 +13,7 @@ use super::convert::{
 use super::entry::purge_derived_data_withheld_at;
 use super::maintenance::checkpoint_truncate_after_purge;
 use super::search::upsert_document_blocking;
+use super::settings::stored_settings;
 
 /// An image entry the background recognizer has not processed for its
 /// current bytes under the current content policy.
@@ -42,6 +44,72 @@ pub enum TextRecognitionOutcome {
 const READABLE_IMAGE_SQL: &str = "e.id = ?1 AND e.deleted_at IS NULL
        AND e.content_kind = 'image' AND e.content_hash = ?2
        AND e.sensitivity IN ('public', 'unknown')";
+
+/// Images whose text one transaction of [`SqliteStore::clear_text_recognition`]
+/// takes out of the index. One image costs about 15 ms (its n-grams are
+/// scattered over the index), so a batch holds up a capture for a moment only.
+const CLEAR_BATCH: usize = 16;
+
+/// Keep an entry out of a text search while its recognized text is withdrawn
+/// (see [`withdraw_recognized_text`]). The entry's alias is `e`.
+pub(super) const NOT_WITHDRAWN_SQL: &str = " AND NOT EXISTS (
+         SELECT 1 FROM entry_text_recognition wr
+         WHERE wr.entry_id = e.id AND wr.policy_hash = '')";
+
+/// Withdraw the recognized text that `settings` no longer allow: all of it
+/// with image text search off, else what was read under another content policy.
+/// Returns how many rows that changed.
+///
+/// Runs in the transaction that stores `settings`, so no search sees the new
+/// settings and the old text together. Taking the text out of the search
+/// indexes is far too slow to hold up a settings save (see [`CLEAR_BATCH`]).
+/// This only erases the recognition rows' own text and blanks their
+/// `policy_hash`; while a row is blank, text searches leave its image out. The
+/// background indexer then cleans the indexes with
+/// [`SqliteStore::clear_text_recognition`].
+pub(super) fn withdraw_recognized_text(
+    tx: &rusqlite::Transaction<'_>,
+    settings: &AppSettings,
+) -> Result<usize> {
+    let keep_policy = settings
+        .ai
+        .image_text_index_enabled
+        .then(|| settings.semantic_policy_hash());
+    let withdrawn = tx
+        .execute(
+            "UPDATE entry_text_recognition
+             SET policy_hash = '', text = '', lines_json = '[]'
+             WHERE policy_hash != '' AND (?1 IS NULL OR policy_hash != ?1)",
+            params![keep_policy],
+        )
+        .map_err(storage_err)?;
+    if withdrawn > 0 {
+        tx.execute(
+            "DELETE FROM entry_embeddings WHERE entry_id IN (
+                 SELECT entry_id FROM entry_text_recognition WHERE policy_hash = '')",
+            [],
+        )
+        .map_err(storage_err)?;
+    }
+    Ok(withdrawn)
+}
+
+/// Whether any recognized text is withdrawn but still in the search indexes.
+pub(super) fn has_withdrawn_text(conn: &rusqlite::Connection) -> Result<bool> {
+    conn.prepare_cached(
+        "SELECT EXISTS (SELECT 1 FROM entry_text_recognition WHERE policy_hash = '')",
+    )
+    .and_then(|mut stmt| stmt.query_row([], |row| row.get(0)))
+    .map_err(storage_err)
+}
+
+/// Whether the committed settings still allow storing text recognized under
+/// `policy_hash`. Settings that cannot be read allow nothing.
+fn may_store_text(tx: &rusqlite::Transaction<'_>, policy_hash: &str) -> Result<bool> {
+    Ok(stored_settings(tx)?.is_some_and(|settings| {
+        settings.ai.image_text_index_enabled && settings.semantic_policy_hash() == policy_hash
+    }))
+}
 
 impl SqliteStore {
     /// Live Public / Unknown image entries without a recognition row for
@@ -118,12 +186,19 @@ impl SqliteStore {
     /// Record a recognition outcome for an image and, when it was read, index
     /// its text so the image is found by what it shows.
     ///
-    /// Skipped (returns `false`) when the entry is gone, its bytes changed
-    /// since `content_hash` was read, or it is no longer Public / Unknown —
-    /// the outcome would describe content the entry no longer holds or must
-    /// not be indexed — and when a `Failed` outcome would replace a
-    /// recognition already stored for the same bytes and policy (a timed-out
-    /// duplicate read must not leave indexed text behind a `failed` row). A
+    /// Returns whether anything was stored. The text is not when the stored
+    /// settings no longer allow it (image text search is off, or the content
+    /// policy is not `policy_hash`), checked in the write transaction so a
+    /// read that was in flight during a settings change cannot bring withdrawn
+    /// text back. Its `raise_to` still applies then: the picture shows the
+    /// secret whether or not its text is searchable.
+    ///
+    /// Skipped as a whole when the entry is gone, its bytes changed since
+    /// `content_hash` was read, or it is no longer Public / Unknown — the
+    /// outcome would describe content the entry no longer holds or must not be
+    /// indexed — and when a `Failed` outcome would replace a recognition
+    /// already stored for the same bytes and policy (a timed-out duplicate
+    /// read must not leave indexed text behind a `failed` row). A
     /// `raise_to` only ever lifts the stored sensitivity (see
     /// [`Self::raise_image_sensitivity`]).
     pub async fn record_text_recognition(
@@ -140,6 +215,11 @@ impl SqliteStore {
             let tx = conn
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(storage_err)?;
+            if !may_store_text(&tx, &policy_hash)? {
+                let raised = raise_for_refused_text(tx, &id, &content_hash, &outcome)?;
+                checkpoint_truncate_after_purge(&conn, raised.unwrap_or(0));
+                return Ok(raised.is_some());
+            }
             let current = tx
                 .query_row(
                     &format!(
@@ -244,18 +324,7 @@ impl SqliteStore {
             let tx = conn
                 .transaction_with_behavior(TransactionBehavior::Immediate)
                 .map_err(storage_err)?;
-            let current = tx
-                .query_row(
-                    &format!("SELECT e.sensitivity FROM entries e WHERE {READABLE_IMAGE_SQL}"),
-                    params![id, content_hash],
-                    |row| parse_sensitivity_strict(&row.get::<_, String>(0)?),
-                )
-                .optional()
-                .map_err(storage_err)?;
-            let Some(sensitivity) = current else {
-                return Ok(false);
-            };
-            let raised = raise_sensitivity_blocking(&tx, &id, sensitivity, raised)?;
+            let raised = raise_readable_image(&tx, &id, &content_hash, raised)?;
             tx.commit().map_err(storage_err)?;
             checkpoint_truncate_after_purge(&conn, raised.unwrap_or(0));
             Ok(raised.is_some())
@@ -305,51 +374,16 @@ impl SqliteStore {
     pub async fn clear_text_recognition(&self, keep_policy: Option<String>) -> Result<usize> {
         self.run_blocking(move |store| {
             let mut conn = store.conn()?;
-            let tx = conn
-                .transaction_with_behavior(TransactionBehavior::Immediate)
-                .map_err(storage_err)?;
-            let docs = {
-                let mut stmt = tx
-                    .prepare(
-                        "SELECT r.entry_id, d.title, d.preview, d.language
-                         FROM entry_text_recognition r
-                         LEFT JOIN search_documents d ON d.entry_id = r.entry_id
-                         WHERE ?1 IS NULL OR r.policy_hash != ?1",
-                    )
-                    .map_err(storage_err)?;
-                stmt.query_map(params![keep_policy], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, Option<String>>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                        row.get::<_, Option<String>>(3)?,
-                    ))
-                })
-                .map_err(storage_err)?
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .map_err(storage_err)?
-            };
-            // Whatever the row's status, the document goes back to the empty
-            // text an image is captured with.
-            for (entry_id, title, preview, language) in &docs {
-                let doc = SearchDocument {
-                    entry_id: parse_id(entry_id)?,
-                    title: title.clone(),
-                    preview: preview.clone().unwrap_or_default(),
-                    normalized_text: String::new(),
-                    tokens: Vec::new(),
-                    language: language.clone(),
-                };
-                upsert_document_blocking(&tx, &doc)?;
+            let mut cleared = 0;
+            loop {
+                let batch = clear_batch(&mut conn, keep_policy.as_deref())?;
+                cleared += batch;
+                if batch < CLEAR_BATCH {
+                    break;
+                }
             }
-            tx.execute(
-                "DELETE FROM entry_text_recognition WHERE ?1 IS NULL OR policy_hash != ?1",
-                params![keep_policy],
-            )
-            .map_err(storage_err)?;
-            tx.commit().map_err(storage_err)?;
-            checkpoint_truncate_after_purge(&conn, docs.len());
-            Ok(docs.len())
+            checkpoint_truncate_after_purge(&conn, cleared);
+            Ok(cleared)
         })
         .await
     }
@@ -368,6 +402,99 @@ impl SqliteStore {
         })
         .await
     }
+}
+
+/// One transaction of [`SqliteStore::clear_text_recognition`]. Returns how
+/// many rows it removed, [`CLEAR_BATCH`] while there may be more.
+fn clear_batch(conn: &mut rusqlite::Connection, keep_policy: Option<&str>) -> Result<usize> {
+    let tx = conn
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(storage_err)?;
+    let limit = i64::try_from(CLEAR_BATCH).unwrap_or(i64::MAX);
+    let docs = {
+        let mut stmt = tx
+            .prepare_cached(
+                "SELECT r.entry_id, d.title, d.preview, d.language
+                 FROM entry_text_recognition r
+                 LEFT JOIN search_documents d ON d.entry_id = r.entry_id
+                 WHERE ?1 IS NULL OR r.policy_hash != ?1
+                 LIMIT ?2",
+            )
+            .map_err(storage_err)?;
+        stmt.query_map(params![keep_policy, limit], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, Option<String>>(3)?,
+            ))
+        })
+        .map_err(storage_err)?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(storage_err)?
+    };
+    for (entry_id, title, preview, language) in &docs {
+        // Whatever the row's status, the document goes back to the empty text
+        // an image is captured with.
+        let doc = SearchDocument {
+            entry_id: parse_id(entry_id)?,
+            title: title.clone(),
+            preview: preview.clone().unwrap_or_default(),
+            normalized_text: String::new(),
+            tokens: Vec::new(),
+            language: language.clone(),
+        };
+        upsert_document_blocking(&tx, &doc)?;
+        for table in ["entry_embeddings", "entry_text_recognition"] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE entry_id = ?1"),
+                params![entry_id],
+            )
+            .map_err(storage_err)?;
+        }
+    }
+    tx.commit().map_err(storage_err)?;
+    Ok(docs.len())
+}
+
+/// [`raise_sensitivity_blocking`] for an image that still has the bytes
+/// `content_hash` names and may be read; `None` when it does not or may not.
+fn raise_readable_image(
+    tx: &rusqlite::Transaction<'_>,
+    id: &str,
+    content_hash: &str,
+    raised: Sensitivity,
+) -> Result<Option<usize>> {
+    let current = tx
+        .query_row(
+            &format!("SELECT e.sensitivity FROM entries e WHERE {READABLE_IMAGE_SQL}"),
+            params![id, content_hash],
+            |row| parse_sensitivity_strict(&row.get::<_, String>(0)?),
+        )
+        .optional()
+        .map_err(storage_err)?;
+    current.map_or(Ok(None), |sensitivity| {
+        raise_sensitivity_blocking(tx, id, sensitivity, raised)
+    })
+}
+
+/// Commit only the masking `outcome` asks for, when its text may not be stored.
+fn raise_for_refused_text(
+    tx: rusqlite::Transaction<'_>,
+    id: &str,
+    content_hash: &str,
+    outcome: &TextRecognitionOutcome,
+) -> Result<Option<usize>> {
+    let TextRecognitionOutcome::Recognized {
+        raise_to: Some(raised),
+        ..
+    } = outcome
+    else {
+        return Ok(None);
+    };
+    let raised = raise_readable_image(&tx, id, content_hash, *raised)?;
+    tx.commit().map_err(storage_err)?;
+    Ok(raised)
 }
 
 /// Lift `id` to `raised` when that is stricter than `current`, purging the

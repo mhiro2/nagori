@@ -21,6 +21,7 @@ use super::SqliteStore;
 use super::convert::{
     format_time, fts_query, kind_to_str, row_to_candidate, row_to_entry, row_to_match, storage_err,
 };
+use super::ocr::{NOT_WITHDRAWN_SQL, has_withdrawn_text};
 
 /// SQL expression for the strongest direct text relationship. The ranker
 /// consumes this typed scalar instead of carrying `normalized_text` in every
@@ -634,6 +635,7 @@ impl SearchCandidateProvider for SqliteStore {
             // one that would be cut. Read-only, so dropping it rolls back
             // nothing.
             let tx = conn.unchecked_transaction().map_err(storage_err)?;
+            let filter = filter.for_text_match(&tx)?;
             // A query the trigram index can serve, and that only a bounded
             // number of documents could contain, is read straight from the
             // index over the whole history. Anything else (one or two
@@ -714,6 +716,7 @@ impl SearchCandidateProvider for SqliteStore {
         let max_count = usize::try_from(limit_i64).unwrap_or(0);
         let max_bytes = budget.max_bytes();
         self.run_search_blocking(cancel, move |conn| {
+            let filter = filter.for_text_match(conn)?;
             // `search_fts` is an external-content FTS5 over
             // `search_documents`, so it has no `entry_id` column — join via
             // `search_fts.rowid = search_documents.doc_id` (the explicit
@@ -934,6 +937,7 @@ impl SearchCandidateProvider for SqliteStore {
         let max_count = usize::try_from(limit_i64).unwrap_or(0);
         let max_bytes = budget.max_bytes();
         self.run_search_blocking(cancel, move |conn| {
+            let filter = filter.for_text_match(conn)?;
             let query = NgramSql {
                 grams: &query_grams,
                 filter: &filter,
@@ -1576,6 +1580,17 @@ pub(super) struct FilterFragment {
     // actual SQL is executed. Without these bounds the closure can't cross
     // tokio's thread boundary.
     pub(super) params: Vec<Box<dyn ToSql + Send + Sync>>,
+}
+
+impl FilterFragment {
+    /// The filter for a branch that matches document text: it also leaves out
+    /// images whose recognized text is withdrawn but not yet out of the index.
+    fn for_text_match(mut self, conn: &Connection) -> Result<Self> {
+        if has_withdrawn_text(conn)? {
+            self.sql.push_str(NOT_WITHDRAWN_SQL);
+        }
+        Ok(self)
+    }
 }
 
 pub(super) fn build_filter_fragment(filters: &SearchFilters) -> Result<FilterFragment> {

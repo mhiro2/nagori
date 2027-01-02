@@ -136,19 +136,13 @@ impl NagoriRuntime {
                 "masked images are not read".to_owned(),
             ));
         }
-        let settings = self.current_settings();
-        let policy_hash = settings.semantic_policy_hash();
-        if let Some(stored) = self
-            .store
-            .get_text_recognition(id, policy_hash.clone())
-            .await?
-        {
+        let policy_hash = self.current_settings().semantic_policy_hash();
+        if let Some(stored) = self.store.get_text_recognition(id, policy_hash).await? {
             return Ok(ExtractedText {
                 text: stored,
                 masked: false,
             });
         }
-        let classifier = SensitivityClassifier::try_new(settings)?;
         let content_hash = entry.metadata.content_hash.value;
         let bytes = self
             .store
@@ -156,6 +150,11 @@ impl NagoriRuntime {
             .await?
             .ok_or_else(|| AppError::InvalidInput("the image cannot be read".to_owned()))?;
         let read = recognizer.recognize(bytes.into()).await?;
+        // Reading takes seconds. Shape the text by the rules in force now, not
+        // by those from before it.
+        let settings = self.current_settings();
+        let policy_hash = settings.semantic_policy_hash();
+        let classifier = SensitivityClassifier::try_new(settings)?;
         let (text, raise_to) = shape_recognized_text(read, &classifier);
         let masked = self
             .store_extracted_text(id, content_hash, &policy_hash, &text, raise_to)
@@ -319,6 +318,10 @@ impl NagoriRuntime {
     /// Store one background recognition, re-checking under the gate that the
     /// pass's setting and policy still hold. Returns `false` when the pass
     /// should stop.
+    ///
+    /// With the setting turned off meanwhile the store refuses the text but
+    /// still masks an image that shows a secret: nothing reads it again. After
+    /// a policy change the next pass does, under the new rules.
     async fn record_indexed_text(
         &self,
         settings: &AppSettings,
@@ -327,7 +330,8 @@ impl NagoriRuntime {
         outcome: TextRecognitionOutcome,
     ) -> bool {
         let _gate = self.text_recognition_gate.read().await;
-        if !self.text_recognition_still_current(settings) {
+        let still_current = self.text_recognition_still_current(settings);
+        if !still_current && self.current_settings().ai.image_text_index_enabled {
             return false;
         }
         let masks = matches!(
@@ -353,7 +357,7 @@ impl NagoriRuntime {
                 if recorded && masks {
                     self.notify_external_mutation();
                 }
-                true
+                still_current
             }
             Err(err) => {
                 tracing::warn!(error = %err, "image_text_record_failed");

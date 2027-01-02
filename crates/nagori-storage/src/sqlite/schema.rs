@@ -50,6 +50,7 @@ pub(crate) const MIGRATIONS: &[(i64, Migration)] = &[
     ),
     (114, Migration::Sql(DROP_AI_PROVIDER_CHOICE)),
     (115, Migration::Sql(DROP_LIST_ONLY_LAYOUT)),
+    (116, Migration::Sql(INDEX_WITHDRAWN_IMAGE_TEXT)),
 ];
 
 /// Highest schema version supported by this binary. [`apply_migrations`]
@@ -876,4 +877,13 @@ SET value = json_remove(value, '$.palette_layout'),
 WHERE key = 'app'
   AND json_valid(value)
   AND json_extract(value, '$.palette_layout') = 'list_only';
+";
+
+/// Images whose recognized text a settings change has withdrawn
+/// (`super::ocr::withdraw_recognized_text`). Every text search asks whether
+/// there are any, so the usual answer, none, must not cost a table scan.
+const INDEX_WITHDRAWN_IMAGE_TEXT: &str = r"
+CREATE INDEX IF NOT EXISTS idx_entry_text_recognition_withdrawn
+    ON entry_text_recognition(entry_id)
+    WHERE policy_hash = '';
 ";

@@ -10,7 +10,7 @@ use super::convert::{format_time, json_err, storage_err};
 /// [`AppSettings::validate_for_save`] compares a save against, so a row this
 /// build cannot fully parse counts as absent (every value is then judged as
 /// new) rather than failing the save.
-fn stored_settings(tx: &rusqlite::Transaction<'_>) -> Result<Option<AppSettings>> {
+pub(super) fn stored_settings(tx: &rusqlite::Transaction<'_>) -> Result<Option<AppSettings>> {
     let value: Option<String> = tx
         .query_row("SELECT value FROM settings WHERE key = 'app'", [], |row| {
             row.get(0)
@@ -59,7 +59,8 @@ impl SettingsRepository for SqliteStore {
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
                 .map_err(storage_err)?;
             settings.validate_for_save(stored_settings(&tx)?.as_ref())?;
-            let purged = invalidate_semantic_index_on_policy_change(&tx, &settings)?;
+            let purged = invalidate_semantic_index_on_policy_change(&tx, &settings)?
+                + super::ocr::withdraw_recognized_text(&tx, &settings)?;
             // Every persisted write advances `revision` (the optimistic-
             // concurrency token): 1 on the first insert, +1 on each update.
             // `save_settings_checked` reads the token to reject a stale
@@ -209,7 +210,8 @@ impl SqliteStore {
                 )));
             }
             settings.validate_for_save(stored_settings(&tx)?.as_ref())?;
-            let purged = invalidate_semantic_index_on_policy_change(&tx, &settings)?;
+            let purged = invalidate_semantic_index_on_policy_change(&tx, &settings)?
+                + super::ocr::withdraw_recognized_text(&tx, &settings)?;
             let next = current.saturating_add(1);
             let next_i64 = i64::try_from(next).map_err(|err| {
                 AppError::storage(format!("settings revision overflowed i64: {err}"))

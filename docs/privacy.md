@@ -607,10 +607,12 @@ the text and the picture are protected separately:
 Images that are already masked (private or secret) are never read.
 Stored text remembers the privacy rules it was checked under: editing
 your `regex_denylist` or the other content rules takes the old text out
-of the index, and the images are read again under the new rules.
-Turning **Search text in images** off stops the background reading and
-erases every recognized text from the database and the search index
-(including the write-ahead log); **Extract text** still works while it is
+of the search at once, and the images are read again under the new rules.
+Turning **Search text in images** off stops the background reading and takes
+every recognized text out of the search at once. The text is then erased from
+the database and the search index (including the write-ahead log) in the
+background, which can take a while for thousands of images;
+**Extract text** still works while it is
 off, but then shows the text without storing it. A recognition row is
 removed with its image.
 
