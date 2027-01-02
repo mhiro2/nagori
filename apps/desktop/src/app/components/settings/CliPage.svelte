@@ -77,7 +77,7 @@
         <pre class="path-export"><code>{t.settings.cli.install.pathExport}</code></pre>
       {/if}
       {#if cliStatusMessage}
-        <p class:muted={cliStatusKind !== 'error'} class:error={cliStatusKind === 'error'}>
+        <p class={{ muted: cliStatusKind !== 'error', error: cliStatusKind === 'error' }}>
           {cliStatusMessage}
         </p>
       {/if}

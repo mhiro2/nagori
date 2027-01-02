@@ -178,8 +178,7 @@
   }}
 >
   <div
-    class="card"
-    class:danger={tone === 'danger'}
+    class={['card', { danger: tone === 'danger' }]}
     {role}
     tabindex="-1"
     aria-modal="true"

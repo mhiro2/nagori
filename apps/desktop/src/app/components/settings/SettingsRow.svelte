@@ -43,7 +43,7 @@
   const descriptionId = $derived(description ? `${uid}-description` : undefined);
 </script>
 
-<div class="settings-row" class:stacked class:disabled data-testid={testId}>
+<div class={['settings-row', { stacked, disabled }]} data-testid={testId}>
   <div class="line">
     <div class="text">
       {#if controlId}

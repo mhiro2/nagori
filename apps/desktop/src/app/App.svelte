@@ -359,7 +359,7 @@
   };
 </script>
 
-<main class="app-shell" class:settings-window={isSettingsWindow}>
+<main class={['app-shell', { 'settings-window': isSettingsWindow }]}>
   {#if isSettingsWindow}
     <SettingsRoute />
   {:else if viewState.current === 'palette'}

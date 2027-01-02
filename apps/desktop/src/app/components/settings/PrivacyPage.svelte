@@ -356,8 +356,10 @@
     {#snippet below()}
       {#if purgeDeletedStatus}
         <p
-          class:muted={purgeDeletedStatusKind !== 'error'}
-          class:error={purgeDeletedStatusKind === 'error'}
+          class={{
+            muted: purgeDeletedStatusKind !== 'error',
+            error: purgeDeletedStatusKind === 'error',
+          }}
         >
           {purgeDeletedStatus}
         </p>

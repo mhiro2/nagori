@@ -73,8 +73,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-  class="search-box"
-  class:draggable={onDragStart !== undefined}
+  class={['search-box', { draggable: onDragStart !== undefined }]}
   data-testid="palette-drag-area"
   onmousedown={handleMouseDown}
 >

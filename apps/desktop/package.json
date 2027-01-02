@@ -8,7 +8,7 @@
     "build": "vite build",
     "build:cli-sidecar": "node ../../scripts/build-cli-sidecar.mjs",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "lint": "oxlint -c ../../.oxlintrc.json .",
     "fmt": "oxfmt -c ../../.oxfmtrc.json src bench *.config.ts svelte.config.js",
     "fmt:check": "oxfmt -c ../../.oxfmtrc.json --check src bench *.config.ts svelte.config.js",

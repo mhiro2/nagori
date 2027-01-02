@@ -39,7 +39,7 @@
         {#if index > 0}<span class="sep" aria-hidden="true">·</span>{/if}<span>{part}</span>
       {/each}
     </p>
-    <p class="snippet" class:compact>{item.preview}</p>
+    <p class={['snippet', { compact }]}>{item.preview}</p>
   {:else}
     <p class="empty">{t.preview.empty}</p>
   {/if}

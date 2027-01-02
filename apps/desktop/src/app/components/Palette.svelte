@@ -1418,8 +1418,7 @@
     preview={previewContent}
   >
     <section
-      class="palette"
-      class:narrow
+      class={['palette', { narrow }]}
       inert={compactPaneOpen && previewUrlConfirmOpen}
       style="--palette-row-count: {paletteRowCount}; --palette-row-height: {ROW_HEIGHT_PX}px"
       bind:clientWidth={paletteWidth}
@@ -1437,8 +1436,7 @@
         {#snippet trailing()}
           <button
             type="button"
-            class="header-tool keep-open"
-            class:active={keepOpenState.kept}
+            class={['header-tool keep-open', { active: keepOpenState.kept }]}
             data-testid="palette-keep-open"
             aria-label={t.palette.hints.keepOpen}
             aria-pressed={keepOpenState.kept}
@@ -1463,9 +1461,13 @@
       <FilterChips onEmptied={() => searchBox?.focus()} />
       <div
         bind:this={bodyEl}
-        class="body"
-        class:single-column={!showPreviewPane && !previewExpanded}
-        class:preview-only={previewExpanded}
+        class={[
+          'body',
+          {
+            'single-column': !showPreviewPane && !previewExpanded,
+            'preview-only': previewExpanded,
+          },
+        ]}
       >
         {#if !previewExpanded}
           {#if searchState.results.length === 0}

@@ -288,8 +288,7 @@
   <div class="content" bind:this={contentEl}>
     <header class="head">
       <img
-        class="app-icon"
-        class:draggable={dragPhase && snapshot?.dragAvailable}
+        class={['app-icon', { draggable: dragPhase && snapshot?.dragAvailable }]}
         src={appIcon}
         alt=""
         width="88"
@@ -389,10 +388,10 @@
             <ol class="checklist" aria-label={t.checklistLabel} data-testid="grant-checklist">
               {#each steps as step, i (step.key)}
                 <li
-                  class="step"
-                  class:done={step.done}
-                  class:per-app={step.perApp}
-                  class:current={i === currentStep}
+                  class={[
+                    'step',
+                    { done: step.done, 'per-app': step.perApp, current: i === currentStep },
+                  ]}
                   data-testid={`grant-step-${step.key}`}
                   aria-current={i === currentStep ? 'step' : undefined}
                 >

@@ -253,7 +253,7 @@
      action menu will do on the right. Every other shortcut keeps working
      without a hint here; the mouse reaches them through the row, the preview
      header, and the action menu. -->
-<footer class="status" class:compact>
+<footer class={['status', { compact }]}>
   {#if notice && noticeExpanded}
     <div class="notice-details" id={noticeDetailsId}>
       <p>{notice.hint}</p>
@@ -262,13 +262,11 @@
       </button>
     </div>
   {/if}
-  <div class="status-row" class:selecting={selectedCount > 0}>
+  <div class={['status-row', { selecting: selectedCount > 0 }]}>
     <span class="left">
       <button
         type="button"
-        class="capture-chip"
-        class:on={capture}
-        class:off={!capture}
+        class={['capture-chip', { on: capture, off: !capture }]}
         aria-pressed={capture}
         aria-label={capture ? t.status.captureOn : t.status.capturePaused}
         title={compact && capture ? t.status.captureOn : undefined}
@@ -279,7 +277,7 @@
         {#if !(compact && capture)}{capture ? t.status.captureOn : t.status.capturePaused}{/if}
       </button>
       <span class="divider" aria-hidden="true"></span>
-      <span class="summary" class:whole={selectedCount > 0}>
+      <span class={['summary', { whole: selectedCount > 0 }]}>
         {#if errorMessage}
           <span class="error">{errorMessage}</span>
         {:else if selectedCount > 0}

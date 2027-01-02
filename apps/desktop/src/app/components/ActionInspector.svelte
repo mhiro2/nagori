@@ -1615,7 +1615,7 @@
         </button>
       </header>
 
-      <div class="work-body" class:split={showSource}>
+      <div class={['work-body', { split: showSource }]}>
         {#if showSource && target}
           <section class="source" data-testid="action-source" aria-label={t.actionMenu.original}>
             <h3 class="pane-title">

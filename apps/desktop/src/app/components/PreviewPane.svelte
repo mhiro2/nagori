@@ -426,7 +426,7 @@
   });
 </script>
 
-<aside class="preview-pane" class:expanded class:tight>
+<aside class={['preview-pane', { expanded, tight }]}>
   {#if item}
     <header class="head">
       <span class="head-label">
@@ -446,9 +446,8 @@
         {#if canCopy}
           <button
             type="button"
-            class="head-tool"
+            class={['head-tool', { copied }]}
             data-testid="preview-copy"
-            class:copied
             aria-label={copied ? t.preview.copied : t.preview.copy}
             {@attach tooltip(() => (copied ? t.preview.copied : t.preview.copy))}
             onclick={() => void copyPreviewed(item.id)}

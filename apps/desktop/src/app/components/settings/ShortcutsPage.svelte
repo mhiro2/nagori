@@ -151,10 +151,10 @@
 
 <SettingsSection title={t.settings.hotkeys.paletteHeading}>
   {#each paletteHotkeyActions as action (action)}
-    {@const label = paletteLabel(action)}
-    {@const def = defaultPaletteAccelerator(action, platform)}
-    {@const problem = rowProblem(action)}
-    {@const problemId = `${uid}-${action}-problem`}
+    {const label = $derived(paletteLabel(action))}
+    {const def = $derived(defaultPaletteAccelerator(action, platform))}
+    {const problem = $derived(rowProblem(action))}
+    {const problemId = $derived(`${uid}-${action}-problem`)}
     <!-- Passed only while there is something to say, so a row without a
          problem keeps the usual height. -->
     {#snippet problemNote()}
@@ -200,7 +200,7 @@
   description={t.settings.hotkeys.secondaryHelp}
 >
   {#each secondaryHotkeyActions as action (action)}
-    {@const label = t.settings.hotkeys.secondaryActions[action]}
+    {const label = $derived(t.settings.hotkeys.secondaryActions[action])}
     <SettingsRow {label}>
       <HotkeyInput
         value={settings.secondaryHotkeys[action] ?? ''}
