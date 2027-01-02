@@ -3,6 +3,7 @@
 
   import {
     cancelAiAction,
+    copySelectionFromPalette,
     copyTextFromPalette,
     getAiAvailability,
     getEditableEntryText,
@@ -27,6 +28,7 @@
     templateFieldNames,
     utf8ByteLength,
   } from '../lib/templateFields';
+  import { textSelectionIn } from '../lib/textSelection';
   import type {
     AiActionId,
     AiAvailability,
@@ -1089,37 +1091,62 @@
     if (text !== undefined) await copyText(text);
   };
 
-  // The editor's own copy / cut of a filled text would write it straight from
-  // the webview, skipping both the size check and the app's clipboard path
-  // (whose write the capture loop recognises and keeps out of the history).
-  // Route the selection through the same path as *Copy* instead; a cut also
-  // removes the selection from the editor. Other results keep the native
-  // behaviour.
+  // The editor's own copy / cut would write the selection straight from the
+  // webview, skipping the size check and the app's clipboard path, which marks
+  // a secret as "do not record" for other clipboard managers and whose write
+  // the capture loop keeps out of the history. Route the selection through the
+  // same path as *Copy* instead; a cut also removes it from the editor.
   const routeEditorClipboard = (event: ClipboardEvent, cut: boolean): void => {
     const editor = event.currentTarget;
-    if (!filledOutput || !(editor instanceof HTMLTextAreaElement)) return;
+    if (!(editor instanceof HTMLTextAreaElement)) return;
     event.preventDefault();
     const { selectionStart: start, selectionEnd: end } = editor;
     const before = editor.value;
     const selected = before.slice(start, end);
     if (selected === '') return;
     const token = runToken;
+    const filled = filledOutput;
     void (async () => {
       // A cut removes the selection only once it is on the clipboard, so a
       // refused or failed copy leaves the text where it was — and only while
-      // the same filled output is still on screen in the editor it was cut
-      // from. Without that, a copy landing after the inspector closed or moved
-      // on would write the remains back as an ordinary (remembered) result.
-      const copied = await copyText(selected);
-      if (!cut || !copied || token !== runToken || !filledOutput) return;
+      // the same output is still on screen in the editor it was cut from.
+      // Without that, a copy landing after the inspector closed or moved on
+      // would write the remains back as an ordinary (remembered) result.
+      const copied = await copyText(selected, before);
+      if (!cut || !copied || token !== runToken || filledOutput !== filled) return;
       if (!editor.isConnected || editor.value !== before) return;
-      editor.setRangeText('', start, end, 'end');
+      removeRange(editor, start, end);
       editText(editor.value);
     })();
   };
 
-  // Resolves to whether the text reached the clipboard.
-  const copyText = (text: string): Promise<boolean> => {
+  // Deletes like a keystroke where the webview can, so undo brings a cut text
+  // back; `setRangeText` drops the field's undo history.
+  const removeRange = (editor: HTMLTextAreaElement, start: number, end: number): void => {
+    if (document.activeElement === editor && typeof document.execCommand === 'function') {
+      editor.setSelectionRange(start, end);
+      if (document.execCommand('delete')) return;
+    }
+    editor.setRangeText('', start, end, 'end');
+  };
+
+  // The same for text selected in a result that is not being edited. Listens on
+  // the window: the event starts where the selection does, which can be
+  // outside the result.
+  const routeResultCopy = (event: ClipboardEvent): void => {
+    if (!open || event.defaultPrevented) return;
+    if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement)
+      return;
+    const result = panelEl?.querySelector('pre.result');
+    const selected = textSelectionIn(result)?.toString();
+    if (!selected) return;
+    event.preventDefault();
+    void copyText(selected, result?.textContent ?? undefined);
+  };
+
+  // Resolves to whether the text reached the clipboard. `source` is the whole
+  // text when `text` is only the part selected in it.
+  const copyText = (text: string, source?: string): Promise<boolean> => {
     if (filledOutputTooLarge(text)) {
       copyError = t.actionMenu.fillForm.tooLarge;
       return Promise.resolve(false);
@@ -1131,10 +1158,12 @@
       // Through the app's own clipboard path rather than the webview's, so the
       // capture loop recognises the write and the result stays out of the
       // history until the user saves it.
-      () =>
-        isTauri()
+      () => {
+        if (!isTauri()) return navigator.clipboard.writeText(text);
+        return source === undefined
           ? copyTextFromPalette(text, showingNumber())
-          : navigator.clipboard.writeText(text),
+          : copySelectionFromPalette(text, source, showingNumber());
+      },
     );
   };
 
@@ -1508,6 +1537,8 @@
     onCancel={cancelAi}
   />
 {/snippet}
+
+<svelte:window oncopy={routeResultCopy} />
 
 {#if open}
   <!-- Two surfaces of one non-modal task, never a separate window: the

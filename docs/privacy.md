@@ -355,7 +355,9 @@ Windows clipboard history and the Windows cloud clipboard therefore do not
 keep an item nagori itself treats as sensitive. Other items are copied back
 unmarked. The same goes for text that is not in the history, such as an edited
 copy, a filled-in template or the result of an action: it is copied as it is,
-and marked if nagori would mask or refuse to record it.
+and marked if nagori would mask or refuse to record it. For a selected
+part of a result or of the editor's text, the whole text counts too: a password
+copied out of `password=…` is marked.
 
 ## Password fields (macOS, always on)
 

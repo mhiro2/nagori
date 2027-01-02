@@ -177,7 +177,15 @@ export const listPasteOptions = (entryId: string): Promise<PasteOption[]> =>
 
 // Copy / paste a quick-action result without adding it to the history.
 export const copyTextFromPalette = (text: string, session?: number): Promise<void> =>
-  invoke('copy_text_from_palette', { text, session: session ?? null });
+  invoke('copy_text_from_palette', { text, selectedFrom: null, session: session ?? null });
+// The same for a part selected in `source`, which helps to tell whether the part
+// is a secret.
+export const copySelectionFromPalette = (
+  text: string,
+  source: string,
+  session?: number,
+): Promise<void> =>
+  invoke('copy_text_from_palette', { text, selectedFrom: source, session: session ?? null });
 export const pasteTextFromPalette = (text: string, session?: number): Promise<void> =>
   invoke('paste_text_from_palette', { text, session: session ?? null });
 

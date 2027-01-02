@@ -375,6 +375,26 @@ impl ClipboardLease {
     /// text. What the capture policy would mask or refuse gets the adapter's
     /// "do not record" marker, as a sensitive entry does.
     pub async fn publish_text(&mut self, text: String) -> Result<ClipboardPublish> {
+        self.publish_one_off(text, None).await
+    }
+
+    /// [`Self::publish_text`] for a part the user selected in `source`.
+    ///
+    /// The marker is also set when `source` as a whole needs it: a password
+    /// copied out of `password=…` no longer looks like one by itself.
+    pub async fn publish_selection(
+        &mut self,
+        text: String,
+        source: String,
+    ) -> Result<ClipboardPublish> {
+        self.publish_one_off(text, Some(source)).await
+    }
+
+    async fn publish_one_off(
+        &mut self,
+        text: String,
+        selected_from: Option<String>,
+    ) -> Result<ClipboardPublish> {
         if text.is_empty() {
             return Err(AppError::InvalidInput("nothing to copy".to_owned()));
         }
@@ -385,6 +405,12 @@ impl ClipboardLease {
         }
         let mut entry = EntryFactory::from_text(text);
         entry.sensitivity = self.runtime.one_off_sensitivity(&entry).await;
+        if let Some(source) = selected_from
+            && !nagori_platform::conceals_copy_back(entry.sensitivity)
+        {
+            let source = EntryFactory::from_text(source);
+            entry.sensitivity = self.runtime.one_off_sensitivity(&source).await;
+        }
         let write = self
             .runtime
             .prepare_clipboard_write(PreparedPublish::Plain(entry))

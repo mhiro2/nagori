@@ -546,13 +546,15 @@ pub async fn paste_text_from_palette(
 
 /// Copy a quick-action result to the clipboard without adding it to the
 /// history. The palette stays open so the result can still be saved.
+/// `selected_from` is the whole text when `text` is only a selected part of it.
 #[tauri::command]
 pub async fn copy_text_from_palette(
     state: State<'_, AppState>,
     text: String,
+    selected_from: Option<String>,
     session: Option<u64>,
 ) -> CommandResult<()> {
-    copy_text_while_palette_open(&state, text, session).await
+    copy_text_while_palette_open(&state, text, selected_from, session).await
 }
 
 /// The flow behind [`copy_text_from_palette`]. Same rule as the palette paste
@@ -562,6 +564,7 @@ pub async fn copy_text_from_palette(
 async fn copy_text_while_palette_open(
     state: &AppState,
     text: String,
+    selected_from: Option<String>,
     requested: Option<u64>,
 ) -> CommandResult<()> {
     let Some(session) = palette_command_ticket(state, requested) else {
@@ -569,9 +572,11 @@ async fn copy_text_while_palette_open(
     };
     let mut lease = state.runtime.clipboard_lease().await;
     lease.require_before_publish(unless_palette_dismissed(state, session));
-    lease
-        .publish_text(text)
-        .await
+    let published = match selected_from {
+        Some(source) => lease.publish_selection(text, source).await,
+        None => lease.publish_text(text).await,
+    };
+    published
         .map(drop)
         .map_err(|err| copy_failure(state, session, err))
 }
@@ -1795,7 +1800,7 @@ mod palette_session_tests {
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
         let lease = h.state.runtime.clipboard_lease().await;
-        let copy = copy_text_while_palette_open(&h.state, "result".to_owned(), None);
+        let copy = copy_text_while_palette_open(&h.state, "result".to_owned(), None, None);
         tokio::pin!(copy);
         run_until_parked(&mut copy).await;
 
@@ -1812,7 +1817,7 @@ mod palette_session_tests {
         h.state
             .begin_palette_session_with(Some(target("com.example.editor")));
 
-        copy_text_while_palette_open(&h.state, "result".to_owned(), None)
+        copy_text_while_palette_open(&h.state, "result".to_owned(), None, None)
             .await
             .expect("copy");
 

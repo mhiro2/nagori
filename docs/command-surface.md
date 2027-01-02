@@ -89,7 +89,7 @@ Mutates local state — the clipboard, history rows, pins, or settings.
 | `set_capture_enabled` | palette | Persist the capture pause/resume toggle. |
 | `update_settings` | settings | Persist settings (compare-and-swap on the revision token). |
 | `save_ai_result` | palette | Promote a generated AI result to a new history entry. |
-| `copy_text_from_palette` | palette | Copy a quick-action / AI result as plain text **without** adding it to the history (the adapter's self-write tracking keeps the capture loop from recording it). |
+| `copy_text_from_palette` | palette | Copy a quick-action / AI result, or a selected part of one, as plain text **without** adding it to the history (the adapter's self-write tracking keeps the capture loop from recording it). |
 | `rebuild_semantic_index` | settings | Signal the worker to re-embed the corpus. |
 
 ## Destructive

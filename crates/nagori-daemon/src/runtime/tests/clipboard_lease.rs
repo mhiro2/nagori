@@ -1090,6 +1090,26 @@ async fn one_off_copies_of_sensitive_text_carry_the_do_not_record_marker() {
             "{text:?} was published as {sensitivity:?}",
         );
     }
+
+    // A selected part is judged together with the text it was selected from.
+    for (source, concealed) in [
+        ("fruit=orchard-moon", false),
+        ("password=orchard-moon", true),
+    ] {
+        let _publish = runtime
+            .clipboard_lease()
+            .await
+            .publish_selection("orchard-moon".to_owned(), source.to_owned())
+            .await
+            .expect("copy selection");
+        let (written, sensitivity) = writer.0.lock().unwrap().pop().expect("one write");
+        assert_eq!(written, "orchard-moon");
+        assert_eq!(
+            nagori_platform::conceals_copy_back(sensitivity),
+            concealed,
+            "a part of {source:?} was published as {sensitivity:?}",
+        );
+    }
 }
 
 fn restore_target(bundle_id: &str) -> nagori_platform::RestoreTarget {
